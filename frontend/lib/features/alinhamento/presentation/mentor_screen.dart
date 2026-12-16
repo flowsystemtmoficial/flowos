@@ -1,3 +1,4 @@
+import 'package:flow_os/core/widgets/brand_logo_image.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -662,13 +663,12 @@ class _JarvisRosterSidebarState extends ConsumerState<_JarvisRosterSidebar> {
                     color: const Color(0xFF0F131D),
                     alignment: Alignment.center,
                     child: (logoUrl != null && logoUrl.isNotEmpty)
-                        ? Image.network(
-                            normalizeUrl(logoUrl),
+                        ? BrandLogoImage(
+                            logoUrl,
                             width: 26,
                             height: 26,
                             fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) =>
-                                Text(role.icon, style: const TextStyle(fontSize: 18)),
+                            errorWidget: Text(role.icon, style: const TextStyle(fontSize: 18)),
                           )
                         : Text(role.icon, style: const TextStyle(fontSize: 18)),
                   ),

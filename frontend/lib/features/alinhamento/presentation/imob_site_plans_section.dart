@@ -7,6 +7,7 @@ import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 import '../data/business.dart';
 import '../data/imob_niche_io.dart';
 import 'imob_ai_io_dialogs.dart';
+import 'infra_workspace_config.dart' show InfraWorkspaceScope;
 import 'alinhamento_theme.dart';
 import 'triforce_imobgrowth_niche_common.dart'
     show imobBrl, imobFocusNiche, kImobAccent, watchImobGrowthInfra, watchImobGrowthMarket, watchImobInfraContext;
@@ -98,7 +99,7 @@ class _ImobSitePlansSectionState extends ConsumerState<ImobSitePlansSection> {
     final infra = data == null ? null : watchImobGrowthInfra(ref, data);
     final market = watchImobGrowthMarket(ref);
     final focus = market == null ? null : imobFocusNiche(market);
-    final ctx = watchImobInfraContext(ref);
+    final ctx = watchImobInfraContext(ref, fallbackName: InfraWorkspaceScope.of(context).label);
     final c = infra?.commercial;
     showImobPrompt(
       context,

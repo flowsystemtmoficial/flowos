@@ -157,7 +157,7 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
   }
 
   void _promptLayer(BizLayerPlan plan) {
-    final infraCtx = watchImobInfraContext(ref);
+    final infraCtx = watchImobInfraContext(ref, fallbackName: InfraWorkspaceScope.of(context).label);
     final market = watchImobGrowthMarket(ref);
     final focus = market == null ? null : imobFocusNiche(market);
     final cfg = InfraWorkspaceScope.of(context);

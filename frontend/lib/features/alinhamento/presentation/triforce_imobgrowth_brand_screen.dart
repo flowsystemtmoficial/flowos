@@ -118,7 +118,7 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
       }, '${others.length} marca(s) arquivada(s).');
 
   void _prompt(BizInfra infra) {
-    final infraCtx = watchImobInfraContext(ref);
+    final infraCtx = watchImobInfraContext(ref, fallbackName: InfraWorkspaceScope.of(context).label);
     final market = watchImobGrowthMarket(ref);
     final focus = market == null ? null : imobFocusNiche(market);
     final persona = ref
@@ -157,7 +157,7 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
     // Identidade visual (logo, cores e tela de login) do app da infra, mesclada com a marca textual.
     // Infra sem app (brandEcosystem nulo) não tem essa seção.
     final ecosystem = cfg.brandEcosystem;
-    final ctxForAi = watchImobInfraContext(ref);
+    final ctxForAi = watchImobInfraContext(ref, fallbackName: InfraWorkspaceScope.of(context).label);
     final marketForAi = watchImobGrowthMarket(ref);
     final focusForAi = marketForAi == null ? null : imobFocusNiche(marketForAi);
     final personaForAi = data?.personas.where((p) => infra != null && p.infrastructureId == infra.id && p.status != 'arquivada').firstOrNull;
@@ -183,26 +183,35 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
       backgroundColor: kAlnBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        title: Row(children: [
-          Icon(Icons.palette_outlined, color: cfg.accent),
-          const SizedBox(width: 10),
-          Flexible(child: Text('${cfg.label} · Marca', style: alnText(18, weight: FontWeight.w800))),
-          if (_saving) ...[
-            const SizedBox(width: 12),
-            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-          ],
-        ]),
-        actions: [
-          IconButton(
-            tooltip: 'Atualizar',
-            onPressed: () => ref.invalidate(businessProvider),
-            icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec),
-          ),
-        ],
+      // LayoutBuilder: durante transições o painel chega a ser medido com ~1px de largura;
+      // nesse instante a AppBar estourava (RenderFlex overflow). Abaixo de 160px não desenha nada.
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        child: LayoutBuilder(
+          builder: (context, c) => c.maxWidth < 160
+              ? const SizedBox.shrink()
+              : AppBar(
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  surfaceTintColor: Colors.transparent,
+                  title: Row(children: [
+                    Icon(Icons.palette_outlined, color: cfg.accent),
+                    const SizedBox(width: 10),
+                    Flexible(child: Text('${cfg.label} · Marca', style: alnText(18, weight: FontWeight.w800))),
+                    if (_saving) ...[
+                      const SizedBox(width: 12),
+                      const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    ],
+                  ]),
+                  actions: [
+                    IconButton(
+                      tooltip: 'Atualizar',
+                      onPressed: () => ref.invalidate(businessProvider),
+                      icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec),
+                    ),
+                  ],
+                ),
+        ),
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),

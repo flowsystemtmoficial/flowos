@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flow_os/core/widgets/brand_logo_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -396,6 +397,8 @@ class _TriforceBrandStudioScreenState
         else
           LayoutBuilder(
             builder: (context, constraints) {
+              // Medido com ~1px durante transições: o preview (texto quebrando por letra) estourava em altura.
+              if (constraints.maxWidth < 240) return const SizedBox.shrink();
               if (constraints.maxWidth >= 980) {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -619,12 +622,11 @@ class _TriforceBrandStudioScreenState
                     child: _logoCtrl.text.trim().isNotEmpty
                         ? ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: Image.network(
-                              normalizeUrl(_logoCtrl.text.trim()),
+                            child: BrandLogoImage(_logoCtrl.text.trim(),
                               width: 48,
                               height: 48,
                               fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) => Icon(Icons.broken_image_outlined, color: accent),
+                              errorWidget: Icon(Icons.broken_image_outlined, color: accent),
                             ),
                           )
                         : Icon(_currentTarget.icon, color: accent, size: 28),
@@ -815,12 +817,11 @@ class _TriforceBrandStudioScreenState
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (logoUrl.isNotEmpty)
-                        Image.network(
-                          normalizeUrl(logoUrl),
+                        BrandLogoImage(logoUrl,
                           width: 14,
                           height: 14,
                           fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => Icon(_currentTarget.icon, size: 13, color: accent),
+                          errorWidget: Icon(_currentTarget.icon, size: 13, color: accent),
                         )
                       else
                         Icon(_currentTarget.icon, size: 13, color: accent),
@@ -877,11 +878,10 @@ class _TriforceBrandStudioScreenState
                             Row(
                               children: [
                                 if (logoUrl.isNotEmpty)
-                                  Image.network(
-                                    normalizeUrl(logoUrl),
+                                  BrandLogoImage(logoUrl,
                                     height: 22,
                                     fit: BoxFit.contain,
-                                    errorBuilder: (_, _, _) => Icon(_currentTarget.icon, size: 20, color: accent),
+                                    errorWidget: Icon(_currentTarget.icon, size: 20, color: accent),
                                   )
                                 else
                                   Icon(_currentTarget.icon, size: 20, color: accent),
@@ -940,11 +940,10 @@ class _TriforceBrandStudioScreenState
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         if (logoUrl.isNotEmpty)
-                          Image.network(
-                            normalizeUrl(logoUrl),
+                          BrandLogoImage(logoUrl,
                             height: 44,
                             fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => Icon(_currentTarget.icon, size: 36, color: accent),
+                            errorWidget: Icon(_currentTarget.icon, size: 36, color: accent),
                           )
                         else
                           Icon(_currentTarget.icon, size: 36, color: accent),

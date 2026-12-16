@@ -1,3 +1,4 @@
+import 'package:flow_os/core/widgets/brand_logo_image.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
@@ -1149,12 +1150,12 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
       if (url == null || url.isEmpty) return fallback;
       return ClipRRect(
         borderRadius: BorderRadius.circular(4),
-        child: Image.network(
-          normalizeUrl(url),
+        child: BrandLogoImage(
+          url,
           width: 15,
           height: 15,
           fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => fallback,
+          errorWidget: fallback,
         ),
       );
     }
@@ -1196,12 +1197,12 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                normalizeUrl(customLogoUrl),
+              child: BrandLogoImage(
+                customLogoUrl,
                 width: 32,
                 height: 32,
                 fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => defaultLogo,
+                errorWidget: defaultLogo,
               ),
             ),
           )

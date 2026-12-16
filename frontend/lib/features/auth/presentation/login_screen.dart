@@ -1,3 +1,4 @@
+import 'package:flow_os/core/widgets/brand_logo_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -472,12 +473,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ? (ref.watch(appLogoUrlProvider) ?? '')
                     : '')));
     if (logoUrl.isNotEmpty) {
-      return Image.network(
+      return BrandLogoImage(
         logoUrl,
         width: size,
         height: size,
         fit: BoxFit.contain,
-        errorBuilder: (context, error, stackTrace) => FlowLogo(size: size, forceEcosystem: true),
+        errorWidget: FlowLogo(size: size, forceEcosystem: true),
       );
     }
     return FlowLogo(size: size, forceEcosystem: true);

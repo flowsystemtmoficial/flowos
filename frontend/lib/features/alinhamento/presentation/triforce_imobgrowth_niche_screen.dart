@@ -92,7 +92,7 @@ class _NicheState extends ConsumerState<TriforceImobGrowthNicheScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(businessMarketsProvider);
     final market = watchImobGrowthMarket(ref);
-    final infraCtx = watchImobInfraContext(ref);
+    final infraCtx = watchImobInfraContext(ref, fallbackName: InfraWorkspaceScope.of(context).label);
     final saved = market == null ? null : _all(market).where((n) => n.id == widget.nicheId).firstOrNull;
     final niche = _draft ?? saved;
     final dirty = _draft != null;

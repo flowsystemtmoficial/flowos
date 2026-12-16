@@ -131,7 +131,7 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
     final async = ref.watch(businessProvider);
     final data = async.valueOrNull;
     final infra = data == null ? null : watchImobGrowthInfra(ref, data);
-    final infraCtx = watchImobInfraContext(ref);
+    final infraCtx = watchImobInfraContext(ref, fallbackName: InfraWorkspaceScope.of(context).label);
     final market = watchImobGrowthMarket(ref);
     final focus = market == null ? null : imobFocusNiche(market);
     final active = data == null || infra == null

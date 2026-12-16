@@ -51,6 +51,7 @@ import '../../features/alinhamento/presentation/triforce_clientes_leads_screen.d
 import '../../features/alinhamento/presentation/triforce_imobgrowth_clients_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_support_screen.dart';
 import '../../features/alinhamento/presentation/infra_workspace_config.dart';
+import '../../features/alinhamento/presentation/triforce_infra_mind_map_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_niche_common.dart' show InfraWorkspaceHost;
 import '../../features/alinhamento/presentation/triforce_imobgrowth_market_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_niches_screen.dart';
@@ -237,6 +238,13 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
                   : '$base/infraestrutura/dados',
               builder: (context, state) =>
                   host(TriforceImobGrowthInfraLayerScreen(layerId: state.pathParameters['camada'] ?? 'dados')),
+            ),
+          ],
+        InfraScreen.mapaMental => [
+            GoRoute(
+              path: '$base/mapa-mental',
+              name: name('mapa_mental'),
+              builder: (context, state) => host(const TriforceInfraMindMapScreen()),
             ),
           ],
         // Cada infra tem o seu Banco de Módulos (filtrado por `product` = chave da infra).

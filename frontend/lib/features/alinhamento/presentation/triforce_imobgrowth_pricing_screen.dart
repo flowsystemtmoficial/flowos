@@ -164,7 +164,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
   }
 
   void _prompt(BizInfra infra, MarketNiche? focus) {
-    final ctx = watchImobInfraContext(ref);
+    final ctx = watchImobInfraContext(ref, fallbackName: InfraWorkspaceScope.of(context).label);
     final c = infra.commercial;
     final md = focus?.toJson()['market_data'];
     final econ = <String>[];

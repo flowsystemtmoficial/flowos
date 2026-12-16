@@ -1,3 +1,4 @@
+import 'package:flow_os/core/widgets/brand_logo_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -516,31 +517,16 @@ class _FlowOSCustomizeBrandScreenState extends ConsumerState<FlowOSCustomizeBran
                           width: 64,
                           height: 64,
                           color: Colors.black26,
-                          child: Image.network(
+                          child: BrandLogoImage(
                             url,
                             fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) {
-                              return const Center(
-                                child: Icon(
-                                  Icons.broken_image_outlined,
-                                  color: Colors.white30,
-                                  size: 24,
-                                ),
-                              );
-                            },
-                            loadingBuilder: (context, child, loadingProgress) {
-                              if (loadingProgress == null) return child;
-                              return const Center(
-                                child: SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white30,
-                                  ),
-                                ),
-                              );
-                            },
+                            errorWidget: const Center(
+                              child: Icon(
+                                Icons.broken_image_outlined,
+                                color: Colors.white30,
+                                size: 24,
+                              ),
+                            ),
                           ),
                         ),
                       ),

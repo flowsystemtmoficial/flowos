@@ -363,12 +363,13 @@ class ImobScoreRing extends StatelessWidget {
 }
 
 /// Dados da infra ImobGrowth usados nos prompts de IA.
-({String name, String mechanism, String offer, String niche}) watchImobInfraContext(WidgetRef ref) {
+({String name, String mechanism, String offer, String niche}) watchImobInfraContext(WidgetRef ref,
+    {String fallbackName = 'ImobGrowth'}) {
   final data = ref.watch(businessProvider).valueOrNull;
   final infra = data == null ? null : watchImobGrowthInfra(ref, data);
   final f = infra?.foundation.values ?? const <String, String>{};
   return (
-    name: infra?.name ?? 'ImobGrowth',
+    name: infra?.name ?? fallbackName,
     mechanism: f['mechanism'] ?? '',
     offer: f['offer_definition'] ?? '',
     niche: f['niche'] ?? '',

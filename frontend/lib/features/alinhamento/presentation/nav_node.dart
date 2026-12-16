@@ -189,6 +189,7 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
     label: cfg.label,
     icon: cfg.icon,
     cor: cfg.accent,
+    ecosystem: cfg.brandEcosystem,
     filhos: [for (final s in cfg.screens) screen(s)],
   );
 }
@@ -542,6 +543,7 @@ List<NavSecao> triforceNavSecoes({
               label: 'ImobGrowth',
               icon: Icons.real_estate_agent_rounded,
               cor: ciano,
+              ecosystem: InfraWorkspaceConfig.imobgrowth.brandEcosystem,
               filhos: [
                 _imob('mercado', 'Mercado', Icons.public_rounded),
                 _imob('nichos', 'Nichos', Icons.hub_rounded, prefixo: true),

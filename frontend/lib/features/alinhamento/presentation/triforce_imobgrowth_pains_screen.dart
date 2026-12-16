@@ -102,7 +102,7 @@ class _PainsState extends ConsumerState<TriforceImobGrowthPainsScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(businessMarketsProvider);
     final market = watchImobGrowthMarket(ref);
-    final infraCtx = watchImobInfraContext(ref);
+    final infraCtx = watchImobInfraContext(ref, fallbackName: InfraWorkspaceScope.of(context).label);
 
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,

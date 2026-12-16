@@ -1,3 +1,4 @@
+import 'package:flow_os/core/widgets/brand_logo_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -281,10 +282,10 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
             child: (customLogoUrl != null && customLogoUrl.isNotEmpty)
                 ? ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.network(
-                      normalizeUrl(customLogoUrl),
+                    child: BrandLogoImage(
+                      customLogoUrl,
                       fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) => Image.asset(
+                      errorWidget: Image.asset(
                         'assets/icons/trident.png',
                         fit: BoxFit.contain,
                       ),
@@ -556,12 +557,12 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
     final leading = (logoUrl != null && logoUrl.isNotEmpty)
         ? ClipRRect(
             borderRadius: BorderRadius.circular(4),
-            child: Image.network(
-              normalizeUrl(logoUrl),
+            child: BrandLogoImage(
+              logoUrl,
               width: 17,
               height: 17,
               fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => fallbackLeading,
+              errorWidget: fallbackLeading,
             ),
           )
         : fallbackLeading;

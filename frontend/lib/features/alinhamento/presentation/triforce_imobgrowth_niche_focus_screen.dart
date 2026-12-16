@@ -119,7 +119,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
   Widget build(BuildContext context) {
     final async = ref.watch(businessMarketsProvider);
     final market = watchImobGrowthMarket(ref);
-    final infraName = watchImobInfraContext(ref).name;
+    final infraName = watchImobInfraContext(ref, fallbackName: InfraWorkspaceScope.of(context).label).name;
     final all = market == null ? <MarketNiche>[] : MarketStructuredData.fromDetails(companyRow(market['details'])).niches;
     final niche = all.where((n) => n.id == nicheId).firstOrNull;
     final ranking = [...all.where((n) => !n.isArquivado)]..sort((a, b) => b.score.totalScore.compareTo(a.score.totalScore));

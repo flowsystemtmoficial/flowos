@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/business.dart';
 import '../data/business_layers.dart';
 import '../data/imob_capability_contract.dart' show imobCapabilities, resolvePort;
+import '../data/business_market.dart' show MarketNiche;
 import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'business_forms.dart';
@@ -64,10 +65,7 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
     ));
   }
 
-  void _prompt() {
-    final infraCtx = watchImobInfraContext(ref);
-    final market = watchImobGrowthMarket(ref);
-    final focus = market == null ? null : imobFocusNiche(market);
+  void _prompt(({String name, String mechanism, String offer, String niche}) infraCtx, MarketNiche? focus) {
     final cfg = _cfg;
     final mods = _mods;
     showImobPrompt(
@@ -125,6 +123,10 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
 
   @override
   Widget build(BuildContext context) {
+    // Lidos no build (e não no clique) para reagir ao workspace da infra carregando.
+    final infraCtx = watchImobInfraContext(ref, fallbackName: _cfg.label);
+    final market = watchImobGrowthMarket(ref);
+    final focus = market == null ? null : imobFocusNiche(market);
     final mods = [for (final m in widget.data.modules) if (m.product == widget.product) m];
     final filtered = mods.where(_match).toList();
     final entregaveis = mods.fold<int>(0, (a, m) => a + m.deliverables.length);
@@ -145,7 +147,7 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
         const SizedBox(height: 12),
         Align(
           alignment: Alignment.centerLeft,
-          child: ImobAiButtons(onPrompt: _prompt, onImport: _import, importLabel: 'Importar módulos'),
+          child: ImobAiButtons(onPrompt: () => _prompt(infraCtx, focus), onImport: _import, importLabel: 'Importar módulos'),
         ),
         const SizedBox(height: 18),
         _LayerStrip(
