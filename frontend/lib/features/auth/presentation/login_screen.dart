@@ -15,8 +15,8 @@ import '../../../core/config/dynamic_config_service.dart';
 import '../../../core/utils/email_validator.dart';
 import '../../../core/widgets/flow_logo.dart';
 import '../../../fitflow/core/config/client_config.dart';
-import '../../../grillflow/core/config/client_config.dart' as grill_config;
-import '../../../barberflow/core/config/client_config.dart' as barber_config;
+import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
+import 'package:flow_os/features/barberflow/core/config/client_config.dart' as barber_config;
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});

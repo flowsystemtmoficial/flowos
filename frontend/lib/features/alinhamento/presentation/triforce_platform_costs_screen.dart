@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'infra_workspace_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -67,6 +68,8 @@ class _TriforcePlatformCostsScreenState
   }
 
   String _saasLabel(String slug) {
+    final infra = InfraWorkspaceConfig.byKey(slug);
+    if (infra != null) return infraDisplayName(ref, infra);
     for (final (id, name) in _saasOptions) {
       if (id == slug) return name;
     }

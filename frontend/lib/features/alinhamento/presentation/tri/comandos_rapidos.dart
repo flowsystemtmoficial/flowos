@@ -128,7 +128,11 @@ List<String> _chavesRecomendadasParaRota(String rota) {
 }
 
 /// Parser NLP de captura rápida por texto do input do Tri
-_ComandoReconhecido? _analisarComandoRapido(String texto) {
+_ComandoReconhecido? _analisarComandoRapido(
+  String texto, {
+  String imobNome = 'ImobGrowth',
+  String grillNome = 'Growth Restaurante',
+}) {
   var t = texto.trim();
   if (t.isEmpty) return null;
   t = t.replaceFirst(
@@ -171,8 +175,13 @@ _ComandoReconhecido? _analisarComandoRapido(String texto) {
     r'^(?:oi[,!]?\s+)?(?:(?:eu\s+)?(?:quero|preciso|gostaria de)\s+)?(?:(?:criar|cadastrar|adicionar|registrar|novo|nova|cliente)\b)',
     caseSensitive: false,
   ).hasMatch(texto.trim());
+  // O nome salvo da infra (Marca) também vale como comando, além das palavras de sempre.
+  String nomeRegex(String nome) => nome.trim().split(RegExp(r'\s+')).map(RegExp.escape).join(r'\s+');
+  final altImob = imobNome.trim().isEmpty ? '' : '${nomeRegex(imobNome)}|';
+  final altGrill = grillNome.trim().isEmpty ? '' : '${nomeRegex(grillNome)}|';
   final clienteImob = !pedidoDeCliente ? null : RegExp(
-    r'^(?:(?:novo|nova)\s+)?(?:cliente\s+)?(?:imobgrowth|imob|corretor(?:a)?|imobili[aá]ria)\b\s*[:\-]?\s*(.*)$',
+    '^(?:(?:novo|nova)\\s+)?(?:cliente\\s+)?(?:$altImob'
+    r'imobgrowth|imob|corretor(?:a)?|imobili[aá]ria)\b\s*[:\-]?\s*(.*)$',
     caseSensitive: false,
   ).firstMatch(t);
   if (clienteImob != null) {
@@ -180,12 +189,13 @@ _ComandoReconhecido? _analisarComandoRapido(String texto) {
     return _ComandoReconhecido(
       fluxo: 'cliente_imob',
       preset: {if (nome.isNotEmpty) 'nome': nome},
-      mensagemTri: '🏠 Vamos cadastrar este cliente no ImobGrowth:',
+      mensagemTri: '🏠 Vamos cadastrar este cliente no $imobNome:',
     );
   }
 
   final clienteRestaurante = !pedidoDeCliente ? null : RegExp(
-    r'^(?:(?:novo|nova)\s+)?(?:cliente\s+)?(?:growth\s+restaurante|grillflow|restaurante|churrascaria|espetaria|lanchonete|hamburgueria|pizzaria)\b\s*[:\-]?\s*(.*)$',
+    '^(?:(?:novo|nova)\\s+)?(?:cliente\\s+)?(?:$altGrill'
+    r'growth\s+restaurante|grillflow|restaurante|churrascaria|espetaria|lanchonete|hamburgueria|pizzaria)\b\s*[:\-]?\s*(.*)$',
     caseSensitive: false,
   ).firstMatch(t);
   if (clienteRestaurante != null) {
@@ -193,7 +203,7 @@ _ComandoReconhecido? _analisarComandoRapido(String texto) {
     return _ComandoReconhecido(
       fluxo: 'cliente_restaurante',
       preset: {if (nome.isNotEmpty) 'nome': nome},
-      mensagemTri: '🍽️ Vamos cadastrar este restaurante no Growth Restaurante:',
+      mensagemTri: '🍽️ Vamos cadastrar este restaurante no $grillNome:',
     );
   }
 

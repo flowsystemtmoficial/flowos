@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/config/dynamic_config_service.dart' show ecosystemNamesProvider;
 
 import '../data/infra_sector.dart';
 
@@ -136,6 +139,23 @@ class InfraWorkspaceConfig {
     this.hasSitePlans = false,
   });
 
+  /// Mesma infra com outro nome de exibição (o salvo em Marca › Nome da infraestrutura).
+  InfraWorkspaceConfig withLabel(String newLabel) => newLabel == label
+      ? this
+      : InfraWorkspaceConfig(
+          key: key,
+          label: newLabel,
+          accent: accent,
+          nicheHint: nicheHint,
+          sector: sector,
+          icon: icon,
+          screens: screens,
+          brandEcosystem: brandEcosystem,
+          brandAppLabel: brandAppLabel,
+          appKind: appKind,
+          hasSitePlans: hasSitePlans,
+        );
+
   /// Existe um app com operação real por trás da infra (qualquer tipo).
   bool get hasApp => appKind != InfraAppKind.none;
 
@@ -195,18 +215,48 @@ class InfraWorkspaceConfig {
   }
 }
 
+/// Nome de exibição da infra (o salvo em Marca) ou o padrão da config. Assina mudanças.
+String infraDisplayName(WidgetRef ref, InfraWorkspaceConfig cfg) {
+  final eco = cfg.brandEcosystem;
+  final name = eco == null ? null : ref.watch(ecosystemNamesProvider).asData?.value[eco];
+  return name == null || name.isEmpty ? cfg.label : name;
+}
+
 /// Rota de uma tela da infra em exibição: `infraPath(context, 'nichos')`.
 String infraPath(BuildContext context, String sub) => '${InfraWorkspaceScope.of(context).basePath}/$sub';
 
 /// Entrega a [InfraWorkspaceConfig] às telas abaixo. Sem escopo, vale o ImobGrowth.
-class InfraWorkspaceScope extends InheritedWidget {
+/// O `label` entregue já é o nome personalizado da infra (Brand Studio › Marca), quando houver.
+class InfraWorkspaceScope extends ConsumerWidget {
   final InfraWorkspaceConfig config;
+  final Widget child;
 
-  const InfraWorkspaceScope({super.key, required this.config, required super.child});
+  const InfraWorkspaceScope({super.key, required this.config, required this.child});
 
   static InfraWorkspaceConfig of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<InfraWorkspaceScope>()?.config ?? InfraWorkspaceConfig.imobgrowth;
+      context.dependOnInheritedWidgetOfExactType<_InfraScopeInherited>()?.config ?? InfraWorkspaceConfig.imobgrowth;
+
+  /// Lê sem assinar mudanças (initState).
+  static InfraWorkspaceConfig read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_InfraScopeInherited>()?.config ?? InfraWorkspaceConfig.imobgrowth;
 
   @override
-  bool updateShouldNotify(InfraWorkspaceScope old) => old.config.key != config.key;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final eco = config.brandEcosystem;
+    final name = eco == null ? null : ref.watch(ecosystemNamesProvider).asData?.value[eco];
+    return _InfraScopeInherited(
+      config: name == null || name.isEmpty ? config : config.withLabel(name),
+      child: child,
+    );
+  }
+}
+
+class _InfraScopeInherited extends InheritedWidget {
+  final InfraWorkspaceConfig config;
+
+  const _InfraScopeInherited({required this.config, required super.child});
+
+  @override
+  bool updateShouldNotify(_InfraScopeInherited old) =>
+      old.config.key != config.key || old.config.label != config.label;
 }

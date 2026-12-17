@@ -23,7 +23,7 @@ Prioridade do projeto: receita e velocidade de entrega acima de perfeição (ver
 | `scripts/lib/` | Helpers bash do CLI/fluxo `fgaos` (`config.sh` mapeia app → entrypoint/flavor/projeto Vercel; estado local em `~/.config/fgaos`), APKs e Velopack. |
 | `scripts/ai-team/` | CLI A360 (`a360.cmd` na raiz: `status`, `travas`, `vamos`…). Ver `docs/A360-FABRICA.md`. |
 | `docs/` | Docs de negócio e operação. Leia `docs/MONOREPO.md` (CI/deploy) e `docs/PRODUCT-MAP.md` (produtos, rotas). |
-| `infra/` | Configs Firebase / Google Services. |
+| `infra/` | Configs Firebase / Google Services e vínculos Vercel por produto (`infra/vercel/<produto>/`). |
 | `.agents/` | Memória e regras próprias dos agentes (ver "Regras dos agentes" abaixo). |
 
 ## Rodar localmente

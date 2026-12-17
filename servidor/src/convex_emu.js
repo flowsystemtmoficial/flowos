@@ -163,6 +163,8 @@ ensureMindMapsTable().catch((err) => {
     await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS margin_percent NUMERIC DEFAULT 0.0');
     await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS agenda_os_features TEXT');
     await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS grill_os_features TEXT');
+    // Nome de exibição editável (ex.: infras de IA no Triforce). Nulo = usa o nome padrão do app.
+    await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS display_name VARCHAR(120)');
     console.log('[MasterDB] Colunas de cor, finanças e features verificadas na tabela ecosystem_configs.');
   } catch (err) {
     console.error('[MasterDB] Erro ao adicionar colunas de personalização na tabela ecosystem_configs:', err.message);

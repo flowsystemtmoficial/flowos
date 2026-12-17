@@ -9,6 +9,7 @@
 import { alinhamentoPool } from '../db_alinhamento.js';
 import { toConvex } from './convex_emu_core.js';
 import { todayStr, httpError, requireOwner, optionalDate } from './alinhamento_routes.js';
+import { FECHAMENTO_HORA_LIBERACAO, podeFecharDia, sequenciaFechamentos } from './alinhamento_fechamento_regras.js';
 import {
   loadRegistros,
   tarefaOut,
@@ -382,6 +383,14 @@ export const alinhamentoZonaQueries = {
     ]);
     const temHistorico = historicoAnterior.length > 0;
     const diaAnteriorFechado = !temHistorico || fechAnt.length > 0;
+    const hoje = todayStr();
+    const recentes = await q(
+      `SELECT dia::text AS dia FROM aln_fechamentos WHERE owner_email = $1 ORDER BY dia DESC LIMIT 400`,
+      [owner]
+    );
+    const diasFechados = recentes.map((r) => r.dia);
+    const seq = sequenciaFechamentos(diasFechados, hoje);
+    const fechadosSet = new Set(diasFechados);
     return {
       dia: targetDia,
       fechado: fechHoje.length > 0,
@@ -389,6 +398,15 @@ export const alinhamentoZonaQueries = {
       diaAnteriorFechado,
       temHistorico,
       fechamentoOntem: fechAnt[0] ? toConvex(fechAnt[0]) : null,
+      // Regra das 20h: hoje só fecha depois das 20h (America/Sao_Paulo); dias passados sempre.
+      liberadoAgora: podeFecharDia(targetDia, hoje),
+      liberaAs: FECHAMENTO_HORA_LIBERACAO,
+      sequencia: seq.atual,
+      melhorSequencia: seq.melhor,
+      ultimos7: [6, 5, 4, 3, 2, 1, 0].map((n) => {
+        const d = addDaysStr(hoje, -n);
+        return { dia: d, fechado: fechadosSet.has(d) };
+      }),
     };
   },
 
@@ -560,6 +578,13 @@ export const alinhamentoZonaMutations = {
     const owner = await requireOwner(req);
     const today = optionalDate(args?.dia, 'Dia') || todayStr();
     const amanha = addDaysStr(today, 1);
+    if (!podeFecharDia(today, todayStr())) {
+      throw httpError(
+        today > todayStr()
+          ? 'Não é possível fechar um dia futuro.'
+          : `O fechamento de hoje abre às ${FECHAMENTO_HORA_LIBERACAO}h.`
+      );
+    }
     const ids = (Array.isArray(args.vital3Ids) ? args.vital3Ids : []).filter(Boolean);
     const novas = (Array.isArray(args.novas) ? args.novas : []).map(texto).filter(Boolean);
     if (ids.length + novas.length > 3) throw httpError('O Vital 3 de amanhã tem no máximo 3 tarefas.');

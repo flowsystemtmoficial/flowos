@@ -6,7 +6,6 @@ import '../data/alinhamento_repository.dart';
 import '../data/dias.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
-import 'assistente_bot.dart' show abrirAssistente;
 import 'gratidao_screen.dart' show GratidaoDiaChips;
 import 'piramide_screen.dart' show corScore;
 import 'widgets/dias_epico.dart';
@@ -932,10 +931,18 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
                 ),
                 if (DateUtils.isSameDay(d.dia, DateTime.now()))
                   OutlinedButton.icon(
-                    onPressed: () =>
-                        abrirAssistente(context, fluxo: 'fechamento_dia'),
-                    icon: const Icon(Icons.nightlight_round, size: 18),
-                    label: const Text('Fechar o dia com o TRI'),
+                    onPressed: () => context.push('/alinhamento/fechamento'),
+                    icon: Icon(
+                      fechamentoLiberado()
+                          ? Icons.nightlight_round
+                          : Icons.lock_clock_rounded,
+                      size: 18,
+                    ),
+                    label: Text(
+                      fechamentoLiberado()
+                          ? 'Fechar o dia'
+                          : 'Fecha às ${kFechamentoHoraLiberacao}h',
+                    ),
                   ),
               ],
             ),

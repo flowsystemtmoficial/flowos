@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../barberflow/core/config/client_config.dart' as barber_config;
+import 'package:flow_os/features/barberflow/core/config/client_config.dart' as barber_config;
 import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/convex_client.dart';
@@ -9,7 +9,7 @@ import '../../../core/theme/flow_background.dart';
 import '../../../core/widgets/flow_logo.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../fitflow/core/config/client_config.dart' as fitflow_config;
-import '../../../grillflow/core/config/client_config.dart' as grill_config;
+import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});

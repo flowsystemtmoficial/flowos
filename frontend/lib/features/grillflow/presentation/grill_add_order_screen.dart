@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
-import '../../../grillflow/core/config/client_config.dart' as grill_config;
+import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
 import '../core/offline/grill_offline_mappers.dart';
 import 'grill_theme.dart';
 import 'providers/grill_menu_provider.dart';

@@ -5,12 +5,13 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/dynamic_config_service.dart'
-    show appEcosystemLogoUrlProvider, appLogoUrlProvider, ecosystemLogosProvider;
+    show appEcosystemLogoUrlProvider, appLogoUrlProvider, ecosystemLogosProvider, ecosystemNamesProvider;
 import '../../../core/utils/url_helper.dart' show normalizeUrl;
 import '../data/alinhamento_repository.dart';
 import '../data/atendimento_unread.dart';
 import '../data/error_logs_unread.dart';
 import 'alinhamento_theme.dart';
+import 'infra_workspace_config.dart';
 import 'nav_node.dart';
 import 'triforce_search_dialog.dart';
 import 'zona_acao_screen.dart' show abrirCheckinMatinalGlobal;
@@ -543,6 +544,10 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
         ? (ref.watch(ecosystemLogosProvider).asData?.value ?? const {})
         : const <String, String>{};
     final logoUrl = ecosystem != null ? logos[ecosystem] : null;
+    // Só infras de IA são renomeáveis (Brand Studio › Marca).
+    final customName = ecosystem != null && InfraWorkspaceConfig.all.any((c) => c.brandEcosystem == ecosystem)
+        ? ref.watch(ecosystemNamesProvider).asData?.value[ecosystem]
+        : null;
     final fallbackLeading = no.fallbackAsset != null
         ? ClipRRect(
             borderRadius: BorderRadius.circular(4),
@@ -571,7 +576,7 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
       visualDensity: const VisualDensity(vertical: -1),
       leading: leading,
       title: Text(
-        no.label,
+        customName ?? no.label,
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cor),
       ),
       trailing: Icon(

@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart' show Consumer;
 import 'package:flutter/material.dart' show Color, Widget;
 import 'package:go_router/go_router.dart';
 import '../../features/alinhamento/data/visao.dart' show TipoVisao;
@@ -133,6 +134,7 @@ import '../../features/leads/presentation/fga_leads_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_kpis_screen.dart';
 import '../../features/alinhamento/presentation/dias_screen.dart';
 import '../../features/alinhamento/presentation/checkin_matinal_screen.dart';
+import '../../features/alinhamento/presentation/fechamento_dia_screen.dart';
 import '../../features/alinhamento/presentation/gratidao_screen.dart';
 import '../../features/alinhamento/presentation/cardapio_screen.dart';
 import '../../features/alinhamento/presentation/corridas_screen.dart';
@@ -281,12 +283,15 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
             GoRoute(
               path: '$base/tarefas',
               name: name('tarefas'),
-              builder: (context, state) => TriforceAgendaTasksScreen(
-                productName: cfg.label,
-                keywords: cfg.taskKeywords,
-                tag: cfg.taskTag,
-                accentColor: cfg.accent,
-                navIndex: AlnBottomNav.infraIa,
+              builder: (context, state) => Consumer(
+                // Nome salvo em Marca; palavras-chave e tag seguem o padrão para não perder tarefas já ligadas.
+                builder: (context, ref, _) => TriforceAgendaTasksScreen(
+                  productName: infraDisplayName(ref, cfg),
+                  keywords: cfg.taskKeywords,
+                  tag: cfg.taskTag,
+                  accentColor: cfg.accent,
+                  navIndex: AlnBottomNav.infraIa,
+                ),
               ),
             ),
           ],
@@ -302,8 +307,10 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
             GoRoute(
               path: '$base/financeiro',
               name: name('financeiro'),
-              builder: (context, state) =>
-                  TriforcePlatformCostsScreen(platformSlug: cfg.key, platformTitle: cfg.label),
+              builder: (context, state) => Consumer(
+                builder: (context, ref, _) =>
+                    TriforcePlatformCostsScreen(platformSlug: cfg.key, platformTitle: infraDisplayName(ref, cfg)),
+              ),
             ),
           ],
       };
@@ -458,6 +465,14 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     name: 'alinhamento_checkin',
     builder: (context, state) =>
         CheckinMatinalScreen(gate: state.uri.queryParameters['gate'] == '1'),
+  ),
+  GoRoute(
+    path: '/alinhamento/fechamento',
+    name: 'alinhamento_fechamento',
+    builder: (context, state) => FechamentoDiaScreen(
+      gate: state.uri.queryParameters['gate'] == '1',
+      dia: state.uri.queryParameters['dia'],
+    ),
   ),
   GoRoute(
     path: '/alinhamento/dia',
@@ -797,8 +812,7 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/revisar/dia',
     name: 'alinhamento_revisar_dia',
-    builder: (context, state) =>
-        const AssistenteRedirectScreen(fluxo: 'fechamento_dia'),
+    builder: (context, state) => const FechamentoDiaScreen(),
   ),
   GoRoute(
     path: '/alinhamento/revisar/ano',

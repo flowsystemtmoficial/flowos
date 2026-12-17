@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
-import '../../grillflow/core/config/client_config.dart' as grill;
+import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill;
 import 'velopack_api.dart';
 import 'velopack_config.dart';
 import 'velopack_update_dialog.dart';

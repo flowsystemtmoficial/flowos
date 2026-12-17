@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../grillflow/core/config/client_config.dart' as grill_config;
+import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
 
 const kGrillBrasaFallback = Color(0xFFFF4500);
 const kGrillAmbarFallback = Color(0xFFFFB300);

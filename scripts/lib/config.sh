@@ -44,12 +44,12 @@ declare -A APP_VERCEL_PROJECT=(
 )
 
 declare -A APP_VERCEL_FOLDER=(
-  [barber]=".vercel_barberflow"
-  [tracker]=".vercel_tracker"
-  [grillflow]=".vercel_grillflow"
-  [admin]=".vercel_admin"
-  [fitflow]=".vercel_fitflow"
-  [alinhamento]=".vercel_alinhamento"
+  [barber]="infra/vercel/barberflow"
+  [tracker]="infra/vercel/tracker"
+  [grillflow]="infra/vercel/grillflow"
+  [admin]="infra/vercel/admin"
+  [fitflow]="infra/vercel/fitflow"
+  [alinhamento]="infra/vercel/alinhamento"
 )
 
 declare -A APP_WEB_TITLE=(

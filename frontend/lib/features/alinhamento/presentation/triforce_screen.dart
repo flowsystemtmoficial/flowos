@@ -9,7 +9,6 @@ import '../data/triforce.dart';
 import '../data/vida.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
-import 'assistente_bot.dart' show abrirAssistente;
 import 'piramide_screen.dart' show CheckinDiaCard;
 import 'yinyang_screen.dart' show YinYangCard;
 import 'forcas_widgets.dart' show TresForcasCard;
@@ -1281,9 +1280,9 @@ class _BotoesCiclosAcao extends StatelessWidget {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               onPressed: () => abrirFechamentoDiaGuiado(context, p),
-              icon: const Text('⚡', style: TextStyle(fontSize: 16)),
+              icon: Text(fechamentoLiberado() ? '🌙' : '🔒', style: const TextStyle(fontSize: 16)),
               label: Text(
-                'Fechar o Dia (10m)',
+                fechamentoLiberado() ? 'Fechar o Dia' : 'Fecha às ${kFechamentoHoraLiberacao}h',
                 style: alnText(12.5, weight: FontWeight.w900, color: Colors.black),
               ),
             ),
@@ -1312,4 +1311,4 @@ class _BotoesCiclosAcao extends StatelessWidget {
 }
 
 Future<void> abrirFechamentoDiaGuiado(BuildContext context, PainelTriforce p) =>
-    abrirAssistente(context, fluxo: 'fechamento_dia');
+    context.push('/alinhamento/fechamento');

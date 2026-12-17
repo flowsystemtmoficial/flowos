@@ -50,6 +50,8 @@ class MentorRepository {
           'focus': focus,
         }),
       );
+  Future<void> removeMessages(List<String> ids) async =>
+      client.mutation('ai:triforceMentorDeleteMessages', {'ids': ids});
   Future<void> remove(String id) async =>
       client.mutation('ai:triforceMentorDelete', {'sessionId': id});
   Future<void> askResearch(

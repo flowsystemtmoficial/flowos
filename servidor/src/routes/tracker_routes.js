@@ -128,6 +128,7 @@ export const trackerQueries = {
       convexUrl: row?.convex_url || baseUrl,
       googleMapsKey: row?.google_maps_key || envMapsKey || null,
       logoUrl: row?.logo_url ?? null,
+      displayName: row?.display_name ?? null,
       videoUrl: row?.video_url ?? null,
       primaryColor: row?.primary_color ?? null,
       monthlyPrice: row?.monthly_price != null ? parseFloat(row.monthly_price) : null,
@@ -997,12 +998,16 @@ export const trackerMutations = {
   },
 
   'system:updateEcosystemVisuals': async (req, args) => {
-    const { ecosystem, logoUrl, videoUrl, primaryColor, monthlyPrice, setupFee, marginPercent, agendaOsFeatures } = args;
+    const { ecosystem, logoUrl, videoUrl, primaryColor, monthlyPrice, setupFee, marginPercent, agendaOsFeatures, displayName } = args;
+    // displayName só é gravado quando enviado (undefined mantém o atual; vazio limpa e volta ao padrão).
+    const hasDisplayName = displayName !== undefined && displayName !== null;
+    const cleanName = hasDisplayName ? String(displayName).trim().slice(0, 120) || null : null;
     await pool.query(
-      `INSERT INTO ecosystem_configs (ecosystem, logo_url, video_url, primary_color, monthly_price, setup_fee, margin_percent, agenda_os_features, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
-       ON CONFLICT (ecosystem) 
-       DO UPDATE SET logo_url = $2, video_url = $3, primary_color = $4, monthly_price = $5, setup_fee = $6, margin_percent = $7, agenda_os_features = $8, updated_at = NOW()`,
+      `INSERT INTO ecosystem_configs (ecosystem, logo_url, video_url, primary_color, monthly_price, setup_fee, margin_percent, agenda_os_features, display_name, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+       ON CONFLICT (ecosystem)
+       DO UPDATE SET logo_url = $2, video_url = $3, primary_color = $4, monthly_price = $5, setup_fee = $6, margin_percent = $7, agenda_os_features = $8,
+         display_name = CASE WHEN $10::boolean THEN $9 ELSE ecosystem_configs.display_name END, updated_at = NOW()`,
       [
         ecosystem,
         logoUrl || null,
@@ -1011,7 +1016,9 @@ export const trackerMutations = {
         monthlyPrice != null ? parseFloat(monthlyPrice) : 0.0,
         setupFee != null ? parseFloat(setupFee) : 0.0,
         marginPercent != null ? parseFloat(marginPercent) : 0.0,
-        agendaOsFeatures || null
+        agendaOsFeatures || null,
+        cleanName,
+        hasDisplayName,
       ]
     );
     return true;

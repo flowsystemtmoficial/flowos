@@ -6,8 +6,8 @@ import 'core/router/route_bundle_core.dart';
 import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
 import 'core/services/app_error_reporter.dart';
-import 'barberflow/core/config/client_config.dart';
-import 'barberflow/core/config/white_label_session_guard.dart';
+import 'package:flow_os/features/barberflow/core/config/client_config.dart';
+import 'package:flow_os/features/barberflow/core/config/white_label_session_guard.dart';
 import 'app.dart';
 
 void main() {

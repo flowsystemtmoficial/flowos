@@ -127,6 +127,12 @@ servidor/serviceAccountKey.json
 # =========================
 .vercel*/
 .github/workflows/.vercel/
+# Vínculo local da Vercel por produto (infra/vercel/<produto>/); só os já rastreados ficam no Git
+infra/vercel/alinhamento/
+
+# Mídia local fora do repositório
+/arquivos/
+frontend/test_video.mp4
 *.local
 
 # =========================

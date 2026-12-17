@@ -11,13 +11,13 @@ String _slugDoCliente(_R r) {
 }
 
 /// Cadastro de clientes das infras de IA. Único caminho de criação (as telas só listam e gerenciam).
-Map<String, _Fluxo> _fluxosClientes() {
+Map<String, _Fluxo> _fluxosClientes({String imobNome = 'ImobGrowth', String grillNome = 'Growth Restaurante'}) {
   final imob = _Fluxo(
     chave: 'cliente_imob',
     emoji: '🏠',
-    titulo: 'Novo cliente ImobGrowth',
+    titulo: 'Novo cliente $imobNome',
     sub: 'Corretor ou imobiliária',
-    intro: 'Vamos cadastrar um novo cliente do ImobGrowth: ele ganha login no app e um site-catálogo próprio.',
+    intro: 'Vamos cadastrar um novo cliente do $imobNome: ele ganha login no app e um site-catálogo próprio.',
     passos: [
       _Passo('nome', (_) => 'Qual é o nome do corretor ou da imobiliária?', _Tipo.texto, validar: (v, r) => v.trim().length < 2 ? 'Informe o nome.' : null),
       _Passo(
@@ -60,9 +60,9 @@ Map<String, _Fluxo> _fluxosClientes() {
         monthlyFee: parseValor('${r['mensalidade'] ?? ''}') ?? 0,
       );
       return _Resultado(
-        '🏠 Cliente "${r['nome']}" cadastrado no ImobGrowth! Site: ${ImobUrls.catalogBase}/$slug',
+        '🏠 Cliente "${r['nome']}" cadastrado no $imobNome! Site: ${ImobUrls.catalogBase}/$slug',
         rota: clientesLeadsPath(infra: kInfraImob),
-        rotuloRota: 'Ver clientes ImobGrowth',
+        rotuloRota: 'Ver clientes $imobNome',
       );
     },
   );
@@ -71,7 +71,7 @@ Map<String, _Fluxo> _fluxosClientes() {
     chave: 'cliente_restaurante',
     emoji: '🍽️',
     titulo: 'Novo restaurante',
-    sub: 'Cliente Growth Restaurante (GrillFlow)',
+    sub: 'Cliente $grillNome (GrillFlow)',
     intro: 'Vamos cadastrar um novo restaurante no GrillFlow: login do dono e o restaurante.',
     passos: [
       _Passo('nome', (_) => 'Qual é o nome do restaurante?', _Tipo.texto, validar: (v, r) => v.trim().length < 2 ? 'Informe o nome.' : null),
@@ -100,7 +100,7 @@ Map<String, _Fluxo> _fluxosClientes() {
         password: '${r['senha']}',
       );
       return _Resultado(
-        '🍽️ Restaurante "${r['nome']}" cadastrado no Growth Restaurante!',
+        '🍽️ Restaurante "${r['nome']}" cadastrado no $grillNome!',
         rota: clientesLeadsPath(infra: kInfraGrill),
         rotuloRota: 'Ver restaurantes',
       );

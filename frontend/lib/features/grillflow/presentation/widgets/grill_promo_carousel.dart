@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/config/app_config.dart';
-import '../../../../grillflow/core/config/client_config.dart' as grill_config;
+import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
 import '../providers/grill_pdv_provider.dart';
 import '../providers/grill_reports_provider.dart';
 import '../providers/grill_menu_provider.dart';

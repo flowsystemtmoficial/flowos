@@ -26,17 +26,72 @@ String cleanUserPromptText(String raw) {
   return raw;
 }
 
+/// Remove a linha de anexos ("📎 arquivo") acrescentada ao corpo ao enviar.
+String stripAttachmentLine(String body) =>
+    body.replaceFirst(RegExp(r'\n📎 [^\n]*$'), '').trim();
+
 class MentorMessage extends StatelessWidget {
   final MentorRow message;
   final void Function(String prompt)? onSendPrompt;
+  final void Function(MentorRow message, String newText)? onEdit;
   final bool busy;
 
   const MentorMessage({
     super.key,
     required this.message,
     this.onSendPrompt,
+    this.onEdit,
     this.busy = false,
   });
+
+  Future<void> _editAndResend(BuildContext context, String original) async {
+    final controller = TextEditingController(text: stripAttachmentLine(original));
+    final edited = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF16161D),
+        title: Text('Editar mensagem', style: alnText(15, weight: FontWeight.w800)),
+        content: SizedBox(
+          width: 560,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: controller,
+                autofocus: true,
+                minLines: 3,
+                maxLines: 10,
+                maxLength: 3000,
+                style: alnText(14),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Esta mensagem e as respostas seguintes serão apagadas e a conversa continua a partir do texto editado.',
+                style: alnText(11, color: Colors.orangeAccent),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Reenviar'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (edited == null || edited.isEmpty || edited == stripAttachmentLine(original)) {
+      return;
+    }
+    onEdit?.call(message, edited);
+  }
 
   List<({String label, String prompt})> _extractSuggestionButtons(
     String cleanBody,
@@ -172,6 +227,18 @@ class MentorMessage extends StatelessWidget {
                 ),
               ),
             _MentorMarkdownView(text: body),
+            if (user && onEdit != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  tooltip: 'Editar e reenviar',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  icon: const Icon(Icons.edit_outlined, size: 15, color: kAlnTextSec),
+                  onPressed: busy ? null : () => _editAndResend(context, body),
+                ),
+              ),
             if (!user)
               Padding(
                 padding: const EdgeInsets.only(top: 6),

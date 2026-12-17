@@ -44,18 +44,29 @@ const _kPlatformEcosystems = [
   'bioflow',
 ];
 
-final ecosystemLogosProvider = FutureProvider<Map<String, String>>((ref) async {
+/// Logo e nome de exibição de cada ecossistema, lidos de uma única vez.
+final ecosystemBrandsProvider = FutureProvider<({Map<String, String> logos, Map<String, String> names})>((ref) async {
   final client = ref.watch(convexClientProvider);
-  final map = <String, String>{};
+  final logos = <String, String>{};
+  final names = <String, String>{};
   await Future.wait(_kPlatformEcosystems.map((eco) async {
     try {
       final res = await client.query('system:getConfigByEcosystem', {'ecosystem': eco});
       final url = res?['logoUrl']?.toString().trim() ?? '';
-      if (url.isNotEmpty) map[eco] = url;
+      if (url.isNotEmpty) logos[eco] = url;
+      final name = res?['displayName']?.toString().trim() ?? '';
+      if (name.isNotEmpty) names[eco] = name;
     } catch (_) {}
   }));
-  return map;
+  return (logos: logos, names: names);
 });
+
+final ecosystemLogosProvider =
+    FutureProvider<Map<String, String>>((ref) async => (await ref.watch(ecosystemBrandsProvider.future)).logos);
+
+/// Nomes personalizados (Brand Studio › Marca) por ecossistema. Só tem entrada quem foi renomeado.
+final ecosystemNamesProvider =
+    FutureProvider<Map<String, String>>((ref) async => (await ref.watch(ecosystemBrandsProvider.future)).names);
 
 class DynamicConfigService {
   final Ref ref;

@@ -19,12 +19,7 @@ Map<String, _Fluxo> _fluxosDiarios() {
           _Opcao(
             'fechar_agora',
             '🌙 Fechar dia anterior agora (${r['_diaAnteriorBr'] ?? 'ontem'})',
-            'Registrar fechamento de ontem e depois abrir o novo dia',
-          ),
-          const _Opcao(
-            'abrir_mesmo_assim',
-            '⚡ Abrir novo dia mesmo assim',
-            'Exceção: prosseguir sem fechar o dia anterior',
+            'Obrigatório: feche ontem para abrir o novo dia',
           ),
         ],
       ),

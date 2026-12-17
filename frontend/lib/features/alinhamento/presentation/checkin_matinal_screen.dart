@@ -74,12 +74,20 @@ class _CheckinGateState extends ConsumerState<CheckinGate> {
     );
     if (pendente && !dispensado && !_disparado) {
       _disparado = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
         final loc = GoRouterState.of(context).uri.path;
-        if (loc != '/alinhamento/checkin') {
-          context.go('/alinhamento/checkin?gate=1');
+        if (loc == '/alinhamento/checkin' || loc == '/alinhamento/fechamento') {
+          return;
         }
+        // Dia anterior sem fechamento: o Fechamento do Dia vem antes do check-in matinal.
+        final pend = await ref.read(fechamentoPendenteProvider.future);
+        if (!mounted) return;
+        context.go(
+          pend != null
+              ? '/alinhamento/fechamento?gate=1&dia=$pend'
+              : '/alinhamento/checkin?gate=1',
+        );
       });
     }
     return widget.child;
@@ -119,6 +127,12 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
   @override
   void initState() {
     super.initState();
+    // Entradas diretas (drawer, Dias…) também não furam a regra: fechar o dia anterior primeiro.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final pend = await ref.read(fechamentoPendenteProvider.future);
+      if (!mounted || pend == null) return;
+      context.go('/alinhamento/fechamento?gate=1&dia=$pend');
+    });
     _resp.addStatusListener((s) {
       if (s == AnimationStatus.completed && _respirando) {
         setState(() => _ciclos++);

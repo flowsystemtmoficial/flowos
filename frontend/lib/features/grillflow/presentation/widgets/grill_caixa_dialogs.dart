@@ -6,7 +6,7 @@ import '../../../../core/auth/auth_provider.dart';
 import '../../../../core/auth/auth_service.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/widgets/glass_container.dart';
-import '../../../../grillflow/core/config/client_config.dart' as grill_config;
+import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
 import '../providers/grill_caixa_provider.dart';
 import '../providers/grill_pdv_provider.dart';
 import '../../data/models/mesa_model.dart';

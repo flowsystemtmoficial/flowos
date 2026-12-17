@@ -289,6 +289,7 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                     MentorMessage(
                       message: message,
                       onSendPrompt: _send,
+                      onEdit: state.editAndResend,
                       busy: state.busy,
                     ),
                   if (state.busy)

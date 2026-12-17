@@ -1318,6 +1318,62 @@ final checkinStreakProvider = FutureProvider.autoDispose<CheckinStreak>((ref) as
   return client.checkinStreak();
 });
 
+/// Hora (local) a partir da qual o Fechamento do Dia de hoje abre.
+const kFechamentoHoraLiberacao = 20;
+
+/// O fechamento de HOJE já pode ser feito? (dias passados sempre podem)
+bool fechamentoLiberado([DateTime? agora]) =>
+    (agora ?? DateTime.now()).hour >= kFechamentoHoraLiberacao;
+
+/// Status do fechamento de um dia: se o dia anterior está pendente e a sequência de noites fechadas.
+class FechamentoStatus {
+  final String dia;
+  final bool fechado;
+  final String diaAnterior;
+  final bool diaAnteriorFechado;
+  final int sequencia;
+  final int melhorSequencia;
+  final List<({String dia, bool fechado})> ultimos7;
+  const FechamentoStatus({
+    required this.dia,
+    required this.fechado,
+    required this.diaAnterior,
+    required this.diaAnteriorFechado,
+    required this.sequencia,
+    required this.melhorSequencia,
+    required this.ultimos7,
+  });
+
+  factory FechamentoStatus.fromJson(Map<String, dynamic> j) => FechamentoStatus(
+    dia: '${j['dia'] ?? ''}',
+    fechado: j['fechado'] == true,
+    diaAnterior: '${j['diaAnterior'] ?? ''}',
+    diaAnteriorFechado: j['diaAnteriorFechado'] != false,
+    sequencia: (j['sequencia'] as num?)?.toInt() ?? 0,
+    melhorSequencia: (j['melhorSequencia'] as num?)?.toInt() ?? 0,
+    ultimos7: [
+      for (final e in (j['ultimos7'] as List? ?? const []))
+        (dia: '${(e as Map)['dia']}', fechado: e['fechado'] == true),
+    ],
+  );
+}
+
+final fechamentoStatusProvider = FutureProvider.autoDispose.family<FechamentoStatus, String?>((ref, dia) async {
+  final repo = ref.watch(alinhamentoRepositoryProvider);
+  return FechamentoStatus.fromJson(await repo.statusFechamentoDia(dia: dia));
+});
+
+/// Dia (YYYY-MM-DD) anterior que ainda não foi fechado, ou null se está tudo em dia.
+/// Em caso de erro de rede não bloqueia o usuário (retorna null).
+final fechamentoPendenteProvider = FutureProvider.autoDispose<String?>((ref) async {
+  try {
+    final s = await ref.watch(fechamentoStatusProvider(null).future);
+    return s.diaAnteriorFechado ? null : s.diaAnterior;
+  } catch (_) {
+    return null;
+  }
+});
+
 /// Check-ins e pulos de uma semana (7 dias a partir de `inicio`), para a revisão semanal.
 final checkinSemanaProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, inicio) async {
   final repo = ref.watch(alinhamentoRepositoryProvider);

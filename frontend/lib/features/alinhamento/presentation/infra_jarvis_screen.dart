@@ -63,8 +63,7 @@ class _InfraJarvisScreenState extends ConsumerState<InfraJarvisScreen> {
   @override
   void initState() {
     super.initState();
-    _cfg = context.getInheritedWidgetOfExactType<InfraWorkspaceScope>()?.config ??
-        InfraWorkspaceConfig.imobgrowth;
+    _cfg = InfraWorkspaceScope.read(context);
     _controller = MentorController(
       ref.read(mentorRepositoryProvider),
       specialist: infraJarvisSpecialist(_cfg),

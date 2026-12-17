@@ -10,7 +10,7 @@ import '../../../../core/auth/auth_provider.dart';
 import '../../../../core/auth/auth_service.dart';
 import '../../core/grill_access.dart';
 import '../../../../core/utils/url_helper.dart';
-import '../../../../grillflow/core/config/client_config.dart' as grill_config;
+import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
 
 const _kTextSec = Color(0xFFC5C6C7);
 const _kSurface = Color(0xFF1F2833);

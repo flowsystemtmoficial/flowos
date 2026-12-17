@@ -671,23 +671,6 @@ List<NavSecao> triforceNavSecoes({
               ],
             ),
             _plataforma(
-              slug: 'grillflow',
-              label: 'GrillFlow',
-              icon: Icons.restaurant_rounded,
-              cor: const Color(0xFFFF6B00),
-              ecosystem: 'grill_flow',
-              telas: const [
-                _Tela('Preço, Margem e Finanças', Icons.attach_money_rounded,
-                    'financas'),
-                _Tela('Simulador de Contrato', Icons.calculate_rounded,
-                    'simulador-contrato'),
-                _Tela('Ambiente de Teste', Icons.science_rounded,
-                    'ambiente-teste'),
-                _Tela('Branding White Label', Icons.palette_rounded,
-                    'whitelabel'),
-              ],
-            ),
-            _plataforma(
               slug: 'autoflow',
               label: 'AutoFlow',
               icon: Icons.directions_car_filled_rounded,

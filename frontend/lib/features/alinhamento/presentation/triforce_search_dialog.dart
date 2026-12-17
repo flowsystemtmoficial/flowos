@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/config/dynamic_config_service.dart' show ecosystemNamesProvider;
 import 'alinhamento_theme.dart';
+import 'infra_workspace_config.dart';
 
 /// Item de tela pesquisável do ecossistema Triforce.
 class TriforceScreenItem {
@@ -1400,15 +1403,15 @@ Future<void> showTriforceSearchDialog(BuildContext context, {String initialQuery
 }
 
 /// Modal / Command Palette de busca de telas do app Triforce.
-class TriforceScreenSearchDialog extends StatefulWidget {
+class TriforceScreenSearchDialog extends ConsumerStatefulWidget {
   final String initialQuery;
   const TriforceScreenSearchDialog({super.key, this.initialQuery = ''});
 
   @override
-  State<TriforceScreenSearchDialog> createState() => _TriforceScreenSearchDialogState();
+  ConsumerState<TriforceScreenSearchDialog> createState() => _TriforceScreenSearchDialogState();
 }
 
-class _TriforceScreenSearchDialogState extends State<TriforceScreenSearchDialog> {
+class _TriforceScreenSearchDialogState extends ConsumerState<TriforceScreenSearchDialog> {
   static const _recentPrefsKey = 'triforce_recent_routes';
   late final TextEditingController _controller;
   late final FocusNode _focusNode;
@@ -1500,9 +1503,44 @@ class _TriforceScreenSearchDialogState extends State<TriforceScreenSearchDialog>
     return 0;
   }
 
+  /// Catálogo com o nome salvo das infras (Marca › Nome da infraestrutura) no lugar do padrão.
+  /// O nome novo também entra nas palavras-chave; o padrão continua achando a tela.
+  List<TriforceScreenItem> _telasComNomesDasInfras() {
+    final names = ref.watch(ecosystemNamesProvider).asData?.value ?? const <String, String>{};
+    final renames = <(String, String)>[
+      for (final c in InfraWorkspaceConfig.all)
+        if (names[c.brandEcosystem] case final n? when n.isNotEmpty && n != c.label) (c.label, n),
+    ];
+    if (renames.isEmpty) return triforceScreens;
+    return [
+      for (final item in triforceScreens)
+        () {
+          var title = item.title;
+          var desc = item.description;
+          final extra = <String>[];
+          for (final (from, to) in renames) {
+            if (!title.contains(from) && !(desc?.contains(from) ?? false)) continue;
+            title = title.replaceAll(from, to);
+            desc = desc?.replaceAll(from, to);
+            extra.add(to);
+          }
+          if (extra.isEmpty) return item;
+          return TriforceScreenItem(
+            title: title,
+            route: item.route,
+            category: item.category,
+            icon: item.icon,
+            color: item.color,
+            keywords: [...item.keywords, ...extra],
+            description: desc,
+          );
+        }(),
+    ];
+  }
+
   List<TriforceScreenItem> _filtrarTelas() {
     final query = _normalizar(_controller.text.trim());
-    final byCategory = triforceScreens.where((item) =>
+    final byCategory = _telasComNomesDasInfras().where((item) =>
         _filtroCategoria == 'Todas' || item.category == _filtroCategoria);
 
     if (query.isEmpty) {

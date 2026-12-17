@@ -344,6 +344,37 @@ class MentorController extends ChangeNotifier {
     }
   }
 
+  /// Edita uma pergunta enviada: apaga ela e tudo que veio depois (do papel ativo)
+  /// e reenvia o texto corrigido.
+  Future<void> editAndResend(MentorRow message, String newText) async {
+    if (busy || !enabled) return;
+    final text = newText.trim();
+    final index = messages.indexWhere((m) => identical(m, message));
+    if (text.isEmpty || text.length > 3000 || index < 0) return;
+    final ids = [
+      for (final m in messages.sublist(index))
+        if (m['id'] != null) '${m['id']}',
+    ];
+    if (ids.isNotEmpty) {
+      busy = true;
+      error = null;
+      emit();
+      try {
+        await repository.removeMessages(ids);
+        final res = await repository.messages(sessionId ?? 'supremo');
+        setMessages(res);
+      } catch (e) {
+        error = '$e'.replaceFirst('Exception: ', '');
+        busy = false;
+        emit();
+        return;
+      }
+      busy = false;
+      emit();
+    }
+    await ask(text);
+  }
+
   Future<void> clearChat() async {
     if (busy) return;
     busy = true;

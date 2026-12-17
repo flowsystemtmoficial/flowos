@@ -37,5 +37,13 @@ export const createMentorStorage = (db, { onBeforeMessages } = {}) => {
         if ((await db.query("SELECT 1 FROM tri_mentor_requests WHERE owner_email=$1 AND status='pending' AND created_at>now()-interval '2 minutes' LIMIT 1", [owner])).rowCount) throw new Error('Aguarde a resposta em andamento antes de limpar.');
         await db.query('DELETE FROM tri_mentor_sessions WHERE owner_email=$1', [owner]); return { success: true };
     };
-    return { ready, session, masterSession, sessions, create, messages, remove };
+    // Apaga mensagens específicas (edição de pergunta: remove a pergunta antiga e tudo que veio depois dela).
+    const removeMessages = async (owner, args = {}) => {
+        const ids = [...new Set((Array.isArray(args.ids) ? args.ids : []).map(String))];
+        if (!ids.length || ids.length > 500 || ids.some(id => !/^\d{1,18}$/.test(id))) throw new Error('Mensagens inválidas.');
+        if ((await db.query("SELECT 1 FROM tri_mentor_requests WHERE owner_email=$1 AND status='pending' AND created_at>now()-interval '2 minutes' LIMIT 1", [owner])).rowCount) throw new Error('Aguarde a resposta em andamento antes de editar.');
+        const res = await db.query('DELETE FROM tri_mentor_messages WHERE owner_email=$1 AND id=ANY($2::bigint[])', [owner, ids]);
+        return { success: true, deleted: res.rowCount };
+    };
+    return { ready, session, masterSession, sessions, create, messages, remove, removeMessages };
 };

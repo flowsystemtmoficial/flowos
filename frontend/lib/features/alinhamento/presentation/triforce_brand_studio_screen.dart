@@ -17,6 +17,7 @@ import '../data/brand_visual_prompts.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
+import 'infra_workspace_config.dart';
 
 const Color _brCard = Color(0xFF101218);
 const Color _brCyan = Color(0xFF00E5FF);
@@ -153,6 +154,7 @@ class _TriforceBrandStudioScreenState
     extends ConsumerState<TriforceBrandStudioScreen> {
   late String _selectedEcosystem;
 
+  final _nameCtrl = TextEditingController();
   final _logoCtrl = TextEditingController();
   final _videoCtrl = TextEditingController();
   final _colorCtrl = TextEditingController();
@@ -179,6 +181,7 @@ class _TriforceBrandStudioScreenState
 
   @override
   void dispose() {
+    _nameCtrl.dispose();
     _logoCtrl.dispose();
     _videoCtrl.dispose();
     _colorCtrl.dispose();
@@ -197,6 +200,9 @@ class _TriforceBrandStudioScreenState
     }
     if (mounted) setState(() {});
   }
+
+  /// Infras de IA (ImobGrowth, Growth Restaurante) podem ser renomeadas aqui; o menu lateral usa o nome salvo.
+  bool get _canRename => widget.lockEcosystem && InfraWorkspaceConfig.all.any((c) => c.brandEcosystem == _selectedEcosystem);
 
   _AppBrandTarget get _currentTarget => _kBrandTargets.firstWhere(
         (t) => t.ecosystem == _selectedEcosystem,
@@ -256,6 +262,7 @@ class _TriforceBrandStudioScreenState
       _setupFee = (res?['setupFee'] as num?)?.toDouble() ?? 0.0;
 
       if (!mounted) return;
+      _nameCtrl.text = (res?['displayName']?.toString() ?? '').trim();
       _logoCtrl.text = logo;
       _videoCtrl.text = video;
       _colorCtrl.text = color.isNotEmpty ? color : _currentTarget.defaultHex;
@@ -329,8 +336,10 @@ class _TriforceBrandStudioScreenState
         'primaryColor': primaryColor,
         'monthlyPrice': _monthlyPrice,
         'setupFee': _setupFee,
+        if (_canRename) 'displayName': _nameCtrl.text.trim(),
       });
-      ref.invalidate(ecosystemLogosProvider);
+      // Menu lateral (logo + nome) relê a config assim que salva.
+      ref.invalidate(ecosystemBrandsProvider);
 
       final currentFlavor = ref.read(appConfigProvider).flavor;
       final currentEco = switch (currentFlavor) {
@@ -600,6 +609,21 @@ class _TriforceBrandStudioScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_canRename) ...[
+          _studioCard(
+            title: 'Nome da infraestrutura',
+            subtitle: 'Aparece no menu lateral e nas telas da infra. Vazio = nome padrão (${_currentTarget.label}).',
+            icon: Icons.badge_outlined,
+            accent: accent,
+            child: TextField(
+              controller: _nameCtrl,
+              maxLength: 60,
+              style: alnText(12.5),
+              decoration: _inputDec('Nome (${_currentTarget.label})', Icons.edit_rounded, accent),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
         _studioCard(
           title: 'Logotipo & Favicon',
           subtitle: 'Usada na tela de login, cabeçalho e aba do navegador (favicon).',

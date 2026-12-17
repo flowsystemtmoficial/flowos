@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'infra_workspace_config.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -268,9 +269,9 @@ class _ClientesUnificadosViewState extends ConsumerState<ClientesUnificadosView>
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
           children: [
-            if (imob.hasError) _Aviso('ImobGrowth: não foi possível carregar os clientes (${imob.error}).'),
+            if (imob.hasError) _Aviso('${infraDisplayName(ref, InfraWorkspaceConfig.imobgrowth)}: não foi possível carregar os clientes (${imob.error}).'),
             if (grill.hasError)
-              _Aviso('Growth Restaurante: não foi possível carregar os restaurantes. Só o administrador da plataforma tem acesso.'),
+              _Aviso('${infraDisplayName(ref, InfraWorkspaceConfig.growthRestaurante)}: não foi possível carregar os restaurantes. Só o administrador da plataforma tem acesso.'),
             Wrap(spacing: 10, runSpacing: 10, children: [
               _Kpi(icon: Icons.payments_rounded, valor: _brl(mrr), rotulo: 'MRR total (${pagantes.length} pagantes)', cor: _kVerde),
               _Kpi(
@@ -300,8 +301,8 @@ class _ClientesUnificadosViewState extends ConsumerState<ClientesUnificadosView>
                 child: _StackBar(
                   vazio: 'Sem receita recorrente ainda.',
                   fatias: [
-                    ('ImobGrowth', mrrImob, kImobCor, _brl(mrrImob)),
-                    ('Growth Restaurante', mrrGrill, kGrillCor, _brl(mrrGrill)),
+                    (infraDisplayName(ref, InfraWorkspaceConfig.imobgrowth), mrrImob, kImobCor, _brl(mrrImob)),
+                    (infraDisplayName(ref, InfraWorkspaceConfig.growthRestaurante), mrrGrill, kGrillCor, _brl(mrrGrill)),
                   ],
                 ),
               );

@@ -117,7 +117,7 @@ class TriforceClientesLeadsScreen extends ConsumerWidget {
                           onTap: () => ir(novaInfra: 'todas'),
                         ),
                       _InfraChip(
-                        label: 'ImobGrowth',
+                        label: infraDisplayName(ref, InfraWorkspaceConfig.imobgrowth),
                         icon: Icons.real_estate_agent_rounded,
                         cor: kImobCor,
                         contagem: nImob,
@@ -125,7 +125,7 @@ class TriforceClientesLeadsScreen extends ConsumerWidget {
                         onTap: () => ir(novaInfra: kInfraImob),
                       ),
                       _InfraChip(
-                        label: 'Growth Restaurante',
+                        label: infraDisplayName(ref, InfraWorkspaceConfig.growthRestaurante),
                         icon: Icons.restaurant_rounded,
                         cor: kGrillCor,
                         contagem: nGrill,

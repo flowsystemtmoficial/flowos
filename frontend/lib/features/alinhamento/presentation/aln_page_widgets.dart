@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/config/dynamic_config_service.dart'
-    show appEcosystemLogoUrlProvider, appLogoUrlProvider, ecosystemLogosProvider;
+    show appEcosystemLogoUrlProvider, appLogoUrlProvider, ecosystemLogosProvider, ecosystemNamesProvider;
 import '../../../core/utils/url_helper.dart' show normalizeUrl;
 import '../data/atendimento_unread.dart';
 import '../data/error_logs_unread.dart';
@@ -780,6 +780,30 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
   /// Grupos abertos das infras geradas por config: `<key>` (a infra) e `<key>:infra` (as camadas).
   final Set<String> _infraOpen = {};
 
+  /// Nome da infra no menu: o salvo em Marca (Brand Studio) ou o padrão da config.
+  String _infraName(InfraWorkspaceConfig cfg) {
+    final eco = cfg.brandEcosystem;
+    final name = eco == null ? null : ref.watch(ecosystemNamesProvider).asData?.value[eco];
+    return (name != null && name.isNotEmpty) ? name : cfg.label;
+  }
+
+  /// Logo da infra (Brand Studio) no lugar do ícone; sem logo salva, devolve nulo e vale o ícone.
+  Widget? _infraLogo(InfraWorkspaceConfig cfg) {
+    final eco = cfg.brandEcosystem;
+    final url = eco == null ? null : ref.watch(ecosystemLogosProvider).asData?.value[eco];
+    if (url == null || url.isEmpty) return null;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(3),
+      child: BrandLogoImage(
+        url,
+        width: 14,
+        height: 14,
+        fit: BoxFit.contain,
+        errorWidget: Icon(cfg.icon, size: 12, color: kAlnTextSec),
+      ),
+    );
+  }
+
   /// Menu das infras geradas por [InfraWorkspaceConfig.screens]: uma entrada nova na config
   /// aparece aqui sem mexer neste arquivo.
   List<Widget> _generatedInfraRail(BuildContext context, String currentPath) {
@@ -793,8 +817,9 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     return [
       for (final cfg in InfraWorkspaceConfig.generated) ...[
         _AlnSubNavItem(
-          label: cfg.label,
+          label: _infraName(cfg),
           icon: cfg.icon,
+          leading: _infraLogo(cfg),
           trailing: chevron(_infraOpen.contains(cfg.key)),
           isSelected: currentPath.contains('/infra-ia/${cfg.key}') && !_infraOpen.contains(cfg.key),
           onTap: () => toggle(cfg.key),
@@ -3107,8 +3132,9 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
                                     _AlnSubNavItem(
-                                      label: 'ImobGrowth',
+                                      label: _infraName(InfraWorkspaceConfig.imobgrowth),
                                       icon: Icons.real_estate_agent_rounded,
+                                      leading: _infraLogo(InfraWorkspaceConfig.imobgrowth),
                                       trailing: Icon(
                                         _imobgrowthExpanded
                                             ? Icons.keyboard_arrow_down_rounded

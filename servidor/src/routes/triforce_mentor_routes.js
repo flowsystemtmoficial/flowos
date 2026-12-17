@@ -135,6 +135,7 @@ export const mentorQueries = {
 export const mentorMutations = {
     ...memoryMutations,
     'ai:triforceMentorCreate': owned((owner, args) => mentorStorage.create(owner, args)),
+    'ai:triforceMentorDeleteMessages': owned((owner, args) => mentorStorage.removeMessages(owner, args)),
     'ai:triforceMentorDelete': owned((owner, args) => mentorStorage.remove(owner, args)),
 };
 export const mentorActions = {

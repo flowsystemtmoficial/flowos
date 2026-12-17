@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/dynamic_config_service.dart' show ecosystemNamesProvider;
 import '../../../core/network/convex_client.dart';
 import '../../../core/widgets/dictation_button.dart';
 import '../../financeiro/data/categoria_financeira.dart';
@@ -22,6 +23,7 @@ import '../data/company_map.dart';
 import 'business_forms.dart' show parseValor, parsePortas;
 import 'aln_page_widgets.dart' show AlnAvatarUsuario;
 import 'clientes_cadastro.dart';
+import 'infra_workspace_config.dart';
 import 'clientes_unificados_view.dart' show kInfraGrill, kInfraImob;
 import 'triforce_clientes_leads_screen.dart' show clientesLeadsPath;
 import 'alinhamento_theme.dart';
@@ -332,7 +334,10 @@ Map<String, _Fluxo> _montarFluxos(Map<String, dynamic> d) => {
   ..._fluxosBemEstar(d),
   'mapa_mental': _fluxoMapaMental(d),
   ..._fluxosBusiness(d),
-  ..._fluxosClientes(),
+  ..._fluxosClientes(
+    imobNome: '${d['infraImobNome'] ?? InfraWorkspaceConfig.imobgrowth.label}',
+    grillNome: '${d['infraGrillNome'] ?? InfraWorkspaceConfig.growthRestaurante.label}',
+  ),
   ..._fluxosId(d),
 };
 
@@ -418,6 +423,16 @@ Future<void> abrirAssistente(
   String? rota,
 }) {
   final router = GoRouter.of(context);
+  // O Fechamento do Dia é uma tela dedicada (liberada às 20h), não um chat.
+  if (fluxo == 'fechamento_dia') {
+    final dia = preset?['dia'];
+    router.push(
+      dia is String && dia.isNotEmpty
+          ? '/alinhamento/fechamento?gate=1&dia=$dia'
+          : '/alinhamento/fechamento',
+    );
+    return Future.value();
+  }
   final desktop = MediaQuery.sizeOf(context).width >= 800;
   String rotaAtual = rota ?? '';
   if (rotaAtual.isEmpty) {
@@ -723,6 +738,10 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
       ]);
       final d = Map<String, dynamic>.from(results[0] as Map<String, dynamic>);
       d['finCategorias'] = results[1];
+      // Nome salvo das infras (Marca): o Tri fala com o nome atual.
+      final nomes = await ref.read(ecosystemNamesProvider.future).catchError((_) => <String, String>{});
+      d['infraImobNome'] = nomes[InfraWorkspaceConfig.imobgrowth.brandEcosystem] ?? InfraWorkspaceConfig.imobgrowth.label;
+      d['infraGrillNome'] = nomes[InfraWorkspaceConfig.growthRestaurante.brandEcosystem] ?? InfraWorkspaceConfig.growthRestaurante.label;
       if (!mounted) return;
       setState(() => _fluxos = _montarFluxos(d));
       if (widget.fluxoInicial != null &&
@@ -852,6 +871,19 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
     String chave, {
     Map<String, dynamic> preset = const {},
   }) async {
+    if (chave == 'fechamento_dia') {
+      // Chat → tela dedicada do Fechamento do Dia.
+      final dia = preset['dia'];
+      final router = GoRouter.of(context);
+      final nav = Navigator.of(context);
+      if (nav.canPop()) nav.pop();
+      router.push(
+        dia is String && dia.isNotEmpty
+            ? '/alinhamento/fechamento?gate=1&dia=$dia'
+            : '/alinhamento/fechamento',
+      );
+      return;
+    }
     final original = _fluxos![chave]!;
     // Ofertas começam apenas com o nome. O restante do posicionamento fica
     // disponível no editor da oferta, onde pode ser preenchido com calma.
@@ -1887,7 +1919,12 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
       _eu(t);
 
       // 1. Tenta reconhecer comando rápido por NLP (ex.: "gastei 50 almoço", "bebi 3 garrafas", "resisti doce"...)
-      final comando = _analisarComandoRapido(t);
+      final nomesInfra = ref.read(ecosystemNamesProvider).asData?.value ?? const <String, String>{};
+      final comando = _analisarComandoRapido(
+        t,
+        imobNome: nomesInfra[InfraWorkspaceConfig.imobgrowth.brandEcosystem] ?? InfraWorkspaceConfig.imobgrowth.label,
+        grillNome: nomesInfra[InfraWorkspaceConfig.growthRestaurante.brandEcosystem] ?? InfraWorkspaceConfig.growthRestaurante.label,
+      );
       if (comando != null &&
           _fluxos != null &&
           _fluxos!.containsKey(comando.fluxo)) {

@@ -10,7 +10,7 @@ import 'package:flow_os/core/auth/auth_service.dart';
 import 'package:flow_os/core/widgets/flow_header.dart';
 import 'package:flow_os/core/widgets/flow_module_grid_card.dart';
 import 'package:flow_os/core/theme/flow_background.dart';
-import 'package:flow_os/grillflow/core/config/client_config.dart' as grill_config;
+import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
 import '../../dashboard/presentation/agenda_os_plans_provider.dart';
 import '../../grillflow/core/grill_access.dart';
 import '../../grillflow/presentation/grillflow_plans_provider.dart';

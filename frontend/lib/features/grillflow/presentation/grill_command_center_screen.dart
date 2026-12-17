@@ -9,7 +9,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/widgets/flow_command_center_header.dart';
-import '../../../grillflow/core/config/client_config.dart' as grill_config;
+import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
 import '../core/grill_access.dart';
 import 'grillflow_plans_provider.dart';
 import 'grill_theme.dart';
