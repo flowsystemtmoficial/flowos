@@ -1,4 +1,5 @@
 import 'package:flow_os/features/alinhamento/presentation/infra_workspace_config.dart';
+import 'package:flow_os/features/grillflow/data/grill_restaurants.dart';
 import 'package:flow_os/features/alinhamento/presentation/nav_node.dart';
 import 'package:flow_os/features/alinhamento/presentation/triforce_imobgrowth_niche_common.dart';
 import 'package:flutter/material.dart';
@@ -65,5 +66,41 @@ void main() {
       ]),
     );
     expect(rest.every((n) => n.rota!.startsWith('/alinhamento/operacao/infra-ia/growth-restaurante/')), isTrue);
+  });
+
+  test('appKind: restaurante usa o GrillFlow e não herda os blocos do ImobGrowth', () {
+    const imob = InfraWorkspaceConfig.imobgrowth;
+    const rest = InfraWorkspaceConfig.growthRestaurante;
+    expect(imob.hasImobApp, isTrue);
+    expect(imob.hasGrillApp, isFalse);
+    expect(rest.hasApp, isTrue);
+    expect(rest.hasImobApp, isFalse, reason: 'base de imóveis e app→site são só do ImobGrowth');
+    expect(rest.hasGrillApp, isTrue);
+    expect(rest.screens, contains(InfraScreen.clientes));
+  });
+
+  test('menu: Growth Restaurante ganha Clientes (GrillFlow) e o ImobGrowth não', () {
+    final folhas = [for (final s in triforceNavSecoes()) for (final n in s.nos) ...n.folhas()];
+    expect(
+      folhas.where((n) => n.id == 'growth-restaurante-clientes').map((n) => n.rota),
+      ['/alinhamento/operacao/infra-ia/growth-restaurante/clientes'],
+    );
+    expect(folhas.any((n) => n.id == 'imobgrowth-clientes' && n.rota!.contains('growth-restaurante')), isFalse);
+  });
+
+  test('GrillOperation lê o JSON do servidor', () {
+    final op = GrillOperation.fromJson({
+      'resumo': {'restaurantesTotal': 2, 'restaurantesPagantes': 1, 'mrr': 70, 'semVender30d': 1},
+      'restaurantes': [
+        {'slug': 'braga', 'nome': 'Braga', 'pagamento': 'em_dia', 'mensalidade': 70, 'vendas30d': 4, 'receita30d': 400.5},
+        {'slug': 'novo', 'nome': 'Novo', 'appName': 'Novo Grill', 'pagamento': 'teste', 'fiadoEmAberto': {'qtd': 2, 'total': 90}},
+      ],
+    });
+    expect(op.summary.mrr, 70);
+    expect(op.restaurants.first.isPaying, isTrue);
+    expect(op.restaurants.first.revenue30d, 400.5);
+    expect(op.restaurants.last.displayName, 'Novo Grill');
+    expect(op.restaurants.last.isIdle, isTrue);
+    expect(op.restaurants.last.openCreditTotal, 90);
   });
 }

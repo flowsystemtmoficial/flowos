@@ -22,12 +22,13 @@ const alinhamento = () => fakePool([
   ['FROM aln_business_markets m WHERE owner_email=$1 AND system_key', (_s, p) => p[1] === 'growth-restaurante' ? [{ raw: { id: MARKET, name: 'Alimentação e agronegócio', details: { niches_json: '[{"name":"Pizzarias"}]' } } }] : []],
 ]);
 
-test('infra sem app não traz operação ig_* e usa a chave da infra', async () => {
+test('growth-restaurante traz a operação do GrillFlow (sem tabelas ig_*) e usa a chave da infra', async () => {
   const snap = await buildInfraSnapshot({ alinhamento: alinhamento(), guardian: fakePool([]) }, OWNER, 'growth-restaurante');
   assert.equal(snap.infraestrutura.name, 'Growth Restaurante');
   assert.equal(snap.infraestrutura.rotaTriforce, '/alinhamento/operacao/infra-ia/growth-restaurante');
   assert.deepEqual(snap.mercado.details.niches_json, [{ name: 'Pizzarias' }]);
-  assert.equal(snap.operacaoProduto, null);
+  assert.equal(snap.operacaoProduto.resumo.restaurantesTotal, 0);
+  assert.equal(snap.operacaoProduto.clientesWhiteLabel, undefined);
 });
 
 test('chave desconhecida não gera snapshot', async () => {

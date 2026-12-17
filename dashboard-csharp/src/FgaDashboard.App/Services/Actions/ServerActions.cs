@@ -36,6 +36,56 @@ public sealed class ServerActions
         return await ctx.RunProcessAsync("npm", "run dev", _paths.Servidor, markActive: true);
     }
 
+    /// <summary>PDV desktop do GrillFlow (WPF/.NET 8, grillflow-csharp/). Compila e abre o app.</summary>
+    public Task<int> RunGrillPdvAsync(JobContext ctx, string? slug)
+        => RunGrillPdvScriptAsync(ctx, "run", slug, null);
+
+    /// <summary>
+    /// Chama grillflow-csharp/run.ps1 (run | publish | pack | upload) já com o slug, sem menu interativo.
+    /// O script valida o slug e grava OrgSlug/FeedUrl no appsettings.json.
+    /// </summary>
+    public Task<int> RunGrillPdvScriptAsync(JobContext ctx, string action, string? slug, string? version)
+    {
+        if (string.IsNullOrWhiteSpace(slug) || !FitflowClients.IsValidSlug(slug))
+        {
+            ctx.WriteLine("Informe o slug do restaurante (ex.: braga).", isError: true);
+            return Task.FromResult(1);
+        }
+        if (action is "publish" or "pack" && !string.IsNullOrWhiteSpace(version) && !System.Text.RegularExpressions.Regex.IsMatch(version, @"^\d+\.\d+\.\d+$"))
+        {
+            ctx.WriteLine($"Versão inválida '{version}'. Use o formato 1.0.1.", isError: true);
+            return Task.FromResult(1);
+        }
+        if (action == "upload" && !HasGrillUploadToken())
+        {
+            // O login admin é interativo (usuário/senha) e não pode ser digitado aqui: faça uma vez no terminal.
+            ctx.WriteLine("Sem login admin salvo para o upload. Rode uma vez no terminal e informe usuário e senha:", isError: true);
+            ctx.WriteLine($"  cd grillflow-csharp; .\\run.ps1 upload -Slug {slug}", isError: true);
+            return Task.FromResult(1);
+        }
+
+        var script = System.IO.Path.Combine(_paths.GrillflowPdv, "run.ps1");
+        var args = $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" {(action == "run" ? "" : action + " ")}-Slug {slug}";
+        if (action is "publish" or "pack" && !string.IsNullOrWhiteSpace(version)) args += $" -Version {version}";
+        return ctx.RunProcessAsync("powershell", args, _paths.GrillflowPdv, markActive: action == "run");
+    }
+
+    private bool HasGrillUploadToken()
+    {
+        var state = System.IO.Path.Combine(_paths.GrillflowPdv, ".grillflow-csharp-state.json");
+        if (!System.IO.File.Exists(state)) return false;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(state));
+            return doc.RootElement.TryGetProperty("grill_upload_token", out var t)
+                   && t.ValueKind == System.Text.Json.JsonValueKind.String && !string.IsNullOrWhiteSpace(t.GetString());
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
+    public Task<int> TestGrillPdvAsync(JobContext ctx)
+        => ctx.RunProcessAsync("dotnet", "test", _paths.GrillflowPdv);
+
     public async Task<int> CheckVpsHealthAsync(JobContext ctx)
     {
         var url = $"{_vpsApiUrl}/health";

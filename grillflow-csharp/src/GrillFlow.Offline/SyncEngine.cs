@@ -256,7 +256,7 @@ public sealed class SyncEngine
     {
         try
         {
-            var list = await _api.GetMenuItemsAsync(null, ct).ConfigureAwait(false);
+            var list = await _api.GetMenuItemsAsync(ct: ct).ConfigureAwait(false);
             MergeMenuIntoCache(list);
             return list;
         }

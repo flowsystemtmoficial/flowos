@@ -4,46 +4,18 @@
              xmlns:vm="clr-namespace:FgaDashboard.App.ViewModels"
              xmlns:views="clr-namespace:FgaDashboard.App.Views">
     <UserControl.Resources>
-        <DataTemplate x:Key="ProductCard" DataType="{x:Type vm:ModuleListItemVm}">
-            <Button Width="300" Margin="0,0,16,16" Padding="0" Style="{StaticResource ProductCardButton}"
-                    Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                    CommandParameter="{Binding Key}" AutomationProperties.Name="{Binding Label}">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="4" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Border Background="{Binding Accent}" CornerRadius="2" Margin="0,20,0,20" />
-                    <StackPanel Grid.Column="1" Margin="20,18,20,18">
-                        <Grid Margin="0,0,0,12">
-                            <TextBlock Text="{Binding Icon}" FontSize="24" />
-                            <Border HorizontalAlignment="Right" Background="#193EBD99" CornerRadius="5" Padding="8,4"
-                                    Visibility="{Binding HasRunningJob, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="Em execução" Foreground="{StaticResource Accent2Brush}" FontSize="11" />
-                            </Border>
-                        </Grid>
-                        <TextBlock Text="{Binding Label}" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" FontSize="17" />
-                        <TextBlock Text="{Binding Description}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" Height="36" Margin="0,6,0,10" />
-                        <Grid>
-                            <TextBlock Text="Abrir produto  →" Foreground="{Binding Accent}" FontSize="12" FontWeight="SemiBold" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                        Visibility="{Binding LastStatusLabel, Converter={StaticResource NullToVis}}">
-                                <Ellipse Width="6" Height="6" Fill="{Binding LastStatusDot, Converter={StaticResource StatusDotBrush}}" Margin="0,0,5,0" />
-                                <TextBlock Text="{Binding LastStatusLabel}" Foreground="{StaticResource MutedBrush}" FontSize="10.5" />
-                            </StackPanel>
-                        </Grid>
-                    </StackPanel>
-                </Grid>
-            </Button>
-        </DataTemplate>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="32,28,24,40">
         <StackPanel HorizontalAlignment="Stretch">
+            <StackPanel Visibility="{Binding IsMain, Converter={StaticResource BoolToVis}}">
             <Grid Margin="0,0,0,28">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="Seu centro de operação" FontFamily="Bahnschrift" FontSize="32" Foreground="{StaticResource TextBrush}" />
                     <TextBlock Text="Execute os produtos e acompanhe o que está publicado para seus usuários."
                                Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="13" Margin="0,8,24,0" />
-                    <Button Content="Ver versões publicadas ↓" Style="{StaticResource LinkButton}" Foreground="{StaticResource AccentBrush}"
-                            Margin="0,12,0,0" Click="ViewDownloads_Click" FontSize="12" />
+                    <Button Content="Ver versões publicadas →" Style="{StaticResource LinkButton}" Foreground="{StaticResource AccentBrush}"
+                            Margin="0,12,0,0" Command="{Binding OpenSectionCommand}" CommandParameter="publicacoes" FontSize="12" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
                     <Button Style="{StaticResource ActionButton}" Command="{Binding CheckVpsStatusCommand}"
@@ -68,7 +40,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="260" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="Produtos" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0" />
+                <TextBlock Text="Infras" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0" />
                 <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="10,6" Margin="0">
                     <Grid>
                         <TextBox Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
@@ -90,10 +62,88 @@
                     </Grid>
                 </Border>
             </Grid>
-            <ItemsControl ItemsSource="{Binding Modules}" ItemTemplate="{StaticResource ProductCard}">
+            <ItemsControl ItemsSource="{Binding Infras}"
+                          Visibility="{Binding ShowInfraCards, Converter={StaticResource BoolToVis}}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:InfraCardVm}">
+                        <Button Width="300" Margin="0,0,16,16" Padding="0" Style="{StaticResource ProductCardButton}"
+                                Command="{Binding DataContext.OpenInfraCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="4" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Border Background="{Binding Accent}" CornerRadius="2" Margin="0,20,0,20" />
+                                <StackPanel Grid.Column="1" Margin="20,18,20,18">
+                                    <Grid Margin="0,0,0,12">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                        <ItemsControl ItemsSource="{Binding PreviewMembers}" HorizontalAlignment="Left">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type vm:ModuleListItemVm}">
+                                                    <Grid Width="40" Height="40" Margin="0,0,8,0">
+                                                        <Image Source="{Binding LogoPath}" RenderOptions.BitmapScalingMode="HighQuality" Stretch="Uniform"
+                                                               Visibility="{Binding LogoPath, Converter={StaticResource NullToVis}}" />
+                                                        <TextBlock Text="{Binding Icon}" FontSize="24" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                                   Visibility="{Binding LogoPath, Converter={StaticResource NullToVisInverted}}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                            <TextBlock Text="{Binding MoreLabel}" Foreground="{StaticResource MutedBrush}" FontSize="13" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="#193EBD99" CornerRadius="5" Padding="8,4"
+                                                Visibility="{Binding HasRunningJob, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="Em execução" Foreground="{StaticResource Accent2Brush}" FontSize="11" />
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" FontSize="17" />
+                                    <TextBlock Text="{Binding Description}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" Height="36" Margin="0,6,0,10" />
+                                    <Grid>
+                                        <TextBlock Text="Abrir infra  →" Foreground="{Binding Accent}" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding CountLabel}" Foreground="{StaticResource MutedBrush}" FontSize="10.5"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ItemsControl ItemsSource="{Binding Modules}" ItemTemplate="{StaticResource ProductCard}"
+                          Visibility="{Binding ShowSearchResults, Converter={StaticResource BoolToVis}}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             </ItemsControl>
-            <views:PublishedAppsView x:Name="DownloadsPanel" DataContext="{Binding Downloads}" Margin="0,12,16,24" />
+            <TextBlock Text="Painel" Style="{StaticResource SectionTitle}" Visibility="{Binding ShowInfraCards, Converter={StaticResource BoolToVis}}" />
+            <ItemsControl ItemsSource="{Binding SectionCards}" Visibility="{Binding ShowInfraCards, Converter={StaticResource BoolToVis}}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:SectionCardVm}">
+                        <Button Width="300" Margin="0,0,16,16" Padding="0" Style="{StaticResource ProductCardButton}"
+                                Command="{Binding DataContext.OpenSectionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding Key}" AutomationProperties.Name="{Binding Title}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="4" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Border Background="{Binding Accent}" CornerRadius="2" Margin="0,20,0,20" />
+                                <StackPanel Grid.Column="1" Margin="20,18,20,18">
+                                    <TextBlock Text="{Binding Icon}" FontSize="24" Margin="0,0,0,12" />
+                                    <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" FontSize="17" />
+                                    <TextBlock Text="{Binding Description}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" Height="36" Margin="0,6,0,10" />
+                                    <TextBlock Text="Abrir  →" Foreground="{Binding Accent}" FontSize="12" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            </StackPanel>
+            <StackPanel Visibility="{Binding IsPublicacoes, Converter={StaticResource BoolToVis}}">
+            <Button Content="← Início" Style="{StaticResource LinkButton}" Command="{Binding GoMainCommand}"
+                    Margin="0,0,0,12" FontSize="12.5" />
+            <views:PublishedAppsView DataContext="{Binding Downloads}" Margin="0,0,16,24" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding IsAtividade, Converter={StaticResource BoolToVis}}">
+            <Button Content="← Início" Style="{StaticResource LinkButton}" Command="{Binding GoMainCommand}"
+                    Margin="0,0,0,12" FontSize="12.5" />
             <Border Padding="20" Margin="0,0,16,24">
                 <Border.Style>
                     <Style TargetType="Border" BasedOn="{StaticResource CardBorder}">
@@ -141,12 +191,17 @@
                     </ItemsControl>
                 </StackPanel>
             </Border>
+            </StackPanel>
+            <StackPanel Visibility="{Binding IsFerramentas, Converter={StaticResource BoolToVis}}">
+            <Button Content="← Início" Style="{StaticResource LinkButton}" Command="{Binding GoMainCommand}"
+                    Margin="0,0,0,12" FontSize="12.5" />
             <TextBlock Text="Ambiente e ferramentas" Style="{StaticResource SectionTitle}" />
             <ItemsControl ItemsSource="{Binding Tools}" ItemTemplate="{StaticResource ProductCard}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             </ItemsControl>
             <TextBlock Text="Backend em produção: as publicações são feitas pelo fluxo automático do projeto."
                        Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,8,16,0" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

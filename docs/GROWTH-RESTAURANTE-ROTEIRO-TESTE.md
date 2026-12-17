@@ -48,8 +48,10 @@ Em cada tela confira: título "Growth Restaurante · …", cor laranja, **nenhum
 | Mecanismo / Oferta | Prompt sem texto imobiliário |
 | Precificação | "Quanto o dono de restaurante paga"; capítulos 1 a 5; **sem** capítulo 6 "Planos do site"; dica da métrica: "pedidos feitos pelo WhatsApp…" |
 | Infraestrutura (5 camadas) | Título "Growth Restaurante · Dados" etc.; **sem** base de imóveis, memória, integração app→site, nem botão de sugestões; adicionar item/módulo funciona |
+| Clientes (GrillFlow) | Lista os restaurantes (orgs GrillFlow do banco local) com plano, pagamento (Em dia/Teste/Atrasado/Expirado), vendas 30 dias e última venda. Só o admin da plataforma enxerga; outro usuário vê a mensagem de acesso restrito. MRR soma só "Em dia" |
+| Jarvis | Raio-X cita restaurantes, MRR e quem está sem vender (vem de `operacaoProduto`, não inventa números) |
 | Banco de Módulos | Abre a tela global (os módulos são compartilhados com o ImobGrowth: esperado) |
-| Relatórios | Só a infra do restaurante; **MRR e "Atrasados" não vêm dos clientes do ImobGrowth** |
+| Relatórios | Só a infra do restaurante; MRR, "Atrasados" e vendas dos clientes vêm dos restaurantes GrillFlow, **nunca dos clientes do ImobGrowth** |
 | Tarefas | Título "Growth Restaurante"; aparece tarefa com tag `#growthrestaurante` ou em plano com "growth restaurante" no título |
 | Financeiro | Lançar custo de teste; aparece só neste produto; não aparece em ImobGrowth |
 
@@ -75,7 +77,9 @@ Abrir cada item do menu ImobGrowth (Mercado, Nichos, Dores, Persona, Marca, Ofer
 - Sem app próprio: Versões, Logs de Erros e Sites ficam fora do menu.
 - Cor interna das telas de nicho ainda é o azul do ImobGrowth em alguns pontos.
 - Banco de Módulos é global.
-- Jarvis (contexto do mentor) ainda não conhece o Growth Restaurante.
+- MRR do restaurante = soma do plano (`grill_plans.js`, hoje R$ 70 Básico) dos donos com fatura `grillflow:*` paga e acesso válido. Trial e expirados ficam fora. Regra a validar com o primeiro cliente real.
+- A tela Clientes é só leitura: criar/remover restaurante continua no FGA Admin.
+- `grill:createOrganization/removeOrganization/createUser/listOrganizations` agora exigem admin da plataforma (`admin` ou `flowos_admin`). O FGA Admin precisa estar logado com esse papel.
 
 ## 7. Antes de publicar
 

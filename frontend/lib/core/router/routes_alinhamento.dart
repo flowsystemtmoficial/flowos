@@ -159,6 +159,7 @@ import '../../features/dashboard/presentation/flowos_mindmaps_screen.dart';
 import '../../features/dashboard/presentation/flowos_mindmap_editor_screen.dart';
 import '../../features/dashboard/presentation/mindmap_api.dart';
 import '../../features/alinhamento/presentation/infra_jarvis_screen.dart';
+import '../../features/alinhamento/presentation/infra_grill_clients_screen.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -288,6 +289,20 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
                 accentColor: cfg.accent,
                 navIndex: AlnBottomNav.infraIa,
               ),
+            ),
+          ],
+        InfraScreen.clientes => [
+            GoRoute(
+              path: '$base/clientes',
+              name: name('clientes'),
+              builder: (context, state) => host(const InfraGrillClientsScreen()),
+            ),
+          ],
+        InfraScreen.usuarios => [
+            GoRoute(
+              path: '$base/usuarios',
+              name: name('usuarios'),
+              builder: (context, state) => host(const TriforcePlatformUsersScreen(platformSlug: 'grillflow')),
             ),
           ],
         InfraScreen.financeiro => [
@@ -1454,8 +1469,9 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/plataformas/grillflow/usuarios',
     name: 'alinhamento_operacao_grillflow_usuarios',
-    builder: (context, state) =>
-        const TriforcePlatformUsersScreen(platformSlug: 'grillflow'),
+    // Os usuários do GrillFlow moraram em Plataformas; agora ficam na infra Growth Restaurante.
+    redirect: (context, state) =>
+        '${InfraWorkspaceConfig.growthRestaurante.basePath}/usuarios',
   ),
   GoRoute(
     path: '/alinhamento/operacao/plataformas/autoflow/usuarios',

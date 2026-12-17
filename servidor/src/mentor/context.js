@@ -85,7 +85,7 @@ export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance =
         qSafe(barb, 'SELECT COUNT(*)::int AS total,COUNT(*) FILTER (WHERE date>=CURRENT_DATE::text)::int AS futuros FROM appointments', []),
         qSafe(grill, 'SELECT id,name,slug,created_at::text AS created_at FROM organizations ORDER BY created_at DESC LIMIT 25', []),
         qSafe(grill, "SELECT COUNT(*)::int AS vendas_30d,COALESCE(SUM(total),0)::float8 AS receita_30d FROM grill_sales WHERE status='closed' AND created_at>=NOW()-INTERVAL '30 days'", []),
-        qSafe(grill, 'SELECT COUNT(*)::int AS total FROM grill_menu_items WHERE active=TRUE', []),
+        qSafe(grill, 'SELECT COUNT(*)::int AS total FROM grill_menu_items WHERE ativo=TRUE', []),
         qSafe(grill, 'SELECT COUNT(*)::int AS total FROM grill_customers WHERE active=TRUE', []),
         qSafe(grill, "SELECT COUNT(*)::int AS qtd,COALESCE(SUM(amount),0)::float8 AS total FROM grill_accounts_receivable WHERE status='open'", []),
         qSafe(auto, 'SELECT id,name,slug,status,created_at::text AS created_at FROM auto_agencies ORDER BY created_at DESC LIMIT 25', []),

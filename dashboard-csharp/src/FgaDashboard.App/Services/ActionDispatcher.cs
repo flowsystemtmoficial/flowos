@@ -51,6 +51,18 @@ public sealed class ActionDispatcher
             };
         }
 
+        if (moduleKey == "grillflow-pdv")
+        {
+            return actionKey switch
+            {
+                "run" => ctx => _server.RunGrillPdvAsync(ctx, slug),
+                // O dashboard guarda a versão no campo "device" (aparece no histórico como "· 1.0.1").
+                "publish" or "pack" or "upload" => ctx => _server.RunGrillPdvScriptAsync(ctx, actionKey, slug, device),
+                "test" => _server.TestGrillPdvAsync,
+                _ => throw new InvalidOperationException($"Ação inválida para o PDV GrillFlow: {actionKey}"),
+            };
+        }
+
         if (moduleKey == "pagina")
         {
             return actionKey switch

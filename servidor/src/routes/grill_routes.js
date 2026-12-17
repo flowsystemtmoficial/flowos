@@ -3,6 +3,8 @@ import { pool } from '../db.js';
 import { toConvex, getGrillUserFromRequest, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
 import { createPixPayment } from '../mercadopago.js';
 import { syncPlatformAccessFromGtInvoice } from '../billing_helpers.js';
+import { GRILL_PLAN_AMOUNT, GRILL_PLAN_ENUM } from '../grill_plans.js';
+import { buildGrillOperation } from '../mentor/grill-operation.js';
 import jwt from 'jsonwebtoken';
 import {
   grillPdvQueries,
@@ -33,15 +35,16 @@ async function upsertGrillGtClient(email, displayName) {
   return result.rows[0].id;
 }
 
-const GRILL_PLAN_AMOUNT = {
-  basic: 70,
-  premium: 99.90,
-};
-
-const GRILL_PLAN_ENUM = {
-  basic: 'GrillOsPlan.pdvOnly',
-  premium: 'GrillOsPlan.allAccess',
-};
+// Guard das ações de plataforma (organizações e usuários de todos os clientes GrillFlow).
+export async function requireGrillPlatformAdmin(req) {
+  const grillUser = await getGrillUserFromRequest(req);
+  if (!grillUser || (grillUser.role !== 'admin' && grillUser.role !== 'flowos_admin')) {
+    const err = new Error('Acesso restrito ao administrador da plataforma.');
+    err.statusCode = 403;
+    throw err;
+  }
+  return grillUser;
+}
 
 async function fetchGrillAuthRow(email) {
   if (!email) return null;
@@ -409,8 +412,15 @@ export const grillQueries = {
   },
 
   'grill:listOrganizations': async (req, args) => {
+    await requireGrillPlatformAdmin(req);
     const { rows } = await grillPool.query('SELECT * FROM organizations ORDER BY created_at DESC');
     return rows.map(mapGrillOrganizationRow);
+  },
+
+  // Restaurantes GrillFlow como clientes do Growth Restaurante (Triforce). Só admin da plataforma.
+  'grill:adminListRestaurants': async (req) => {
+    await requireGrillPlatformAdmin(req);
+    return buildGrillOperation({ grillflow: grillPool, guardian: pool });
   },
 
   'grill:getStrategicData': async (req, args) => {
@@ -1122,6 +1132,7 @@ export const grillMutations = {
   },
 
   'grill:createUser': async (req, args) => {
+    await requireGrillPlatformAdmin(req);
     const { email, organizationSlug, role, firebaseUid } = args;
     const result = await grillPool.query(
       `INSERT INTO grill_users (id, email, firebase_uid, organization_slug, role, created_at, updated_at)
@@ -1134,6 +1145,7 @@ export const grillMutations = {
   },
 
   'grill:createOrganization': async (req, args) => {
+    await requireGrillPlatformAdmin(req);
     const { name, slug } = args;
     const result = await grillPool.query(
       `INSERT INTO organizations (id, name, slug, ecosystem, created_at)
@@ -1146,6 +1158,7 @@ export const grillMutations = {
   },
 
   'grill:removeOrganization': async (req, args) => {
+    await requireGrillPlatformAdmin(req);
     const { id } = args;
     const orgResult = await grillPool.query('DELETE FROM organizations WHERE id = $1 RETURNING slug', [id]);
     if (orgResult.rows.length > 0) {

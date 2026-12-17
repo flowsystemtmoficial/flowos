@@ -45,6 +45,28 @@ public sealed class UiDialogService : IUiDialogService
         return dialog.SelectedDevice;
     }
 
+    public string? AskText(string title, string prompt, string defaultValue = "")
+    {
+        var box = new System.Windows.Controls.TextBox { Text = defaultValue, Margin = new Thickness(0, 8, 0, 14), Padding = new Thickness(6, 4, 6, 4) };
+        var ok = new System.Windows.Controls.Button { Content = "OK", IsDefault = true, Width = 80, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new System.Windows.Controls.Button { Content = "Cancelar", IsCancel = true, Width = 80 };
+        var buttons = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        var panel = new System.Windows.Controls.StackPanel { Margin = new Thickness(18) };
+        panel.Children.Add(new System.Windows.Controls.TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(box);
+        panel.Children.Add(buttons);
+        var dialog = new Window
+        {
+            Title = title, Content = panel, Width = 380, SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = Owner,
+        };
+        ok.Click += (_, _) => dialog.DialogResult = true;
+        dialog.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
+        return dialog.ShowDialog() == true ? box.Text.Trim() : null;
+    }
+
     public bool Confirm(string message)
     {
         var result = Owner is { } owner

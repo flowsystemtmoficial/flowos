@@ -13,7 +13,16 @@ public sealed class AppPaths
     public string Frontend => Path.Combine(RootDir, "frontend");
     public string Pagina => Path.Combine(RootDir, "pagina");
     public string Servidor => Path.Combine(RootDir, "servidor");
+    public string GrillflowPdv => Path.Combine(RootDir, "grillflow-csharp");
     public string DesktopDir { get; }
+
+    /// <summary>Caminho absoluto do logo de um módulo (relativo a frontend/), ou null se não houver arquivo.</summary>
+    public string? ResolveLogo(string? relative)
+    {
+        if (string.IsNullOrWhiteSpace(relative)) return null;
+        var full = Path.Combine(Frontend, relative.Replace('/', Path.DirectorySeparatorChar));
+        return File.Exists(full) ? full : null;
+    }
 
     public AppPaths(IConfiguration config)
     {

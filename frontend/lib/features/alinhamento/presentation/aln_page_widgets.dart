@@ -2671,12 +2671,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                           crossAxisAlignment: CrossAxisAlignment.stretch,
                                           children: [
                                             _AlnSubNavItem(
-                                              label: 'Usuários',
-                                              icon: Icons.people_outline_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/grillflow/usuarios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/grillflow/usuarios'),
-                                            ),
-                                            _AlnSubNavItem(
                                               label: 'Preço, Margem e Finanças',
                                               icon: Icons.attach_money_rounded,
                                               isSelected: currentPath == '/alinhamento/operacao/plataformas/grillflow/financas',

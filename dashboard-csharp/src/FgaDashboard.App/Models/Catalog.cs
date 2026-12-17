@@ -30,6 +30,12 @@ public sealed class ModuleDef
     /// <summary>Texto curto exibido no cartão da home.</summary>
     public string Description { get; init; } = "";
 
+    /// <summary>Logo do produto, relativa a <c>frontend/</c> (mesmos assets dos apps). null = usa só o emoji.</summary>
+    public string? Logo { get; init; }
+
+    /// <summary>Infra (divisão da home) à qual o produto pertence. Ex.: "Growth Restaurante" agrupa o app GrillFlow e o PDV.</summary>
+    public string Infra { get; init; } = InfraGroups.Outros;
+
     /// <summary>Cor de destaque (hex) do cartão do produto.</summary>
     public string Accent { get; init; } = "#9DB7D3";
 
@@ -37,4 +43,34 @@ public sealed class ModuleDef
     public required string[] Resources { get; init; }
 
     public required ActionDef[] Actions { get; init; }
+}
+
+/// <summary>Divisões por infra da home (mesmas infras do Triforce › Infraestruturas de IA). A ordem define a ordem na tela.</summary>
+public static class InfraGroups
+{
+    public const string GrowthRestaurante = "Growth Restaurante";
+    public const string ImobGrowth = "ImobGrowth";
+    public const string Outros = "Outros produtos";
+
+    public static readonly string[] Order = [GrowthRestaurante, ImobGrowth, Outros];
+
+    public static string Description(string infra) => infra switch
+    {
+        GrowthRestaurante => "App GrillFlow e PDV desktop para restaurantes",
+        ImobGrowth => "Apps white-label para corretores e imobiliárias",
+        _ => "Barbearias, GPS, academias, veículos e demais produtos",
+    };
+
+    public static string Accent(string infra) => infra switch
+    {
+        GrowthRestaurante => "#FF6B00",
+        ImobGrowth => "#0EA5E9",
+        _ => "#9DB7D3",
+    };
+
+    public static int IndexOf(string infra)
+    {
+        var i = Array.IndexOf(Order, infra);
+        return i < 0 ? Order.Length : i;
+    }
 }

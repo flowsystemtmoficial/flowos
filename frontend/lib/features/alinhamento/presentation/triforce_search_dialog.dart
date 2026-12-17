@@ -539,8 +539,8 @@ const triforceScreens = <TriforceScreenItem>[
     description: 'Usuários e estabelecimentos do Agenda OS',
   ),
   TriforceScreenItem(
-    title: 'GrillFlow · Usuários',
-    route: '/alinhamento/operacao/plataformas/grillflow/usuarios',
+    title: 'Growth Restaurante · Usuários',
+    route: '/alinhamento/operacao/infra-ia/growth-restaurante/usuarios',
     category: 'Plataformas',
     icon: Icons.restaurant_rounded,
     color: Color(0xFFF97316),

@@ -303,7 +303,7 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
                 items: items,
                 color: _color,
                 // Base viva de imóveis cobre "Histórico" (0) e "Memória do negócio" (2).
-                liveCovered: cfg.hasApp &&
+                liveCovered: cfg.hasImobApp &&
                         widget.layerId == 'dados' &&
                         (ref.watch(imobMarketSummaryProvider).valueOrNull?.total ?? 0) > 0
                     ? const {0, 2}
@@ -311,7 +311,7 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
               ),
               const SizedBox(height: 12),
               _PlanCard(plan: plan, color: _color, onEdit: _saving ? null : () => _editPlan(infra, plan)),
-              if (cfg.hasApp && widget.layerId == 'interface') ...[
+              if (cfg.hasImobApp && widget.layerId == 'interface') ...[
                 const SizedBox(height: 12),
                 _AppToSitesIntegration(infra: infra, data: data),
               ],
@@ -331,7 +331,7 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
                   child: Text('INVENTÁRIO (${items.length})',
                       style: alnText(11.5, weight: FontWeight.w800, color: kAlnTextSec, spacing: 1.2)),
                 ),
-                if (cfg.hasApp && widget.layerId == 'dados')
+                if (cfg.hasImobApp && widget.layerId == 'dados')
                   TextButton.icon(
                     onPressed: _saving ? null : () => _addSuggestions(infra, items),
                     icon: const Icon(Icons.auto_awesome_rounded, size: 16),
@@ -379,7 +379,7 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
                 _BusinessAgents(infra: infra, data: data),
               ],
               if (widget.layerId == 'dados') ...[
-                if (cfg.hasApp) ...[
+                if (cfg.hasImobApp) ...[
                   const SizedBox(height: 12),
                   const ImobPropertyBase(),
                   const SizedBox(height: 12),

@@ -34,8 +34,8 @@ export const GROWTH_RESTAURANTE_INFRA_SEED={
   market:'Alimentação e agronegócio',
   niche:'Restaurantes e bares',
   pains:'Pedido que se perde no WhatsApp; cliente que compra uma vez e não volta; cardápio desatualizado em cada canal.',
-  mechanism:'Infraestrutura de IA white-label que atende no WhatsApp, organiza os pedidos e reativa clientes do restaurante.',
-  offer_definition:'Growth Restaurante: atendimento e vendas por IA no WhatsApp para restaurantes e bares, em assinatura mensal. Oferta e preço a definir.',
+  mechanism:'PDV GrillFlow (mesas, caixa, delivery, cardápio, offline) como app do restaurante, com infraestrutura de IA white-label que atende no WhatsApp, organiza os pedidos e reativa clientes.',
+  offer_definition:'Growth Restaurante: PDV GrillFlow (hoje Plano Básico R$ 70/mês) mais atendimento e vendas por IA no WhatsApp para restaurantes e bares, em assinatura mensal. Pacote e preço a definir.',
 };
 export const GROWTH_RESTAURANTE_MARKET_NAME='Alimentação e agronegócio';
 export const GROWTH_RESTAURANTE_SECTOR_STATS=[

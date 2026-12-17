@@ -1,9 +1,10 @@
 import { createBusinessService } from '../business/service.js';
-import { IMOBGROWTH_KEY, SYSTEM_WORKSPACES, isSystemWorkspaceKey } from '../business/system-workspace.js';
+import { IMOBGROWTH_KEY, GROWTH_RESTAURANTE_KEY, SYSTEM_WORKSPACES, isSystemWorkspaceKey } from '../business/system-workspace.js';
+import { buildGrillOperation } from './grill-operation.js';
 
 // Camada "Infraestrutura de IA" do dossiê do Jarvis, para qualquer workspace de `SYSTEM_WORKSPACES`:
 // tudo que as telas Triforce › Infraestruturas de IA › <infra> mostram. A operação real do produto
-// (tabelas ig_*) só existe no ImobGrowth, a única infra com app no ar.
+// (tabelas ig_*) existe no ImobGrowth; no Growth Restaurante o app é o GrillFlow (ver `APP_OPERATION`).
 const qSafe = async (pool, sql, params = []) => pool ? pool.query(sql, params).then(r => r.rows || []).catch(() => []) : [];
 const unwrap = rows => rows.map(r => r.raw ?? r);
 // Campos pesados ou visuais que não ajudam a análise e gastam o orçamento de contexto.
@@ -37,12 +38,11 @@ export const infraRoute = key => `/alinhamento/operacao/infra-ia/${key}`;
 
 export const buildInfraSnapshot = async (pools, owner, key) => {
     if (!isSystemWorkspaceKey(key)) return null;
-    const aln = pools.alinhamento, guard = pools.guardian;
+    const aln = pools.alinhamento;
     const infra = (await qSafe(aln, 'SELECT to_jsonb(i) AS raw FROM aln_business_infrastructures i WHERE owner_email=$1 AND system_key=$2 LIMIT 1', [owner, key]))[0]?.raw || null;
     const market = (await qSafe(aln, 'SELECT to_jsonb(m) AS raw FROM aln_business_markets m WHERE owner_email=$1 AND system_key=$2 LIMIT 1', [owner, key]))[0]?.raw || null;
     const infraId = infra?.id ? String(infra.id) : null;
     const marketId = market?.id ? String(market.id) : null;
-    const hasApp = key === IMOBGROWTH_KEY;
 
     // Linha ligada à infra ou ao mercado, sem depender das colunas exatas de cada tabela.
     const linked = table => (infraId || marketId)
@@ -76,7 +76,7 @@ export const buildInfraSnapshot = async (pools, owner, key) => {
         financeiro: byInfra(business?.finance),
     };
 
-    const operacaoProduto = hasApp ? await buildImobOperation(guard) : null;
+    const operacaoProduto = APP_OPERATION[key] ? await APP_OPERATION[key](pools).catch(() => null) : null;
 
     return slim({
         infraestrutura: infra ? {
@@ -101,7 +101,7 @@ export const buildInfraSnapshot = async (pools, owner, key) => {
 };
 
 // Operação real do ImobGrowth (clientes white-label, imóveis, leads e suporte).
-const buildImobOperation = async guard => {
+const buildImobOperation = async ({ guardian: guard }) => {
     const [tenants, propertiesStats, leadsStats, leads30d, ticketsOpen, planCatalog] = await Promise.all([
         qSafe(guard, `SELECT t.id,t.slug,t.name,t.app_name,t.city,t.creci_state,t.status,t.plan_id,t.plan_name,
             t.monthly_fee::float8 AS monthly_fee,t.setup_fee::float8 AS setup_fee,t.billing_day,t.started_at::text AS started_at,
@@ -140,6 +140,12 @@ const buildImobOperation = async guard => {
         chamadosSuporteAbertos: ticketsOpen,
         catalogoDePlanosDoSite: planCatalog[0] || null,
     };
+};
+
+// Operação do app de cada infra: ImobGrowth (tabelas ig_*) e Growth Restaurante (GrillFlow).
+const APP_OPERATION = {
+    [IMOBGROWTH_KEY]: buildImobOperation,
+    [GROWTH_RESTAURANTE_KEY]: buildGrillOperation,
 };
 
 /** Camadas do dossiê, uma por infra (`triforce:infra_ia_<key>`). `only` limita a uma infra. */

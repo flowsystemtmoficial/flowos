@@ -13,6 +13,9 @@ public interface IUiDialogService
     /// <summary>Confirmação simples (ações "danger") — equivalente ao confirm() do JS.</summary>
     bool Confirm(string message);
 
+    /// <summary>Pede um texto curto (ex.: versão). null = cancelado.</summary>
+    string? AskText(string title, string prompt, string defaultValue = "");
+
     void Alert(string message);
 
     /// <summary>Abre (ou foca, se já aberto) a janela de console ao vivo de um job — index.html:345-408.</summary>

@@ -21,15 +21,19 @@ public partial class FitflowClientDialog : Window
         InitializeComponent();
         _product = product;
         var imob = product == "imobgrowth";
-        _noun = imob ? "clientes" : "academias";
-        Title = imob ? "ImobGrowth — selecionar cliente" : "FitFlow — selecionar academia";
-        Heading.Text = imob ? "Qual cliente deseja rodar?" : "Qual academia deseja rodar?";
+        var grill = product == "grillflow-pdv";
+        _noun = imob ? "clientes" : grill ? "restaurantes" : "academias";
+        Title = imob ? "ImobGrowth — selecionar cliente"
+            : grill ? "GrillFlow PDV — selecionar restaurante" : "FitFlow — selecionar academia";
+        Heading.Text = imob ? "Qual cliente deseja rodar?"
+            : grill ? "Qual restaurante deseja rodar?" : "Qual academia deseja rodar?";
         Hint.Text = imob
             ? "Escolha um cliente cadastrado ou deixe em branco para o app padrão ImobGrowth."
+            : grill ? "Escolha um restaurante ou digite o slug cadastrado (ex.: braga)."
             : "Escolha uma academia ou digite o slug cadastrado.";
         EditBrand.Visibility = imob ? Visibility.Visible : Visibility.Collapsed;
         Clients.ItemsSource = clients;
-        Clients.Text = imob ? "" : "fitflow";
+        Clients.Text = imob ? "" : grill ? "" : "fitflow";
         Loaded += async (_, _) => await LoadBackendAsync(clients, backend);
         Closed += (_, _) => _loading.Cancel();
     }
@@ -39,7 +43,7 @@ public partial class FitflowClientDialog : Window
         BackendStatus.Text = $"Buscando {_noun} no backend...";
         try
         {
-            var remoteClients = await backend.LoadAsync(_product, _loading.Token);
+            var remoteClients = await backend.LoadAsync(_product == "grillflow-pdv" ? "grillflow" : _product, _loading.Token);
             if (_loading.IsCancellationRequested) return;
             var selectedSlug = Clients.Text;
             Clients.ItemsSource = remoteClients.Concat(localClients)

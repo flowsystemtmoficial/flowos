@@ -13,12 +13,14 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly IUiDialogService _dialogs;
     private readonly PublishedAppsService _publishedApps;
     private readonly string _vpsApiUrl;
+    private readonly AppPaths _paths;
 
     [ObservableProperty] private object _current = null!;
 
     public ShellViewModel(ProcessJobRunner jobs, HistoryStore history, ActionDispatcher dispatcher, IUiDialogService dialogs,
-        PublishedAppsService publishedApps, IConfiguration config)
+        PublishedAppsService publishedApps, IConfiguration config, AppPaths paths)
     {
+        _paths = paths;
         _vpsApiUrl = (config["Api:VpsApiUrl"] ?? "https://api.fgaos.com.br").TrimEnd('/');
         _jobs = jobs;
         _history = history;
@@ -28,13 +30,18 @@ public sealed partial class ShellViewModel : ObservableObject
         GoHome();
     }
 
-    public void GoHome() => SetCurrent(new HomeViewModel(_jobs, _history, _dialogs, NavigateToModule, _publishedApps, _vpsApiUrl));
+    public void GoHome() => SetCurrent(new HomeViewModel(_jobs, _history, _dialogs, key => NavigateToModule(key), _publishedApps, _vpsApiUrl, _paths, NavigateToInfra));
 
-    private void NavigateToModule(string moduleKey)
+    private void NavigateToInfra(string infra) =>
+        SetCurrent(new InfraViewModel(infra, _jobs, _history, _paths, key => NavigateToModule(key, infra), GoHome));
+
+    /// <summary>Abre o produto; "voltar" retorna à página da infra de onde veio (ou à home, se veio da busca).</summary>
+    private void NavigateToModule(string moduleKey, string? fromInfra = null)
     {
         var module = CatalogService.Find(moduleKey);
         if (module is null) return;
-        SetCurrent(new ProductViewModel(module, _jobs, _history, _dispatcher, _dialogs, GoHome));
+        Action back = fromInfra is null ? GoHome : () => NavigateToInfra(fromInfra);
+        SetCurrent(new ProductViewModel(module, _jobs, _history, _dispatcher, _dialogs, back, _paths));
     }
 
     private void SetCurrent(object next)

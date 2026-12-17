@@ -19,6 +19,7 @@ public sealed class FitflowBackend(HttpClient http, IConfiguration config)
     /// <summary>Ações que pedem o cliente antes de rodar. No ImobGrowth o cliente é opcional (vazio = app padrão).</summary>
     public static bool AsksClient(string moduleKey, string actionKey) =>
         (moduleKey == "fitflow" && actionKey == "run") ||
+        (moduleKey == "grillflow-pdv" && actionKey is "run" or "publish" or "pack" or "upload") ||
         (moduleKey == "imobgrowth" && actionKey is "run" or "apk" or "apk-fast" or "apk-cloud");
 
     public Task<FitflowClient[]> LoadAsync(CancellationToken token) => LoadAsync("fitflow", token);

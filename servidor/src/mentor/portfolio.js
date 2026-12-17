@@ -14,6 +14,7 @@ export const ecosystemPortfolio = () => ({
             oQueFaz: 'PDV completo: mesas e comandas, caixa (abertura, sangria, conferência por forma de pagamento), balcão, delivery, cardápio, equipe, financeiro, retaguarda e impressão térmica. Cliente desktop Windows (WPF) com banco local offline e sincronização, mais app Flutter.',
             preco: 'Plano Básico R$ 70,00/mês, único plano vendido (valor a confirmar no billing).',
             lacunasAConfirmar: ['emissão fiscal NFC-e/SAT', 'TEF/maquininha integrada', 'integração iFood', 'KDS (tela de cozinha)', 'WhatsApp automático'],
+            appDaInfra: 'O GrillFlow é o app/operação da infraestrutura Growth Restaurante: os restaurantes clientes dela são as organizações GrillFlow e a operação real (MRR, pagamento, vendas) vem em "operacaoProduto" da camada da infra.',
             observacao: 'Fiscal (NFC-e) tende a ser o bloqueio de venda para restaurante: confirmar roadmap antes de prometer ao cliente.',
         },
         { nome: 'Agenda OS / BarberFlow', segmento: 'Barbearias', oQueFaz: 'Agenda, serviços e gestão de barbearias (white-label).' },

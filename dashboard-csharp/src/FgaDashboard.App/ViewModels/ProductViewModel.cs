@@ -87,6 +87,9 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
 
     public string Label => _module.Label;
     public string Icon => _module.Icon;
+    public string? LogoPath { get; }
+    /// <summary>Emoji do título só quando não há logo (com logo, a imagem ocupa o lugar).</summary>
+    public string HeaderEmoji => LogoPath is null ? _module.Icon + " " : "";
     public ObservableCollection<ActionItemVm> Actions { get; } = [];
     public ObservableCollection<HistoryItemVm> History { get; } = [];
 
@@ -94,8 +97,9 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
 
     public ProductViewModel(
         ModuleDef module, ProcessJobRunner jobs, HistoryStore history,
-        ActionDispatcher dispatcher, IUiDialogService dialogs, Action goHome)
+        ActionDispatcher dispatcher, IUiDialogService dialogs, Action goHome, AppPaths paths)
     {
+        LogoPath = paths.ResolveLogo(module.Logo);
         _module = module;
         _jobs = jobs;
         _history = history;
@@ -190,6 +194,12 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
             if (slug is null) return;
             if (slug.Length == 0) slug = null; // ImobGrowth: app padrão, sem cliente
         }
+        if (_module.Key == "grillflow-pdv" && action.Key is "publish" or "pack")
+        {
+            // A versão viaja no campo "device" (ver ActionDispatcher) e fica visível no histórico.
+            device = _dialogs.AskText($"{_module.Label} — {action.Label}", $"Versão do app para o restaurante {slug} (ex.: 1.0.1):", "1.0.0");
+            if (device is null) return;
+        }
         if (action.DeviceOptions is { Length: > 0 })
         {
             device = _dialogs.AskDevice(_module.Label, action, slug, _module.Key);
@@ -269,7 +279,7 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
         if (action.Danger && !_dialogs.Confirm($"Rodar de novo: {_module.Label} — {action.Label}?")) return;
         // Repete no mesmo dispositivo da vez anterior (antes sempre caía em "web").
         var slug = item.Entry.Slug;
-        if (_module.Key == "fitflow" && item.Entry.ActionKey == "run" && slug is null)
+        if (_module.Key is "fitflow" or "grillflow-pdv" && item.Entry.ActionKey == "run" && slug is null)
         {
             slug = _dialogs.AskFitflowClient();
             if (slug is null) return;

@@ -6,6 +6,7 @@ import '../data/business.dart';
 import 'triforce_imobgrowth_niche_common.dart' show ImobWorkspaceGate, watchImobGrowthInfra;
 import '../data/business_market.dart';
 import '../data/company_map.dart';
+import 'package:flow_os/features/grillflow/data/grill_restaurants.dart';
 import 'alinhamento_theme.dart';
 import 'infra_workspace_config.dart';
 import 'aln_page_widgets.dart';
@@ -92,9 +93,12 @@ class _ReportsState extends ConsumerState<BusinessReportsScreen> {
 
           // No ImobGrowth, a receita vem dos clientes (mensalidades), não do valor digitado na infra.
           // Só infras com app próprio têm clientes (tenants); o restaurante usa o valor da infra.
-          final tenants = widget.onlyImob && cfg.hasApp ? ref.watch(imobAdminTenantsProvider).valueOrNull : null;
+          final tenants = widget.onlyImob && cfg.hasImobApp ? ref.watch(imobAdminTenantsProvider).valueOrNull : null;
+          // Growth Restaurante: a receita vem dos restaurantes GrillFlow com plano pago em dia.
+          final grill = widget.onlyImob && cfg.hasGrillApp ? ref.watch(grillOperationProvider).valueOrNull : null;
           final paying = tenants?.where((t) => t.isPaying).toList();
-          final mrr = paying?.fold<double>(0, (s, t) => s + t.monthlyFee);
+          final payingCount = grill?.summary.paying ?? paying?.length ?? 0;
+          final mrr = grill?.summary.mrr ?? paying?.fold<double>(0, (s, t) => s + t.monthlyFee);
           final revenue = mrr ?? infras.fold<double>(0, (s, i) => s + i.revenue);
           final margin = mrr == null
               ? infras.fold<double>(0, (s, i) => s + i.margin)
@@ -111,10 +115,27 @@ class _ReportsState extends ConsumerState<BusinessReportsScreen> {
               Wrap(spacing: 10, runSpacing: 10, children: [
                 _Kpi(label: 'Infraestruturas', value: '${infras.length}'),
                 _Kpi(
-                  label: mrr == null ? 'Receita/mês' : 'MRR real (${paying!.length} clientes pagantes)',
+                  label: mrr == null ? 'Receita/mês' : 'MRR real ($payingCount clientes pagantes)',
                   value: _brl(revenue),
                   color: _kBlue,
                 ),
+                if (grill != null) ...[
+                  _Kpi(
+                    label: 'Atrasados',
+                    value: '${grill.summary.late}',
+                    color: const Color(0xFFF87171),
+                  ),
+                  _Kpi(
+                    label: 'Vendas dos clientes (30 dias)',
+                    value: _brl(grill.summary.clientsRevenue30d),
+                    color: _kGreen,
+                  ),
+                  _Kpi(
+                    label: 'Sem vender há 30 dias',
+                    value: '${grill.summary.idle30d}',
+                    color: grill.summary.idle30d == 0 ? Colors.white : const Color(0xFFF59E0B),
+                  ),
+                ],
                 if (tenants != null) ...[
                   _Kpi(
                     label: 'Atrasados',

@@ -2460,7 +2460,9 @@ export const alinhamentoIdentidadeMutations = {
 
   // { tipo: meta|conquista|habilidade|tarefa|item, identityId?, visionId?, ...campos }
   // Criado numa visão: herda o ID da visão (se ela estiver conectada a um).
-  'alinhamento:addRegistro': async (req, args) => {
+  'alinhamento:addRegistro': async (req, rawArgs) => {
+    // Aceita campos na raiz (app) ou dentro de `data` (ações do Jarvis/Mentor).
+    const args = rawArgs?.data && typeof rawArgs.data === 'object' ? { ...rawArgs.data, ...rawArgs, data: undefined } : rawArgs;
     const owner = await requireOwner(req);
     const spec = getSpec(args.tipo);
     const data = normalizeRegistro(args.tipo, spec, args);

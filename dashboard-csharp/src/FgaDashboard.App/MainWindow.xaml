@@ -4,11 +4,14 @@
         xmlns:vm="clr-namespace:FgaDashboard.App.ViewModels"
         xmlns:views="clr-namespace:FgaDashboard.App.Views"
         Title="FlowOS — Centro de operação" Height="900" Width="1140" MinWidth="760" MinHeight="540"
-        FontFamily="Segoe UI" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         Background="{StaticResource BgBrush}">
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:HomeViewModel}">
             <views:HomeView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:InfraViewModel}">
+            <views:InfraView />
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:ProductViewModel}">
             <views:ProductView />

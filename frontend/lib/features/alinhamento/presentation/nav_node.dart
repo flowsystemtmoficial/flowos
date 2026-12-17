@@ -677,7 +677,6 @@ List<NavSecao> triforceNavSecoes({
               cor: const Color(0xFFFF6B00),
               ecosystem: 'grill_flow',
               telas: const [
-                _Tela('Usuários', Icons.people_outline_rounded, 'usuarios'),
                 _Tela('Preço, Margem e Finanças', Icons.attach_money_rounded,
                     'financas'),
                 _Tela('Simulador de Contrato', Icons.calculate_rounded,

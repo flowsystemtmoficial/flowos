@@ -19,6 +19,7 @@ public static class CatalogService
         new ModuleDef
         {
             Key = "barber",
+            Logo = "assets/logos/agendaos/logo-agendaos.png",
             Label = "Agenda OS",
             Icon = "📅",
             Description = "Agendamentos e gestão de barbearias",
@@ -39,6 +40,7 @@ public static class CatalogService
         new ModuleDef
         {
             Key = "tracker",
+            Logo = "assets/logos/sentinelagps/icon_tracker_final.png",
             Label = "SentinelaGPS",
             Icon = "🛰️",
             Description = "Rastreamento e gestão de veículos",
@@ -59,6 +61,8 @@ public static class CatalogService
         new ModuleDef
         {
             Key = "grillflow",
+            Logo = "assets/logos/grillflow/grillflow.png",
+            Infra = InfraGroups.GrowthRestaurante,
             Label = "GrillFlow",
             Icon = "🍔",
             Description = "Pedidos, mesas e operação do restaurante",
@@ -82,7 +86,27 @@ public static class CatalogService
         },
         new ModuleDef
         {
+            Key = "grillflow-pdv",
+            Logo = "assets/logos/grillflow/grillflow.png",
+            Infra = InfraGroups.GrowthRestaurante,
+            Label = "GrillFlow PDV",
+            Icon = "🖨️",
+            Description = "PDV desktop Windows (grillflow-csharp)",
+            Accent = "#F3AD7C",
+            Resources = ["grillflow-pdv"],
+            Actions =
+            [
+                Act("run", "Rodar PDV (escolher restaurante)"),
+                Act("publish", "Gerar pasta portátil (publish)"),
+                Act("pack", "Gerar instalador (Velopack)"),
+                Act("upload", "Enviar update para a API", danger: true),
+                Act("test", "Rodar testes (dotnet test)"),
+            ],
+        },
+        new ModuleDef
+        {
             Key = "admin",
+            Logo = "assets/logos/FGA OS/triforce-pwa-icon.png",
             Label = "FGA Admin",
             Icon = "🏢",
             Description = "Administração do ecossistema FlowOS",
@@ -101,6 +125,7 @@ public static class CatalogService
         new ModuleDef
         {
             Key = "fitflow",
+            Logo = "assets/images/logo-atualizada.png",
             Label = "FitFlow",
             Icon = "🏋️",
             Description = "Academias e aplicativos white-label",
@@ -143,6 +168,7 @@ public static class CatalogService
         new ModuleDef
         {
             Key = "alinhamento",
+            Logo = "assets/logos/FGA OS/triforce-pwa-icon.png",
             Label = "Triforce",
             Icon = "✨",
             Description = "Planejamento e organização pessoal",
@@ -175,6 +201,7 @@ public static class CatalogService
         new ModuleDef
         {
             Key = "imobgrowth",
+            Infra = InfraGroups.ImobGrowth,
             Label = "ImobGrowth",
             Icon = "🏠",
             Description = "Apps white-label para corretores (imóveis e leads)",

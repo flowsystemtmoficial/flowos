@@ -81,7 +81,7 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
         knownCapabilities: {
           for (final m in mods) ...m.provides,
           for (final m in mods) ...m.needs,
-          if (cfg.hasApp) for (final c in imobCapabilities) c.id,
+          if (cfg.hasImobApp) for (final c in imobCapabilities) c.id,
         }.toList(),
       ),
     );

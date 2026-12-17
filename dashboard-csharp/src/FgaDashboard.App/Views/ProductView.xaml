@@ -13,9 +13,14 @@
             <Button Content="← Todos os produtos" Style="{StaticResource LinkButton}"
                     Command="{Binding GoBackCommand}" Margin="0,0,0,12" FontSize="12.5" />
 
-            <TextBlock FontFamily="Bahnschrift" FontSize="32" Foreground="{StaticResource TextBrush}" Margin="0,8,0,8">
-                <Run Text="{Binding Icon, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Label, Mode=OneWay}" />
-            </TextBlock>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
+                <Image Source="{Binding LogoPath}" Width="44" Height="44" Margin="0,0,14,0" VerticalAlignment="Center"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       Visibility="{Binding LogoPath, Converter={StaticResource NullToVis}}" />
+                <TextBlock FontFamily="Bahnschrift" FontSize="32" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center">
+                    <Run Text="{Binding HeaderEmoji, Mode=OneWay}" /><Run Text="{Binding Label, Mode=OneWay}" />
+                </TextBlock>
+            </StackPanel>
             <TextBlock Text="Inicie o aplicativo, gere uma versão ou publique uma atualização."
                        Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,28" />
             <Border Style="{StaticResource CardBorder}" Padding="22">

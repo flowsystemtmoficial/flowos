@@ -22,7 +22,13 @@ enum InfraScreen {
   precificacao('precificacao', 'Precificação', Icons.price_change_outlined),
   relatorios('relatorios', 'Relatórios', Icons.assignment_outlined),
   tarefas('tarefas', 'Tarefas', Icons.task_alt_rounded),
-  financeiro('financeiro', 'Financeiro', Icons.account_balance_wallet_outlined);
+  financeiro('financeiro', 'Financeiro', Icons.account_balance_wallet_outlined),
+
+  /// Clientes do app da infra (restaurantes GrillFlow). Só para infras com `appKind` próprio e telas geradas.
+  clientes('clientes', 'Clientes', Icons.storefront_rounded),
+
+  /// Usuários (contas) do app da infra (GrillFlow). Mesma tela de gestão de usuários da plataforma.
+  usuarios('usuarios', 'Usuários', Icons.people_outline_rounded);
 
   final String seg;
   final String label;
@@ -60,6 +66,30 @@ const kInfraScreensWithoutApp = <InfraScreen>[
   InfraScreen.financeiro,
 ];
 
+/// As mesmas telas de [kInfraScreensWithoutApp] mais "Clientes": infra cujo app é o GrillFlow.
+const kInfraScreensWithGrillApp = <InfraScreen>[
+  InfraScreen.mercado,
+  InfraScreen.nichos,
+  InfraScreen.dores,
+  InfraScreen.personas,
+  InfraScreen.marca,
+  InfraScreen.oferta,
+  InfraScreen.infraestrutura,
+  InfraScreen.mapaMental,
+  InfraScreen.jarvis,
+  InfraScreen.clientes,
+  InfraScreen.usuarios,
+  InfraScreen.modulos,
+  InfraScreen.precificacao,
+  InfraScreen.relatorios,
+  InfraScreen.tarefas,
+  InfraScreen.financeiro,
+];
+
+/// Qual app sustenta a infra. Decide os widgets que dependem da operação real do produto:
+/// `imob` liga base de imóveis, memória e app→site; `grill` liga os restaurantes (GrillFlow) como clientes.
+enum InfraAppKind { none, imob, grill }
+
 /// Uma "Infraestrutura de IA" do Triforce (Operação › Infraestruturas de IA).
 ///
 /// O servidor garante uma infra + um mercado fixos por [key] (`system_key`, ver
@@ -83,9 +113,9 @@ class InfraWorkspaceConfig {
   /// Nome do app nesse ecossistema ("CorretorLink").
   final String? brandAppLabel;
 
-  /// A infra já tem app/produto no ar com dados vivos (base de imóveis, integração app → site).
-  /// Sem app, as camadas não mostram esses blocos nem as sugestões prontas do produto.
-  final bool hasApp;
+  /// App/produto da infra com dados vivos. `imob`: base de imóveis e integração app → site.
+  /// `grill`: restaurantes GrillFlow como clientes. `none`: sem blocos nem sugestões prontas do produto.
+  final InfraAppKind appKind;
 
   /// A infra publica planos num site-catálogo (`/planos`). Sem site, a seção "Planos do site" some.
   final bool hasSitePlans;
@@ -106,9 +136,18 @@ class InfraWorkspaceConfig {
     this.screens = const [],
     this.brandEcosystem,
     this.brandAppLabel,
-    this.hasApp = false,
+    this.appKind = InfraAppKind.none,
     this.hasSitePlans = false,
   });
+
+  /// Existe um app com operação real por trás da infra (qualquer tipo).
+  bool get hasApp => appKind != InfraAppKind.none;
+
+  /// Blocos exclusivos do ImobGrowth (base de imóveis, memória, app → site, módulos do app).
+  bool get hasImobApp => appKind == InfraAppKind.imob;
+
+  /// O app da infra é o GrillFlow: os clientes são os restaurantes.
+  bool get hasGrillApp => appKind == InfraAppKind.grill;
 
   String get basePath => '/alinhamento/operacao/infra-ia/$key';
 
@@ -133,7 +172,7 @@ class InfraWorkspaceConfig {
     icon: Icons.real_estate_agent_rounded,
     brandEcosystem: 'imobgrowth',
     brandAppLabel: 'ImobGrowth',
-    hasApp: true,
+    appKind: InfraAppKind.imob,
     hasSitePlans: true,
   );
 
@@ -144,7 +183,8 @@ class InfraWorkspaceConfig {
     nicheHint: 'Ex.: Pizzarias com delivery',
     sector: kRestauranteSector,
     icon: Icons.restaurant_rounded,
-    screens: kInfraScreensWithoutApp,
+    screens: kInfraScreensWithGrillApp,
+    appKind: InfraAppKind.grill,
     brandEcosystem: 'growth_restaurante',
     brandAppLabel: 'Growth Restaurante',
   );
