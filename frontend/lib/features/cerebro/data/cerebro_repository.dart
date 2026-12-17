@@ -251,7 +251,7 @@ class CerebroRepository {
 
   Future<Map<String, dynamic>> sincronizarYoutubeFonte(String fonteId, {bool resetChannel = false}) async =>
       Map<String, dynamic>.from(
-        await _client.mutation('cerebro:sincronizarYoutubeFonte', {'fonteId': fonteId, 'resetChannel': resetChannel}) as Map,
+        await _client.mutation('cerebro:sincronizarYoutubeFonte', {'fonteId': fonteId, 'resetChannel': resetChannel}, idempotent: true) as Map,
       );
 
   Future<void> marcarVideoVisto({
@@ -270,7 +270,7 @@ class CerebroRepository {
       });
 
   Future<void> salvarNotasVideo(String id, String notas, {List<String>? prints}) =>
-      _client.mutation('cerebro:salvarNotasVideo', {'id': id, 'notas': notas, 'prints': ?prints});
+      _client.mutation('cerebro:salvarNotasVideo', {'id': id, 'notas': notas, 'prints': ?prints}, idempotent: true);
 
   // ── Cursos ──
 
@@ -335,7 +335,7 @@ class CerebroRepository {
   }
 
   Future<void> excluirPagina(String cadernoId, String id) =>
-      _client.mutation('cerebro:excluirPagina', {'cadernoId': cadernoId, 'id': id});
+      _client.mutation('cerebro:excluirPagina', {'cadernoId': cadernoId, 'id': id});
 }
 
 /// O backend usa o subtipo do Content-Type como extensão do arquivo salvo,

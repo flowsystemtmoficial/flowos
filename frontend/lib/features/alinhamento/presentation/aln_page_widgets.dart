@@ -2392,7 +2392,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                       leading: platformIcon(
                                         'fit_flow',
                                         Icons.fitness_center_rounded,
-                                        fallbackAsset: 'assets/images/logo-atualizada.png',
                                         fallbackColor: const Color(0xFF10B981),
                                       ),
                                       trailing: Icon(
@@ -2464,7 +2463,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                       leading: platformIcon(
                                         'guardian_tracker',
                                         Icons.gps_fixed_rounded,
-                                        fallbackAsset: 'assets/logos/sentinelagps/sentinelagps.png',
                                         fallbackColor: const Color(0xFF00E5FF),
                                       ),
                                       trailing: Icon(
@@ -2566,7 +2564,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                       leading: platformIcon(
                                         'barber_flow',
                                         Icons.content_cut_rounded,
-                                        fallbackAsset: 'assets/logos/agendaos/logo-agendaos.png',
                                         fallbackColor: const Color(0xFF8B5CF6),
                                       ),
                                       trailing: Icon(

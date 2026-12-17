@@ -51,10 +51,6 @@ class FlowLogo extends ConsumerWidget {
   Widget _buildFallbackLogo(AppConfig config, double size) {
     if (config.flavor == Flavor.grillflow) {
       return Icon(Icons.local_fire_department, color: config.primaryColor, size: size);
-    } else if (config.flavor == Flavor.tracker) {
-      return Image.asset('assets/logos/sentinelagps/sentinelagps.png', height: size);
-    } else if (config.flavor == Flavor.flowos) {
-      return Image.asset('assets/logos/FGA OS/Logo_slogan(branco).png', height: size);
     } else if (config.flavor == Flavor.fitflow) {
       return Image.asset('assets/images/logo-atualizada.png', height: size);
     } else if (config.flavor == Flavor.alinhamento) {
@@ -75,7 +71,22 @@ class FlowLogo extends ConsumerWidget {
         ),
       );
     } else {
-      return Image.asset('assets/logos/agendaos/logo-agendaos.png', height: size);
+      // Sem logo da Marca (offline ou ainda carregando): monograma neutro, sem arquivo embutido.
+      final initial = config.appName.trim().isEmpty ? 'F' : config.appName.trim()[0].toUpperCase();
+      return Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: config.primaryColor.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(size * 0.28),
+          border: Border.all(color: config.primaryColor.withValues(alpha: 0.5)),
+        ),
+        child: Text(
+          initial,
+          style: TextStyle(color: config.primaryColor, fontSize: size * 0.5, fontWeight: FontWeight.w800),
+        ),
+      );
     }
   }
 }

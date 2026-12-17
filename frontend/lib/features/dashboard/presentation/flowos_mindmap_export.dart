@@ -13,6 +13,7 @@ import '../../../fitflow/core/utils/file_saver.dart';
 class MindMapOutlineNode {
   final String text;
   final bool bold;
+  final String description;
   final List<String> bullets;
   final List<Map<String, String>> pdfs;
   final String? imageUrl;
@@ -27,6 +28,7 @@ class MindMapOutlineNode {
   MindMapOutlineNode({
     required this.text,
     required this.bold,
+    this.description = '',
     required this.bullets,
     required this.pdfs,
     required this.imageUrl,
@@ -99,6 +101,7 @@ buildMindMapOutline(
     return MindMapOutlineNode(
       text: node['text']?.toString() ?? '',
       bold: node['bold'] == true,
+      description: (node['description']?.toString() ?? '').trim(),
       linkedNodes: rawLinks is List
           ? [
               for (final l in rawLinks)
@@ -150,6 +153,9 @@ String buildMindMapMarkdown(
 
   void writeExtras(MindMapOutlineNode n, String indent) {
     if (n.imageUrl != null) buf.writeln('$indent- ![imagem](${n.imageUrl})');
+    if (n.description.isNotEmpty) {
+      buf.writeln('$indent- 📝 ${_mdEscape(n.description)}');
+    }
     for (final b in n.bullets) {
       buf.writeln('$indent- *${_mdEscape(b)}*');
     }
@@ -262,6 +268,14 @@ Future<Uint8List> buildMindMapPdf({
           ),
         ),
       ),
+      if (n.description.isNotEmpty)
+        pw.Padding(
+          padding: pw.EdgeInsets.only(left: left + 16, top: 1),
+          child: pw.Text(
+            n.description,
+            style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey800),
+          ),
+        ),
       for (final (prefix, items) in [
         ('Ver: ', n.linkedNodes),
         ('Mapa: ', n.linkedMaps),
@@ -317,6 +331,8 @@ Future<Uint8List> buildMindMapPdf({
             root.text,
             style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
           ),
+          if (root.description.isNotEmpty)
+            pw.Text(root.description, style: const pw.TextStyle(fontSize: 10)),
           for (final b in root.bullets)
             pw.Text('– $b', style: const pw.TextStyle(fontSize: 10)),
           for (final p in root.pdfs)

@@ -353,6 +353,24 @@ class _FlowOSFitflowErrorLogsScreenState
     );
   }
 
+  Future<void> _copyAiPrompt(Map<String, dynamic> log) async {
+    final prompt = StringBuffer()
+      ..writeln('Preciso corrigir um erro em produção no FlowOS (monorepo Flutter + Node.js).')
+      ..writeln('Encontre a causa raiz no código, explique em poucas linhas e aplique a correção mínima.')
+      ..writeln()
+      ..writeln('App: ${_sourceLabel(log['sourceApp'])} (${log['appName'] ?? '-'} ${log['appVersion'] ?? ''})')
+      ..writeln('Tipo: ${log['errorType'] ?? '-'} | Ocorrências: ${log['occurrenceCount'] ?? 1}')
+      ..writeln('Rota/tela: ${log['currentRoute'] ?? '-'}')
+      ..writeln('Dispositivo: ${log['platform'] ?? '-'} ${log['osVersion'] ?? ''} ${log['deviceModel'] ?? ''}')
+      ..writeln()
+      ..writeln('Erro:')
+      ..writeln(log['message'])
+      ..writeln()
+      ..writeln('Stack trace:')
+      ..writeln(log['stack'] ?? '(sem stack trace)');
+    await _copyText(prompt.toString(), 'Prompt para IA');
+  }
+
   Future<void> _copyFullDump(Map<String, dynamic> log) async {
     final dump = StringBuffer()
       ..writeln('FlowOS Error #${log['_id']}')
@@ -376,8 +394,12 @@ class _FlowOSFitflowErrorLogsScreenState
   Widget build(BuildContext context) {
     final isWide = MediaQuery.of(context).size.width >= 1020;
 
-    return FlowBackground(
-      child: Scaffold(
+    // Embutida no Triforce: usa o fundo do AlnScaffold (igual às outras páginas).
+    Widget wrapBackground(Widget child) =>
+        widget.embeddedInTriforce ? child : FlowBackground(child: child);
+
+    return wrapBackground(
+      Scaffold(
         backgroundColor: Colors.transparent,
         appBar: widget.embeddedInTriforce
             ? null
@@ -402,17 +424,35 @@ class _FlowOSFitflowErrorLogsScreenState
               isWide ? 24 : 14,
               isWide ? 20 : 12,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildHeader(isWide),
-                const SizedBox(height: 14),
-                _buildKpiStrip(isWide),
-                const SizedBox(height: 14),
-                _buildCommandBar(isWide),
-                const SizedBox(height: 14),
-                Expanded(child: _buildMainContent(isWide)),
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // Em telas baixas a página inteira rola; a lista ganha altura mínima.
+                final mainHeight = constraints.maxHeight < 760
+                    ? 520.0
+                    : null;
+                final main = _buildMainContent(isWide);
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints:
+                        BoxConstraints(minHeight: constraints.maxHeight),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildHeader(isWide),
+                        const SizedBox(height: 14),
+                        _buildKpiStrip(isWide),
+                        const SizedBox(height: 14),
+                        _buildCommandBar(isWide),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          height: mainHeight ?? (constraints.maxHeight - 300).clamp(520.0, 4000.0),
+                          child: main,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -953,6 +993,9 @@ class _FlowOSFitflowErrorLogsScreenState
             onCopyDump: _selectedLogDetail != null
                 ? () => _copyFullDump(_selectedLogDetail!)
                 : null,
+            onCopyAiPrompt: _selectedLogDetail != null
+                ? () => _copyAiPrompt(_selectedLogDetail!)
+                : null,
             onCopyStack: _selectedLogDetail?['stack'] != null
                 ? () => _copyText(
                     _selectedLogDetail!['stack'].toString(), 'Stack trace')
@@ -1159,22 +1202,29 @@ class _ErrorLogTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _TagBadge(
-                    label: typeLabel,
-                    color: isOpen ? _errorAccent : _greenAccent,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _TagBadge(
+                          label: typeLabel,
+                          color: isOpen ? _errorAccent : _greenAccent,
+                        ),
+                        _TagBadge(
+                          label: '${count}x',
+                          color: _amberAccent,
+                        ),
+                        _TagBadge(
+                          label: _sourceLabel(log['sourceApp']),
+                          color: appColor,
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 6),
-                  _TagBadge(
-                    label: '${count}x',
-                    color: _amberAccent,
-                  ),
-                  const SizedBox(width: 6),
-                  _TagBadge(
-                    label: _sourceLabel(log['sourceApp']),
-                    color: appColor,
-                  ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     when,
                     style: GoogleFonts.jetBrainsMono(
@@ -1276,6 +1326,7 @@ class _ErrorInspectorPanel extends StatelessWidget {
   final VoidCallback? onIgnore;
   final VoidCallback? onResolveSimilar;
   final VoidCallback? onCopyDump;
+  final VoidCallback? onCopyAiPrompt;
   final VoidCallback? onCopyStack;
   final VoidCallback? onOpenFullScreen;
 
@@ -1287,6 +1338,7 @@ class _ErrorInspectorPanel extends StatelessWidget {
     this.onIgnore,
     this.onResolveSimilar,
     this.onCopyDump,
+    this.onCopyAiPrompt,
     this.onCopyStack,
     this.onOpenFullScreen,
   });
@@ -1344,7 +1396,10 @@ class _ErrorInspectorPanel extends StatelessWidget {
               bottom: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
             ),
           ),
-          child: Row(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _TagBadge(
                 label: isOpen
@@ -1370,7 +1425,6 @@ class _ErrorInspectorPanel extends StatelessWidget {
                     : '${data['occurrenceCount']} ocorrências',
                 color: _amberAccent,
               ),
-              const Spacer(),
               if (onIgnore != null)
                 IconButton(
                   onPressed: isResolving ? null : onIgnore,
@@ -1384,6 +1438,24 @@ class _ErrorInspectorPanel extends StatelessWidget {
                   tooltip: 'Resolver todos iguais a este',
                   icon: const Icon(Icons.done_all_rounded,
                       color: Colors.white70, size: 18),
+                ),
+              if (onCopyAiPrompt != null)
+                Tooltip(
+                  message: 'Copiar prompt + erro para colar numa IA',
+                  child: TextButton.icon(
+                    onPressed: onCopyAiPrompt,
+                    style: TextButton.styleFrom(
+                      foregroundColor: _purpleAccent,
+                      backgroundColor: _purpleAccent.withValues(alpha: 0.12),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.auto_awesome_rounded, size: 15),
+                    label: Text('Corrigir com IA',
+                        style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
                 ),
               if (onCopyDump != null)
                 IconButton(

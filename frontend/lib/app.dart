@@ -61,7 +61,9 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
       final hasShownVideo = prefs.getBool(prefsKey) ?? false;
       final hasSavedSession =
           (prefs.getString('auth_jwt_token') ?? '').isNotEmpty;
-      if (skipSplashOnWeb || hasShownVideo || hasSavedSession) {
+      // Só o FitFlow tem vídeo de abertura embutido; os demais usam o vídeo de login da Marca.
+      final hasBundledSplash = config.flavor == Flavor.fitflow;
+      if (!hasBundledSplash || skipSplashOnWeb || hasShownVideo || hasSavedSession) {
         _splashVideoFinished = true;
         _shouldShowSplashVideo = false;
       } else {
@@ -70,8 +72,8 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
       _prefsLoaded = true;
     } catch (_) {
       _prefsLoaded = true;
-      _shouldShowSplashVideo = !skipSplashOnWeb;
-      if (skipSplashOnWeb) _splashVideoFinished = true;
+      _shouldShowSplashVideo = config.flavor == Flavor.fitflow && !skipSplashOnWeb;
+      if (!_shouldShowSplashVideo) _splashVideoFinished = true;
     }
 
     try {
@@ -193,11 +195,7 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
           ),
           onGenerateInitialRoutes: _somenteHome(
             SplashVideoScreen(
-              videoPath: config.flavor == Flavor.barber
-                  ? 'assets/videos/abertura-agendaOS.mp4'
-                  : config.flavor == Flavor.fitflow
-                  ? 'assets/images/video_login.mp4'
-                  : 'assets/videos/abertura-sentinelaGPS.mp4',
+              videoPath: 'assets/images/video_login.mp4',
               networkUrl: config.flavor == Flavor.fitflow
                   ? (ref.read(runtimeCtConfigProvider)?.loginVideoUrl ??
                         ref.read(appVideoUrlProvider))

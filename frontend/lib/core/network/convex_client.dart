@@ -45,18 +45,25 @@ class ConvexClient {
   }
 
   Future<dynamic> query(String apiRoute, Map<String, dynamic> args) async {
-    return _sendRequest('/api/query', apiRoute, args);
+    return _sendRequest('/api/query', apiRoute, args, retryNetwork: true);
   }
 
-  Future<dynamic> mutation(String apiRoute, Map<String, dynamic> args) async {
-    return _sendRequest('/api/mutation', apiRoute, args);
+  /// [idempotent]: true só para mutations seguras de repetir (set/sync);
+  /// refaz 1x se a conexão cair antes de haver resposta ("Failed to fetch").
+  Future<dynamic> mutation(String apiRoute, Map<String, dynamic> args, {bool idempotent = false}) async {
+    return _sendRequest('/api/mutation', apiRoute, args, retryNetwork: idempotent);
   }
 
   Future<dynamic> action(String apiRoute, Map<String, dynamic> args) async {
     return _sendRequest('/api/action', apiRoute, args);
   }
 
-  Future<dynamic> _sendRequest(String endpoint, String apiRoute, Map<String, dynamic> args) async {
+  Future<dynamic> _sendRequest(
+    String endpoint,
+    String apiRoute,
+    Map<String, dynamic> args, {
+    bool retryNetwork = false,
+  }) async {
     final uri = Uri.parse('$url$endpoint');
     
     final headers = {
@@ -85,7 +92,17 @@ class ConvexClient {
     });
 
     try {
-      final response = await http.post(uri, headers: headers, body: body);
+      http.Response response;
+      try {
+        response = await http.post(uri, headers: headers, body: body);
+      } on http.ClientException {
+        // "Failed to fetch" (web) = conexão caiu antes de haver resposta
+        // (rede móvel instável, aba retomada). Queries são idempotentes:
+        // uma nova tentativa evita erro falso para o usuário.
+        if (!retryNetwork) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        response = await http.post(uri, headers: headers, body: body);
+      }
 
       AppErrorReporter.instance.addBreadcrumb(
         path: apiRoute,

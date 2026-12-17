@@ -7,6 +7,7 @@ import '../data/alinhamento_repository.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'gratidao_screen.dart' show GratidaoDiaChips;
+import 'widgets/declaracao_ritual.dart';
 
 // Check-in Matinal ☀️ — página dedicada (antes era um diálogo).
 // Fluxo: respirar → intenção → estado → sono → gratidão. Salvar leva ao dia.
@@ -26,8 +27,29 @@ String _hojeApi() {
   return '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
 }
 
-const _meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const _dias = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+const _meses = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
+];
+const _dias = [
+  'segunda',
+  'terça',
+  'quarta',
+  'quinta',
+  'sexta',
+  'sábado',
+  'domingo',
+];
 
 /// Bloqueio diário: envolva o conteúdo do Triforce com este widget. Na primeira vez em
 /// que o app abre no dia e o check-in ainda não foi feito, leva para a página do check-in.
@@ -46,13 +68,18 @@ class _CheckinGateState extends ConsumerState<CheckinGate> {
   Widget build(BuildContext context) {
     final dispensado = ref.watch(checkinGateDispensadoProvider);
     final zona = ref.watch(zonaAcaoProvider);
-    final pendente = zona.maybeWhen(data: (z) => !z.checkinMatinalFeito, orElse: () => false);
+    final pendente = zona.maybeWhen(
+      data: (z) => !z.checkinMatinalFeito,
+      orElse: () => false,
+    );
     if (pendente && !dispensado && !_disparado) {
       _disparado = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final loc = GoRouterState.of(context).uri.path;
-        if (loc != '/alinhamento/checkin') context.go('/alinhamento/checkin?gate=1');
+        if (loc != '/alinhamento/checkin') {
+          context.go('/alinhamento/checkin?gate=1');
+        }
       });
     }
     return widget.child;
@@ -64,16 +91,21 @@ class CheckinMatinalScreen extends ConsumerStatefulWidget {
   const CheckinMatinalScreen({super.key, this.gate = false});
 
   @override
-  ConsumerState<CheckinMatinalScreen> createState() => _CheckinMatinalScreenState();
+  ConsumerState<CheckinMatinalScreen> createState() =>
+      _CheckinMatinalScreenState();
 }
 
-class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> with SingleTickerProviderStateMixin {
+class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
+    with SingleTickerProviderStateMixin {
   final _intencao = TextEditingController();
   final _sentir = TextEditingController();
   final _mindset = TextEditingController();
   final _obsSono = TextEditingController();
   final _gratidaoTexto = TextEditingController();
-  late final AnimationController _resp = AnimationController(vsync: this, duration: const Duration(seconds: 14));
+  late final AnimationController _resp = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 14),
+  );
 
   int _estresse = 3, _ansiedade = 3, _energia = 3, _motivacao = 3;
   bool _tocouEscala = false;
@@ -121,17 +153,47 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
     _tocouEscala = z.checkinMatinalFeito;
   }
 
-  /// Passos mínimos para considerar o check-in válido: intenção + estado mexido.
-  bool get _minimoOk => _intencao.text.trim().length >= 3 && _tocouEscala;
+  static const _totalEtapas = 6;
+  int _etapa = 0;
 
-  double get _progresso {
-    var p = 0;
-    if (_ciclos > 0 || _respirando) p++;
-    if (_intencao.text.trim().isNotEmpty) p++;
-    if (_tocouEscala) p++;
-    if (_dormi != null || _acordei != null) p++;
-    if (_gratidaoTexto.text.trim().isNotEmpty) p++;
-    return p / 5;
+  /// Declarações ativas (Lei da Atração) ainda não recitadas hoje.
+  /// Sem declarações ativas, nada bloqueia (o usuário é convidado a criar).
+  int get _declPendentes {
+    final dados = ref.read(leiAtracaoProvider).value;
+    if (dados == null) return 0;
+    return dados.declaracoes.where((d) => d.ativo && !d.recitadoHoje).length;
+  }
+
+  /// Passos mínimos: declaração recitada + intenção + estado mexido.
+  bool get _minimoOk =>
+      _declPendentes == 0 && _intencao.text.trim().length >= 3 && _tocouEscala;
+
+  String get _falta {
+    if (_declPendentes > 0) return 'declaração';
+    if (_intencao.text.trim().length < 3) return 'intenção';
+    return 'estado';
+  }
+
+  double get _progresso => (_etapa + 1) / _totalEtapas;
+
+  Widget _etapaDeclare() {
+    final async = ref.watch(leiAtracaoProvider);
+    return async.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.all(32),
+        child: Center(child: CircularProgressIndicator(color: kAlnPrimary)),
+      ),
+      error: (e, _) => Text('$e', style: alnText(13, color: kAlnTextSec)),
+      data: (dados) => DeclaracaoRitual(
+        declaracoes: dados.declaracoes.where((d) => d.ativo).toList(),
+        onRecitar: (d) async {
+          await ref.read(alinhamentoRepositoryProvider).recitarDeclaracao(d.id);
+          ref.invalidate(leiAtracaoProvider);
+          if (mounted) setState(() {});
+        },
+        onCriar: () => context.push('/alinhamento/lei-atracao'),
+      ),
+    );
   }
 
   Future<void> _salvar() async {
@@ -147,9 +209,11 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
         'ansiedadeManha': _ansiedade,
         'energia': _energia,
         'motivacao': _motivacao,
-        if (_gratidaoTexto.text.trim().isNotEmpty) 'gratidao': _gratidaoTexto.text.trim(),
+        if (_gratidaoTexto.text.trim().isNotEmpty)
+          'gratidao': _gratidaoTexto.text.trim(),
       });
-      final temDia = _dormi != null ||
+      final temDia =
+          _dormi != null ||
           _acordei != null ||
           _comoMeSinto != null ||
           _mindset.text.trim().isNotEmpty ||
@@ -161,38 +225,50 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
             'horaDormi': ?_dormi,
             'horaAcordei': ?_acordei,
             'comoMeSinto': ?_comoMeSinto,
-            if (_mindset.text.trim().isNotEmpty) 'mindset': _mindset.text.trim(),
-            if (_obsSono.text.trim().isNotEmpty) 'observacoesSono': _obsSono.text.trim(),
+            if (_mindset.text.trim().isNotEmpty)
+              'mindset': _mindset.text.trim(),
+            if (_obsSono.text.trim().isNotEmpty)
+              'observacoesSono': _obsSono.text.trim(),
           });
         } catch (_) {}
       }
       final antes = ref.read(checkinStreakProvider).value;
-      final nova = (antes == null || antes.feitoHoje) ? antes?.atual : antes.atual + 1;
+      final nova = (antes == null || antes.feitoHoje)
+          ? antes?.atual
+          : antes.atual + 1;
       ref.invalidate(zonaAcaoProvider);
+      ref.invalidate(leiAtracaoProvider);
       ref.invalidate(checkinStreakProvider);
       ref.invalidate(diaProvider(hoje));
       if (!mounted) return;
       final msg = nova == null || nova <= 1
           ? '☀️ Check-in feito. Primeiro dia da sua sequência!'
           : (antes != null && nova > antes.melhor && nova > 3
-              ? '🏆 $nova dias seguidos: novo recorde!'
-              : '🔥 $nova dias seguidos. Não quebre a corrente!');
+                ? '🏆 $nova dias seguidos: novo recorde!'
+                : '🔥 $nova dias seguidos. Não quebre a corrente!');
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       context.go('/alinhamento/acao');
     } catch (e) {
       if (mounted) {
         setState(() => _salvando = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     }
   }
 
   Future<void> _dispensar() async {
-    final motivo = await showDialog<String>(context: context, builder: (_) => const _DispensaDialog());
+    final motivo = await showDialog<String>(
+      context: context,
+      builder: (_) => const _DispensaDialog(),
+    );
     if (motivo == null || !mounted) return;
     // Registra o pulo e o motivo. Se a rede falhar, não prende o usuário fora do app.
     try {
-      await ref.read(alinhamentoRepositoryProvider).registrarPuloCheckin(motivo);
+      await ref
+          .read(alinhamentoRepositoryProvider)
+          .registrarPuloCheckin(motivo);
       ref.invalidate(checkinStreakProvider);
     } catch (_) {}
     if (!mounted) return;
@@ -203,10 +279,13 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
   Future<void> _hora(bool dormi) async {
     final t = await showTimePicker(
       context: context,
-      initialTime: dormi ? const TimeOfDay(hour: 23, minute: 0) : const TimeOfDay(hour: 7, minute: 0),
+      initialTime: dormi
+          ? const TimeOfDay(hour: 23, minute: 0)
+          : const TimeOfDay(hour: 7, minute: 0),
     );
     if (t == null) return;
-    final s = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final s =
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
     setState(() => dormi ? _dormi = s : _acordei = s);
   }
 
@@ -220,8 +299,11 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
     return AlnScaffold(
       mostrarAssistente: false,
       body: zona.when(
-        loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(child: Text('$e', style: alnText(13, color: kAlnTextSec))),
+        loading: () =>
+            const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
+        error: (e, _) => Center(
+          child: Text('$e', style: alnText(13, color: kAlnTextSec)),
+        ),
         data: (z) {
           _preencher(z);
           return Column(
@@ -241,144 +323,202 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _hero(now, z),
-                          const SizedBox(height: 12),
-                          _sequencia(ref.watch(checkinStreakProvider).value),
-                          const SizedBox(height: 16),
-                          _respiracao(),
-                          const SizedBox(height: 12),
-                          _secao(
-                            n: 2,
-                            titulo: 'Intenção do dia',
-                            sub: 'Uma frase. O que torna hoje um bom dia?',
-                            ok: _intencao.text.trim().isNotEmpty,
-                            obrigatorio: true,
-                            child: Column(
-                              children: [
-                                _campo(_intencao, 'Hoje eu vou…', linhas: 2),
-                                const SizedBox(height: 10),
-                                _campo(_sentir, 'Quero me sentir… (calmo, focado, leve)'),
-                              ],
+                          if (_etapa == 0) ...[
+                            _hero(now, z),
+                            const SizedBox(height: 12),
+                            _sequencia(ref.watch(checkinStreakProvider).value),
+                            const SizedBox(height: 16),
+                            _respiracao(),
+                          ],
+                          if (_etapa == 1) _etapaDeclare(),
+                          if (_etapa == 2)
+                            _secao(
+                              n: 3,
+                              titulo: 'Intenção do dia',
+                              sub:
+                                  'Qual ação de hoje prova a declaração que você acabou de fazer?',
+                              ok: _intencao.text.trim().isNotEmpty,
+                              obrigatorio: true,
+                              child: Column(
+                                children: [
+                                  _campo(_intencao, 'Hoje eu vou…', linhas: 2),
+                                  const SizedBox(height: 10),
+                                  _campo(
+                                    _sentir,
+                                    'Quero me sentir… (calmo, focado, leve)',
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          _secao(
-                            n: 3,
-                            titulo: 'Como estou agora',
-                            sub: 'Seja honesto. Isso alimenta seus gráficos de bem-estar.',
-                            ok: _tocouEscala,
-                            obrigatorio: true,
-                            child: Column(
-                              children: [
-                                _Escala(
-                                  emoji: '🌡',
-                                  titulo: 'Estresse',
-                                  valor: _estresse,
-                                  inverter: true,
-                                  on: (v) => setState(() {
-                                    _estresse = v;
-                                    _tocouEscala = true;
-                                  }),
-                                ),
-                                _Escala(
-                                  emoji: '🫁',
-                                  titulo: 'Ansiedade',
-                                  valor: _ansiedade,
-                                  inverter: true,
-                                  on: (v) => setState(() {
-                                    _ansiedade = v;
-                                    _tocouEscala = true;
-                                  }),
-                                ),
-                                _Escala(
-                                  emoji: '🔋',
-                                  titulo: 'Energia',
-                                  valor: _energia,
-                                  on: (v) => setState(() {
-                                    _energia = v;
-                                    _tocouEscala = true;
-                                  }),
-                                ),
-                                _Escala(
-                                  emoji: '🔥',
-                                  titulo: 'Motivação',
-                                  valor: _motivacao,
-                                  on: (v) => setState(() {
-                                    _motivacao = v;
-                                    _tocouEscala = true;
-                                  }),
-                                ),
-                                const SizedBox(height: 8),
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text('Em geral, me sinto', style: alnText(12.5, color: kAlnTextSec)),
-                                ),
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    for (final (nota, emoji, label) in const [
-                                      (1, '😞', 'Péssimo'),
-                                      (2, '😕', 'Mal'),
-                                      (3, '😐', 'Ok'),
-                                      (4, '🙂', 'Bem'),
-                                      (5, '🤩', 'Excelente'),
-                                    ])
-                                      ChoiceChip(
-                                        selected: _comoMeSinto == nota,
-                                        showCheckmark: false,
-                                        selectedColor: _laranja.withValues(alpha: 0.25),
-                                        backgroundColor: kAlnSurfaceAlt,
-                                        side: BorderSide(color: _comoMeSinto == nota ? _laranja : kAlnBorder),
-                                        label: Text('$emoji $label', style: alnText(12.5)),
-                                        onSelected: (_) => setState(() => _comoMeSinto = nota),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                _campo(_mindset, 'Mindset de performance (opcional)'),
-                              ],
-                            ),
-                          ),
-                          _secao(
-                            n: 4,
-                            titulo: 'Sono da noite',
-                            sub: 'Opcional, mas é o que explica metade dos seus dias.',
-                            ok: _dormi != null || _acordei != null,
-                            child: Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(child: _horaBtn(Icons.bedtime_outlined, 'Dormi às…', _dormi, () => _hora(true))),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: _horaBtn(Icons.wb_sunny_outlined, 'Acordei às…', _acordei, () => _hora(false)),
+                          if (_etapa == 3)
+                            _secao(
+                              n: 4,
+                              titulo: 'Como estou agora',
+                              sub:
+                                  'Seja honesto. Isso alimenta seus gráficos de bem-estar.',
+                              ok: _tocouEscala,
+                              obrigatorio: true,
+                              child: Column(
+                                children: [
+                                  _Escala(
+                                    emoji: '🌡',
+                                    titulo: 'Estresse',
+                                    valor: _estresse,
+                                    inverter: true,
+                                    on: (v) => setState(() {
+                                      _estresse = v;
+                                      _tocouEscala = true;
+                                    }),
+                                  ),
+                                  _Escala(
+                                    emoji: '🫁',
+                                    titulo: 'Ansiedade',
+                                    valor: _ansiedade,
+                                    inverter: true,
+                                    on: (v) => setState(() {
+                                      _ansiedade = v;
+                                      _tocouEscala = true;
+                                    }),
+                                  ),
+                                  _Escala(
+                                    emoji: '🔋',
+                                    titulo: 'Energia',
+                                    valor: _energia,
+                                    on: (v) => setState(() {
+                                      _energia = v;
+                                      _tocouEscala = true;
+                                    }),
+                                  ),
+                                  _Escala(
+                                    emoji: '🔥',
+                                    titulo: 'Motivação',
+                                    valor: _motivacao,
+                                    on: (v) => setState(() {
+                                      _motivacao = v;
+                                      _tocouEscala = true;
+                                    }),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      'Em geral, me sinto',
+                                      style: alnText(12.5, color: kAlnTextSec),
                                     ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                _campo(_obsSono, 'Observações do sono (opcional)'),
-                              ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      for (final (nota, emoji, label) in const [
+                                        (1, '😞', 'Péssimo'),
+                                        (2, '😕', 'Mal'),
+                                        (3, '😐', 'Ok'),
+                                        (4, '🙂', 'Bem'),
+                                        (5, '🤩', 'Excelente'),
+                                      ])
+                                        ChoiceChip(
+                                          selected: _comoMeSinto == nota,
+                                          showCheckmark: false,
+                                          selectedColor: _laranja.withValues(
+                                            alpha: 0.25,
+                                          ),
+                                          backgroundColor: kAlnSurfaceAlt,
+                                          side: BorderSide(
+                                            color: _comoMeSinto == nota
+                                                ? _laranja
+                                                : kAlnBorder,
+                                          ),
+                                          label: Text(
+                                            '$emoji $label',
+                                            style: alnText(12.5),
+                                          ),
+                                          onSelected: (_) => setState(
+                                            () => _comoMeSinto = nota,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _campo(
+                                    _mindset,
+                                    'Mindset de performance (opcional)',
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          _secao(
-                            n: 5,
-                            titulo: 'Gratidão',
-                            sub: 'Marque ou crie. Gratidão antes do celular muda o tom do dia.',
-                            ok: _gratidaoTexto.text.trim().isNotEmpty,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                diaAsync.when(
-                                  loading: () => const LinearProgressIndicator(color: kAlnPrimary),
-                                  error: (_, _) => GratidaoDiaChips(dia: hoje, gratidoes: const []),
-                                  data: (d) => GratidaoDiaChips(dia: hoje, gratidoes: d.gratidoes),
-                                ),
-                                const SizedBox(height: 12),
-                                _campo(_gratidaoTexto, 'Por quê? (opcional)', linhas: 2),
-                              ],
+                          if (_etapa == 4)
+                            _secao(
+                              n: 5,
+                              titulo: 'Sono da noite',
+                              sub:
+                                  'Opcional, mas é o que explica metade dos seus dias.',
+                              ok: _dormi != null || _acordei != null,
+                              child: Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _horaBtn(
+                                          Icons.bedtime_outlined,
+                                          'Dormi às…',
+                                          _dormi,
+                                          () => _hora(true),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: _horaBtn(
+                                          Icons.wb_sunny_outlined,
+                                          'Acordei às…',
+                                          _acordei,
+                                          () => _hora(false),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  _campo(
+                                    _obsSono,
+                                    'Observações do sono (opcional)',
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
+                          if (_etapa == 5)
+                            _secao(
+                              n: 6,
+                              titulo: 'Gratidão',
+                              sub:
+                                  'Marque ou crie. Gratidão antes do celular muda o tom do dia.',
+                              ok: _gratidaoTexto.text.trim().isNotEmpty,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  diaAsync.when(
+                                    loading: () =>
+                                        const LinearProgressIndicator(
+                                          color: kAlnPrimary,
+                                        ),
+                                    error: (_, _) => GratidaoDiaChips(
+                                      dia: hoje,
+                                      gratidoes: const [],
+                                    ),
+                                    data: (d) => GratidaoDiaChips(
+                                      dia: hoje,
+                                      gratidoes: d.gratidoes,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _campo(
+                                    _gratidaoTexto,
+                                    'Por quê? (opcional)',
+                                    linhas: 2,
+                                  ),
+                                ],
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -394,7 +534,8 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
   }
 
   Widget _hero(DateTime now, ZonaAcao z) {
-    final data = '${_dias[now.weekday - 1]}, ${now.day} de ${_meses[now.month - 1]}';
+    final data =
+        '${_dias[now.weekday - 1]}, ${now.day} de ${_meses[now.month - 1]}';
     final feito = z.checkinMatinalFeito;
     return Container(
       padding: const EdgeInsets.all(20),
@@ -403,7 +544,11 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [_laranja.withValues(alpha: 0.28), kAlnPrimary.withValues(alpha: 0.22), kAlnSurface],
+          colors: [
+            _laranja.withValues(alpha: 0.28),
+            kAlnPrimary.withValues(alpha: 0.22),
+            kAlnSurface,
+          ],
         ),
         border: Border.all(color: _laranja.withValues(alpha: 0.35)),
       ),
@@ -415,14 +560,17 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Check-in matinal', style: alnText(22, weight: FontWeight.w800)),
+                Text(
+                  'Check-in matinal',
+                  style: alnText(22, weight: FontWeight.w800),
+                ),
                 const SizedBox(height: 4),
                 Text(data, style: alnText(13, color: kAlnTextSec)),
                 const SizedBox(height: 8),
                 Text(
                   feito
                       ? 'Hoje já está registrado. Você pode ajustar e salvar de novo.'
-                      : 'Leva 2 minutos. Mínimo: intenção + como você está.',
+                      : 'Leva 3 minutos. Respire, declare, defina a intenção e diga como está.',
                   style: alnText(12.5, color: Colors.white70),
                 ),
               ],
@@ -465,7 +613,10 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(titulo, style: alnText(16, weight: FontWeight.w800, color: cor)),
+                Text(
+                  titulo,
+                  style: alnText(16, weight: FontWeight.w800, color: cor),
+                ),
                 const SizedBox(height: 2),
                 Text(sub, style: alnText(12, color: kAlnTextSec)),
               ],
@@ -486,11 +637,25 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: d.feito ? _verde : kAlnSurfaceAlt,
-                          border: Border.all(color: d.feito ? _verde : (d.pulou ? kAlnGold : kAlnBorder)),
+                          border: Border.all(
+                            color: d.feito
+                                ? _verde
+                                : (d.pulou ? kAlnGold : kAlnBorder),
+                          ),
                         ),
                         child: d.feito
-                            ? const Icon(Icons.check_rounded, size: 12, color: Colors.black)
-                            : (d.pulou ? const Icon(Icons.remove_rounded, size: 12, color: kAlnGold) : null),
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 12,
+                                color: Colors.black,
+                              )
+                            : (d.pulou
+                                  ? const Icon(
+                                      Icons.remove_rounded,
+                                      size: 12,
+                                      color: kAlnGold,
+                                    )
+                                  : null),
                       ),
                       const SizedBox(height: 3),
                       Text(
@@ -525,8 +690,8 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
                 final (fase, escala) = t < 4
                     ? ('Inspire', 0.55 + 0.45 * (t / 4))
                     : t < 8
-                        ? ('Segure', 1.0)
-                        : ('Solte', 1.0 - 0.45 * ((t - 8) / 6));
+                    ? ('Segure', 1.0)
+                    : ('Solte', 1.0 - 0.45 * ((t - 8) / 6));
                 return Center(
                   child: Transform.scale(
                     scale: _respirando ? escala : 0.7,
@@ -536,12 +701,25 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: RadialGradient(colors: [_laranja.withValues(alpha: 0.9), kAlnPrimary.withValues(alpha: 0.5)]),
-                        boxShadow: [BoxShadow(color: _laranja.withValues(alpha: 0.35), blurRadius: 24)],
+                        gradient: RadialGradient(
+                          colors: [
+                            _laranja.withValues(alpha: 0.9),
+                            kAlnPrimary.withValues(alpha: 0.5),
+                          ],
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: _laranja.withValues(alpha: 0.35),
+                            blurRadius: 24,
+                          ),
+                        ],
                       ),
                       child: Text(
                         _respirando ? fase : '🫁',
-                        style: alnText(_respirando ? 13 : 24, weight: FontWeight.w700),
+                        style: alnText(
+                          _respirando ? 13 : 24,
+                          weight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
@@ -554,12 +732,27 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_ciclos >= 5 ? 'Concluído ✔' : 'Ciclo ${_respirando ? _ciclos + 1 : _ciclos}/5', style: alnText(14, weight: FontWeight.w700)),
+                Text(
+                  _ciclos >= 5
+                      ? 'Concluído ✔'
+                      : 'Ciclo ${_respirando ? _ciclos + 1 : _ciclos}/5',
+                  style: alnText(14, weight: FontWeight.w700),
+                ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: kAlnBorder)),
-                  icon: Icon(_respirando ? Icons.stop_rounded : Icons.play_arrow_rounded, size: 18),
-                  label: Text(_respirando ? 'Parar' : (_ciclos >= 5 ? 'Repetir' : 'Começar')),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: kAlnBorder),
+                  ),
+                  icon: Icon(
+                    _respirando ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _respirando
+                        ? 'Parar'
+                        : (_ciclos >= 5 ? 'Repetir' : 'Começar'),
+                  ),
                   onPressed: () {
                     if (_respirando) {
                       _resp.stop();
@@ -590,28 +783,53 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
     bool obrigatorio = false,
   }) => Padding(
     padding: const EdgeInsets.only(top: 12),
-    child: _CardSecao(n: n, titulo: titulo, sub: sub, ok: ok, obrigatorio: obrigatorio, child: child),
-  );
-
-  Widget _campo(TextEditingController c, String label, {int linhas = 1}) => TextField(
-    controller: c,
-    maxLines: linhas,
-    minLines: linhas,
-    style: alnText(14),
-    onChanged: (_) => setState(() {}),
-    decoration: InputDecoration(
-      hintText: label,
-      hintStyle: alnText(13.5, color: kAlnTextSec),
-      filled: true,
-      fillColor: kAlnSurfaceAlt,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kAlnBorder)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kAlnBorder)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _laranja)),
+    child: _CardSecao(
+      n: n,
+      titulo: titulo,
+      sub: sub,
+      ok: ok,
+      obrigatorio: obrigatorio,
+      child: child,
     ),
   );
 
-  Widget _horaBtn(IconData icon, String vazio, String? valor, VoidCallback on) => OutlinedButton.icon(
+  Widget _campo(TextEditingController c, String label, {int linhas = 1}) =>
+      TextField(
+        controller: c,
+        maxLines: linhas,
+        minLines: linhas,
+        style: alnText(14),
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(
+          hintText: label,
+          hintStyle: alnText(13.5, color: kAlnTextSec),
+          filled: true,
+          fillColor: kAlnSurfaceAlt,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 14,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: kAlnBorder),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: kAlnBorder),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: _laranja),
+          ),
+        ),
+      );
+
+  Widget _horaBtn(
+    IconData icon,
+    String vazio,
+    String? valor,
+    VoidCallback on,
+  ) => OutlinedButton.icon(
     style: OutlinedButton.styleFrom(
       foregroundColor: Colors.white,
       minimumSize: const Size.fromHeight(48),
@@ -626,7 +844,10 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
   Widget _barraInferior() {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: const BoxDecoration(color: kAlnSurface, border: Border(top: BorderSide(color: kAlnBorder))),
+      decoration: const BoxDecoration(
+        color: kAlnSurface,
+        border: Border(top: BorderSide(color: kAlnBorder)),
+      ),
       child: SafeArea(
         top: false,
         child: Center(
@@ -635,28 +856,72 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
             child: Row(
               children: [
                 if (widget.gate)
-                  TextButton(onPressed: _dispensar, child: Text('Hoje não consigo', style: alnText(12.5, color: kAlnTextSec)))
+                  TextButton(
+                    onPressed: _dispensar,
+                    child: Text(
+                      'Hoje não consigo',
+                      style: alnText(12.5, color: kAlnTextSec),
+                    ),
+                  )
                 else
-                  TextButton(onPressed: () => context.pop(), child: const Text('Cancelar')),
+                  TextButton(
+                    onPressed: () => context.pop(),
+                    child: const Text('Cancelar'),
+                  ),
                 const Spacer(),
-                if (!_minimoOk)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: Text('Falta: ${_intencao.text.trim().length < 3 ? 'intenção' : 'estado'}',
-                        style: alnText(12, color: kAlnTextSec)),
+                if (_etapa > 0)
+                  TextButton(
+                    onPressed: () => setState(() => _etapa--),
+                    child: const Text('Voltar'),
                   ),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _laranja,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                if (_etapa < _totalEtapas - 1)
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _etapa == 1
+                          ? const Color(0xFFF5C542)
+                          : _laranja,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 14,
+                      ),
+                    ),
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                    label: const Text('Avançar'),
+                    onPressed: () => setState(() => _etapa++),
+                  )
+                else ...[
+                  if (!_minimoOk)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Text(
+                        'Falta: $_falta',
+                        style: alnText(12, color: kAlnTextSec),
+                      ),
+                    ),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _laranja,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 14,
+                      ),
+                    ),
+                    icon: _salvando
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.black,
+                            ),
+                          )
+                        : const Icon(Icons.check_rounded, size: 18),
+                    label: const Text('Concluir check-in'),
+                    onPressed: _minimoOk && !_salvando ? _salvar : null,
                   ),
-                  icon: _salvando
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
-                      : const Icon(Icons.check_rounded, size: 18),
-                  label: const Text('Concluir check-in'),
-                  onPressed: _minimoOk && !_salvando ? _salvar : null,
-                ),
+                ],
               ],
             ),
           ),
@@ -675,10 +940,15 @@ class CheckinSemanaCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final d = ref.watch(checkinSemanaProvider(inicio)).value;
     if (d == null) return const SizedBox.shrink();
-    final dias = [for (final e in (d['dias'] as List? ?? const [])) Map<String, dynamic>.from(e as Map)];
+    final dias = [
+      for (final e in (d['dias'] as List? ?? const []))
+        Map<String, dynamic>.from(e as Map),
+    ];
     final feitos = (d['feitos'] as num?)?.toInt() ?? 0;
     final passados = (d['passados'] as num?)?.toInt() ?? 0;
-    final pulados = dias.where((e) => e['pulou'] == true && e['feito'] != true).toList();
+    final pulados = dias
+        .where((e) => e['pulou'] == true && e['feito'] != true)
+        .toList();
     const sem = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -693,10 +963,19 @@ class CheckinSemanaCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text('☀️ Check-in matinal', style: alnText(15, weight: FontWeight.w800))),
+              Expanded(
+                child: Text(
+                  '☀️ Check-in matinal',
+                  style: alnText(15, weight: FontWeight.w800),
+                ),
+              ),
               Text(
                 '$feitos/$passados dias',
-                style: alnText(13, weight: FontWeight.w700, color: feitos == passados && passados > 0 ? _verde : _laranja),
+                style: alnText(
+                  13,
+                  weight: FontWeight.w700,
+                  color: feitos == passados && passados > 0 ? _verde : _laranja,
+                ),
               ),
             ],
           ),
@@ -712,22 +991,42 @@ class CheckinSemanaCard extends ConsumerWidget {
                         height: 26,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: dias[i]['feito'] == true ? _verde : kAlnSurfaceAlt,
+                          color: dias[i]['feito'] == true
+                              ? _verde
+                              : kAlnSurfaceAlt,
                           border: Border.all(
                             color: dias[i]['feito'] == true
                                 ? _verde
                                 : (dias[i]['pulou'] == true
                                       ? kAlnGold
-                                      : (dias[i]['futuro'] == true ? kAlnBorder : _vermelho.withValues(alpha: 0.6))),
+                                      : (dias[i]['futuro'] == true
+                                            ? kAlnBorder
+                                            : _vermelho.withValues(
+                                                alpha: 0.6,
+                                              ))),
                           ),
                         ),
                         child: dias[i]['feito'] == true
-                            ? const Icon(Icons.check_rounded, size: 16, color: Colors.black)
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 16,
+                                color: Colors.black,
+                              )
                             : (dias[i]['pulou'] == true
-                                  ? const Icon(Icons.remove_rounded, size: 16, color: kAlnGold)
+                                  ? const Icon(
+                                      Icons.remove_rounded,
+                                      size: 16,
+                                      color: kAlnGold,
+                                    )
                                   : (dias[i]['futuro'] == true
                                         ? null
-                                        : Icon(Icons.close_rounded, size: 14, color: _vermelho.withValues(alpha: 0.8)))),
+                                        : Icon(
+                                            Icons.close_rounded,
+                                            size: 14,
+                                            color: _vermelho.withValues(
+                                              alpha: 0.8,
+                                            ),
+                                          ))),
                       ),
                       const SizedBox(height: 4),
                       Text(sem[i], style: alnText(10.5, color: kAlnTextSec)),
@@ -738,7 +1037,10 @@ class CheckinSemanaCard extends ConsumerWidget {
           ),
           if (pulados.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text('Dias pulados e motivos', style: alnText(12.5, weight: FontWeight.w700, color: kAlnGold)),
+            Text(
+              'Dias pulados e motivos',
+              style: alnText(12.5, weight: FontWeight.w700, color: kAlnGold),
+            ),
             const SizedBox(height: 6),
             for (final p in pulados)
               Padding(
@@ -750,10 +1052,16 @@ class CheckinSemanaCard extends ConsumerWidget {
                 ),
               ),
             const SizedBox(height: 4),
-            Text('Há um padrão? O que posso mudar na noite anterior para fazer o check-in?', style: alnText(12, color: kAlnTextSec)),
+            Text(
+              'Há um padrão? O que posso mudar na noite anterior para fazer o check-in?',
+              style: alnText(12, color: kAlnTextSec),
+            ),
           ] else if (feitos < passados) ...[
             const SizedBox(height: 10),
-            Text('Dias sem check-in e sem justificativa aparecem com ✕.', style: alnText(12, color: kAlnTextSec)),
+            Text(
+              'Dias sem check-in e sem justificativa aparecem com ✕.',
+              style: alnText(12, color: kAlnTextSec),
+            ),
           ],
         ],
       ),
@@ -783,7 +1091,9 @@ class _CardSecao extends StatelessWidget {
       decoration: BoxDecoration(
         color: kAlnSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: ok ? _verde.withValues(alpha: 0.5) : kAlnBorder),
+        border: Border.all(
+          color: ok ? _verde.withValues(alpha: 0.5) : kAlnBorder,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -794,18 +1104,43 @@ class _CardSecao extends StatelessWidget {
                 width: 28,
                 height: 28,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: ok ? _verde : kAlnSurfaceAlt),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: ok ? _verde : kAlnSurfaceAlt,
+                ),
                 child: ok
-                    ? const Icon(Icons.check_rounded, size: 16, color: Colors.black)
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 16,
+                        color: Colors.black,
+                      )
                     : Text('$n', style: alnText(12.5, weight: FontWeight.w800)),
               ),
               const SizedBox(width: 12),
-              Expanded(child: Text(titulo, style: alnText(16, weight: FontWeight.w700))),
+              Expanded(
+                child: Text(
+                  titulo,
+                  style: alnText(16, weight: FontWeight.w700),
+                ),
+              ),
               if (obrigatorio)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(color: _laranja.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(8)),
-                  child: Text('obrigatório', style: alnText(10.5, weight: FontWeight.w700, color: _laranja)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _laranja.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'obrigatório',
+                    style: alnText(
+                      10.5,
+                      weight: FontWeight.w700,
+                      color: _laranja,
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -825,7 +1160,13 @@ class _Escala extends StatelessWidget {
   final int valor;
   final bool inverter;
   final ValueChanged<int> on;
-  const _Escala({required this.emoji, required this.titulo, required this.valor, required this.on, this.inverter = false});
+  const _Escala({
+    required this.emoji,
+    required this.titulo,
+    required this.valor,
+    required this.on,
+    this.inverter = false,
+  });
 
   Color _cor(int i) {
     final bom = inverter ? 6 - i : i;
@@ -854,7 +1195,11 @@ class _Escala extends StatelessWidget {
               ),
               child: Text(
                 '$i',
-                style: alnText(13.5, weight: FontWeight.w800, color: i == valor ? Colors.black : Colors.white70),
+                style: alnText(
+                  13.5,
+                  weight: FontWeight.w800,
+                  color: i == valor ? Colors.black : Colors.white70,
+                ),
               ),
             ),
           ),
@@ -884,7 +1229,10 @@ class _DispensaDialogState extends State<_DispensaDialog> {
     final ok = _c.text.trim().length >= 10;
     return AlertDialog(
       backgroundColor: kAlnSurface,
-      title: Text('Pular o check-in de hoje?', style: alnText(17, weight: FontWeight.w700)),
+      title: Text(
+        'Pular o check-in de hoje?',
+        style: alnText(17, weight: FontWeight.w700),
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -906,8 +1254,14 @@ class _DispensaDialogState extends State<_DispensaDialog> {
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Voltar e fazer')),
-        TextButton(onPressed: ok ? () => Navigator.pop(context, _c.text.trim()) : null, child: const Text('Pular')),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Voltar e fazer'),
+        ),
+        TextButton(
+          onPressed: ok ? () => Navigator.pop(context, _c.text.trim()) : null,
+          child: const Text('Pular'),
+        ),
       ],
     );
   }

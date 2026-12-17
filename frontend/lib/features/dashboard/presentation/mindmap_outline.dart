@@ -21,7 +21,7 @@ extension _MindMapOutline on _FlowOSMindMapEditorScreenState {
       for (final id in byId.keys.where((id) => !parented.contains(id))) { visit(id, 0); }
       for (final id in byId.keys) { visit(id, 0); }
     }
-    return rows.where((row) => '${row.$1['text']} ${row.$1['bullets'] ?? ''}'.toLowerCase().contains(_searchText.toLowerCase())).toList();
+    return rows.where((row) => '${row.$1['text']} ${row.$1['description'] ?? ''} ${row.$1['bullets'] ?? ''}'.toLowerCase().contains(_searchText.toLowerCase())).toList();
   }
 
   Widget _buildOutline() {

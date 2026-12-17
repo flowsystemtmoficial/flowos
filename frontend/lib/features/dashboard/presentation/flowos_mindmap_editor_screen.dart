@@ -473,10 +473,24 @@ class _FlowOSMindMapEditorScreenState
         .toList();
   }
 
-  /// Altura do painel de bullets exibido logo abaixo do nó (0 se não houver bullets).
+  String _nodeDescription(Map<String, dynamic> node) =>
+      (node['description']?.toString() ?? '').trim();
+
+  /// Altura do painel de descrição exibido logo abaixo do nó (0 se vazia).
+  double _descriptionPanelHeight(Map<String, dynamic> node) {
+    final desc = _nodeDescription(node);
+    if (desc.isEmpty) return 0;
+    final style = _bulletTextStyle(node).copyWith(height: 1.35);
+    final textWidth = math.max(40.0, _nodeWidth(node) - 20.0);
+    // margem 6 + padding vertical 12 + folga 6
+    return 6.0 + 12.0 + _measureTextHeight(desc, style, textWidth) + 6.0;
+  }
+
+  /// Altura dos painéis (descrição + bullets) exibidos logo abaixo do nó.
   double _bulletsPanelHeight(Map<String, dynamic> node) {
+    final descHeight = _descriptionPanelHeight(node);
     final bullets = _nodeBullets(node);
-    if (bullets.isEmpty) return 0;
+    if (bullets.isEmpty) return descHeight;
     const marginTop = 6.0;
     const panelVerticalPadding = 12.0;
     const rowVerticalPadding = 4.0;
@@ -487,7 +501,7 @@ class _FlowOSMindMapEditorScreenState
       total += _measureTextHeight(bullets[i], bulletStyle, maxTextWidth) +
           rowVerticalPadding;
     }
-    return total + 6.0;
+    return descHeight + total + 6.0;
   }
 
   /// Extensão vertical (acima/abaixo do centro `y`) ocupada visualmente pelo nó,
@@ -1773,6 +1787,7 @@ class _FlowOSMindMapEditorScreenState
       text: parentEdge?['label']?.toString() ?? '',
     );
     final ctrl = TextEditingController(text: node['text']?.toString() ?? '');
+    final descCtrl = TextEditingController(text: _nodeDescription(node));
     Color selectedColor = _colorFromHex(node['color']?.toString());
     String? pendingImageUrl = node['imageUrl']?.toString();
     String? pendingIcon = node['icon']?.toString();
@@ -1876,6 +1891,32 @@ class _FlowOSMindMapEditorScreenState
                           setDialogState(() => pendingBold = !pendingBold),
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: descCtrl,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  minLines: 3,
+                  maxLines: 8,
+                  keyboardType: TextInputType.multiline,
+                  decoration: InputDecoration(
+                    labelText: 'Descrição',
+                    hintText: 'Detalhes, explicação ou observações deste nó',
+                    alignLabelWithHint: true,
+                    suffixIcon: DictationButton(controller: descCtrl),
+                    labelStyle: const TextStyle(color: Colors.white54),
+                    hintStyle: const TextStyle(color: Colors.white30, fontSize: 12),
+                    filled: true,
+                    fillColor: Colors.white.withValues(alpha: 0.06),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFF8B5CF6), width: 1.5),
+                    ),
+                  ),
                 ),
                 if (parentEdge != null) ...[
                   const SizedBox(height: 14),
@@ -2110,18 +2151,22 @@ class _FlowOSMindMapEditorScreenState
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(10),
-                        child: Image.network(
-                          pendingImageUrl!,
+                        // SizedBox em vez de width: infinity direto na Image:
+                        // o AlertDialog usa IntrinsicWidth e a largura
+                        // intrínseca infinita quebrava o layout (diálogo em branco).
+                        child: SizedBox(
                           width: double.infinity,
                           height: 110,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Container(
-                            height: 110,
-                            color: Colors.black26,
-                            alignment: Alignment.center,
-                            child: const Icon(
-                              Icons.broken_image,
-                              color: Colors.white38,
+                          child: Image.network(
+                            pendingImageUrl!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              color: Colors.black26,
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.broken_image,
+                                color: Colors.white38,
+                              ),
                             ),
                           ),
                         ),
@@ -2472,6 +2517,9 @@ class _FlowOSMindMapEditorScreenState
 
     await DictationSession.shared.release(ctrl);
     await DictationSession.shared.release(edgeLabelCtrl);
+    await DictationSession.shared.release(descCtrl);
+    final descText = descCtrl.text.trim();
+    descCtrl.dispose();
     for (final controller in bulletCtrls) {
       await DictationSession.shared.release(controller);
     }
@@ -2504,6 +2552,11 @@ class _FlowOSMindMapEditorScreenState
         node['imageUrl'] = pendingImageUrl;
         node['icon'] = pendingIcon;
         node['bullets'] = bulletTexts;
+        if (descText.isEmpty) {
+          node.remove('description');
+        } else {
+          node['description'] = descText;
+        }
         node['pdfs'] = pendingPdfs;
         node['links'] = pendingLinks;
         node['mapLinks'] = pendingMapLinks;
@@ -3641,6 +3694,8 @@ class _FlowOSMindMapEditorScreenState
                   ),
               ],
             ),
+            if (_nodeDescription(node).isNotEmpty)
+              _buildDescriptionPanel(node),
             if (bullets.isNotEmpty) _buildBulletsPanel(node, bullets),
           ],
         ),
@@ -4210,6 +4265,27 @@ class _FlowOSMindMapEditorScreenState
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDescriptionPanel(Map<String, dynamic> node) {
+    return Container(
+      width: _nodeWidth(node),
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF12161C).withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Text(
+        _nodeDescription(node),
+        textScaler: TextScaler.noScaling,
+        style: _bulletTextStyle(node).copyWith(
+          color: Colors.white70,
+          height: 1.35,
         ),
       ),
     );

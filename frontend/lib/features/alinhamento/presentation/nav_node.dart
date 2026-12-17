@@ -612,7 +612,6 @@ List<NavSecao> triforceNavSecoes({
               icon: Icons.fitness_center_rounded,
               cor: ciano,
               ecosystem: 'fit_flow',
-              fallbackAsset: 'assets/images/logo-atualizada.png',
               telas: const [
                 _Tela('Usuários', Icons.people_outline_rounded, 'usuarios'),
                 _Tela('Planos', Icons.workspace_premium_rounded, 'planos',
@@ -631,7 +630,6 @@ List<NavSecao> triforceNavSecoes({
               icon: Icons.gps_fixed_rounded,
               cor: ciano,
               ecosystem: 'guardian_tracker',
-              fallbackAsset: 'assets/logos/sentinelagps/sentinelagps.png',
               telas: const [
                 _Tela('Usuários', Icons.people_outline_rounded, 'usuarios'),
                 _Tela('Rastreadores', Icons.sensors_rounded, 'rastreadores'),
@@ -655,7 +653,6 @@ List<NavSecao> triforceNavSecoes({
               icon: Icons.calendar_month_rounded,
               cor: roxo,
               ecosystem: 'barber_flow',
-              fallbackAsset: 'assets/logos/agendaos/logo-agendaos.png',
               telas: const [
                 _Tela('Usuários', Icons.people_outline_rounded, 'usuarios'),
                 _Tela('Biblioteca de Imagens', Icons.image_search_rounded,

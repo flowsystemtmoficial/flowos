@@ -25,6 +25,8 @@ extension _MindMapAnnotations on _FlowOSMindMapEditorScreenState {
       {
         ...node,
         'bullets': [
+          if ('${node['description'] ?? ''}'.trim().isNotEmpty)
+            '${node['description']}'.trim(),
           ...((node['bullets'] as List?) ?? []),
           if (node['mastered'] == true) 'Estudo: tópico dominado',
           if (node['isRoot'] == true) ..._creativeExportLines(),

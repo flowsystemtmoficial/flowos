@@ -156,6 +156,9 @@ class AppErrorReporter {
   void capture(Object error, StackTrace? stack, {String type = 'zone', Map<String, dynamic>? extra}) {
     final message = error.toString();
     if (message.contains(_kReportPath)) return;
+    // Ruído do engine web: a view já foi descartada (hot restart, aba fechando/recarregando)
+    // e um último frame ainda tenta renderizar. Não é bug do app.
+    if (message.contains('Trying to render a disposed EngineFlutterView')) return;
     unawaited(_send(
       type: type,
       message: message,

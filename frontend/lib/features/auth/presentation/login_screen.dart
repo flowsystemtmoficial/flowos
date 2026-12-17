@@ -101,15 +101,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   void _loadLocalVideoFallback(AppConfig config) {
     String? videoPath;
-    if (config.flavor == Flavor.barber) {
-      videoPath = 'assets/videos/abertura-agendaOS.mp4';
-    } else if (config.flavor == Flavor.grillflow) {
-      videoPath = 'assets/videos/grillflow_login.mp4';
-    } else if (config.flavor == Flavor.tracker) {
-      videoPath = 'assets/videos/abertura-sentinelaGPS.mp4';
-    } else if (config.flavor == Flavor.flowos) {
-      videoPath = 'assets/videos/flowos_login.mp4';
-    } else if (config.flavor == Flavor.fitflow) {
+    // Vídeos de login vêm da Marca (appVideoUrlProvider); só o FitFlow mantém um vídeo embutido.
+    if (config.flavor == Flavor.fitflow) {
       videoPath = 'assets/images/video_login.mp4';
     }
 
