@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../../core/widgets/flow_app_bar_title.dart';
 import '../data/mentor_controller.dart';
 import '../data/mentor_repository.dart';
 import '../data/mentor_specialists.dart';
@@ -102,57 +100,11 @@ class _InfraJarvisScreenState extends ConsumerState<InfraJarvisScreen> {
     if (ok == true && mounted) await _controller.clearChat();
   }
 
-  /// Telas da infra que o Jarvis lê (atalhos no topo).
-  Widget _sources(BuildContext context) {
-    final shown = _cfg.screens.where((s) => s != InfraScreen.jarvis && s != InfraScreen.mapaMental);
-    return SizedBox(
-      height: 36,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        children: [
-          Center(
-            child: Text('Lê:', style: alnText(11, color: kAlnTextSec, weight: FontWeight.w700)),
-          ),
-          for (final s in shown)
-            Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: Center(
-                child: ActionChip(
-                  visualDensity: VisualDensity.compact,
-                  backgroundColor: _cfg.accent.withValues(alpha: 0.10),
-                  side: BorderSide(color: _cfg.accent.withValues(alpha: 0.35)),
-                  avatar: Icon(s.icon, size: 14, color: _cfg.accent),
-                  label: Text(s.label, style: alnText(11, weight: FontWeight.w700)),
-                  onPressed: () => context.go(_cfg.screenPath(s)),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
       backgroundColor: kAlnBackground,
-      appBar: AppBar(
-        toolbarHeight: 46,
-        backgroundColor: Colors.transparent,
-        title: FlowAppBarTitle(title: 'Jarvis · ${_cfg.label}', icon: Icons.auto_awesome),
-        actions: [
-          ListenableBuilder(
-            listenable: _controller,
-            builder: (context, _) => IconButton(
-              tooltip: 'Limpar conversa',
-              onPressed: _controller.busy || _controller.messages.isEmpty ? null : _limparConversa,
-              icon: const Icon(Icons.delete_sweep_outlined, color: Color(0xFFF87171), size: 19),
-            ),
-          ),
-        ],
-      ),
       body: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
@@ -171,10 +123,17 @@ class _InfraJarvisScreenState extends ConsumerState<InfraJarvisScreen> {
           }
           return Column(
             children: [
-              const SizedBox(height: 8),
-              _sources(context),
-              const SizedBox(height: 6),
-              Container(height: 1, color: kAlnBorder),
+              // Sem cabeçalho nem atalhos: só o botão de limpar, e apenas quando há conversa.
+              if (_controller.messages.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton(
+                    tooltip: 'Limpar conversa',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _controller.busy ? null : _limparConversa,
+                    icon: const Icon(Icons.delete_sweep_outlined, color: Color(0xFFF87171), size: 19),
+                  ),
+                ),
               Expanded(child: MentorChat(controller: _controller)),
             ],
           );

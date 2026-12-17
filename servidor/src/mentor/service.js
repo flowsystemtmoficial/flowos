@@ -2,9 +2,11 @@ import {researchTopic} from './research.js';
 import {mentorFocus} from './catalog.js';
 import {isSystemWorkspaceKey} from '../business/system-workspace.js';
 import {splitHeldActions,CONFIRM_BUTTON_PREFIX} from './action-guard.js';
+export const MAX_QUESTION_CHARS=9000;
 export const createMentorService=({db,storage,budget,context,provider,dailyRollover})=>({
  async ask(owner,args,extras=async()=>[],executeActions=async()=>[],onPartialAnswer=null){
-  if(typeof args.question!=='string'||!args.question.trim()||args.question.length>3000)throw new Error('Escreva uma pergunta de até 3.000 caracteres.');
+  // O app prefixa o prompt do papel (especialista/infra, ~3 KB) à pergunta do usuário, que ele mesmo limita a 3.000 caracteres.
+  if(typeof args.question!=='string'||!args.question.trim()||args.question.length>MAX_QUESTION_CHARS)throw Object.assign(new Error('Escreva uma pergunta de até 3.000 caracteres.'),{statusCode:400});
   if(dailyRollover?.run)await dailyRollover.run(owner);
   const session=await storage.session(owner,args.sessionId),question=args.question.trim();
   const focus=mentorFocus.includes(args.focus)?args.focus:(mentorFocus.includes(session.focus)?session.focus:'geral');
