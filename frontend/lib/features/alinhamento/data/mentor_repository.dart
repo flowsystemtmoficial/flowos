@@ -58,6 +58,7 @@ class MentorRepository {
     String requestId,
     String topic, {
     String focus = 'geral',
+    String? infraKey,
     bool deepMode = false,
     List<Map<String, dynamic>>? attachments,
   }) async => client.action('ai:triforceMentorAsk', {
@@ -66,6 +67,7 @@ class MentorRepository {
     'requestId': requestId,
     'researchTopic': topic,
     'focus': focus,
+    if (infraKey != null && infraKey.isNotEmpty) 'infraKey': infraKey,
     'deepMode': deepMode,
     if (attachments != null && attachments.isNotEmpty)
       'attachments': attachments,
@@ -75,6 +77,7 @@ class MentorRepository {
     String question,
     String requestId, {
     String focus = 'geral',
+    String? infraKey,
     bool deepMode = false,
     List<Map<String, dynamic>>? attachments,
   }) async => client.action('ai:triforceMentorAsk', {
@@ -82,6 +85,7 @@ class MentorRepository {
     'question': question,
     'requestId': requestId,
     'focus': focus,
+    if (infraKey != null && infraKey.isNotEmpty) 'infraKey': infraKey,
     'deepMode': deepMode,
     if (attachments != null && attachments.isNotEmpty)
       'attachments': attachments,
@@ -93,6 +97,7 @@ class MentorRepository {
     String requestId, {
     String? researchTopic,
     String focus = 'geral',
+    String? infraKey,
     bool deepMode = false,
     List<Map<String, dynamic>>? attachments,
     required void Function(String partialText) onDelta,
@@ -108,6 +113,7 @@ class MentorRepository {
       if (researchTopic != null && researchTopic.isNotEmpty)
         'researchTopic': researchTopic,
       'focus': focus,
+      if (infraKey != null && infraKey.isNotEmpty) 'infraKey': infraKey,
       'deepMode': deepMode,
       if (attachments != null && attachments.isNotEmpty)
         'attachments': attachments,
@@ -160,6 +166,7 @@ class MentorRepository {
           requestId,
           researchTopic,
           focus: focus,
+          infraKey: infraKey,
           deepMode: deepMode,
           attachments: attachments,
         );
@@ -169,6 +176,7 @@ class MentorRepository {
           question,
           requestId,
           focus: focus,
+          infraKey: infraKey,
           deepMode: deepMode,
           attachments: attachments,
         );

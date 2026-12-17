@@ -16,6 +16,8 @@ enum InfraScreen {
   infraestrutura('infraestrutura', 'Infraestrutura', Icons.layers_rounded, prefix: true),
   /// Mapa mental estratégico da infra (camadas, inventário e módulos), no editor de Mapas Mentais.
   mapaMental('mapa-mental', 'Mapa Mental', Icons.account_tree_rounded),
+  /// Jarvis travado nesta infra: lê todos os dados dela e executa ações (nichos, dores, tarefas…).
+  jarvis('jarvis', 'Jarvis', Icons.auto_awesome_rounded),
   modulos('modulos', 'Banco de Módulos', Icons.extension_rounded),
   precificacao('precificacao', 'Precificação', Icons.price_change_outlined),
   relatorios('relatorios', 'Relatórios', Icons.assignment_outlined),
@@ -50,6 +52,7 @@ const kInfraScreensWithoutApp = <InfraScreen>[
   InfraScreen.oferta,
   InfraScreen.infraestrutura,
   InfraScreen.mapaMental,
+  InfraScreen.jarvis,
   InfraScreen.modulos,
   InfraScreen.precificacao,
   InfraScreen.relatorios,

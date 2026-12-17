@@ -98,7 +98,237 @@ const Map<String, IconData> _kIconOptions = {
   'link': Icons.link,
   'question': Icons.help,
   'heart': Icons.favorite,
+  'trending_up': Icons.trending_up,
+  'trending_down': Icons.trending_down,
+  'bolt': Icons.bolt,
+  'fire': Icons.local_fire_department,
+  'shield': Icons.shield,
+  'lock': Icons.lock,
+  'key': Icons.vpn_key,
+  'settings': Icons.settings,
+  'build': Icons.build,
+  'code': Icons.code,
+  'cloud': Icons.cloud,
+  'mail': Icons.email,
+  'shopping': Icons.shopping_cart,
+  'store': Icons.store,
+  'restaurant': Icons.restaurant,
+  'car': Icons.directions_car,
+  'home': Icons.home,
+  'school': Icons.school,
+  'work': Icons.work,
+  'chart': Icons.bar_chart,
+  'pie': Icons.pie_chart,
+  'camera': Icons.photo_camera,
+  'video': Icons.videocam,
+  'music': Icons.music_note,
+  'map': Icons.place,
+  'clock': Icons.schedule,
+  'trophy': Icons.emoji_events,
+  'thumb_up': Icons.thumb_up,
+  'thumb_down': Icons.thumb_down,
+  'ai': Icons.auto_awesome,
+  'search': Icons.search,
+  'bug': Icons.bug_report,
+  'download': Icons.download,
+  'edit': Icons.edit,
+  'close': Icons.cancel,
+  'gift': Icons.card_giftcard,
+  'handshake': Icons.handshake,
 };
+
+/// Cores extras além de [_kPalette] (o seletor livre cobre o resto).
+const _kExtraColors = [
+  Color(0xFFF97316),
+  Color(0xFFEAB308),
+  Color(0xFF84CC16),
+  Color(0xFF14B8A6),
+  Color(0xFF0EA5E9),
+  Color(0xFF6366F1),
+  Color(0xFFA855F7),
+  Color(0xFFD946EF),
+  Color(0xFFF43F5E),
+  Color(0xFF78716C),
+  Color(0xFF64748B),
+  Color(0xFF1F2937),
+  Color(0xFFFFFFFF),
+];
+
+const _kDescButtonHeight = 26.0;
+
+/// Botão compacto que mostra a descrição do nó num popup (hover ou clique).
+class _NodeDescriptionButton extends StatefulWidget {
+  final String label;
+  final IconData icon;
+  final Widget body;
+  final Color color;
+  const _NodeDescriptionButton({
+    required this.label,
+    required this.icon,
+    required this.body,
+    required this.color,
+  });
+
+  @override
+  State<_NodeDescriptionButton> createState() => _NodeDescriptionButtonState();
+}
+
+class _NodeDescriptionButtonState extends State<_NodeDescriptionButton> {
+  final _link = LayerLink();
+  OverlayEntry? _entry;
+  Timer? _closeTimer;
+  bool _pinned = false;
+
+  void _open() {
+    _closeTimer?.cancel();
+    if (_entry != null) return;
+    _entry = OverlayEntry(
+      builder: (_) => Positioned(
+        left: 0,
+        top: 0,
+        child: CompositedTransformFollower(
+          link: _link,
+          showWhenUnlinked: false,
+          targetAnchor: Alignment.bottomLeft,
+          followerAnchor: Alignment.topLeft,
+          offset: const Offset(0, 6),
+          child: MouseRegion(
+            onEnter: (_) => _closeTimer?.cancel(),
+            onExit: (_) => _scheduleClose(),
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                width: 300,
+                constraints: const BoxConstraints(maxHeight: 280),
+                padding: const EdgeInsets.fromLTRB(14, 10, 8, 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF151B26),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: widget.color.withValues(alpha: 0.6)),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black54, blurRadius: 16),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(widget.icon, size: 14, color: widget.color),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            widget.label,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        InkWell(
+                          onTap: _close,
+                          child: const Padding(
+                            padding: EdgeInsets.all(2),
+                            child: Icon(Icons.close, size: 15, color: Colors.white54),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: widget.body,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Overlay.of(context).insert(_entry!);
+    setState(() {});
+  }
+
+  void _close() {
+    _closeTimer?.cancel();
+    _pinned = false;
+    _entry?.remove();
+    _entry = null;
+    if (mounted) setState(() {});
+  }
+
+  void _scheduleClose() {
+    if (_pinned) return;
+    _closeTimer?.cancel();
+    _closeTimer = Timer(const Duration(milliseconds: 250), _close);
+  }
+
+  @override
+  void dispose() {
+    _closeTimer?.cancel();
+    _entry?.remove();
+    _entry = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final open = _entry != null;
+    return CompositedTransformTarget(
+      link: _link,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => _open(),
+        onExit: (_) => _scheduleClose(),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (_pinned) {
+              _close();
+            } else {
+              _pinned = true;
+              _open();
+            }
+          },
+          child: Container(
+            height: _kDescButtonHeight,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            decoration: BoxDecoration(
+              color: open
+                  ? widget.color.withValues(alpha: 0.35)
+                  : const Color(0xFF12161C).withValues(alpha: 0.95),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(
+                color: open ? widget.color : Colors.white24,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(widget.icon, size: 13, color: Colors.white70),
+                const SizedBox(width: 5),
+                Text(
+                  widget.label,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// RepaintBoundary que consegue rasterizar só um recorte do conteúdo — o
 /// canvas tem 6000x6000, e capturá-lo inteiro estouraria a memória.
@@ -461,9 +691,6 @@ class _FlowOSMindMapEditorScreenState
     return (hasImage ? _kNodeImageHeight * scale : 0) + textAreaHeight;
   }
 
-  TextStyle _bulletTextStyle(Map<String, dynamic> node) =>
-      TextStyle(fontSize: 11.5 * _nodeScale(node));
-
   List<String> _nodeBullets(Map<String, dynamic> node) {
     final raw = node['bullets'];
     if (raw is! List) return const [];
@@ -476,32 +703,11 @@ class _FlowOSMindMapEditorScreenState
   String _nodeDescription(Map<String, dynamic> node) =>
       (node['description']?.toString() ?? '').trim();
 
-  /// Altura do painel de descrição exibido logo abaixo do nó (0 se vazia).
-  double _descriptionPanelHeight(Map<String, dynamic> node) {
-    final desc = _nodeDescription(node);
-    if (desc.isEmpty) return 0;
-    final style = _bulletTextStyle(node).copyWith(height: 1.35);
-    final textWidth = math.max(40.0, _nodeWidth(node) - 20.0);
-    // margem 6 + padding vertical 12 + folga 6
-    return 6.0 + 12.0 + _measureTextHeight(desc, style, textWidth) + 6.0;
-  }
-
-  /// Altura dos painéis (descrição + bullets) exibidos logo abaixo do nó.
+  /// Altura da linha de botões (Descrição/Tópicos) abaixo do nó (0 se vazia).
   double _bulletsPanelHeight(Map<String, dynamic> node) {
-    final descHeight = _descriptionPanelHeight(node);
-    final bullets = _nodeBullets(node);
-    if (bullets.isEmpty) return descHeight;
-    const marginTop = 6.0;
-    const panelVerticalPadding = 12.0;
-    const rowVerticalPadding = 4.0;
-    final bulletStyle = _bulletTextStyle(node).copyWith(height: 1.3);
-    final maxTextWidth = math.max(40.0, _nodeWidth(node) - 36.0);
-    double total = marginTop + panelVerticalPadding;
-    for (var i = 0; i < bullets.length; i++) {
-      total += _measureTextHeight(bullets[i], bulletStyle, maxTextWidth) +
-          rowVerticalPadding;
-    }
-    return descHeight + total + 6.0;
+    if (_nodeDescription(node).isEmpty && _nodeBullets(node).isEmpty) return 0;
+    // margem 6 + botão 26 + folga 4
+    return 6.0 + _kDescButtonHeight + 4.0;
   }
 
   /// Extensão vertical (acima/abaixo do centro `y`) ocupada visualmente pelo nó,
@@ -1791,6 +1997,11 @@ class _FlowOSMindMapEditorScreenState
     Color selectedColor = _colorFromHex(node['color']?.toString());
     String? pendingImageUrl = node['imageUrl']?.toString();
     String? pendingIcon = node['icon']?.toString();
+    final emojiCtrl = TextEditingController(
+      text: (pendingIcon != null && pendingIcon.startsWith('emoji:'))
+          ? pendingIcon.substring(6)
+          : '',
+    );
     bool uploading = false;
     bool uploadingPdf = false;
     final pendingPdfs = mindMapNodePdfs(node);
@@ -2070,39 +2281,113 @@ class _FlowOSMindMapEditorScreenState
                   spacing: 12,
                   runSpacing: 10,
                   alignment: WrapAlignment.center,
-                  children: _kPalette.map((c) {
-                    final isSelected = c.toARGB32() == selectedColor.toARGB32();
-                    return GestureDetector(
-                      onTap: () => setDialogState(() => selectedColor = c),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 120),
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: c,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isSelected ? Colors.white : Colors.transparent,
-                            width: 2.5,
+                  children: [
+                    ...[..._kPalette, ..._kExtraColors].map((c) {
+                      final isSelected = c.toARGB32() == selectedColor.toARGB32();
+                      return GestureDetector(
+                        onTap: () => setDialogState(() => selectedColor = c),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 120),
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: c,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: isSelected ? Colors.white : Colors.transparent,
+                              width: 2.5,
+                            ),
+                            boxShadow: isSelected
+                                ? [BoxShadow(color: c.withValues(alpha: 0.6), blurRadius: 10)]
+                                : null,
                           ),
-                          boxShadow: isSelected
-                              ? [BoxShadow(color: c.withValues(alpha: 0.6), blurRadius: 10)]
+                          child: isSelected
+                              ? const Icon(Icons.check_rounded, size: 18, color: Colors.white)
                               : null,
                         ),
-                        child: isSelected
-                            ? const Icon(Icons.check_rounded, size: 18, color: Colors.white)
-                            : null,
-                      ),
-                    );
-                  }).toList(),
+                      );
+                    }),
+                    Builder(builder: (_) {
+                      final isCustom = ![..._kPalette, ..._kExtraColors]
+                          .any((c) => c.toARGB32() == selectedColor.toARGB32());
+                      return Tooltip(
+                        message: 'Cor personalizada',
+                        child: GestureDetector(
+                          onTap: () async {
+                            final c = await _pickCustomColor(ctx, selectedColor);
+                            if (c != null) setDialogState(() => selectedColor = c);
+                          },
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const SweepGradient(colors: [
+                                Color(0xFFEF4444),
+                                Color(0xFFF59E0B),
+                                Color(0xFF10B981),
+                                Color(0xFF06B6D4),
+                                Color(0xFF3B82F6),
+                                Color(0xFF8B5CF6),
+                                Color(0xFFEC4899),
+                                Color(0xFFEF4444),
+                              ]),
+                              border: Border.all(
+                                color: isCustom ? Colors.white : Colors.transparent,
+                                width: 2.5,
+                              ),
+                            ),
+                            child: Icon(
+                              isCustom ? Icons.check_rounded : Icons.colorize_rounded,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
                 ),
                 _dlgHeader('Ícone lateral', Icons.emoji_symbols_rounded),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: SizedBox(
+                      width: 330,
+                      child: TextField(
+                        controller: emojiCtrl,
+                        style: const TextStyle(color: Colors.white, fontSize: 18),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: 'Digite/cole qualquer emoji ou símbolo (😀 🔥 ₿ ✔)',
+                          hintStyle: const TextStyle(color: Colors.white30, fontSize: 12),
+                          filled: true,
+                          fillColor: Colors.white.withValues(alpha: 0.06),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                        onChanged: (v) {
+                          final t = v.characters.take(2).toString().trim();
+                          setDialogState(
+                            () => pendingIcon = t.isEmpty ? null : 'emoji:$t',
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
                     GestureDetector(
-                      onTap: () => setDialogState(() => pendingIcon = null),
+                      onTap: () => setDialogState(() {
+                        pendingIcon = null;
+                        emojiCtrl.clear();
+                      }),
                       child: Container(
                         width: 32,
                         height: 32,
@@ -2123,8 +2408,10 @@ class _FlowOSMindMapEditorScreenState
                     ..._kIconOptions.entries.map((entry) {
                       final isSelected = pendingIcon == entry.key;
                       return GestureDetector(
-                        onTap: () =>
-                            setDialogState(() => pendingIcon = entry.key),
+                        onTap: () => setDialogState(() {
+                          pendingIcon = entry.key;
+                          emojiCtrl.clear();
+                        }),
                         child: Container(
                           width: 32,
                           height: 32,
@@ -2159,7 +2446,7 @@ class _FlowOSMindMapEditorScreenState
                           height: 110,
                           child: Image.network(
                             pendingImageUrl!,
-                            fit: BoxFit.cover,
+                            fit: BoxFit.contain,
                             errorBuilder: (_, _, _) => Container(
                               color: Colors.black26,
                               alignment: Alignment.center,
@@ -2707,6 +2994,41 @@ class _FlowOSMindMapEditorScreenState
       ..scaleByDouble(scale, scale, scale, 1);
 
     setState(() => _transformCtrl.value = matrix);
+  }
+
+  /// Abre um seletor de cor livre (roda + hex). Retorna null se cancelado.
+  Future<Color?> _pickCustomColor(BuildContext ctx, Color initial) {
+    Color picked = initial;
+    return showDialog<Color>(
+      context: ctx,
+      builder: (dctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A2E),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Cor personalizada', style: TextStyle(color: Colors.white)),
+        content: SingleChildScrollView(
+          child: ColorPicker(
+            pickerColor: initial,
+            onColorChanged: (c) => picked = c,
+            enableAlpha: false,
+            displayThumbColor: true,
+            hexInputBar: true,
+            labelTypes: const [],
+            pickerAreaHeightPercent: 0.7,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dctx),
+            child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF8B5CF6)),
+            onPressed: () => Navigator.pop(dctx, picked),
+            child: const Text('Usar cor'),
+          ),
+        ],
+      ),
+    );
   }
 
   Color _colorFromHex(String? hex) {
@@ -3380,7 +3702,11 @@ class _FlowOSMindMapEditorScreenState
     final hasImage = imageUrl != null && imageUrl.isNotEmpty;
     final boxHeight = _nodeBoxHeight(node);
     final bullets = _nodeBullets(node);
-    final iconData = _kIconOptions[node['icon']?.toString()];
+    final iconKey = node['icon']?.toString();
+    final iconEmoji = (iconKey != null && iconKey.startsWith('emoji:'))
+        ? iconKey.substring(6)
+        : null;
+    final iconData = iconEmoji == null ? _kIconOptions[iconKey] : null;
     final childCount = _edges.where((e) => e['from'] == id).length;
     final isCollapsed = node['collapsed'] == true;
     final pdfs = mindMapNodePdfs(node);
@@ -3491,7 +3817,7 @@ class _FlowOSMindMapEditorScreenState
                                 imageUrl,
                                 width: width,
                                 height: _kNodeImageHeight * scale,
-                                fit: BoxFit.cover,
+                                fit: BoxFit.contain,
                                 errorBuilder: (_, _, _) => Container(
                                   width: width,
                                   height: _kNodeImageHeight * scale,
@@ -3595,7 +3921,7 @@ class _FlowOSMindMapEditorScreenState
                       ),
                     ),
                   ),
-                if (iconData != null)
+                if (iconData != null || iconEmoji != null)
                   Positioned(
                     left: -12,
                     top: boxHeight / 2 - 12,
@@ -3610,7 +3936,13 @@ class _FlowOSMindMapEditorScreenState
                           BoxShadow(color: Colors.black38, blurRadius: 4),
                         ],
                       ),
-                      child: Icon(iconData, size: 13, color: Colors.white),
+                      alignment: Alignment.center,
+                      child: iconEmoji != null
+                          ? Text(
+                              iconEmoji,
+                              style: const TextStyle(fontSize: 13, height: 1),
+                            )
+                          : Icon(iconData, size: 13, color: Colors.white),
                     ),
                   ),
                 if (pdfs.isNotEmpty ||
@@ -3694,9 +4026,8 @@ class _FlowOSMindMapEditorScreenState
                   ),
               ],
             ),
-            if (_nodeDescription(node).isNotEmpty)
-              _buildDescriptionPanel(node),
-            if (bullets.isNotEmpty) _buildBulletsPanel(node, bullets),
+            if (_nodeDescription(node).isNotEmpty || bullets.isNotEmpty)
+              _buildNodeInfoButtons(node, bullets),
           ],
         ),
       ),
@@ -4270,71 +4601,44 @@ class _FlowOSMindMapEditorScreenState
     );
   }
 
-  Widget _buildDescriptionPanel(Map<String, dynamic> node) {
+  /// Botões "Descrição" e "Tópicos": hover ou clique abre um popup com o texto.
+  Widget _buildNodeInfoButtons(Map<String, dynamic> node, List<String> bullets) {
+    final color = _colorFromHex(node['color']?.toString());
+    final desc = _nodeDescription(node);
+    const bodyStyle = TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.4);
     return Container(
       width: _nodeWidth(node),
       margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFF12161C).withValues(alpha: 0.95),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Text(
-        _nodeDescription(node),
-        textScaler: TextScaler.noScaling,
-        style: _bulletTextStyle(node).copyWith(
-          color: Colors.white70,
-          height: 1.35,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBulletsPanel(Map<String, dynamic> node, List<String> bullets) {
-    final bulletStyle = _bulletTextStyle(node);
-    return Container(
-      width: _nodeWidth(node),
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFF12161C).withValues(alpha: 0.95),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white12),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black45,
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+      alignment: Alignment.centerLeft,
+      child: Wrap(
+        spacing: 6,
         children: [
-          for (final bullet in bullets)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
+          if (desc.isNotEmpty)
+            _NodeDescriptionButton(
+              label: 'Descrição',
+              icon: Icons.notes_rounded,
+              color: color,
+              body: SelectableText(desc, style: bodyStyle),
+            ),
+          if (bullets.isNotEmpty)
+            _NodeDescriptionButton(
+              label: 'Tópicos (${bullets.length})',
+              icon: Icons.format_list_bulleted_rounded,
+              color: color,
+              body: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: Text(
-                      '•  ',
-                      style: bulletStyle.copyWith(color: Colors.white70),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      bullet,
-                      style: bulletStyle.copyWith(
-                        color: Colors.white70,
-                        height: 1.3,
+                  for (final b in bullets)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('•  ', style: bodyStyle),
+                          Expanded(child: SelectableText(b, style: bodyStyle)),
+                        ],
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

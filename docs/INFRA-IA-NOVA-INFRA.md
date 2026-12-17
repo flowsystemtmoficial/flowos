@@ -40,7 +40,7 @@ cd ../servidor; npm test
 | `triforce_platform_costs_screen.dart` (`_saasOptions`) | Incluir `('<key>', '<Label>')` para o nome aparecer no seletor do Financeiro |
 | `triforce_search_dialog.dart` | Entradas da busca global (opcional) |
 | Tarefas | Funcionam por palavra no título do plano (`label` em minúsculas, ou a `key`) ou pela tag `#<key sem hífen>` |
-| Jarvis (`servidor/src/mentor/context.js`, `imobgrowth-context.js`) | Contexto do mentor para a nova infra (não coberto) |
+| Jarvis da infra | Automático: `InfraScreen.jarvis` entra no menu e na rota da infra. O prompt vem do `InfraSector` (`infraJarvisSpecialist` em `infra_jarvis_screen.dart`) e o servidor monta o contexto por `system_key` (`servidor/src/mentor/infra-context.js`). Ações liberadas em `infra-actions.js` (`infra_salvar_nicho`, `infra_salvar_dor`, `infra_salvar_persona`, e as sensíveis `infra_salvar_oferta`, `infra_salvar_camada`, `infra_conectar_modulo`, que exigem confirmação do usuário via `INFRA_RISKY_TYPES`) e `infra_criar_tarefa` em `triforce_mentor_routes.js`. Marca e criação de módulo novo continuam manuais. Operação real (`ig_*`) só existe no ImobGrowth |
 | Mercado/Nicho | O texto das telas vem do `InfraSector`; o cadastro do mercado é pelo seed |
 
 ## Limites conhecidos

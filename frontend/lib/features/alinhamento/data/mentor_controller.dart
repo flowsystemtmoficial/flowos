@@ -20,6 +20,10 @@ class MentorController extends ChangeNotifier {
   MentorRow status = {};
   String? sessionId, previous, error;
   String? marketId;
+
+  /// Quando definido, o Jarvis fica travado nesta infra (system_key): o servidor manda só os
+  /// dados dela e libera as ações da infra. Ignora o papel salvo no roster global.
+  String? infraKey;
   bool researchEnabled = false;
   bool deepMode = false;
   String researchTopic = '';
@@ -61,7 +65,7 @@ class MentorController extends ChangeNotifier {
     try {
       try {
         final prefs = await SharedPreferences.getInstance();
-        final savedId = prefs.getString(_activeRolePrefKey);
+        final savedId = infraKey == null ? prefs.getString(_activeRolePrefKey) : null;
         if (savedId != null && savedId.isNotEmpty) {
           final found = savedId == kMentorSupremo.id
               ? kMentorSupremo
@@ -295,6 +299,7 @@ class MentorController extends ChangeNotifier {
         requestId,
         researchTopic: researchEnabled ? researchTopic.trim() : null,
         focus: focus,
+        infraKey: infraKey,
         deepMode: deepMode,
         attachments: sentAttachments,
         onDelta: onStreamDelta,

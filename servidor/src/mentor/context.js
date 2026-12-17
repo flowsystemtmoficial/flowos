@@ -1,11 +1,11 @@
 import { mentorCatalog, sanitizeMentorData } from './catalog.js';
 import { selectMemoryContext } from './memory-context.js';
 import { selectMarketContext } from './market-context.js';
-import { buildImobGrowthSnapshot } from './imobgrowth-context.js';
+import { buildInfraLayers } from './infra-context.js';
 const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const qSafe = async (pool, sql, params) => pool ? pool.query(sql, params).then(r => r.rows).catch(() => []) : [];
 
-export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance = true } = {}) => {
+export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance = true, infraKey = null } = {}) => {
     const aln = pools.alinhamento, cer = pools.cerebro;
     const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
     const [
@@ -104,7 +104,7 @@ export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance =
         qSafe(fin, 'SELECT to_jsonb(a) AS raw FROM fin_ativos_caixa a WHERE owner_email=$1 ORDER BY created_at DESC', [owner]),
         qSafe(fin, 'SELECT to_jsonb(r) AS raw FROM fin_rendimentos_ativos r WHERE owner_email=$1 ORDER BY created_at DESC', [owner]),
     ]);
-    const imobGrowth = await buildImobGrowthSnapshot(pools, owner).catch(() => null);
+    const infraLayers = await buildInfraLayers(pools, owner, infraKey).catch(() => []);
     const unwrapRaw = rows => rows.map(r => r.raw);
     const itensPorId = {};
     for (const item of identidadeItens) {
@@ -128,12 +128,7 @@ export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance =
         { source: 'triforce:metas_planner', label: 'Planner de Metas Anuais e 3 Níveis Elásticos', route: '/alinhamento/metas-planner', data: { metasAtivas: metas.filter(m => !m.pausada), metasPausadas: metas.filter(m => m.pausada) } },
         { source: 'triforce:execucao_acao', label: 'Zona de Ação, Check-in do Dia, Hábitos e Tarefas', route: '/alinhamento/acao', data: { hoje: today, checkinDia: execDia[0] || null, habitosAtivos: habitos, tarefasAbertas, projetosAtivos: projetos, habilidadesAtivas: skills } },
         { source: 'triforce:business_cerebro', label: 'Infra IA, Negócios, Produtos, Ofertas e Segundo Cérebro', route: '/alinhamento/business', data: { infraestruturas: infras, produtos: produtosNegocio, ofertas, mercados, notasRecentes: notasCer } },
-        ...(imobGrowth ? [{
-            source: 'triforce:infra_ia_imobgrowth',
-            label: 'Infraestrutura de IA · ImobGrowth (mercado, nichos, dores, personas, marca, oferta, camadas, módulos, precificação, financeiro, clientes, tarefas e operação real: clientes white-label, imóveis, leads e suporte)',
-            route: '/alinhamento/operacao/infra-ia/imobgrowth/mercado',
-            data: imobGrowth,
-        }] : []),
+        ...infraLayers,
         {
             source: 'triforce:iptv_revenda',
             label: 'IPTV Revenda: Clientes, Vencimentos, Painéis, Créditos, Planos e MRR',
@@ -293,7 +288,10 @@ export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance =
     ];
 };
 
-export const buildMentorContext = async (pools, owner, question, focus = 'geral', extras = []) => {
+// Camadas do dossiê que o Jarvis travado numa infra ainda enxerga além da própria infra.
+const INFRA_LOCKED_SOURCES = new Set(['triforce:business_cerebro']);
+
+export const buildMentorContext = async (pools, owner, question, focus = 'geral', extras = [], { infraKey = null } = {}) => {
     const coverage = [], candidates = [], records = [], omitted = [];
     let partial = false;
     const search = String(question).slice(0, 1500);
@@ -308,7 +306,9 @@ export const buildMentorContext = async (pools, owner, question, focus = 'geral'
     }
     // 2. Dossiê Holístico do Triforce (camadas principais com IDs)
     try {
-        const snapshot = await buildHolisticSnapshot(pools, owner, { includeFullFinance: wantsFullFinance });
+        let snapshot = await buildHolisticSnapshot(pools, owner, { includeFullFinance: wantsFullFinance, infraKey });
+        // Jarvis da infra: só a camada da infra (inteira, sem gate de relevância) + o resumo de negócios.
+        if (infraKey) snapshot = snapshot.filter(item => item.source.startsWith('triforce:infra_ia_') || INFRA_LOCKED_SOURCES.has(item.source));
         // Camadas pesadas só entram quando a pergunta tem relação com elas (menos custo e menos distração do modelo).
         const relevanceGate = {
             'triforce:iptv_revenda': /iptv|revenda|painel|paineis|credito|streaming|vencimento|mrr/,

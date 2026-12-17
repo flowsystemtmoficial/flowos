@@ -158,6 +158,7 @@ import '../../features/alinhamento/presentation/identidade_detail_screen.dart';
 import '../../features/dashboard/presentation/flowos_mindmaps_screen.dart';
 import '../../features/dashboard/presentation/flowos_mindmap_editor_screen.dart';
 import '../../features/dashboard/presentation/mindmap_api.dart';
+import '../../features/alinhamento/presentation/infra_jarvis_screen.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -245,6 +246,13 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               path: '$base/mapa-mental',
               name: name('mapa_mental'),
               builder: (context, state) => host(const TriforceInfraMindMapScreen()),
+            ),
+          ],
+        InfraScreen.jarvis => [
+            GoRoute(
+              path: '$base/jarvis',
+              name: name('jarvis'),
+              builder: (context, state) => host(const InfraJarvisScreen()),
             ),
           ],
         // Cada infra tem o seu Banco de Módulos (filtrado por `product` = chave da infra).

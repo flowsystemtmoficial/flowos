@@ -1,6 +1,69 @@
 part of 'flowos_mindmap_editor_screen.dart';
 
 extension _MindMapAnnotations on _FlowOSMindMapEditorScreenState {
+  /// Paleta completa (base + extras) com botão de cor livre no final.
+  Widget _annotationColorWrap(
+    BuildContext ctx,
+    Color selected,
+    ValueChanged<Color> onPick,
+  ) {
+    final all = [..._kPalette, ..._kExtraColors];
+    final isCustom = !all.any((c) => c.toARGB32() == selected.toARGB32());
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        ...all.map((c) {
+          final isSelected = c.toARGB32() == selected.toARGB32();
+          return GestureDetector(
+            onTap: () => onPick(c),
+            child: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: c,
+                shape: BoxShape.circle,
+                border: isSelected ? Border.all(color: Colors.white, width: 2) : Border.all(color: Colors.white12),
+              ),
+            ),
+          );
+        }),
+        Tooltip(
+          message: 'Cor personalizada',
+          child: GestureDetector(
+            onTap: () async {
+              final c = await _pickCustomColor(ctx, selected);
+              if (c != null) onPick(c);
+            },
+            child: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const SweepGradient(colors: [
+                  Color(0xFFEF4444),
+                  Color(0xFFF59E0B),
+                  Color(0xFF10B981),
+                  Color(0xFF06B6D4),
+                  Color(0xFF3B82F6),
+                  Color(0xFF8B5CF6),
+                  Color(0xFFEC4899),
+                  Color(0xFFEF4444),
+                ]),
+                border: isCustom ? Border.all(color: Colors.white, width: 2) : null,
+              ),
+              child: Icon(
+                isCustom ? Icons.check_rounded : Icons.colorize_rounded,
+                size: 13,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   List<Map<String, dynamic>> get _displayAnnotations {
     if (_tools['layout'] != 'sets' || _nodes.isEmpty) return _annotations;
     final root = _nodes.firstWhere(
@@ -222,25 +285,10 @@ extension _MindMapAnnotations on _FlowOSMindMapEditorScreenState {
                   style: TextStyle(color: Colors.white54, fontSize: 11, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: _kPalette.map((c) {
-                    final isSelected = c.toARGB32() == selectedColor.toARGB32();
-                    return GestureDetector(
-                      onTap: () => setDialogState(() => selectedColor = c),
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: c,
-                          shape: BoxShape.circle,
-                          border: isSelected
-                              ? Border.all(color: Colors.white, width: 2)
-                              : null,
-                        ),
-                      ),
-                    );
-                  }).toList(),
+                _annotationColorWrap(
+                  ctx,
+                  selectedColor,
+                  (c) => setDialogState(() => selectedColor = c),
                 ),
               ],
             ),
@@ -312,23 +360,10 @@ extension _MindMapAnnotations on _FlowOSMindMapEditorScreenState {
               const SizedBox(height: 14),
               const Text('Cor:', style: TextStyle(color: Colors.white54, fontSize: 12)),
               const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                children: _kPalette.map((c) {
-                  final isSelected = c.toARGB32() == selectedColor.toARGB32();
-                  return GestureDetector(
-                    onTap: () => setDialogState(() => selectedColor = c),
-                    child: Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: c,
-                        shape: BoxShape.circle,
-                        border: isSelected ? Border.all(color: Colors.white, width: 2) : null,
-                      ),
-                    ),
-                  );
-                }).toList(),
+              _annotationColorWrap(
+                ctx,
+                selectedColor,
+                (c) => setDialogState(() => selectedColor = c),
               ),
             ],
           ),

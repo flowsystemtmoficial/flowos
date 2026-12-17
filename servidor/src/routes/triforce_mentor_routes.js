@@ -22,17 +22,35 @@ import { grillPool } from '../db_grill.js';
 import { autoPool } from '../db_auto.js';
 import { financeiroQueries, financeiroMutations } from './financeiro_routes.js';
 import { businessDataProjection, dataService } from '../infrastructure/data/runtime.js';
+import { createInfraActions } from '../mentor/infra-actions.js';
+import { infraRoute } from '../mentor/infra-context.js';
 
 const owned = operation => async (req, args = {}) => {
     const owner = await requireOwner(req); await mentorStorage.ready(); return operation(owner, args, req);
 };
 
-const executeMentorActions = async (req, owner, actions = []) => {
+const infraActions = createInfraActions(alinhamentoPool);
+
+const executeMentorActions = async (req, owner, actions = [], { infraKey = null } = {}) => {
     const results = [];
     for (const act of actions) {
         const t = String(act?.type || '').trim();
         const p = act?.payload || {};
         try {
+            if (t.startsWith('infra_')) {
+                // Só o Jarvis travado numa infra executa ações dela (infraKey vem do servidor, já validado).
+                if (!infraKey) continue;
+                if (t === 'infra_criar_tarefa' && p.titulo) {
+                    const tag = `#${infraKey.replace(/-/g, '')}`;
+                    const titulo = String(p.titulo).trim();
+                    await alinhamentoMutations['alinhamento:addRegistro'](req, { tipo: 'tarefa', data: { titulo: titulo.includes(tag) ? titulo : `${titulo} ${tag}`, diaria: false, vital: Boolean(p.vital), top3: false, prioridade: p.prioridade || 'media', dataPrevista: p.dataPrevista || null, horario: null, tempoEsperado: Number(p.tempoEsperado) || null, primeiroPasso: p.primeiroPasso || null } });
+                    results.push({ type: t, label: `✅ Tarefa da infra criada: ${titulo}`, route: `${infraRoute(infraKey)}/tarefas`, title: titulo });
+                    continue;
+                }
+                const done = await infraActions.run(owner, infraKey, t, p);
+                if (done) results.push(done);
+                continue;
+            }
             if (t === 'criar_livro' && p.titulo) {
                 const titulo = String(p.titulo).trim();
                 const existing = (await cerebroPool.query(
@@ -508,7 +526,7 @@ export const mentorActions = {
         owner,
         args,
         focus => extras(req, owner, { ...args, focus }),
-        actions => executeMentorActions(req, owner, actions),
+        (actions, ctx) => executeMentorActions(req, owner, actions, ctx),
     )),
 };
 
@@ -533,7 +551,7 @@ export const mentorStreamHandler = async (req, res) => {
             owner,
             args,
             focus => extras(req, owner, { ...args, focus }),
-            actions => executeMentorActions(req, owner, actions),
+            (actions, ctx) => executeMentorActions(req, owner, actions, ctx),
             (partialText) => send({ type: 'delta', text: partialText }),
         );
         send({ type: 'done', result });

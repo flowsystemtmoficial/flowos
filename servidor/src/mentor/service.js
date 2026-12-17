@@ -1,5 +1,7 @@
 import {researchTopic} from './research.js';
 import {mentorFocus} from './catalog.js';
+import {isSystemWorkspaceKey} from '../business/system-workspace.js';
+import {INFRA_RISKY_TYPES} from './infra-actions.js';
 export const createMentorService=({db,storage,budget,context,provider,dailyRollover})=>({
  async ask(owner,args,extras=async()=>[],executeActions=async()=>[],onPartialAnswer=null){
   if(typeof args.question!=='string'||!args.question.trim()||args.question.length>3000)throw new Error('Escreva uma pergunta de até 3.000 caracteres.');
@@ -18,10 +20,11 @@ export const createMentorService=({db,storage,budget,context,provider,dailyRollo
    await db.query("INSERT INTO tri_mentor_messages(session_id,owner_email,request_id,role,body,research) VALUES($1,$2,$3,'user',$4,$5)",[session.id,owner,args.requestId,question,topic?JSON.stringify({topic}):null]);
    // Histórico unificado contínuo de toda a conta (últimas 30 mensagens) para nunca perder o contexto.
    const history=(await db.query("SELECT role,body FROM tri_mentor_messages WHERE owner_email=$1 AND request_id<>$2 AND (role='assistant' OR request_id IN (SELECT id FROM tri_mentor_requests WHERE status='success')) ORDER BY id DESC LIMIT 30",[owner,args.requestId])).rows.reverse().map(row=>({...row,body:row.body.slice(0,6000)}));
-   const prepared=await context(owner,question,focus,await extras(focus));
+   const infraKey=isSystemWorkspaceKey(args.infraKey)?args.infraKey:null;
+  const prepared=await context(owner,question,focus,await extras(focus),{infraKey});
    const result=await provider.answer({question,history,context:prepared,researchTopic:topic,deepMode:Boolean(args.deepMode),attachments,onPartialAnswer});
    // Trava de segurança: ações de dinheiro/cliente/bloqueio/exclusão só executam com confirmação explícita do usuário nesta mensagem.
-   const riskyTypes=new Set(['pagar_saida','ajustar_saldo_conta','bloquear_veiculo_sentinela','excluir_fonte','criar_cliente_sentinela','criar_cliente_autoflow','aportar_planejamento']);
+   const riskyTypes=new Set(['pagar_saida','ajustar_saldo_conta','bloquear_veiculo_sentinela','excluir_fonte','criar_cliente_sentinela','criar_cliente_autoflow','aportar_planejamento',...INFRA_RISKY_TYPES]);
    const confirmedByUser=/\b(sim|confirmo|confirmado|autorizo|pode (fazer|executar|pagar|bloquear|excluir|cadastrar)|fa[cç]a|execute|executa|manda ver|pague|pagar|bloqueie|bloquear|exclua|excluir|ajuste|cadastre|crie)\b/i.test(question);
    const held=confirmedByUser?[]:(result.actions||[]).filter(a=>riskyTypes.has(a?.type));
    if(held.length){
@@ -29,7 +32,7 @@ export const createMentorService=({db,storage,budget,context,provider,dailyRollo
     result.answer+=`\n\n🔒 Não executei ${held.length} ação(ões) sensível(is) (${[...new Set(held.map(a=>a.type))].join(', ')}) porque falta sua confirmação. Use o botão abaixo para autorizar.`;
     result.suggestions=[...(result.suggestions||[]),{label:'✅ Confirmar e executar',prompt:`Confirmo. Execute agora as ações que você deixou pendentes: ${held.map(a=>a.type).join(', ')}.`}].slice(0,4);
    }
-   const executed=result.actions?.length?await executeActions(result.actions):[];
+   const executed=result.actions?.length?await executeActions(result.actions,{infraKey}):[];
    const sources=prepared.records.filter(row=>result.sourceIds.includes(row.id)).map(({id,source,label,route,data})=>({id,source,label,route,title:String(data?.titulo||data?.name||data?.nome||'').slice(0,120)}));
    sources.push(...(result.research?.sources||[]).filter(row=>result.sourceIds.includes(row.id)).map(row=>({id:row.id,source:'web:google',label:row.title,route:row.url})));
    for(let i=0;i<(result.suggestions||[]).length;i++){
