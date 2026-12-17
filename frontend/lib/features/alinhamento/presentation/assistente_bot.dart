@@ -10,6 +10,7 @@ import '../../financeiro/data/saida.dart' show kCategoriasSugeridas;
 import '../../cerebro/data/cerebro_repository.dart' as cerebro;
 import '../../cerebro/data/curso.dart' show StatusCurso;
 import '../../cerebro/data/conhecimento.dart' show kTiposPesquisa, kStatusPesquisa, kRedes, rotulo;
+import '../../imobgrowth/data/imobgrowth_repository.dart' show ImobUrls;
 import '../data/alinhamento_repository.dart';
 import '../data/business.dart';
 import '../data/capsulas.dart';
@@ -20,6 +21,9 @@ import '../data/business_market.dart';
 import '../data/company_map.dart';
 import 'business_forms.dart' show parseValor, parsePortas;
 import 'aln_page_widgets.dart' show AlnAvatarUsuario;
+import 'clientes_cadastro.dart';
+import 'clientes_unificados_view.dart' show kInfraGrill, kInfraImob;
+import 'triforce_clientes_leads_screen.dart' show clientesLeadsPath;
 import 'alinhamento_theme.dart';
 import 'id_pilares_widgets.dart' show invalidarIdPilares;
 import 'widgets/mapa_mental_estrategico_card.dart';
@@ -39,6 +43,7 @@ part 'tri/comandos_rapidos.dart';
 part 'tri/fluxos_bem_estar.dart';
 part 'tri/fluxo_mapa_mental.dart';
 part 'tri/fluxo_business.dart';
+part 'tri/fluxo_clientes.dart';
 part 'tri/fluxos_id.dart';
 
 const _corTri = Color(0xFF8B5CF6);
@@ -327,6 +332,7 @@ Map<String, _Fluxo> _montarFluxos(Map<String, dynamic> d) => {
   ..._fluxosBemEstar(d),
   'mapa_mental': _fluxoMapaMental(d),
   ..._fluxosBusiness(d),
+  ..._fluxosClientes(),
   ..._fluxosId(d),
 };
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { requireGrillPlatformAdmin, grillMutations, grillQueries } from '../src/routes/grill_routes.js';
+import { requireGrillPlatformAdmin, GRILL_PLATFORM_ADMIN_ROLES, grillMutations, grillQueries } from '../src/routes/grill_routes.js';
 
 const reqWith = token => ({ headers: token ? { authorization: `Bearer ${token}` } : {} });
 
@@ -22,4 +22,9 @@ test('requireGrillPlatformAdmin recusa token inválido com 403', async () => {
     () => requireGrillPlatformAdmin(reqWith('lixo')),
     err => err.statusCode === 403,
   );
+});
+
+test('papéis de plataforma: alinhamento_admin (Triforce) entra; admin de restaurante não', () => {
+  for (const role of ['admin', 'flowos_admin', 'alinhamento_admin']) assert.ok(GRILL_PLATFORM_ADMIN_ROLES.has(role), role);
+  for (const role of ['grill_admin', 'owner', 'employee', 'imobgrowth_admin', null]) assert.ok(!GRILL_PLATFORM_ADMIN_ROLES.has(role), String(role));
 });

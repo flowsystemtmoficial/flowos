@@ -159,7 +159,6 @@ import '../../features/dashboard/presentation/flowos_mindmaps_screen.dart';
 import '../../features/dashboard/presentation/flowos_mindmap_editor_screen.dart';
 import '../../features/dashboard/presentation/mindmap_api.dart';
 import '../../features/alinhamento/presentation/infra_jarvis_screen.dart';
-import '../../features/alinhamento/presentation/infra_grill_clients_screen.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -295,14 +294,8 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
             GoRoute(
               path: '$base/clientes',
               name: name('clientes'),
-              builder: (context, state) => host(const InfraGrillClientsScreen()),
-            ),
-          ],
-        InfraScreen.usuarios => [
-            GoRoute(
-              path: '$base/usuarios',
-              name: name('usuarios'),
-              builder: (context, state) => host(const TriforcePlatformUsersScreen(platformSlug: 'grillflow')),
+              // Clientes e usuários das infras moram na página unificada Operação › Clientes & Leads.
+              redirect: (context, state) => clientesLeadsPath(infra: cfg.key),
             ),
           ],
         InfraScreen.financeiro => [
@@ -1009,9 +1002,14 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/clientes',
     name: 'alinhamento_operacao_clientes',
-    builder: (context, state) => TriforceClientesLeadsScreen(
-      aba: state.uri.queryParameters['aba'] == 'leads' ? 'leads' : 'clientes',
-    ),
+    builder: (context, state) {
+      final q = state.uri.queryParameters;
+      return TriforceClientesLeadsScreen(
+        aba: switch (q['aba']) { 'leads' => 'leads', 'usuarios' => 'usuarios', _ => 'clientes' },
+        infra: q['infra'] ?? 'todas',
+        org: q['org'],
+      );
+    },
   ),
   GoRoute(
     path: '/alinhamento/operacao/extracao-maps',
@@ -1469,9 +1467,9 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/plataformas/grillflow/usuarios',
     name: 'alinhamento_operacao_grillflow_usuarios',
-    // Os usuários do GrillFlow moraram em Plataformas; agora ficam na infra Growth Restaurante.
+    // Usuários do GrillFlow agora são uma aba de Operação › Clientes & Leads.
     redirect: (context, state) =>
-        '${InfraWorkspaceConfig.growthRestaurante.basePath}/usuarios',
+        clientesLeadsPath(aba: 'usuarios', infra: InfraWorkspaceConfig.growthRestaurante.key),
   ),
   GoRoute(
     path: '/alinhamento/operacao/plataformas/autoflow/usuarios',

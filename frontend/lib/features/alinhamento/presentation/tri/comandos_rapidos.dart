@@ -70,6 +70,9 @@ String _adivinharCategoria(String texto) {
 /// Identifica quais fluxos do Tri sugerir com destaque baseado na rota da tela atual
 List<String> _chavesRecomendadasParaRota(String rota) {
   final r = rota.toLowerCase();
+  if (r.contains('operacao/clientes') || r.contains('operacao/infra-ia/growth-restaurante/clientes')) {
+    return ['cliente_imob', 'cliente_restaurante'];
+  }
   if (r.contains('financ') ||
       r.contains('carteira') ||
       r.contains('transac') ||
@@ -159,6 +162,38 @@ _ComandoReconhecido? _analisarComandoRapido(String texto) {
       fluxo: 'ideia',
       preset: {if (conteudo.isNotEmpty) 'texto': conteudo},
       mensagemTri: '💡 Vamos guardar essa ideia no Segundo Cérebro.',
+    );
+  }
+
+  // Novos clientes das infras: o TRI é o único caminho de cadastro. Exige verbo/"novo"/"cliente" no
+  // começo do texto original, para "restaurante 45 reais" continuar sendo um gasto.
+  final pedidoDeCliente = RegExp(
+    r'^(?:oi[,!]?\s+)?(?:(?:eu\s+)?(?:quero|preciso|gostaria de)\s+)?(?:(?:criar|cadastrar|adicionar|registrar|novo|nova|cliente)\b)',
+    caseSensitive: false,
+  ).hasMatch(texto.trim());
+  final clienteImob = !pedidoDeCliente ? null : RegExp(
+    r'^(?:(?:novo|nova)\s+)?(?:cliente\s+)?(?:imobgrowth|imob|corretor(?:a)?|imobili[aá]ria)\b\s*[:\-]?\s*(.*)$',
+    caseSensitive: false,
+  ).firstMatch(t);
+  if (clienteImob != null) {
+    final nome = clienteImob.group(1)!.trim();
+    return _ComandoReconhecido(
+      fluxo: 'cliente_imob',
+      preset: {if (nome.isNotEmpty) 'nome': nome},
+      mensagemTri: '🏠 Vamos cadastrar este cliente no ImobGrowth:',
+    );
+  }
+
+  final clienteRestaurante = !pedidoDeCliente ? null : RegExp(
+    r'^(?:(?:novo|nova)\s+)?(?:cliente\s+)?(?:growth\s+restaurante|grillflow|restaurante|churrascaria|espetaria|lanchonete|hamburgueria|pizzaria)\b\s*[:\-]?\s*(.*)$',
+    caseSensitive: false,
+  ).firstMatch(t);
+  if (clienteRestaurante != null) {
+    final nome = clienteRestaurante.group(1)!.trim();
+    return _ComandoReconhecido(
+      fluxo: 'cliente_restaurante',
+      preset: {if (nome.isNotEmpty) 'nome': nome},
+      mensagemTri: '🍽️ Vamos cadastrar este restaurante no Growth Restaurante:',
     );
   }
 

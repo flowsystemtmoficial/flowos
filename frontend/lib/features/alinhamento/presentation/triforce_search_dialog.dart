@@ -540,7 +540,7 @@ const triforceScreens = <TriforceScreenItem>[
   ),
   TriforceScreenItem(
     title: 'Growth Restaurante · Usuários',
-    route: '/alinhamento/operacao/infra-ia/growth-restaurante/usuarios',
+    route: '/alinhamento/operacao/clientes?aba=usuarios&infra=growth-restaurante',
     category: 'Plataformas',
     icon: Icons.restaurant_rounded,
     color: Color(0xFFF97316),

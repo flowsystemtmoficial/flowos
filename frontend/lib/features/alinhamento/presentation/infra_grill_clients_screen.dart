@@ -38,7 +38,13 @@ String _date(String? iso) {
 /// Clientes do Growth Restaurante: os restaurantes (organizações) que usam o GrillFlow,
 /// com situação de pagamento e uso nos últimos 30 dias. Só leitura; o cadastro continua no FGA Admin.
 class InfraGrillClientsScreen extends ConsumerStatefulWidget {
-  const InfraGrillClientsScreen({super.key});
+  /// Só o corpo, sem AlnScaffold/AppBar (dentro da página unificada Clientes & Leads).
+  final bool embedded;
+
+  /// Quando informado, cada restaurante ganha o botão "Usuários" (recebe o slug).
+  final ValueChanged<String>? onOpenUsers;
+
+  const InfraGrillClientsScreen({super.key, this.embedded = false, this.onOpenUsers});
 
   @override
   ConsumerState<InfraGrillClientsScreen> createState() => _InfraGrillClientsScreenState();
@@ -73,6 +79,13 @@ class _InfraGrillClientsScreenState extends ConsumerState<InfraGrillClientsScree
   Widget build(BuildContext context) {
     final cfg = InfraWorkspaceScope.of(context);
     final async = ref.watch(grillOperationProvider);
+    final body = _body(async, cfg);
+    if (widget.embedded) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        body: body,
+      );
+    }
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
       backgroundColor: kAlnBackground,
@@ -93,7 +106,12 @@ class _InfraGrillClientsScreenState extends ConsumerState<InfraGrillClientsScree
           ),
         ],
       ),
-      body: async.when(
+      body: body,
+    );
+  }
+
+  Widget _body(AsyncValue<GrillOperation> async, InfraWorkspaceConfig cfg) {
+    return async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
           child: Padding(
@@ -160,21 +178,24 @@ class _InfraGrillClientsScreenState extends ConsumerState<InfraGrillClientsScree
                     ),
                   ),
                 for (final r in list) ...[
-                  _RestaurantCard(restaurant: r),
+                  _RestaurantCard(
+                    restaurant: r,
+                    onOpenUsers: widget.onOpenUsers == null ? null : () => widget.onOpenUsers!(r.slug),
+                  ),
                   const SizedBox(height: 10),
                 ],
               ],
             ),
           );
         },
-      ),
     );
   }
 }
 
 class _RestaurantCard extends StatelessWidget {
   final GrillRestaurant restaurant;
-  const _RestaurantCard({required this.restaurant});
+  final VoidCallback? onOpenUsers;
+  const _RestaurantCard({required this.restaurant, this.onOpenUsers});
 
   @override
   Widget build(BuildContext context) {
@@ -214,6 +235,20 @@ class _RestaurantCard extends StatelessWidget {
           _Stat('Clientes', '${r.activeCustomers}'),
           if (r.openCreditCount > 0) _Stat('Fiado em aberto', _brl(r.openCreditTotal)),
         ]),
+        if (onOpenUsers != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: kAlnBorder),
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: onOpenUsers,
+              icon: const Icon(Icons.people_outline_rounded, size: 16, color: Color(0xFFFF6B00)),
+              label: Text('Usuários', style: alnText(12, weight: FontWeight.w600)),
+            ),
+          ),
         if (r.isIdle && !r.isTrial)
           Padding(
             padding: const EdgeInsets.only(top: 10),

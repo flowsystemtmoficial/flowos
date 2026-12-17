@@ -25,10 +25,7 @@ enum InfraScreen {
   financeiro('financeiro', 'Financeiro', Icons.account_balance_wallet_outlined),
 
   /// Clientes do app da infra (restaurantes GrillFlow). Só para infras com `appKind` próprio e telas geradas.
-  clientes('clientes', 'Clientes', Icons.storefront_rounded),
-
-  /// Usuários (contas) do app da infra (GrillFlow). Mesma tela de gestão de usuários da plataforma.
-  usuarios('usuarios', 'Usuários', Icons.people_outline_rounded);
+  clientes('clientes', 'Clientes', Icons.storefront_rounded);
 
   final String seg;
   final String label;
@@ -78,7 +75,6 @@ const kInfraScreensWithGrillApp = <InfraScreen>[
   InfraScreen.mapaMental,
   InfraScreen.jarvis,
   InfraScreen.clientes,
-  InfraScreen.usuarios,
   InfraScreen.modulos,
   InfraScreen.precificacao,
   InfraScreen.relatorios,

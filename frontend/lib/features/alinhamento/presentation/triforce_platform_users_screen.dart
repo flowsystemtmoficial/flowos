@@ -11,11 +11,19 @@ import 'aln_page_widgets.dart';
 
 /// Tela genérica do Triforce Operação para gestão de usuários de plataformas (GrillFlow, AutoFlow, ConectaPlay).
 class TriforcePlatformUsersScreen extends ConsumerStatefulWidget {
-  final String platformSlug; // 'grillflow' | 'autoflow' | 'conectaplay'
+  final String platformSlug; // 'grillflow' | 'autoflow' | 'conectaplay' | 'imobgrowth'
+
+  /// Só o corpo (sem AlnScaffold/AppBar): usado dentro da página unificada Clientes & Leads.
+  final bool embedded;
+
+  /// Já abre filtrado por essa organização (restaurante/cliente).
+  final String? initialOrgSlug;
 
   const TriforcePlatformUsersScreen({
     super.key,
     required this.platformSlug,
+    this.embedded = false,
+    this.initialOrgSlug,
   });
 
   @override
@@ -44,6 +52,7 @@ class _TriforcePlatformUsersScreenState
     'conectaplay' => 'ConectaPlay • Usuários',
     'bioflow' => 'BioFlow • Usuários',
     'corretorlink' => 'CorretorLink • Usuários',
+    'imobgrowth' => 'ImobGrowth • Usuários',
     _ => 'AutoFlow • Usuários',
   };
   String get _subtitle => switch (widget.platformSlug) {
@@ -51,6 +60,7 @@ class _TriforcePlatformUsersScreenState
     'conectaplay' => 'Gestão operacional de contas e assinantes de streaming',
     'bioflow' => 'Gestão operacional de contas e criadores de BioSites',
     'corretorlink' => 'Gestão operacional de contas de corretores e imobiliárias',
+    'imobgrowth' => 'Gestão operacional de contas dos corretores clientes',
     _ => 'Gestão operacional de contas e revendas',
   };
   String get _orgLabel => switch (widget.platformSlug) {
@@ -58,6 +68,7 @@ class _TriforcePlatformUsersScreenState
     'conectaplay' => 'Assinaturas',
     'bioflow' => 'BioSites',
     'corretorlink' => 'Imobiliárias',
+    'imobgrowth' => 'Corretores',
     _ => 'Revendas',
   };
   Color get _accentColor => switch (widget.platformSlug) {
@@ -65,6 +76,7 @@ class _TriforcePlatformUsersScreenState
     'conectaplay' => const Color(0xFF38BDF8),
     'bioflow' => const Color(0xFF8B5CF6),
     'corretorlink' => const Color(0xFF0EA5E9),
+    'imobgrowth' => const Color(0xFF0EA5E9),
     _ => const Color(0xFF10B981),
   };
   IconData get _icon => switch (widget.platformSlug) {
@@ -72,12 +84,14 @@ class _TriforcePlatformUsersScreenState
     'conectaplay' => Icons.play_circle_fill_rounded,
     'bioflow' => Icons.qr_code_2_rounded,
     'corretorlink' => Icons.apartment_rounded,
+    'imobgrowth' => Icons.real_estate_agent_rounded,
     _ => Icons.directions_car_filled_rounded,
   };
 
   @override
   void initState() {
     super.initState();
+    _selectedOrgSlug = widget.initialOrgSlug;
     _loadData();
     _autoRefreshTimer = Timer.periodic(
       const Duration(seconds: 15),
@@ -91,8 +105,8 @@ class _TriforcePlatformUsersScreenState
   @override
   void didUpdateWidget(covariant TriforcePlatformUsersScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.platformSlug != widget.platformSlug) {
-      _selectedOrgSlug = null;
+    if (oldWidget.platformSlug != widget.platformSlug || oldWidget.initialOrgSlug != widget.initialOrgSlug) {
+      _selectedOrgSlug = widget.initialOrgSlug;
       _selectedRole = 'all';
       _selectedStatus = 'all';
       _searchCtrl.clear();
@@ -197,7 +211,11 @@ class _TriforcePlatformUsersScreenState
             final matches = app == appKey ||
                 role.startsWith(_isGrill
                     ? 'grill'
-                    : (appKey == 'corretorlink' ? 'corretor' : 'autoflow')) ||
+                    : switch (appKey) {
+                        'corretorlink' => 'corretor',
+                        'imobgrowth' => 'imobgrowth',
+                        _ => 'autoflow',
+                      }) ||
                 extraApps.contains(appKey);
             if (matches) addUserEntry(u);
           }
@@ -369,7 +387,7 @@ class _TriforcePlatformUsersScreenState
                                 token: token,
                                 email: email,
                                 password: pass,
-                                role: widget.platformSlug,
+                                role: widget.platformSlug == 'imobgrowth' ? 'imobgrowth_admin' : widget.platformSlug,
                                 username: nameCtrl.text.trim().isEmpty ? null : nameCtrl.text.trim(),
                               );
                           if (_isBioFlow && selectedSiteId != null) {
@@ -560,6 +578,20 @@ class _TriforcePlatformUsersScreenState
             .toSet()
             .length;
 
+    if (widget.embedded) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        floatingActionButton: FloatingActionButton.extended(
+          backgroundColor: _accentColor,
+          foregroundColor: Colors.white,
+          onPressed: _openCreateUserDialog,
+          icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+          label: const Text('Novo usuário'),
+        ),
+        body: _buildBody(isDark, filtered, total, active, inactive, distinctOrgs),
+      );
+    }
+
     return AlnScaffold(
       navIndex: AlnBottomNav.plataformas,
       appBar: AppBar(
@@ -619,7 +651,13 @@ class _TriforcePlatformUsersScreenState
           const SizedBox(width: 8),
         ],
       ),
-      body: _isLoading
+      body: _buildBody(isDark, filtered, total, active, inactive, distinctOrgs),
+    );
+  }
+
+  Widget _buildBody(bool isDark, List<Map<String, dynamic>> filtered, int total, int active, int inactive,
+      int distinctOrgs) {
+    return _isLoading
           ? Center(
               child: CircularProgressIndicator(
                 valueColor: AlwaysStoppedAnimation<Color>(_accentColor),
@@ -684,8 +722,7 @@ class _TriforcePlatformUsersScreenState
                         ),
                     ],
                   ),
-                ),
-    );
+                );
   }
 
   Widget _buildKpiRow(

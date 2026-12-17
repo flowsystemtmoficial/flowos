@@ -19,17 +19,6 @@ const _kImobAccent = Color(0xFF0EA5E9);
 const _kClientsRoute = '/alinhamento/operacao/infra-ia/imobgrowth/clientes';
 const _kClientsListRoute = '/alinhamento/operacao/clientes';
 
-String _slugify(String text) {
-  const from = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
-  const to = 'aaaaaeeeeiiiiooooouuuucn';
-  var s = text.toLowerCase();
-  for (var i = 0; i < from.length; i++) {
-    s = s.replaceAll(from[i], to[i]);
-  }
-  s = s.replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
-  return s.length > 60 ? s.substring(0, 60) : s;
-}
-
 void _snack(BuildContext context, String msg, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(msg),
@@ -59,7 +48,7 @@ const _kPaymentColors = {
 };
 
 /// Saúde e onboarding calculados a partir do uso do cliente.
-extension _ImobHealth on ImobTenant {
+extension ImobTenantHealth on ImobTenant {
   /// Passos do onboarding: (rótulo, concluído).
   List<(String, bool)> get onboarding => [
         ('Perfil completo', (whatsapp ?? '').isNotEmpty && (city ?? '').isNotEmpty && (about ?? '').isNotEmpty),
@@ -146,11 +135,6 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
     }).toList();
   }
 
-  Future<void> _create() async {
-    final created = await showDialog<bool>(context: context, builder: (_) => const _NewClientDialog());
-    if (created == true) ref.invalidate(imobAdminTenantsProvider);
-  }
-
   Future<void> _toggleStatus(ImobTenant t) async {
     final next = t.isActive ? 'suspended' : 'active';
     try {
@@ -168,12 +152,6 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
     if (widget.embedded) {
       return Scaffold(
         backgroundColor: Colors.transparent,
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: _kImobAccent,
-          onPressed: _create,
-          icon: const Icon(Icons.add_rounded, size: 18),
-          label: const Text('Novo cliente'),
-        ),
         body: _buildBody(async),
       );
     }
@@ -194,15 +172,6 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
             tooltip: 'Chamados de suporte',
             onPressed: () => context.push('/alinhamento/operacao/infra-ia/imobgrowth/suporte'),
             icon: const Icon(Icons.support_agent_rounded, color: kAlnTextSec),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: _kImobAccent),
-              onPressed: _create,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Novo cliente'),
-            ),
           ),
         ],
       ),
@@ -305,7 +274,7 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
                 ]),
                 const SizedBox(height: 14),
                 if (list.isEmpty)
-                  _EmptyState(onCreate: all.isEmpty ? _create : null)
+                  _EmptyState(vazio: all.isEmpty)
                 else
                   for (final t in list)
                     _ClientCard(
@@ -351,8 +320,8 @@ class _Kpi extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  final VoidCallback? onCreate;
-  const _EmptyState({this.onCreate});
+  final bool vazio;
+  const _EmptyState({required this.vazio});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -365,19 +334,12 @@ class _EmptyState extends StatelessWidget {
         child: Column(children: [
           const Icon(Icons.real_estate_agent_outlined, color: _kImobAccent, size: 40),
           const SizedBox(height: 10),
-          Text(onCreate == null ? 'Nenhum cliente encontrado.' : 'Nenhum cliente ImobGrowth ainda.',
+          Text(vazio ? 'Nenhum cliente ImobGrowth ainda.' : 'Nenhum cliente encontrado.',
               style: alnText(14, weight: FontWeight.w700)),
-          if (onCreate != null) ...[
+          if (vazio) ...[
             const SizedBox(height: 6),
-            Text('Crie o primeiro: ele recebe login no app e um site-catálogo.',
+            Text('Peça ao TRI: "cadastrar cliente imob". Ele recebe login no app e um site-catálogo.',
                 style: alnText(12.5, color: kAlnTextSec), textAlign: TextAlign.center),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: _kImobAccent),
-              onPressed: onCreate,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Novo cliente'),
-            ),
           ],
         ]),
       );
@@ -571,19 +533,17 @@ class _Field extends StatelessWidget {
   final TextEditingController controller;
   final String label;
   final String? hint;
-  final bool obscure;
   final TextInputType? keyboard;
   final int maxLines;
   final ValueChanged<String>? onChanged;
   const _Field(this.controller, this.label,
-      {this.hint, this.obscure = false, this.keyboard, this.maxLines = 1, this.onChanged});
+      {this.hint, this.keyboard, this.maxLines = 1, this.onChanged});
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: TextField(
           controller: controller,
-          obscureText: obscure,
           keyboardType: keyboard,
           maxLines: maxLines,
           onChanged: onChanged,
@@ -607,64 +567,6 @@ const _kCustomPlan = '__custom';
 
 String _moneyText(double v) => v == 0 ? '' : v.toStringAsFixed(2).replaceAll('.', ',');
 
-/// Plano do cliente: um dos planos publicados em Precificação › Planos do site,
-/// ou um nome livre (legado / negociação especial).
-class _PlanPicker extends ConsumerWidget {
-  final String value; // planId, [_kNoPlan] ou [_kCustomPlan]
-  final TextEditingController customName;
-  final void Function(String value, ImobSitePlan? plan) onChanged;
-  const _PlanPicker({required this.value, required this.customName, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final plans = ref.watch(imobPlanCatalogProvider).valueOrNull?.published?.plans ?? const <ImobSitePlan>[];
-    final known = value == _kNoPlan || value == _kCustomPlan || plans.any((p) => p.id == value);
-    final current = known ? value : _kCustomPlan;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: DropdownButtonFormField<String>(
-          key: ValueKey('plan-$current-${plans.length}'),
-          initialValue: current,
-          isExpanded: true,
-          isDense: true,
-          dropdownColor: kAlnSurfaceAlt,
-          style: alnText(13),
-          decoration: InputDecoration(
-            labelText: 'Plano',
-            labelStyle: alnText(12.5, color: kAlnTextSec),
-            isDense: true,
-            filled: true,
-            fillColor: kAlnSurfaceAlt,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-          ),
-          items: [
-            DropdownMenuItem(value: _kNoPlan, child: Text('Sem plano', style: alnText(13, color: kAlnTextSec))),
-            for (final p in plans)
-              DropdownMenuItem(value: p.id, child: Text('${p.name} · ${_moneyText(p.monthlyPrice)}/mês', overflow: TextOverflow.ellipsis)),
-            const DropdownMenuItem(value: _kCustomPlan, child: Text('Personalizado (nome livre)')),
-          ],
-          onChanged: (v) {
-            if (v == null) return;
-            ImobSitePlan? plan;
-            for (final p in plans) {
-              if (p.id == v) plan = p;
-            }
-            onChanged(v, plan);
-          },
-        ),
-      ),
-      if (current == _kCustomPlan) _Field(customName, 'Nome do plano personalizado', hint: 'Ex.: Parceria Assis'),
-      if (plans.isEmpty)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Text('Nenhum plano publicado. Publique em Precificação › Planos do site.',
-              style: alnText(11.5, color: kAlnTextSec)),
-        ),
-    ]);
-  }
-}
-
 /// Campos de plano enviados ao servidor: com planId, o nome vem do catálogo publicado.
 /// Um planId que saiu do catálogo publicado vira plano personalizado (mantém o nome).
 Map<String, dynamic> _planPayload(WidgetRef ref, String value, TextEditingController customName) {
@@ -673,158 +575,6 @@ Map<String, dynamic> _planPayload(WidgetRef ref, String value, TextEditingContro
   if (value == _kNoPlan) return {'planId': null, 'planName': null};
   if (value == _kCustomPlan || stale) return {'planId': null, 'planName': customName.text.trim()};
   return {'planId': value};
-}
-
-class _NewClientDialog extends ConsumerStatefulWidget {
-  const _NewClientDialog();
-
-  @override
-  ConsumerState<_NewClientDialog> createState() => _NewClientDialogState();
-}
-
-class _NewClientDialogState extends ConsumerState<_NewClientDialog> {
-  final _name = TextEditingController();
-  final _slug = TextEditingController();
-  final _email = TextEditingController();
-  final _pass = TextEditingController();
-  final _whats = TextEditingController();
-  final _creci = TextEditingController();
-  final _creciUf = TextEditingController();
-  final _city = TextEditingController();
-  final _domain = TextEditingController();
-  final _plan = TextEditingController();
-  final _fee = TextEditingController();
-  String _planValue = _kNoPlan;
-  bool _slugTouched = false;
-  bool _saving = false;
-  String? _error;
-  ImobTenant? _created; // tenant criado, mas login ainda não
-
-  @override
-  void dispose() {
-    for (final c in [_name, _slug, _email, _pass, _whats, _creci, _creciUf, _city, _domain, _plan, _fee]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final email = _email.text.trim();
-    if (_name.text.trim().isEmpty || _slug.text.trim().length < 3) {
-      setState(() => _error = 'Informe o nome e um slug com ao menos 3 caracteres.');
-      return;
-    }
-    if (!email.contains('@') || _pass.text.length < 6) {
-      setState(() => _error = 'Informe um e-mail válido e uma senha com no mínimo 6 caracteres.');
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    final repo = ref.read(imobGrowthRepositoryProvider);
-    try {
-      _created ??= await repo.adminCreateTenant({
-        'name': _name.text.trim(),
-        'slug': _slug.text.trim(),
-        'ownerName': _name.text.trim(),
-        'email': email,
-        'whatsapp': _whats.text.trim(),
-        'creci': _creci.text.trim(),
-        'creciState': _creciUf.text.trim(),
-        'city': _city.text.trim(),
-        if (_domain.text.trim().isNotEmpty) 'customDomain': _domain.text.trim(),
-        if (_planValue != _kNoPlan) ..._planPayload(ref, _planValue, _plan),
-        if (_fee.text.trim().isNotEmpty) 'monthlyFee': _fee.text.trim().replaceAll('.', '').replaceAll(',', '.'),
-        'startedAt': DateTime.now().toIso8601String().substring(0, 10),
-      });
-      final token = (await SharedPreferences.getInstance()).getString('auth_jwt_token') ?? '';
-      await ref.read(authServiceProvider).createUser(
-            token: token,
-            email: email,
-            password: _pass.text,
-            role: 'imobgrowth_admin',
-            username: 'imob-${_created!.slug}',
-            organizationSlug: _created!.slug,
-          );
-      if (!mounted) return;
-      _snack(context, 'Cliente ${_created!.name} criado. Login: $email');
-      Navigator.of(context).pop(true);
-    } catch (e) {
-      final msg = '$e'.replaceFirst('Exception: ', '');
-      setState(() {
-        _saving = false;
-        _error = _created == null
-            ? msg
-            : 'Cliente criado, mas o login falhou: $msg. Ajuste o e-mail/senha e tente de novo.';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final locked = _created != null;
-    return AlertDialog(
-      backgroundColor: kAlnSurface,
-      title: Text('Novo cliente · ImobGrowth', style: alnText(16, weight: FontWeight.w800)),
-      content: SizedBox(
-        width: 460,
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            _Field(_name, 'Nome do corretor / imobiliária *', onChanged: locked
-                ? null
-                : (v) {
-                    if (!_slugTouched) _slug.text = _slugify(v);
-                  }),
-            _Field(_slug, 'Slug (endereço do site) *',
-                hint: 'assis-almeida', onChanged: (_) => _slugTouched = true),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text('${ImobUrls.catalogBase}/${_slug.text.isEmpty ? '<slug>' : _slug.text}',
-                    style: alnText(11.5, color: kAlnTextSec)),
-              ),
-            ),
-            _Field(_email, 'E-mail de login *', keyboard: TextInputType.emailAddress),
-            _Field(_pass, 'Senha inicial (mín. 6) *', obscure: true),
-            _Field(_whats, 'WhatsApp', hint: '(85) 99999-9999', keyboard: TextInputType.phone),
-            Row(children: [
-              Expanded(flex: 3, child: _Field(_creci, 'CRECI')),
-              const SizedBox(width: 8),
-              Expanded(flex: 1, child: _Field(_creciUf, 'UF')),
-            ]),
-            _Field(_city, 'Cidade'),
-            _Field(_domain, 'Domínio próprio (opcional)', hint: 'assisalmeida.com.br'),
-            _PlanPicker(
-              value: _planValue,
-              customName: _plan,
-              onChanged: (v, plan) => setState(() {
-                _planValue = v;
-                if (plan != null && _fee.text.trim().isEmpty) _fee.text = _moneyText(plan.monthlyPrice);
-              }),
-            ),
-            _Field(_fee, 'Mensalidade (R\$)', hint: '199,90', keyboard: TextInputType.number),
-            if (_error != null)
-              Text(_error!, style: alnText(12.5, color: Colors.redAccent)),
-          ]),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(_created != null),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: _kImobAccent),
-          onPressed: _saving ? null : _submit,
-          child: _saving
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(locked ? 'Tentar criar login' : 'Criar cliente'),
-        ),
-      ],
-    );
-  }
 }
 
 // ── Detalhe / edição de um cliente ───────────────────────────────────────────

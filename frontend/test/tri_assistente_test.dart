@@ -486,6 +486,24 @@ void main() {
     expect(find.text('✅ Salvar'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('TRI inicia o cadastro de restaurante e de cliente ImobGrowth pelo texto', (tester) async {
+    await _abrir(tester, _Repo(), rota: '/alinhamento/operacao/clientes');
+    await tester.enterText(find.byType(TextField), 'cadastrar restaurante Braga');
+    await tester.tap(find.byTooltip('Enviar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Qual o identificador (slug)? Será "braga"'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('TRI abre o fluxo de cliente ImobGrowth já com o nome', (tester) async {
+    await _abrir(tester, _Repo(), rota: '/alinhamento/operacao/clientes');
+    await tester.enterText(find.byType(TextField), 'novo cliente imob Assis Almeida');
+    await tester.tap(find.byTooltip('Enviar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('assis-almeida'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Saúde e rotina reúne as seis opções', (tester) async {
     await _abrir(tester, _Repo(), largura: 360);
     await _toque(tester, '✍️ Registrar algo');

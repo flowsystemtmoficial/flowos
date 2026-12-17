@@ -36,9 +36,12 @@ async function upsertGrillGtClient(email, displayName) {
 }
 
 // Guard das ações de plataforma (organizações e usuários de todos os clientes GrillFlow).
+// Mesmos papéis de plataforma do ImobGrowth (IMOB_ADMIN_ROLES): o painel Triforce usa alinhamento_admin.
+export const GRILL_PLATFORM_ADMIN_ROLES = new Set(['admin', 'flowos_admin', 'alinhamento_admin']);
+
 export async function requireGrillPlatformAdmin(req) {
   const grillUser = await getGrillUserFromRequest(req);
-  if (!grillUser || (grillUser.role !== 'admin' && grillUser.role !== 'flowos_admin')) {
+  if (!grillUser || !GRILL_PLATFORM_ADMIN_ROLES.has(grillUser.role)) {
     const err = new Error('Acesso restrito ao administrador da plataforma.');
     err.statusCode = 403;
     throw err;
