@@ -3,7 +3,7 @@
 import { motion, useScroll, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, MapPin, CalendarDays } from "lucide-react";
-import { evento } from "@/app/on-itapipoca/data/event";
+import { evento } from "@/app/(sites)/on-itapipoca/data/event";
 import { MagneticButton, WordsReveal } from "@/components/on-itapipoca/motion-ui";
 import { useOpemEvent } from "@/hooks/use-opem-event";
 import { formatLotPrice } from "@/lib/opem-event";

@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { SpotlightArea } from "@/components/on-itapipoca/motion-ui";
 import { useRouter } from "next/navigation";
-import { contato, evento, modalidadesInscricao, categoriasPeso } from "@/app/on-itapipoca/data/event";
+import { contato, evento, modalidadesInscricao, categoriasPeso } from "@/app/(sites)/on-itapipoca/data/event";
 import { useOpemEvent } from "@/hooks/use-opem-event";
 import { formatLotPeriod, formatLotPrice } from "@/lib/opem-event";
 import { BracketDiagram } from "@/components/on-itapipoca/bracket-view";

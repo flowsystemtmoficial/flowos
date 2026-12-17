@@ -2,7 +2,7 @@
 
 import { motion, useScroll, useTransform } from "motion/react";
 import { useRef, useState, useEffect } from "react";
-import { categorias, numeros } from "@/app/on-itapipoca/data/event";
+import { categorias, numeros } from "@/app/(sites)/on-itapipoca/data/event";
 import { useOpemEvent } from "@/hooks/use-opem-event";
 import {
   Counter,

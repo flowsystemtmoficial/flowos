@@ -6,7 +6,7 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import { Loader2, ArrowLeft } from "lucide-react";
 import { AthleteAreaPanel } from "@/components/on-itapipoca/athlete-area-panel";
-import { evento } from "@/app/on-itapipoca/data/event";
+import { evento } from "@/app/(sites)/on-itapipoca/data/event";
 
 export default function AreaAtletaPage() {
   const router = useRouter();

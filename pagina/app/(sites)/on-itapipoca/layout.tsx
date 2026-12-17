@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { eventoMetaDescription } from "@/app/on-itapipoca/data/event";
+import { eventoMetaDescription } from "@/app/(sites)/on-itapipoca/data/event";
 
 export const viewport: Viewport = {
   width: "device-width",

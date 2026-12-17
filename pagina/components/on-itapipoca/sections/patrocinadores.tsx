@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { ArrowUpRight } from "lucide-react";
 import { Reveal, TiltCard, SpotlightArea } from "@/components/on-itapipoca/motion-ui";
-import { patrocinadores, contato } from "@/app/on-itapipoca/data/event";
+import { patrocinadores, contato } from "@/app/(sites)/on-itapipoca/data/event";
 
 export function Patrocinadores() {
   if (patrocinadores.length === 0) return null;

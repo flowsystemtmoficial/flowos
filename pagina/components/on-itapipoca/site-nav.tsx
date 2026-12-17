@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { motion, useScroll, useTransform } from "motion/react";
-import { evento, patrocinadores } from "@/app/on-itapipoca/data/event";
+import { evento, patrocinadores } from "@/app/(sites)/on-itapipoca/data/event";
 
 const links = [
   { href: "#sobre", label: "Evento" },

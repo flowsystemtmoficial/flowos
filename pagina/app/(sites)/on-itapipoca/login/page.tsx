@@ -4,16 +4,14 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import { Loader2, Mail, Lock, User, Phone, Check, ArrowLeft } from "lucide-react";
+import { Loader2, Lock, Mail, Check, ArrowLeft } from "lucide-react";
 import { SpotlightArea } from "@/components/on-itapipoca/motion-ui";
-import { evento } from "@/app/on-itapipoca/data/event";
+import { evento } from "@/app/(sites)/on-itapipoca/data/event";
 import Link from "next/link";
 
-export default function RegisterPage() {
+export default function LoginPage() {
   const router = useRouter();
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -32,43 +30,25 @@ export default function RegisterPage() {
       .catch(() => setCheckingAuth(false));
   }, [router]);
 
-  const handleRegister = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !phone || !password) {
-      toast.error("Todos os campos são obrigatórios.");
-      return;
-    }
-    if (password.length < 6) {
-      toast.error("A senha deve ter pelo menos 6 caracteres.");
+    if (!email || !password) {
+      toast.error("E-mail e Senha são obrigatórios.");
       return;
     }
     setLoading(true);
     try {
-      // 1. Cadastra o atleta
-      const regRes = await fetch("/api/auth/register", {
+      const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, phone, password }),
+        body: JSON.stringify({ email, password }),
       });
-      const regData = await regRes.json();
-      if (!regRes.ok || !regData.success) {
-        throw new Error(regData.error || "Erro ao realizar cadastro.");
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "E-mail ou senha incorretos.");
       }
-
-      if (!regData.user) {
-        const loginRes = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
-        });
-        const loginData = await loginRes.json();
-        if (!loginRes.ok || !loginData.success) {
-          throw new Error(loginData.error || "Conta criada, mas não foi possível iniciar a sessão.");
-        }
-      }
-
-      toast.success("Conta criada com sucesso!");
-      router.replace("/on-itapipoca/area-atleta");
+      toast.success("Login efetuado com sucesso!");
+      router.push("/on-itapipoca/area-atleta");
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -106,71 +86,41 @@ export default function RegisterPage() {
 
         <div className="text-center mb-8">
           <h1 className="font-display text-4xl text-foreground uppercase tracking-widest leading-none">
-            Criar Conta
+            Acessar Conta
           </h1>
           <p className="text-xs text-muted-foreground mt-2">
-            Cadastre seus dados para se inscrever no {evento.nome}
+            Acompanhe sua inscrição e pagamento Pix do {evento.nome}
           </p>
         </div>
 
         <SpotlightArea className="border border-border bg-card/40 p-8 shadow-2xl backdrop-blur-sm" strength={12}>
-          <form onSubmit={handleRegister} className="grid gap-5">
-            <div className="grid gap-1.5">
-              <span className="text-[0.65rem] tracking-[0.25em] text-muted-foreground uppercase">Nome Completo</span>
-              <div className="relative">
-                <User className="absolute left-3 top-3 size-4 text-muted-foreground" />
-                <input
-                  type="text"
-                  required
-                  placeholder="Seu nome e sobrenome"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full border border-border bg-background/60 pl-10 pr-4 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-gold"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-1.5">
+          <form onSubmit={handleLogin} className="grid gap-6">
+            <div className="grid gap-2">
               <span className="text-[0.65rem] tracking-[0.25em] text-muted-foreground uppercase">E-mail</span>
               <div className="relative">
-                <Mail className="absolute left-3 top-3 size-4 text-muted-foreground" />
+                <Mail className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
                 <input
                   type="email"
                   required
                   placeholder="exemplo@email.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full border border-border bg-background/60 pl-10 pr-4 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-gold"
+                  className="w-full border border-border bg-background/60 pl-10 pr-4 py-3 text-sm text-foreground outline-none transition-colors focus:border-gold"
                 />
               </div>
             </div>
 
-            <div className="grid gap-1.5">
-              <span className="text-[0.65rem] tracking-[0.25em] text-muted-foreground uppercase">WhatsApp / Celular</span>
-              <div className="relative">
-                <Phone className="absolute left-3 top-3 size-4 text-muted-foreground" />
-                <input
-                  type="tel"
-                  required
-                  placeholder="(88) 99999-9999"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full border border-border bg-background/60 pl-10 pr-4 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-gold"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-1.5">
+            <div className="grid gap-2">
               <span className="text-[0.65rem] tracking-[0.25em] text-muted-foreground uppercase">Senha</span>
               <div className="relative">
-                <Lock className="absolute left-3 top-3 size-4 text-muted-foreground" />
+                <Lock className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
                 <input
                   type="password"
                   required
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder="Sua senha de acesso"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full border border-border bg-background/60 pl-10 pr-4 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-gold"
+                  className="w-full border border-border bg-background/60 pl-10 pr-4 py-3 text-sm text-foreground outline-none transition-colors focus:border-gold"
                 />
               </div>
             </div>
@@ -178,15 +128,15 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={loading}
-              className="font-display w-full py-4 bg-blood hover:bg-blood-glow text-primary-foreground text-lg tracking-widest uppercase transition-colors flex items-center justify-center gap-2 shadow-[var(--shadow-blood)] disabled:opacity-60 mt-3"
+              className="font-display w-full py-4 bg-blood hover:bg-blood-glow text-primary-foreground text-lg tracking-widest uppercase transition-colors flex items-center justify-center gap-2 shadow-[var(--shadow-blood)] disabled:opacity-60 mt-2"
             >
               {loading ? (
                 <>
-                  <Loader2 className="size-5 animate-spin" /> Criando Conta...
+                  <Loader2 className="size-5 animate-spin" /> Conectando...
                 </>
               ) : (
                 <>
-                  <Check className="size-5" /> Cadastrar e Continuar
+                  <Check className="size-5" /> Entrar
                 </>
               )}
             </button>
@@ -194,9 +144,9 @@ export default function RegisterPage() {
 
           <div className="mt-6 text-center border-t border-border pt-6">
             <p className="text-xs text-muted-foreground">
-              Já possui uma conta?{" "}
-              <Link href="/on-itapipoca/login" className="text-gold hover:underline transition-colors">
-                Entrar na conta
+              Não tem uma conta de atleta?{" "}
+              <Link href="/on-itapipoca/cadastro" className="text-gold hover:underline transition-colors">
+                Cadastre-se aqui
               </Link>
             </p>
           </div>

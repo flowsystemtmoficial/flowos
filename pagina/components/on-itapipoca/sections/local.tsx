@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { Clock, MapPin, Navigation } from "lucide-react";
 import { Reveal } from "@/components/on-itapipoca/motion-ui";
-import { evento, horarios, mapa } from "@/app/on-itapipoca/data/event";
+import { evento, horarios, mapa } from "@/app/(sites)/on-itapipoca/data/event";
 
 export function Local() {
   return (

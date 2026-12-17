@@ -3,7 +3,7 @@
 import { motion, useScroll, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Check, Instagram, Youtube, Minus, Plus, MapPin, Loader2 } from "lucide-react";
-import { evento, faq } from "@/app/on-itapipoca/data/event";
+import { evento, faq } from "@/app/(sites)/on-itapipoca/data/event";
 import { MagneticButton, Reveal, SpotlightArea } from "@/components/on-itapipoca/motion-ui";
 import { useOpemEvent } from "@/hooks/use-opem-event";
 import {

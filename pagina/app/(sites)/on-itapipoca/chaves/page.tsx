@@ -19,7 +19,7 @@ import {
   Layers,
 } from "lucide-react";
 import { BracketDiagram } from "@/components/on-itapipoca/bracket-view";
-import { evento } from "@/app/on-itapipoca/data/event";
+import { evento } from "@/app/(sites)/on-itapipoca/data/event";
 import type { OpemPublicBracketsData, PublicBracket, BracketCompetitor } from "@/lib/opem-event";
 
 const MODALIDADES = ["Todas", "GI", "NO-GI", "Kids", "Absoluto"] as const;
