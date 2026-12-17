@@ -181,6 +181,27 @@ class MentorController extends ChangeNotifier {
     emit();
   }
 
+  /// Carrega todas as páginas anteriores da conversa (o servidor entrega 80 por vez) e devolve
+  /// as mensagens do papel ativo, em ordem cronológica. Usado pela exportação.
+  Future<List<MentorRow>> loadFullConversation() async {
+    if (busy) return messages;
+    busy = true;
+    emit();
+    try {
+      // Limite de segurança contra um cursor que nunca zera.
+      for (var page = 0; page < 100 && sessionId != null && previous != null; page++) {
+        setMessages(
+          await repository.messages(sessionId!, before: previous),
+          prepend: true,
+        );
+      }
+      return List<MentorRow>.of(messages);
+    } finally {
+      busy = false;
+      emit();
+    }
+  }
+
   void addAttachment(String name, String mimeType, String base64Data) {
     if (attachments.length >= 3) return;
     attachments = [

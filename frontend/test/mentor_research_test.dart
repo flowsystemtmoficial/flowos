@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flow_os/features/alinhamento/data/mentor_controller.dart';
 import 'package:flow_os/features/alinhamento/data/mentor_repository.dart';
 import 'package:flow_os/features/alinhamento/presentation/mentor_research_controls.dart';
@@ -10,17 +11,32 @@ class ResearchRepository extends FakeMentorRepository {
   int searches = 0;
   String? publicTopic;
   @override
-  Future<void> askResearch(
+  Future<void> askStream(
     String id,
     String question,
-    String requestId,
-    String topic, {
-    List<Map<String, dynamic>>? attachments,
+    String requestId, {
+    String? researchTopic,
+    String focus = 'geral',
+    String? infraKey,
     bool deepMode = false,
-    String focus = '',
+    List<Map<String, dynamic>>? attachments,
+    required void Function(String partialText) onDelta,
   }) async {
-    searches++;
-    publicTopic = topic;
+    if (researchTopic != null && researchTopic.isNotEmpty) {
+      searches++;
+      publicTopic = researchTopic;
+    }
+    await super.askStream(
+      id,
+      question,
+      requestId,
+      researchTopic: researchTopic,
+      focus: focus,
+      infraKey: infraKey,
+      deepMode: deepMode,
+      attachments: attachments,
+      onDelta: onDelta,
+    );
   }
 
   @override
@@ -36,7 +52,11 @@ class ResearchRepository extends FakeMentorRepository {
 }
 
 void main() {
-  setUp(() => GoogleFonts.config.allowRuntimeFetching = false);
+  setUp(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    // O controller lê o papel salvo em SharedPreferences; sem mock a chamada nunca completa em testWidgets.
+    SharedPreferences.setMockInitialValues({});
+  });
   test(
     'pesquisa exige tema, só dispara ao enviar e restaura tema do histórico',
     () async {
@@ -83,7 +103,10 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byType(Switch));
+    // O liga/desliga da pesquisa agora é o botão "Web" do chat; aqui o controller o ativa e o campo de tema aparece.
+    expect(find.byType(TextField), findsNothing);
+    controller.researchEnabled = true;
+    controller.emit();
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byType(TextField),

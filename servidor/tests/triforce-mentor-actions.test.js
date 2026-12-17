@@ -22,6 +22,23 @@ test('todo handler está documentado no prompt',()=>{
  assert.deepEqual(handlerTypes.filter(t=>!promptTypes.includes(t)),[]);
 });
 
+// Lê os arquivos como texto (sem importar rotas): confere que cada `xMutations['chave']` existe no arquivo de onde o mapa é importado.
+test('toda mutation chamada pelas ações existe no mapa importado',()=>{
+ const base=new URL('../src/routes/',import.meta.url);
+ const broken=[];
+ for(const name of ['triforce_mentor_actions.js','triforce_mentor_routes.js']){
+  const text=readFileSync(new URL(name,base),'utf8');
+  const fileOf={};
+  for(const m of text.matchAll(/import \{([^}]+)\} from '\.\/([a-z_]+\.js)'/g))for(const n of m[1].split(',').map(x=>x.trim().split(' as ')[0]))fileOf[n]=m[2];
+  for(const m of text.matchAll(/(\w+Mutations)\['([^']+)'\]/g)){
+   const src=fileOf[m[1]];
+   const ok=src&&readFileSync(new URL(src,base),'utf8').includes(`'${m[2]}':`);
+   if(!ok)broken.push(`${name}: ${m[1]}['${m[2]}'] (mapa de ${src})`);
+  }
+ }
+ assert.deepEqual([...new Set(broken)],[]);
+});
+
 test('toda ação sensível conhecida tem handler',()=>{
  for(const t of RISKY_ACTION_TYPES)if(!t.startsWith('infra_'))assert.ok(handlerTypes.includes(t),`ação sensível sem handler: ${t}`);
 });

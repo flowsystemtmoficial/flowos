@@ -1,5 +1,5 @@
 import { requireOwner } from './alinhamento_routes.js';
-import { alinhamentoMutations } from './alinhamento_routes.js';
+import { alinhamentoIdentidadeMutations } from './alinhamento_identidade_routes.js';
 import { memoryQueries, memoryMutations } from './triforce_memory_routes.js';
 import { mentorStorage, mentorBudget, mentorService } from '../mentor/runtime.js';
 import { buildHolisticSnapshot } from '../mentor/context.js';
@@ -33,7 +33,7 @@ const executeMentorActions = async (req, owner, actions = [], { infraKey = null 
                 if (t === 'infra_criar_tarefa' && p.titulo) {
                     const tag = `#${infraKey.replace(/-/g, '')}`;
                     const titulo = String(p.titulo).trim();
-                    await alinhamentoMutations['alinhamento:addRegistro'](req, { tipo: 'tarefa', data: { titulo: titulo.includes(tag) ? titulo : `${titulo} ${tag}`, diaria: false, vital: Boolean(p.vital), top3: false, prioridade: p.prioridade || 'media', dataPrevista: p.dataPrevista || null, horario: null, tempoEsperado: Number(p.tempoEsperado) || null, primeiroPasso: p.primeiroPasso || null } });
+                    await alinhamentoIdentidadeMutations['alinhamento:addRegistro'](req, { tipo: 'tarefa', data: { titulo: titulo.includes(tag) ? titulo : `${titulo} ${tag}`, diaria: false, vital: Boolean(p.vital), top3: false, prioridade: p.prioridade || 'media', dataPrevista: p.dataPrevista || null, horario: null, tempoEsperado: Number(p.tempoEsperado) || null, primeiroPasso: p.primeiroPasso || null } });
                     results.push({ type: t, label: `✅ Tarefa da infra criada: ${titulo}`, route: `${infraRoute(infraKey)}/tarefas`, title: titulo });
                     continue;
                 }

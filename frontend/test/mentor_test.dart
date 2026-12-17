@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flow_os/core/network/convex_client.dart';
 import 'package:flow_os/features/alinhamento/data/mentor_controller.dart';
 import 'package:flow_os/features/alinhamento/data/mentor_repository.dart';
@@ -30,14 +31,18 @@ class FakeMentorRepository extends MentorRepository {
     'title': title,
     'focus': focus,
   };
+  // O controller envia perguntas pelo stream (SSE); o falso substitui a chamada HTTP.
   @override
-  Future<void> ask(
+  Future<void> askStream(
     String id,
     String question,
     String requestId, {
-    List<Map<String, dynamic>>? attachments,
+    String? researchTopic,
+    String focus = 'geral',
+    String? infraKey,
     bool deepMode = false,
-    String focus = '',
+    List<Map<String, dynamic>>? attachments,
+    required void Function(String partialText) onDelta,
   }) async {
     asks++;
     if (gate != null) await gate!.future;
@@ -58,7 +63,11 @@ class FakeMentorRepository extends MentorRepository {
 }
 
 void main() {
-  setUp(() => GoogleFonts.config.allowRuntimeFetching = false);
+  setUp(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    // O controller lê o papel salvo em SharedPreferences; sem mock a chamada nunca completa em testWidgets.
+    SharedPreferences.setMockInitialValues({});
+  });
   test('nova navegação aponta para a tela do mentor no celular e PC', () {
     for (final desktop in [true, false]) {
       final destinations = AlnBottomNav.destinos(
@@ -110,7 +119,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('0/20 hoje'), findsOneWidget);
+      expect(find.text('0/20'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Minhas prioridades');
       await tester.tap(find.byTooltip('Enviar pergunta'));
       await tester.pumpAndSettle();

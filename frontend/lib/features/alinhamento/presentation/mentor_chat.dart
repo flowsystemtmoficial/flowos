@@ -6,7 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../data/mentor_controller.dart';
 import '../data/mentor_specialists.dart';
+import '../../dashboard/presentation/flowos_mindmap_export.dart'
+    show saveMindMapExport, utf8Bytes;
 import 'alinhamento_theme.dart';
+import 'mentor_export.dart';
 import 'mentor_message.dart';
 import 'mentor_start.dart';
 import 'mentor_research_controls.dart';
@@ -145,6 +148,49 @@ class _MentorChatState extends ConsumerState<MentorChat> {
       );
     } catch (_) {
       if (mounted) setState(() => _listening = false);
+    }
+  }
+
+  /// Exporta a conversa inteira (carrega todas as páginas antigas antes) em Markdown.
+  Future<void> _exportConversation() async {
+    final state = widget.controller;
+    if (state.busy || state.messages.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final title = (state.specialist ?? kMentorSupremo).name;
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Preparando a exportação da conversa…')),
+    );
+    try {
+      final rows = await state.loadFullConversation();
+      final now = DateTime.now();
+      final markdown = buildMentorChatMarkdown(
+        title: title,
+        messages: rows,
+        exportedAt: now,
+      );
+      final destination = await saveMindMapExport(
+        bytes: utf8Bytes(markdown),
+        fileName: mentorExportFileName(title, now),
+        mimeType: 'text/markdown',
+      );
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            destination == null
+                ? 'Conversa pronta para compartilhar.'
+                : 'Conversa exportada: $destination',
+          ),
+        ),
+      );
+    } catch (e) {
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Não foi possível exportar a conversa: ${'$e'.replaceFirst('Exception: ', '')}'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
     }
   }
 
@@ -342,6 +388,16 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                               accent: const Color(0xFF38BDF8),
                               onTap: state.enabled && !state.busy
                                   ? _pasteFromClipboard
+                                  : null,
+                            ),
+                            const SizedBox(width: 6),
+                            _MentorChipBtn(
+                              icon: Icons.download_rounded,
+                              label: 'Exportar conversa',
+                              active: false,
+                              accent: const Color(0xFFFB923C),
+                              onTap: !state.busy && state.messages.isNotEmpty
+                                  ? _exportConversation
                                   : null,
                             ),
                           ],

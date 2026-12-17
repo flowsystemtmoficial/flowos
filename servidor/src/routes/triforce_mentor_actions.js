@@ -2,7 +2,6 @@
 //   guard(p)         -> payload mínimo para executar (senão a ação é ignorada, como antes)
 //   run({req,owner,p,t}) -> resultado {type,label,route,title?} ou null quando nada foi feito
 // Para novas ações, adicione uma entrada aqui e o exemplo de payload em mentor/provider.js (o teste de drift confere os dois).
-import { alinhamentoMutations } from './alinhamento_routes.js';
 import { alinhamentoPilarMutations } from './alinhamento_pilar_routes.js';
 import { alinhamentoIdentidadeMutations } from './alinhamento_identidade_routes.js';
 import { alinhamentoMetasPlannerMutations } from './alinhamento_metas_planner_routes.js';
@@ -59,14 +58,14 @@ export const mentorActionHandlers = {
     criar_tarefa: {
         guard: p => p.titulo,
         async run({ req, p, t }) {
-            await alinhamentoMutations['alinhamento:addRegistro'](req, { tipo: 'tarefa', identityId: p.identityId || null, data: { titulo: String(p.titulo), diaria: false, vital: Boolean(p.vital), top3: Boolean(p.top3), prioridade: p.prioridade || 'alta', dataPrevista: p.dataPrevista || null, horario: p.horario || null, tempoEsperado: Number(p.tempoEsperado) || null, primeiroPasso: p.primeiroPasso || null, pillarId: p.pillarId || null, goalId: p.goalId || null, projectId: p.projectId || null } });
+            await alinhamentoIdentidadeMutations['alinhamento:addRegistro'](req, { tipo: 'tarefa', identityId: p.identityId || null, data: { titulo: String(p.titulo), diaria: false, vital: Boolean(p.vital), top3: Boolean(p.top3), prioridade: p.prioridade || 'alta', dataPrevista: p.dataPrevista || null, horario: p.horario || null, tempoEsperado: Number(p.tempoEsperado) || null, primeiroPasso: p.primeiroPasso || null, pillarId: p.pillarId || null, goalId: p.goalId || null, projectId: p.projectId || null } });
             return { type: t, label: `✅ Tarefa criada: ${p.titulo}`, route: '/alinhamento/tarefas', title: p.titulo };
         },
     },
     concluir_tarefa: {
         guard: p => p.taskId,
         async run({ req, p, t }) {
-            await alinhamentoMutations['alinhamento:marcarHoje'](req, { taskId: p.taskId, feito: true, modo: p.mini ? 'mini' : undefined });
+            await alinhamentoIdentidadeMutations['alinhamento:marcarHoje'](req, { taskId: p.taskId, feito: true, modo: p.mini ? 'mini' : undefined });
             return { type: t, label: '⚔️ Batalha marcada como concluída hoje', route: '/alinhamento/acao' };
         },
     },
@@ -77,7 +76,7 @@ export const mentorActionHandlers = {
             const porTempo = un === 'min';
             const ideal = Number(p.qtdIdeal ?? p.minutos ?? 15) || 15;
             const mini = p.qtdMini != null ? Number(p.qtdMini) : (p.versaoMini != null ? Number(p.versaoMini) : null);
-            await alinhamentoMutations['alinhamento:addRegistro'](req, { tipo: 'tarefa', identityId: p.identityId || null, data: { titulo: String(p.titulo), diaria: true, ativo: true, vital: Boolean(p.vital), mauHabito: Boolean(p.mauHabito), unidadeHabito: un, qtdIdeal: ideal, qtdMini: mini, minutos: porTempo ? Math.round(ideal) : 0, versaoMini: mini != null ? Math.round(mini) : null, bloco: p.bloco || 'manha', horario: p.horario || null, diasFixos: p.diasFixos || null, frequenciaSemanal: Number(p.frequenciaSemanal) || 7, gatilho: p.gatilho || null, desejo: p.desejo || null, recompensa: p.recompensa || null, pillarId: p.pillarId || null, goalId: p.goalId || null } });
+            await alinhamentoIdentidadeMutations['alinhamento:addRegistro'](req, { tipo: 'tarefa', identityId: p.identityId || null, data: { titulo: String(p.titulo), diaria: true, ativo: true, vital: Boolean(p.vital), mauHabito: Boolean(p.mauHabito), unidadeHabito: un, qtdIdeal: ideal, qtdMini: mini, minutos: porTempo ? Math.round(ideal) : 0, versaoMini: mini != null ? Math.round(mini) : null, bloco: p.bloco || 'manha', horario: p.horario || null, diasFixos: p.diasFixos || null, frequenciaSemanal: Number(p.frequenciaSemanal) || 7, gatilho: p.gatilho || null, desejo: p.desejo || null, recompensa: p.recompensa || null, pillarId: p.pillarId || null, goalId: p.goalId || null } });
             return { type: t, label: `💪 Hábito criado: ${p.titulo} (${ideal} ${un})`, route: '/alinhamento/habitos', title: p.titulo };
         },
     },
@@ -115,14 +114,14 @@ export const mentorActionHandlers = {
     criar_visao: {
         guard: p => p.titulo,
         async run({ req, p, t }) {
-            await alinhamentoMutations['alinhamento:addRegistro'](req, { tipo: 'visao', identityId: p.identityId || null, data: { titulo: p.titulo, icone: p.icone || '✨', tipo: p.tipo || 'sonho', descricao: p.descricao || null, pillarId: p.pillarId || null, ativa: true } });
+            await alinhamentoIdentidadeMutations['alinhamento:addRegistro'](req, { tipo: 'visao', identityId: p.identityId || null, data: { titulo: p.titulo, icone: p.icone || '✨', tipo: p.tipo || 'sonho', descricao: p.descricao || null, pillarId: p.pillarId || null, ativa: true } });
             return { type: t, label: `✨ Visão/Sonho criado: ${p.titulo}`, route: '/alinhamento/visoes', title: p.titulo };
         },
     },
     criar_projeto: {
         guard: p => p.titulo,
         async run({ req, p, t }) {
-            await alinhamentoProjetoMutations['alinhamento:salvarProjeto'](req, { titulo: p.titulo, icone: p.icone || '🚀', descricao: p.descricao || null, foco: Boolean(p.foco), pillarId: p.pillarId || null, goalId: p.goalId || null });
+            await alinhamentoProjetoMutations['alinhamento:createProjeto'](req, { titulo: p.titulo, icone: p.icone || '🚀', tipo: 'plano_acao', status: 'planejado', expectativas: p.descricao || null, foco: Boolean(p.foco), pillarId: p.pillarId || null });
             return { type: t, label: `🚀 Plano de Ação criado: ${p.titulo}`, route: '/alinhamento/planner', title: p.titulo };
         },
     },
@@ -171,7 +170,7 @@ export const mentorActionHandlers = {
     criar_habilidade: {
         guard: p => p.nome,
         async run({ req, p, t }) {
-            await alinhamentoMutations['alinhamento:addRegistro'](req, { tipo: 'habilidade', data: { nome: p.nome, tipoHabilidade: p.tipoHabilidade || 'hard', importancia: p.importancia || 'alta', proposito: p.proposito || null, pillarId: p.pillarId || null, goalId: p.goalId || null, status: 'ativa' } });
+            await alinhamentoIdentidadeMutations['alinhamento:addRegistro'](req, { tipo: 'habilidade', data: { nome: p.nome, tipoHabilidade: p.tipoHabilidade || 'hard', importancia: p.importancia || 'alta', proposito: p.proposito || null, pillarId: p.pillarId || null, goalId: p.goalId || null, status: 'ativa' } });
             return { type: t, label: `🧠 Habilidade criada: ${p.nome}`, route: '/alinhamento/habilidades', title: p.nome };
         },
     },
@@ -366,7 +365,7 @@ export const mentorActionHandlers = {
     concluir_habito: {
         guard: p => p.taskId || p.id,
         async run({ req, p, t }) {
-            await alinhamentoMutations['alinhamento:marcarHoje'](req, { taskId: p.taskId || p.id, feito: p.feito !== false, modo: p.mini ? 'mini' : undefined });
+            await alinhamentoIdentidadeMutations['alinhamento:marcarHoje'](req, { taskId: p.taskId || p.id, feito: p.feito !== false, modo: p.mini ? 'mini' : undefined });
             return { type: t, label: `💪 Hábito marcado hoje`, route: '/alinhamento/habitos' };
         },
     },

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flow_os/features/alinhamento/data/market_mentor.dart';
 import 'package:flow_os/features/alinhamento/data/mentor_controller.dart';
 import 'package:flow_os/features/alinhamento/presentation/market_mentor_launch.dart';
@@ -11,28 +12,37 @@ import 'mentor_test.dart' show FakeMentorRepository;
 class MarketMentorRepository extends FakeMentorRepository {
   String? question;
   @override
-  Future<void> ask(
+  Future<void> askStream(
     String id,
     String question,
     String requestId, {
-    List<Map<String, dynamic>>? attachments,
+    String? researchTopic,
+    String focus = 'geral',
+    String? infraKey,
     bool deepMode = false,
-    String focus = '',
+    List<Map<String, dynamic>>? attachments,
+    required void Function(String partialText) onDelta,
   }) async {
     this.question = question;
-    await super.ask(
+    await super.askStream(
       id,
       question,
       requestId,
-      attachments: attachments,
-      deepMode: deepMode,
+      researchTopic: researchTopic,
       focus: focus,
+      infraKey: infraKey,
+      deepMode: deepMode,
+      attachments: attachments,
+      onDelta: onDelta,
     );
   }
 }
 
 void main() {
-  setUp(() => GoogleFonts.config.allowRuntimeFetching = false);
+  setUp(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    SharedPreferences.setMockInitialValues({});
+  });
   testWidgets('briefing valida segmento e mantém região do mercado sem consumir API', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
       builder: (context) => TextButton(onPressed: () => launchMarketMentor(context, {

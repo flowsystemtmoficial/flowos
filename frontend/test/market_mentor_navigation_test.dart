@@ -11,12 +11,15 @@ import 'package:flow_os/features/alinhamento/presentation/market_mentor_launch.d
 import 'package:flow_os/features/alinhamento/presentation/mentor_chat.dart';
 import 'package:flow_os/features/alinhamento/presentation/mentor_route.dart';
 import 'package:flow_os/features/alinhamento/presentation/mentor_screen.dart';
+import 'helpers/inter_stand_in.dart';
 import 'mentor_test.dart' show FakeMentorRepository;
 
 void main() {
-  setUp(() {
+  setUp(() async {
     GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});
+    // Sem isso o teste usa a fonte Ahem (largura exagerada) e acusa overflow que não existe no app.
+    await loadInterStandIn();
   });
   for (final width in [360.0, 1280.0]) {
     testWidgets(
