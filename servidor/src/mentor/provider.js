@@ -175,7 +175,7 @@ export const createMentorProvider=(env=process.env,clientFactory=null)=>({
   const actions=Array.isArray(parsed.actions)?parsed.actions.slice(0,30):[];
   const suggestions=Array.isArray(parsed.suggestions)?parsed.suggestions.filter(s=>s?.label&&s?.prompt).slice(0,4):[];
   const answer=parsed.answer.slice(0,14000).replace(/[ \t]*\[[SW]\d+(?:\s*,\s*[SW]\d+)*\]/g,'').trim();
-  return {answer,sourceIds,actions,suggestions,model,research,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens};
+  return {answer,sourceIds,actions,suggestions,model,research,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,fallbackFrom:model!==primaryModel?primaryModel:null,cachedTokens:Number(result.usageMetadata?.cachedContentTokenCount)||0};
  },
  async summarizeDay({dayStr,messages}){
   const {GoogleGenAI}=await import('@google/genai');
