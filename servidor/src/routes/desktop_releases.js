@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
 import { requireAuth } from '../auth.js';
+import { requireGrillPlatformAdmin } from './grill_routes.js';
 import { readFeedSummary, listFeedSlugs, isFeedFileName } from '../desktop/feed.js';
 
 const router = express.Router();
@@ -20,11 +21,19 @@ function sanitizeSlug(raw) {
     .replace(/[^a-z0-9_-]/g, '');
 }
 
-function requireFlowosAdmin(req, res, next) {
-  if (req.user?.role !== 'flowos_admin') {
-    return res.status(403).json({ error: 'Apenas flowos_admin pode publicar updates do desktop.' });
+// Mesma regra da aba Clientes do Growth Restaurante (grill:adminListRestaurants): admin da
+// plataforma = admin | flowos_admin | alinhamento_admin (painel Triforce), ou acesso por app.
+async function requireFlowosAdmin(req, res, next) {
+  try {
+    await requireGrillPlatformAdmin(req);
+    next();
+  } catch (err) {
+    if (err?.statusCode === 403) {
+      return res.status(403).json({ error: 'Apenas o administrador da plataforma pode ver e publicar updates do desktop.' });
+    }
+    console.error('[Desktop] Falha ao validar administrador:', err?.message);
+    return res.status(500).json({ error: 'Não foi possível validar o acesso.' });
   }
-  next();
 }
 
 const upload = multer({

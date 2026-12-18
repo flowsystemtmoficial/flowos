@@ -175,7 +175,7 @@ class DesktopReleasesApi {
   Future<List<DesktopFeed>> listFeeds() async {
     final res = await http.get(Uri.parse('$baseUrl/api/grillflow/desktop'), headers: _headers);
     if (res.statusCode == 403) {
-      throw Exception('Só o administrador da plataforma (flowos_admin) pode ver as versões do PDV.');
+      throw Exception('Só o administrador da plataforma pode ver as versões do PDV.');
     }
     if (res.statusCode != 200) throw Exception('Erro ${res.statusCode} ao carregar as versões.');
     final data = jsonDecode(utf8.decode(res.bodyBytes));
