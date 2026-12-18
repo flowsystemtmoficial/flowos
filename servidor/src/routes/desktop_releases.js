@@ -6,6 +6,8 @@ import { requireAuth } from '../auth.js';
 import { requireGrillPlatformAdmin } from './grill_routes.js';
 import { readFeedSummary, listFeedSlugs, isFeedFileName } from '../desktop/feed.js';
 import { tokenMatches, resolvePublishToken } from '../desktop/publish_auth.js';
+import { grillPool } from '../db_grill.js';
+import { githubConfig, listBuildRuns, dispatchBuild, validateBuildRequest } from '../desktop/github_builds.js';
 
 const router = express.Router();
 
@@ -140,6 +142,51 @@ router.get('/', requireAuth, requireFlowosAdmin, (req, res) => {
     ...readFeedSummary(path.join(DESKTOP_ROOT, slug)),
   }));
   return res.json({ feeds });
+});
+
+// Builds do PDV na GitHub Action (os disparados pelo painel), para acompanhar o andamento.
+router.get('/builds', requireAuth, requireFlowosAdmin, async (req, res) => {
+  const cfg = githubConfig();
+  if (!cfg.token) return res.json({ configured: false, runs: [] });
+  try {
+    return res.json({ configured: true, runs: await listBuildRuns(cfg) });
+  } catch (err) {
+    return res.status(err.status || 502).json({ error: err.message });
+  }
+});
+
+// Dispara a Action que compila o PDV do restaurante. Com publish = true a própria Action
+// publica o feed e os PCs atualizam sozinhos; sem publish só gera os artefatos no GitHub.
+router.post('/:slug/build', requireAuth, requireFlowosAdmin, async (req, res) => {
+  const slug = sanitizeSlug(req.params.slug);
+  const version = String(req.body?.version ?? '').trim();
+  const publish = req.body?.publish === true;
+  const cfg = githubConfig();
+  if (!cfg.token) {
+    return res.status(503).json({ error: 'GITHUB_ACTIONS_TOKEN não configurado na VPS.' });
+  }
+  try {
+    const org = slug ? await grillPool.query('SELECT 1 FROM organizations WHERE slug = $1 LIMIT 1', [slug]) : { rows: [] };
+    if (org.rows.length === 0) return res.status(404).json({ error: `Restaurante "${slug}" não encontrado.` });
+
+    const publishedVersion = readFeedSummary(path.join(DESKTOP_ROOT, slug)).version;
+    const runs = await listBuildRuns(cfg);
+    const problem = validateBuildRequest({ slug, version, publish, publishedVersion, runs });
+    if (problem) return res.status(problem.includes('em andamento') ? 409 : 400).json({ error: problem });
+
+    await dispatchBuild(cfg, { slug, version, publish });
+    console.log(`[Desktop] Build disparado slug=${slug} version=${version} publish=${publish} by=${req.user?.email || req.user?.username}`);
+    return res.status(202).json({
+      ok: true,
+      slug,
+      version,
+      publish,
+      actionsUrl: `https://github.com/${cfg.repo}/actions/workflows/build-grillflow-desktop.yml`,
+    });
+  } catch (err) {
+    console.error('[Desktop] Falha ao disparar build:', err.message);
+    return res.status(err.status || 500).json({ error: err.message || 'Falha ao disparar o build.' });
+  }
 });
 
 router.get('/:slug/status', async (req, res) => {

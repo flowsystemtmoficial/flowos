@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flow_os/features/grillflow/data/grill_desktop_versions.dart';
 import 'package:flow_os/features/grillflow/data/grill_restaurants.dart';
@@ -23,9 +26,9 @@ String _mb(int bytes) => bytes <= 0 ? '—' : '${(bytes / (1024 * 1024)).toStrin
 
 /// Versões do PDV (GrillFlow Desktop) publicadas para cada restaurante do Growth Restaurante.
 ///
-/// O pacote continua sendo gerado no PC com `run.cmd pack -Slug <cliente> -Version x.y.z`;
-/// aqui se sobe o resultado (pasta `releases\<cliente>`) para o feed. O app do restaurante
-/// oferece a atualização na próxima vez que for aberto.
+/// "Gerar nova versão" dispara a GitHub Action que compila o PDV e, se pedido, já publica o feed:
+/// os PCs baixam em segundo plano e usam a versão nova na próxima abertura do app. Também dá para
+/// subir à mão os arquivos de `releases\<cliente>` (gerados com `run.cmd pack`).
 class InfraGrillVersionsScreen extends ConsumerStatefulWidget {
   const InfraGrillVersionsScreen({super.key});
 
@@ -35,10 +38,73 @@ class InfraGrillVersionsScreen extends ConsumerStatefulWidget {
 
 class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScreen> {
   String? _uploadingSlug;
+  String? _startingSlug;
+  Timer? _poll;
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
 
   void _refresh() {
     ref.invalidate(desktopFeedsProvider);
     ref.invalidate(grillOperationProvider);
+    ref.invalidate(desktopBuildsProvider);
+  }
+
+  /// Enquanto há build rodando, consulta o GitHub a cada 15 s; ao terminar, recarrega as versões.
+  void _onBuildsChanged(AsyncValue<DesktopBuildsInfo>? prev, AsyncValue<DesktopBuildsInfo> next) {
+    final wasActive = prev?.valueOrNull?.hasActive ?? false;
+    final nowActive = next.valueOrNull?.hasActive ?? false;
+    if (nowActive && _poll == null) {
+      _poll = Timer.periodic(const Duration(seconds: 15), (_) => ref.invalidate(desktopBuildsProvider));
+    } else if (!nowActive && _poll != null) {
+      _poll!.cancel();
+      _poll = null;
+    }
+    if (wasActive && !nowActive) {
+      ref.invalidate(desktopFeedsProvider);
+    }
+  }
+
+  Future<void> _startBuild(GrillRestaurant r, DesktopFeed? feed, DesktopBuildsInfo builds) async {
+    if (_startingSlug != null) return;
+    final suggested = suggestNextDesktopVersion(
+      published: feed?.version,
+      recentBuilds: builds.runs.where((b) => b.slug == r.slug).map((b) => b.version),
+    );
+    final req = await showDialog<_BuildRequest>(
+      context: context,
+      builder: (_) => _BuildDialog(restaurant: r, current: feed?.version, suggested: suggested),
+    );
+    if (req == null || !mounted) return;
+
+    setState(() => _startingSlug = r.slug);
+    final messenger = ScaffoldMessenger.of(context);
+    String? error;
+    try {
+      await ref.read(desktopReleasesApiProvider).startBuild(r.slug, req.version, publish: req.publish);
+    } catch (e) {
+      error = '$e'.replaceFirst('Exception: ', '');
+    }
+    if (mounted) setState(() => _startingSlug = null);
+    messenger.showSnackBar(SnackBar(
+      backgroundColor: error == null ? null : _kRed,
+      content: Text(error ??
+          'Build da v${req.version} de ${r.displayName} iniciado${req.publish ? ' (publica sozinho ao terminar)' : ' (só gera os arquivos)'}. '
+              'Acompanhe em "Builds recentes".'),
+    ));
+    if (error == null) {
+      // O GitHub leva alguns segundos para listar a execução nova.
+      await Future<void>.delayed(const Duration(seconds: 4));
+      if (mounted) ref.invalidate(desktopBuildsProvider);
+    }
+  }
+
+  Future<void> _open(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   Future<void> _upload(GrillRestaurant r, DesktopFeed? feed) async {
@@ -106,6 +172,9 @@ class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScr
     final cfg = InfraWorkspaceScope.of(context);
     final ops = ref.watch(grillOperationProvider);
     final feeds = ref.watch(desktopFeedsProvider);
+    final buildsAsync = ref.watch(desktopBuildsProvider);
+    ref.listen<AsyncValue<DesktopBuildsInfo>>(desktopBuildsProvider, _onBuildsChanged);
+    final builds = buildsAsync.valueOrNull ?? const DesktopBuildsInfo();
 
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
@@ -135,12 +204,17 @@ class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScr
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
               children: [
                 Text(
-                  'Gere o pacote no seu PC com  run.cmd pack -Slug <cliente> -Version x.y.z  e suba aqui os arquivos da pasta '
-                  'releases\\<cliente> (o .nupkg e os manifestos RELEASES / releases.win.json / assets.win.json; o Setup.exe não). '
-                  'O app do restaurante oferece a atualização quando for aberto — a versão nova precisa ser MAIOR que a instalada.',
+                  '"Gerar nova versão" compila o PDV na nuvem (GitHub Action). Com "publicar" ligado, ela já envia a versão e os PCs do '
+                  'restaurante baixam em segundo plano e passam a usá-la na próxima abertura do app. A versão nova precisa ser MAIOR que a instalada. '
+                  'Também dá para subir à mão os arquivos da pasta releases\\<cliente> (gerados com run.cmd pack).',
                   style: alnText(12.5, color: kAlnTextSec),
                 ),
                 const SizedBox(height: 14),
+                _BuildsPanel(
+                  async: buildsAsync,
+                  restaurants: {for (final r in op.restaurants) r.slug: r.displayName},
+                  onOpen: _open,
+                ),
                 if (op.restaurants.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 32),
@@ -153,6 +227,10 @@ class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScr
                     busy: _uploadingSlug == r.slug,
                     disabled: _uploadingSlug != null,
                     onUpload: () => _upload(r, map[r.slug]),
+                    canBuild: builds.configured,
+                    building: builds.isBuilding(r.slug),
+                    starting: _startingSlug == r.slug,
+                    onBuild: () => _startBuild(r, map[r.slug], builds),
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -181,8 +259,22 @@ class _VersionCard extends StatelessWidget {
   final bool busy;
   final bool disabled;
   final VoidCallback onUpload;
+  final bool canBuild;
+  final bool building;
+  final bool starting;
+  final VoidCallback onBuild;
 
-  const _VersionCard({required this.restaurant, required this.feed, required this.busy, required this.disabled, required this.onUpload});
+  const _VersionCard({
+    required this.restaurant,
+    required this.feed,
+    required this.busy,
+    required this.disabled,
+    required this.onUpload,
+    required this.canBuild,
+    required this.building,
+    required this.starting,
+    required this.onBuild,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -230,18 +322,36 @@ class _VersionCard extends StatelessWidget {
             ]),
           ),
         const SizedBox(height: 10),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.white,
-            side: const BorderSide(color: kAlnBorder),
-            visualDensity: VisualDensity.compact,
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          Tooltip(
+            message: canBuild
+                ? 'Compila o PDV na nuvem (GitHub Action)'
+                : 'O servidor não tem o token do GitHub (GITHUB_ACTIONS_TOKEN) para disparar builds',
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFF6B00), visualDensity: VisualDensity.compact),
+              onPressed: (!canBuild || building || starting || disabled) ? null : onBuild,
+              icon: (building || starting)
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.rocket_launch_rounded, size: 16),
+              label: Text(
+                building ? 'Build em andamento…' : (starting ? 'Iniciando…' : 'Gerar nova versão'),
+                style: alnText(12, weight: FontWeight.w700),
+              ),
+            ),
           ),
-          onPressed: disabled ? null : onUpload,
-          icon: busy
-              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.upload_rounded, size: 16, color: Color(0xFFFF6B00)),
-          label: Text(busy ? 'Enviando…' : 'Subir versão', style: alnText(12, weight: FontWeight.w600)),
-        ),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: kAlnBorder),
+              visualDensity: VisualDensity.compact,
+            ),
+            onPressed: disabled ? null : onUpload,
+            icon: busy
+                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.upload_rounded, size: 16, color: Color(0xFFFF6B00)),
+            label: Text(busy ? 'Enviando…' : 'Subir arquivos', style: alnText(12, weight: FontWeight.w600)),
+          ),
+        ]),
       ]),
     );
   }
@@ -342,4 +452,159 @@ class _ProgressDialog extends StatelessWidget {
           ),
         ),
       );
+}
+
+class _BuildRequest {
+  final String version;
+  final bool publish;
+  const _BuildRequest(this.version, this.publish);
+}
+
+/// Pede a versão e se a Action já deve publicar. Publicar manda a versão para os PCs do cliente
+/// sem passar por teste do Setup, por isso fica desligado até a pessoa ligar.
+class _BuildDialog extends StatefulWidget {
+  final GrillRestaurant restaurant;
+  final String? current;
+  final String suggested;
+  const _BuildDialog({required this.restaurant, required this.current, required this.suggested});
+
+  @override
+  State<_BuildDialog> createState() => _BuildDialogState();
+}
+
+class _BuildDialogState extends State<_BuildDialog> {
+  late final TextEditingController _version = TextEditingController(text: widget.suggested);
+  bool _publish = false;
+
+  @override
+  void dispose() {
+    _version.dispose();
+    super.dispose();
+  }
+
+  String? get _error {
+    final v = _version.text.trim();
+    if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(v)) return 'Use o formato x.y.z (ex.: ${widget.suggested}).';
+    final cur = widget.current;
+    if (_publish && cur != null && compareDesktopVersions(v, cur) <= 0) {
+      return 'Para publicar, a versão precisa ser maior que a publicada ($cur).';
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final err = _error;
+    return AlertDialog(
+      backgroundColor: kAlnSurface,
+      title: Text('Gerar nova versão do PDV', style: alnText(17, weight: FontWeight.w800)),
+      content: SizedBox(
+        width: 440,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${widget.restaurant.displayName} (${widget.restaurant.slug}) · publicada hoje: ${widget.current ?? 'nenhuma'}',
+              style: alnText(12.5, color: kAlnTextSec)),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _version,
+            onChanged: (_) => setState(() {}),
+            style: alnText(14),
+            decoration: InputDecoration(labelText: 'Versão', isDense: true, errorText: err),
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _publish,
+            onChanged: (v) => setState(() => _publish = v),
+            title: Text('Publicar para os PCs do cliente ao terminar', style: alnText(13, weight: FontWeight.w600)),
+            subtitle: Text(
+              _publish
+                  ? 'Os PCs com o PDV instalado baixam a versão em segundo plano e passam a usá-la na próxima abertura do app. Não há teste do Setup antes.'
+                  : 'Só compila e deixa o Setup e os arquivos de atualização no GitHub (Actions), para você testar antes de publicar.',
+              style: alnText(11.5, color: _publish ? _kAmber : kAlnTextSec),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text('O build leva alguns minutos. Acompanhe em "Builds recentes".', style: alnText(11.5, color: kAlnTextSec)),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        FilledButton(
+          onPressed: err == null ? () => Navigator.pop(context, _BuildRequest(_version.text.trim(), _publish)) : null,
+          child: Text(_publish ? 'Gerar e publicar' : 'Gerar'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Últimos builds disparados pelo painel, com o andamento e o link para o GitHub.
+class _BuildsPanel extends StatelessWidget {
+  final AsyncValue<DesktopBuildsInfo> async;
+  final Map<String, String> restaurants;
+  final Future<void> Function(String url) onOpen;
+  const _BuildsPanel({required this.async, required this.restaurants, required this.onOpen});
+
+  static (String, Color) _state(String s) => switch (s) {
+        'na_fila' => ('Na fila', _kGray),
+        'rodando' => ('Compilando…', _kAmber),
+        'sucesso' => ('Concluído', _kGreen),
+        'cancelado' => ('Cancelado', _kGray),
+        _ => ('Falhou', _kRed),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final info = async.valueOrNull;
+    Widget box(List<Widget> children) => Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: kAlnSurface, borderRadius: BorderRadius.circular(12), border: Border.all(color: kAlnBorder)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+        );
+
+    if (async.hasError && info == null) {
+      return box([Text('Não foi possível consultar os builds: ${'${async.error}'.replaceFirst('Exception: ', '')}', style: alnText(12, color: _kAmber))]);
+    }
+    if (info == null) return const SizedBox.shrink();
+    if (!info.configured) {
+      return box([
+        Text('Gerar versão pelo painel desligado: falta o token do GitHub no servidor (GITHUB_ACTIONS_TOKEN no .env da VPS).',
+            style: alnText(12, color: _kAmber)),
+      ]);
+    }
+    if (info.runs.isEmpty) return const SizedBox.shrink();
+
+    return box([
+      Text('Builds recentes', style: alnText(13, weight: FontWeight.w800)),
+      const SizedBox(height: 8),
+      for (final b in info.runs.take(6))
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            Expanded(
+              child: Text(
+                '${restaurants[b.slug] ?? b.slug} · v${b.version} · ${b.publish ? 'publica ao terminar' : 'só gera arquivos'} · ${_dateTime(b.createdAt)}',
+                style: alnText(12),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(color: _state(b.state).$2.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
+              child: Text(_state(b.state).$1, style: alnText(11, weight: FontWeight.w800, color: _state(b.state).$2)),
+            ),
+            if (b.url != null)
+              IconButton(
+                tooltip: 'Abrir no GitHub',
+                visualDensity: VisualDensity.compact,
+                iconSize: 16,
+                onPressed: () => onOpen(b.url!),
+                icon: const Icon(Icons.open_in_new_rounded, color: kAlnTextSec),
+              ),
+          ]),
+        ),
+    ]);
+  }
 }

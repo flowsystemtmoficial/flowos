@@ -41,6 +41,10 @@ No PC do cliente: execute o Setup uma vez. Nas próximas aberturas o app checa o
 
 ### Publicar pela GitHub Action (sem usar o PC)
 
+**Pelo painel:** Triforce › Growth Restaurante › **Versões do PDV** › *Gerar nova versão* (informa a versão e se publica ao terminar). O servidor dispara esta Action com o `GITHUB_ACTIONS_TOKEN` do `.env` da VPS (o mesmo da aba de APK) e a tela mostra o andamento em "Builds recentes". O título da execução (`run-name` do workflow) é lido pelo painel: não mude o formato.
+
+**Direto no GitHub:**
+
 Actions › **Build GrillFlow Desktop (PDV Windows)** › Run workflow: informe `slug`, `version` (maior que a publicada) e `publish`.
 
 - `publish` desligado (padrão): só gera os artefatos (Setup + feed). Útil para testar o Setup antes de publicar.

@@ -58,6 +58,66 @@ class DesktopFeedVersion {
       );
 }
 
+/// Build do PDV na GitHub Action disparado pelo painel.
+class DesktopBuild {
+  final int id;
+  final String slug;
+  final String version;
+
+  /// A própria Action publicou (ou vai publicar) o feed.
+  final bool publish;
+
+  /// na_fila | rodando | sucesso | falhou | cancelado
+  final String state;
+  final String? url;
+  final DateTime? createdAt;
+
+  const DesktopBuild({
+    required this.id,
+    required this.slug,
+    required this.version,
+    required this.publish,
+    required this.state,
+    this.url,
+    this.createdAt,
+  });
+
+  bool get active => state == 'na_fila' || state == 'rodando';
+
+  factory DesktopBuild.fromJson(Map<String, dynamic> j) => DesktopBuild(
+        id: (j['id'] as num?)?.toInt() ?? 0,
+        slug: '${j['slug'] ?? ''}',
+        version: '${j['version'] ?? ''}',
+        publish: j['publish'] == true,
+        state: '${j['state'] ?? 'falhou'}',
+        url: j['url'] as String?,
+        createdAt: DateTime.tryParse('${j['createdAt'] ?? ''}')?.toLocal(),
+      );
+}
+
+class DesktopBuildsInfo {
+  /// O servidor tem o token do GitHub para disparar builds.
+  final bool configured;
+  final List<DesktopBuild> runs;
+  const DesktopBuildsInfo({this.configured = false, this.runs = const []});
+
+  bool get hasActive => runs.any((r) => r.active);
+  bool isBuilding(String slug) => runs.any((r) => r.slug == slug && r.active);
+}
+
+/// Próxima versão sugerida: o patch seguinte ao maior entre a publicada e a do último build.
+/// Sem nenhuma versão conhecida, `1.0.0`.
+String suggestNextDesktopVersion({String? published, Iterable<String> recentBuilds = const []}) {
+  String? best;
+  for (final v in [?published, ...recentBuilds]) {
+    if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(v)) continue;
+    if (best == null || compareDesktopVersions(v, best) > 0) best = v;
+  }
+  if (best == null) return '1.0.0';
+  final p = best.split('.').map(int.parse).toList();
+  return '${p[0]}.${p[1]}.${p[2] + 1}';
+}
+
 /// Compara versões `x.y.z` numericamente (ignora sufixo de pré-release). -1, 0 ou 1.
 int compareDesktopVersions(String a, String b) {
   List<int> parts(String v) {
@@ -184,6 +244,37 @@ class DesktopReleasesApi {
     ];
   }
 
+  Future<DesktopBuildsInfo> listBuilds() async {
+    final res = await http.get(Uri.parse('$baseUrl/api/grillflow/desktop/builds'), headers: _headers);
+    if (res.statusCode != 200) throw Exception(_error(res, 'Erro ${res.statusCode} ao carregar os builds.'));
+    final data = jsonDecode(utf8.decode(res.bodyBytes));
+    return DesktopBuildsInfo(
+      configured: data['configured'] == true,
+      runs: [
+        for (final r in (data['runs'] as List? ?? const [])) DesktopBuild.fromJson(Map<String, dynamic>.from(r as Map)),
+      ],
+    );
+  }
+
+  /// Dispara a Action que compila o PDV do restaurante. Lança com a mensagem do servidor se recusar.
+  Future<void> startBuild(String slug, String version, {required bool publish}) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/api/grillflow/desktop/${Uri.encodeComponent(slug)}/build'),
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'version': version, 'publish': publish}),
+    );
+    if (res.statusCode == 202 || res.statusCode == 200) return;
+    throw Exception(_error(res, 'Erro ${res.statusCode} ao iniciar o build.'));
+  }
+
+  String _error(http.Response res, String fallback) {
+    try {
+      final d = jsonDecode(utf8.decode(res.bodyBytes));
+      if (d is Map && d['error'] != null) return '${d['error']}';
+    } catch (_) {}
+    return fallback;
+  }
+
   /// Envia um arquivo do feed. Lança com a mensagem do servidor se falhar.
   Future<void> uploadFile(String slug, String name, List<int> bytes) async {
     final uri = Uri.parse('$baseUrl/api/grillflow/desktop/${Uri.encodeComponent(slug)}/upload');
@@ -205,6 +296,11 @@ class DesktopReleasesApi {
 final desktopReleasesApiProvider = Provider<DesktopReleasesApi>((ref) {
   final client = ref.watch(convexClientProvider);
   return DesktopReleasesApi(client.url, () => AuthNotifier.currentToken ?? ref.read(authTokenProvider));
+});
+
+/// Builds recentes do PDV na GitHub Action.
+final desktopBuildsProvider = FutureProvider.autoDispose<DesktopBuildsInfo>((ref) {
+  return ref.watch(desktopReleasesApiProvider).listBuilds();
 });
 
 /// Feeds por slug.

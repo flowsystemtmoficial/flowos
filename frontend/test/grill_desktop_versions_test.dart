@@ -77,4 +77,35 @@ void main() {
     expect(f.history.length, 2);
     expect(f.history[1].present, isFalse);
   });
+
+  test('suggestNextDesktopVersion: patch seguinte ao maior conhecido', () {
+    expect(suggestNextDesktopVersion(), '1.0.0');
+    expect(suggestNextDesktopVersion(published: '1.0.5'), '1.0.6');
+    expect(suggestNextDesktopVersion(published: '1.0.9'), '1.0.10');
+    // um build recente já passou da publicada: sugere depois dele
+    expect(suggestNextDesktopVersion(published: '1.0.5', recentBuilds: ['1.0.6', '1.0.4']), '1.0.7');
+    expect(suggestNextDesktopVersion(published: 'lixo', recentBuilds: ['x']), '1.0.0');
+  });
+
+  test('DesktopBuild e DesktopBuildsInfo', () {
+    final b = DesktopBuild.fromJson({
+      'id': 7,
+      'slug': 'braga',
+      'version': '1.0.6',
+      'publish': true,
+      'state': 'rodando',
+      'url': 'https://github.com/x/y/actions/runs/7',
+      'createdAt': '2026-12-18T10:00:00Z',
+    });
+    expect(b.active, isTrue);
+    expect(b.publish, isTrue);
+    final info = DesktopBuildsInfo(configured: true, runs: [
+      b,
+      DesktopBuild.fromJson({'id': 6, 'slug': 'outro', 'version': '1.0.0', 'publish': false, 'state': 'sucesso'}),
+    ]);
+    expect(info.hasActive, isTrue);
+    expect(info.isBuilding('braga'), isTrue);
+    expect(info.isBuilding('outro'), isFalse);
+    expect(const DesktopBuildsInfo().configured, isFalse);
+  });
 }

@@ -8,6 +8,9 @@ name: Build GrillFlow Desktop (PDV Windows)
 # Triforce > Growth Restaurante > Versões do PDV.
 # (Este workflow NÃO é o build-grillflow-windows-velopack.yml, que compila o app Flutter.)
 
+# O painel (Triforce > Versões do PDV) lê este título para acompanhar o build: não mude o formato.
+run-name: PDV ${{ inputs.slug }} v${{ inputs.version }} publicar=${{ inputs.publish }}
+
 on:
   workflow_dispatch:
     inputs:
