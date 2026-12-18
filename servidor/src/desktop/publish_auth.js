@@ -1,9 +1,22 @@
 import crypto from 'crypto';
 
-// Token dedicado para a GitHub Action publicar o feed do GrillFlow Desktop (sem login de admin).
-// Vale SÓ para o upload do feed: quem o tem consegue mandar código novo para os PCs dos
-// restaurantes, então: sem token configurado o caminho fica desligado, e tokens curtos são recusados.
+// Token para a GitHub Action publicar o feed do GrillFlow Desktop (sem login de admin).
+// Quem o tem consegue mandar código novo para os PCs dos restaurantes, então: sem token
+// configurado o caminho fica desligado, e tokens curtos são recusados.
 export const MIN_PUBLISH_TOKEN_LENGTH = 32;
+
+/**
+ * Qual token vale para publicar. Mesma precedência da rota de APK (apk_download_routes.js):
+ * DESKTOP_UPLOAD_TOKEN (dedicado, se existir) > APK_UPLOAD_TOKEN > MCP_SECRET_TOKEN.
+ * Criar o DESKTOP_UPLOAD_TOKEN depois separa o desktop dos APKs sem mudar código.
+ */
+export function resolvePublishToken(env = process.env) {
+  for (const key of ['DESKTOP_UPLOAD_TOKEN', 'APK_UPLOAD_TOKEN', 'MCP_SECRET_TOKEN']) {
+    const value = env?.[key];
+    if (typeof value === 'string' && value.trim() !== '') return value;
+  }
+  return '';
+}
 
 /** Compara o token recebido com o esperado em tempo constante. */
 export function tokenMatches(provided, expected) {

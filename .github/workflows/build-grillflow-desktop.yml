@@ -2,7 +2,7 @@ name: Build GrillFlow Desktop (PDV Windows)
 
 # Compila o PDV em C#/WPF (grillflow-csharp/) e empacota com Velopack para UM restaurante.
 # Por padrão (publish = false) só gera o Setup e o feed como artefatos. Com publish = true,
-# também publica o feed na API (secret DESKTOP_UPLOAD_TOKEN): os PCs com o PDV instalado
+# também publica o feed na API (secret DESKTOP_UPLOAD_TOKEN, ou APK_UPLOAD_TOKEN se não houver): os PCs com o PDV instalado
 # baixam a versão em segundo plano e passam a usá-la na próxima abertura do app.
 # Para publicar manualmente, baixe o artefato "feed" e suba em
 # Triforce > Growth Restaurante > Versões do PDV.
@@ -53,12 +53,12 @@ jobs:
           SLUG: ${{ inputs.slug }}
           VERSION: ${{ inputs.version }}
           PUBLISH: ${{ inputs.publish }}
-          UPLOAD_TOKEN: ${{ secrets.DESKTOP_UPLOAD_TOKEN }}
+          UPLOAD_TOKEN: ${{ secrets.DESKTOP_UPLOAD_TOKEN || secrets.APK_UPLOAD_TOKEN }}
         run: |
           if ($env:SLUG -notmatch '^[a-z0-9_-]+$') { throw "Slug invalido: '$($env:SLUG)' (use minusculas, numeros, - e _)." }
           if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Versao invalida: '$($env:VERSION)' (use x.y.z, ex.: 1.0.6)." }
           if ($env:PUBLISH -eq 'true' -and [string]::IsNullOrWhiteSpace($env:UPLOAD_TOKEN)) {
-            throw "publish = true, mas o secret DESKTOP_UPLOAD_TOKEN nao esta configurado no repositorio."
+            throw "publish = true, mas nao ha secret DESKTOP_UPLOAD_TOKEN nem APK_UPLOAD_TOKEN no repositorio."
           }
 
       - name: Checkout
@@ -97,6 +97,22 @@ jobs:
             }
           } else {
             Write-Host "Nada publicado ainda para '$($env:SLUG)': esta sera a primeira versao no feed."
+          }
+
+      - name: Conferir token de publicacao (so se for publicar)
+        if: ${{ inputs.publish }}
+        env:
+          SLUG: ${{ inputs.slug }}
+          UPLOAD_TOKEN: ${{ secrets.DESKTOP_UPLOAD_TOKEN || secrets.APK_UPLOAD_TOKEN }}
+        run: |
+          # POST sem arquivo: com token valido o servidor responde 400 (falta o arquivo); com token
+          # errado/ausente responde 401. Assim o erro aparece agora, nao depois de ~10 min de build.
+          $url = "$($env:FLOWOS_API_URL)/api/grillflow/desktop/$($env:SLUG)/upload"
+          $code = curl.exe --silent --output NUL --write-out "%{http_code}" --max-time 60 -X POST -H "x-desktop-upload-token: $($env:UPLOAD_TOKEN)" $url
+          switch ($code) {
+            '400' { Write-Host "Token de publicacao aceito pela API." }
+            '401' { throw "A API recusou o token (401). O secret do GitHub nao bate com o token configurado na VPS (DESKTOP_UPLOAD_TOKEN, APK_UPLOAD_TOKEN ou MCP_SECRET_TOKEN), ou a API ainda nao tem a versao nova." }
+            default { throw "Resposta inesperada da API ao checar o token: HTTP $code." }
           }
 
       - name: Testes
@@ -149,7 +165,7 @@ jobs:
         env:
           SLUG: ${{ inputs.slug }}
           VERSION: ${{ inputs.version }}
-          UPLOAD_TOKEN: ${{ secrets.DESKTOP_UPLOAD_TOKEN }}
+          UPLOAD_TOKEN: ${{ secrets.DESKTOP_UPLOAD_TOKEN || secrets.APK_UPLOAD_TOKEN }}
         run: |
           $url = "$($env:FLOWOS_API_URL)/api/grillflow/desktop/$($env:SLUG)/upload"
           # Pacotes primeiro, manifestos por ultimo: o feed nunca aponta para um pacote ausente.

@@ -5,7 +5,7 @@ import multer from 'multer';
 import { requireAuth } from '../auth.js';
 import { requireGrillPlatformAdmin } from './grill_routes.js';
 import { readFeedSummary, listFeedSlugs, isFeedFileName } from '../desktop/feed.js';
-import { tokenMatches } from '../desktop/publish_auth.js';
+import { tokenMatches, resolvePublishToken } from '../desktop/publish_auth.js';
 
 const router = express.Router();
 
@@ -37,12 +37,12 @@ async function requireFlowosAdmin(req, res, next) {
   }
 }
 
-// Upload do feed: GitHub Action (token dedicado DESKTOP_UPLOAD_TOKEN no header) ou admin logado.
+// Upload do feed: GitHub Action (token no header x-desktop-upload-token; ver resolvePublishToken) ou admin logado.
 // O token só serve para publicar; listar e demais rotas continuam exigindo admin.
 function requireDesktopPublisher(req, res, next) {
   const header = req.headers['x-desktop-upload-token'];
   if (header) {
-    if (tokenMatches(String(header), process.env.DESKTOP_UPLOAD_TOKEN)) {
+    if (tokenMatches(String(header), resolvePublishToken(process.env))) {
       req.desktopPublisher = 'ci';
       return next();
     }

@@ -45,7 +45,7 @@ Actions › **Build GrillFlow Desktop (PDV Windows)** › Run workflow: informe 
 
 - `publish` desligado (padrão): só gera os artefatos (Setup + feed). Útil para testar o Setup antes de publicar.
 - `publish` ligado: também envia o feed para a API, confere o resultado e os PCs atualizam sozinhos.
-- Requer o secret `DESKTOP_UPLOAD_TOKEN` no GitHub, com o mesmo valor de `DESKTOP_UPLOAD_TOKEN` no `.env` da API (mín. 32 caracteres; gere com `openssl rand -hex 32`). Esse token só publica feed de PDV, mas quem o tem manda código para os PCs dos restaurantes: não reutilize outros tokens.
+- Token: a Action usa o secret `DESKTOP_UPLOAD_TOKEN` e, se ele não existir, o `APK_UPLOAD_TOKEN` (já cadastrado no GitHub). A API valida com a mesma precedência da rota de APK: `DESKTOP_UPLOAD_TOKEN` > `APK_UPLOAD_TOKEN` > `MCP_SECRET_TOKEN` do `.env` da VPS, e o valor do secret precisa bater com o efetivo lá. Atenção: sem `APK_UPLOAD_TOKEN` no `.env`, o efetivo é o `MCP_SECRET_TOKEN` (chave-mestra do MCP da VPS), então a Action passa a guardar um segredo com poder total. Para separar, crie `DESKTOP_UPLOAD_TOKEN` (32+ caracteres, `openssl rand -hex 32`) no GitHub e no `.env` da VPS e reinicie a API; nenhum código muda. Um passo da Action confere o token antes do build.
 - Também dá para subir o feed à mão em Triforce › Growth Restaurante › Versões do PDV.
 
 ### Como o PC do cliente atualiza
