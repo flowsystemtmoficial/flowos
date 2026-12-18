@@ -1,5 +1,6 @@
 import { grillPool } from '../db_grill.js';
 import { toConvex, getGrillUserFromRequest } from './convex_emu_core.js';
+import { parseLoggedResult } from './grill_sync_log_result.js';
 import {
   ensureGrillPdvSchema,
   ensureDefaultPaymentMethods,
@@ -175,7 +176,7 @@ export const grillSyncMutations = {
 
       const existing = await isMutationApplied(clientMutationId);
       if (existing) {
-        applied.push({ clientMutationId, path, result: JSON.parse(existing), deduped: true });
+        applied.push({ clientMutationId, path, result: parseLoggedResult(existing), deduped: true });
         continue;
       }
 
