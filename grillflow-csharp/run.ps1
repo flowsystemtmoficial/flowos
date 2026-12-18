@@ -89,17 +89,18 @@ function Ensure-DotNetRoot {
 
 function Get-VpkExe {
     Ensure-DotNetRoot | Out-Null
-    $candidates = @(
+    # @(...) em volta: com UM resultado o Where-Object devolve string, e $candidates[0] viraria a 1a letra.
+    $candidates = @(@(
         (Get-Command vpk -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
         "$env:USERPROFILE\.dotnet\tools\vpk.exe"
-    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
     if ($candidates.Count -eq 0) {
         Write-Info "Instalando ferramenta global vpk 1.2.0..."
         $dotnet = Get-DotNetExe
         # Out-Host: a saida do install nao pode vazar para o retorno da funcao (virava o caminho do vpk).
         & $dotnet tool install -g vpk --version 1.2.0 | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar vpk. Rode: dotnet tool install -g vpk --version 1.2.0" }
-        $candidates = @("$env:USERPROFILE\.dotnet\tools\vpk.exe") | Where-Object { Test-Path $_ }
+        $candidates = @(@("$env:USERPROFILE\.dotnet\tools\vpk.exe") | Where-Object { Test-Path $_ })
     }
     if ($candidates.Count -eq 0) { throw "vpk nao encontrado apos instalacao." }
     return $candidates[0]
