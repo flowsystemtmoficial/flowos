@@ -206,6 +206,34 @@ jobs:
           "- Feed de ``$($env:SLUG)`` publicado em **$($env:VERSION)**. Os PCs baixam em segundo plano e usam a versao nova na proxima abertura do app." |
             Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
+      # O Setup vai para o servidor (fora do feed) para baixar pelo painel: Triforce > Versoes do PDV.
+      # Roda tambem com publish desligado, para testar o instalador antes de publicar o feed.
+      # Sem o secret, so avisa; com publish ligado, falha de upload derruba o build.
+      - name: Enviar instalador para o painel
+        env:
+          SLUG: ${{ inputs.slug }}
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+          UPLOAD_TOKEN: ${{ secrets.DESKTOP_UPLOAD_TOKEN || secrets.APK_UPLOAD_TOKEN }}
+        run: |
+          if (-not $env:UPLOAD_TOKEN) {
+            Write-Host "::warning::Sem secret de publicacao: o instalador ficou so como artefato do GitHub."
+            exit 0
+          }
+          $setup = "dist\$($env:SLUG)\GrillFlow-$($env:SLUG)-Setup.exe"
+          $url = "$($env:FLOWOS_API_URL)/api/grillflow/desktop/$($env:SLUG)/installer?version=$($env:VERSION)"
+          Write-Host ("Enviando instalador ({0} MB)..." -f [math]::Round((Get-Item $setup).Length / 1MB, 1))
+          curl.exe --silent --show-error --fail-with-body --retry 3 --retry-all-errors --max-time 900 `
+            -X POST -H "x-desktop-upload-token: $($env:UPLOAD_TOKEN)" -F "file=@$setup" $url
+          if ($LASTEXITCODE -ne 0) {
+            if ($env:PUBLISH -eq 'true') { throw "Falha ao enviar o instalador (curl exit $LASTEXITCODE)." }
+            Write-Host "::warning::Nao foi possivel enviar o instalador ao painel (curl exit $LASTEXITCODE). Use o artefato do GitHub."
+            exit 0
+          }
+          Write-Host ""
+          "- Instalador da v$($env:VERSION) disponivel para download em Triforce > Growth Restaurante > Versoes do PDV." |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
       - name: Artefato - instalador
         uses: actions/upload-artifact@v4
         with:

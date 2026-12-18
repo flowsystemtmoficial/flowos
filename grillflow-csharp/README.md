@@ -43,6 +43,8 @@ No PC do cliente: execute o Setup uma vez. Nas próximas aberturas o app checa o
 
 **Pelo painel:** Triforce › Growth Restaurante › **Versões do PDV** › *Gerar nova versão* (informa a versão e se publica ao terminar). O servidor dispara esta Action com o `GITHUB_ACTIONS_TOKEN` do `.env` da VPS (o mesmo da aba de APK) e a tela mostra o andamento em "Builds recentes". O título da execução (`run-name` do workflow) é lido pelo painel: não mude o formato.
 
+O Setup de cada build também vai para o servidor (mesmo com publicar desligado) e aparece no card do restaurante como **Baixar instalador vX.Y.Z**: é o arquivo para a primeira instalação num PC novo (quem já tem o PDV atualiza sozinho). Fica em `public/desktop/grillflow-setup/<slug>/`, fora do feed; só a versão mais nova é mantida.
+
 **Direto no GitHub:**
 
 Actions › **Build GrillFlow Desktop (PDV Windows)** › Run workflow: informe `slug`, `version` (maior que a publicada) e `publish`.

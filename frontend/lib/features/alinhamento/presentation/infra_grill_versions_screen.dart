@@ -65,6 +65,13 @@ class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScr
     }
     if (wasActive && !nowActive) {
       ref.invalidate(desktopFeedsProvider);
+    } else {
+      // Publicação concluída mais nova que a versão exibida (ex.: a tela foi aberta depois do build).
+      final feeds = ref.read(desktopFeedsProvider).valueOrNull;
+      final stale = feeds != null &&
+          (next.valueOrNull?.runs ?? const <DesktopBuild>[]).any((b) =>
+              b.publish && b.state == 'sucesso' && compareDesktopVersions(b.version, feeds[b.slug]?.version ?? '0.0.0') > 0);
+      if (stale) ref.invalidate(desktopFeedsProvider);
     }
   }
 
@@ -231,6 +238,10 @@ class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScr
                     building: builds.isBuilding(r.slug),
                     starting: _startingSlug == r.slug,
                     onBuild: () => _startBuild(r, map[r.slug], builds),
+                    onDownload: map[r.slug]?.installer == null
+                        ? null
+                        : () => launchUrl(ref.read(desktopReleasesApiProvider).installerUri(map[r.slug]!.installer!),
+                            mode: LaunchMode.externalApplication),
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -263,6 +274,7 @@ class _VersionCard extends StatelessWidget {
   final bool building;
   final bool starting;
   final VoidCallback onBuild;
+  final VoidCallback? onDownload;
 
   const _VersionCard({
     required this.restaurant,
@@ -274,6 +286,7 @@ class _VersionCard extends StatelessWidget {
     required this.building,
     required this.starting,
     required this.onBuild,
+    required this.onDownload,
   });
 
   @override
@@ -351,6 +364,21 @@ class _VersionCard extends StatelessWidget {
                 : const Icon(Icons.upload_rounded, size: 16, color: Color(0xFFFF6B00)),
             label: Text(busy ? 'Enviando…' : 'Subir arquivos', style: alnText(12, weight: FontWeight.w600)),
           ),
+          if (f?.installer case final inst?)
+            Tooltip(
+              message: '${inst.name} · ${_mb(inst.bytes)} · enviado em ${_dateTime(inst.publishedAt)}\n'
+                  'Para instalar num PC novo. Quem já tem o PDV atualiza sozinho.',
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: kAlnBorder),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: onDownload,
+                icon: const Icon(Icons.download_rounded, size: 16, color: _kGreen),
+                label: Text('Baixar instalador v${inst.version}', style: alnText(12, weight: FontWeight.w600)),
+              ),
+            ),
         ]),
       ]),
     );

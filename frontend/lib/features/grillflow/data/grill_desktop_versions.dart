@@ -20,6 +20,9 @@ class DesktopFeed {
   final bool broken;
   final List<DesktopFeedVersion> history;
 
+  /// Setup.exe mais novo enviado pela Action (para a primeira instalação). Nulo = nenhum.
+  final DesktopInstaller? installer;
+
   const DesktopFeed({
     required this.slug,
     this.version,
@@ -27,6 +30,7 @@ class DesktopFeed {
     this.bytes = 0,
     this.broken = false,
     this.history = const [],
+    this.installer,
   });
 
   factory DesktopFeed.fromJson(Map<String, dynamic> j) => DesktopFeed(
@@ -39,6 +43,27 @@ class DesktopFeed {
           for (final h in (j['history'] as List? ?? const []))
             DesktopFeedVersion.fromJson(Map<String, dynamic>.from(h as Map)),
         ],
+        installer: j['installer'] is Map ? DesktopInstaller.fromJson(Map<String, dynamic>.from(j['installer'] as Map)) : null,
+      );
+}
+
+class DesktopInstaller {
+  final String name;
+  final String version;
+  final int bytes;
+  final DateTime? publishedAt;
+
+  /// Caminho público no servidor (ex.: `/desktop/grillflow-setup/braga/GrillFlow-braga-1.0.8-Setup.exe`).
+  final String url;
+
+  const DesktopInstaller({required this.name, required this.version, required this.url, this.bytes = 0, this.publishedAt});
+
+  factory DesktopInstaller.fromJson(Map<String, dynamic> j) => DesktopInstaller(
+        name: '${j['name'] ?? ''}',
+        version: '${j['version'] ?? ''}',
+        url: '${j['url'] ?? ''}',
+        bytes: (j['bytes'] as num?)?.toInt() ?? 0,
+        publishedAt: DateTime.tryParse('${j['publishedAt'] ?? ''}')?.toLocal(),
       );
 }
 
@@ -225,6 +250,9 @@ DesktopUploadPlan planDesktopUpload({
 
 class DesktopReleasesApi {
   final String baseUrl;
+
+  /// Endereço completo para baixar o instalador (o arquivo é público, como o feed de atualização).
+  Uri installerUri(DesktopInstaller i) => Uri.parse('$baseUrl${i.url}');
   final String? Function() token;
   const DesktopReleasesApi(this.baseUrl, this.token);
 

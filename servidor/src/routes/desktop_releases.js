@@ -5,6 +5,7 @@ import multer from 'multer';
 import { requireAuth } from '../auth.js';
 import { requireGrillPlatformAdmin } from './grill_routes.js';
 import { readFeedSummary, listFeedSlugs, isFeedFileName } from '../desktop/feed.js';
+import { installerFileName, isValidVersion, readInstaller, pruneInstallers } from '../desktop/installer.js';
 import { tokenMatches, resolvePublishToken } from '../desktop/publish_auth.js';
 import { grillPool } from '../db_grill.js';
 import { githubConfig, listBuildRuns, dispatchBuild, validateBuildRequest } from '../desktop/github_builds.js';
@@ -12,6 +13,13 @@ import { githubConfig, listBuildRuns, dispatchBuild, validateBuildRequest } from
 const router = express.Router();
 
 const DESKTOP_ROOT = path.resolve('public/desktop/grillflow');
+// Instalador (Setup.exe) por restaurante, fora da pasta do feed.
+const SETUP_ROOT = path.resolve('public/desktop/grillflow-setup');
+
+function installerInfo(slug) {
+  const i = readInstaller(path.join(SETUP_ROOT, slug), slug);
+  return i ? { ...i, url: `/desktop/grillflow-setup/${slug}/${i.name}` } : null;
+}
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -134,12 +142,63 @@ router.post(
   }
 );
 
+// Instalador: enviado pela Action (ou admin) ao publicar; o painel mostra o botão de download.
+const setupUpload = multer({
+  storage: multer.diskStorage({
+    destination(req, file, cb) {
+      try {
+        const dir = path.join(SETUP_ROOT, sanitizeSlug(req.params.slug));
+        ensureDir(dir);
+        cb(null, dir);
+      } catch (err) {
+        cb(err);
+      }
+    },
+    // Nome temporário: o arquivo só ganha o nome final depois de completo (ninguém baixa pela metade).
+    filename: (req, file, cb) => cb(null, `.upload-${Date.now()}.part`),
+  }),
+  limits: { fileSize: 300 * 1024 * 1024, files: 1 },
+});
+
+router.post(
+  '/:slug/installer',
+  requireDesktopPublisher,
+  (req, res, next) => {
+    const slug = sanitizeSlug(req.params.slug);
+    if (!slug) return res.status(400).json({ error: 'Slug inválido.' });
+    if (!isValidVersion(req.query.version)) return res.status(400).json({ error: 'Informe ?version=x.y.z.' });
+    setupUpload.any()(req, res, (err) => {
+      if (!err) return next();
+      if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Instalador maior que o limite de 300 MB.' });
+      return res.status(400).json({ error: err.message || 'Upload recusado.' });
+    });
+  },
+  (req, res) => {
+    const slug = sanitizeSlug(req.params.slug);
+    const version = String(req.query.version);
+    const file = Array.isArray(req.files) ? req.files[0] : null;
+    if (!file) return res.status(400).json({ error: 'Nenhum arquivo enviado (multipart).' });
+    try {
+      const dir = path.dirname(file.path);
+      const name = installerFileName(slug, version);
+      fs.renameSync(file.path, path.join(dir, name));
+      pruneInstallers(dir, slug, name);
+      console.log(`[Desktop] Instalador slug=${slug} version=${version} bytes=${file.size} by=${req.desktopPublisher || req.user?.email || req.user?.username}`);
+      return res.json({ ok: true, slug, version, installer: installerInfo(slug) });
+    } catch (err) {
+      console.error('[Desktop] Instalador falhou:', err.message);
+      return res.status(500).json({ error: err.message || 'Falha ao gravar o instalador.' });
+    }
+  },
+);
+
 // Painel (Triforce › Growth Restaurante › Versões do PDV): resumo do feed de cada slug.
 router.get('/', requireAuth, requireFlowosAdmin, (req, res) => {
   const feeds = listFeedSlugs(DESKTOP_ROOT).map((slug) => ({
     slug,
     feedUrl: `/desktop/grillflow/${slug}/`,
     ...readFeedSummary(path.join(DESKTOP_ROOT, slug)),
+    installer: installerInfo(slug),
   }));
   return res.json({ feeds });
 });
@@ -205,6 +264,7 @@ router.get('/:slug/status', async (req, res) => {
     files,
     feedUrl: `/desktop/grillflow/${slug}/`,
     ...readFeedSummary(targetDir),
+    installer: installerInfo(slug),
   });
 });
 

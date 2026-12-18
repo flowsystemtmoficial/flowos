@@ -108,4 +108,24 @@ void main() {
     expect(info.isBuilding('outro'), isFalse);
     expect(const DesktopBuildsInfo().configured, isFalse);
   });
+
+  test('DesktopFeed lê o instalador e monta o endereço de download', () {
+    final f = DesktopFeed.fromJson({
+      'slug': 'braga',
+      'version': '1.0.8',
+      'installer': {
+        'name': 'GrillFlow-braga-1.0.8-Setup.exe',
+        'version': '1.0.8',
+        'bytes': 85000000,
+        'publishedAt': '2026-12-18T15:00:00Z',
+        'url': '/desktop/grillflow-setup/braga/GrillFlow-braga-1.0.8-Setup.exe',
+      },
+    });
+    expect(f.installer?.version, '1.0.8');
+    expect(
+      DesktopReleasesApi('https://api.fgaos.com.br', () => null).installerUri(f.installer!).toString(),
+      'https://api.fgaos.com.br/desktop/grillflow-setup/braga/GrillFlow-braga-1.0.8-Setup.exe',
+    );
+    expect(DesktopFeed.fromJson({'slug': 'x'}).installer, isNull);
+  });
 }
