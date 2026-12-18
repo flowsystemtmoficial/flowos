@@ -216,10 +216,14 @@ public sealed partial class DeliveryViewModel : ViewModelBase
         {
             found = await _api.SearchCustomersAsync(query);
         }
-        catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+        catch (Exception ex)
         {
+            // A busca é só uma facilidade: se falhar (sem rede ou servidor desatualizado), segue com o cadastro manual.
+            GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Busca de cliente falhou", ex);
             found = [];
-            Notice = "Sem conexão — não foi possível buscar o cliente. O cadastro será digitado à mão.";
+            Notice = NetworkErrors.IsTransient(ex)
+                ? "Sem conexão — não foi possível buscar o cliente. O cadastro será digitado à mão."
+                : "Não foi possível buscar o cliente agora. O cadastro será digitado à mão.";
         }
 
         if (found.Count == 1)
