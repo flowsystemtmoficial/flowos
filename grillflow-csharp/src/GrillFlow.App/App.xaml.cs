@@ -6,6 +6,7 @@ using GrillFlow.App.ViewModels;
 using GrillFlow.App.Views;
 using GrillFlow.Core;
 using GrillFlow.Core.Config;
+using GrillFlow.Core.Telemetry;
 using GrillFlow.Offline;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +40,17 @@ public partial class App : Application
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<AppUpdateService>();
+        services.AddSingleton<TelemetryService>(sp =>
+        {
+            var convex = sp.GetRequiredService<GrillFlow.Core.Api.ConvexClient>();
+            var sync = sp.GetRequiredService<SyncEngine>();
+            var update = sp.GetRequiredService<AppUpdateService>();
+            return new TelemetryService(
+                (path, args, ct) => convex.MutationAsync(path, args, ct),
+                new TelemetrySpool(TelemetrySpool.DefaultPath),
+                () => sync.DeviceId,
+                update.CurrentVersion);
+        });
         services.AddSingleton<PrinterSettingsService>();
         services.AddSingleton<PrintService>();
         services.AddSingleton<PrintAgentService>();
@@ -155,6 +167,7 @@ public partial class App : Application
         WarnIfNotConfigured();
 
         _ = Services.GetRequiredService<AppUpdateService>().StartAsync();
+        Services.GetRequiredService<TelemetryService>().Start();
     }
 
     private void WarnIfNotConfigured()

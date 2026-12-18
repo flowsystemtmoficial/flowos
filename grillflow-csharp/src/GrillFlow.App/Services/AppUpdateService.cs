@@ -14,10 +14,73 @@ public sealed class AppUpdateService
     private readonly AppUpdateOptions _options;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile bool _staged;
+    private volatile AppUpdateStatus? _status;
 
     public AppUpdateService(IOptions<AppUpdateOptions> options)
     {
         _options = options.Value;
+    }
+
+    /// <summary>Muda a cada etapa (verificando, baixando, pronta…). Pode disparar em outra thread.</summary>
+    public event Action<AppUpdateStatus>? StatusChanged;
+
+    /// <summary>Situação atual da atualização, para a tela de Configurações.</summary>
+    public AppUpdateStatus Status => _status ??= BuildInitialStatus();
+
+    /// <summary>Endereço do feed de atualização deste cliente.</summary>
+    public string FeedUrl => (_options.FeedUrl ?? "").Trim();
+
+    /// <summary>Como a atualização funciona neste PC, em uma frase.</summary>
+    public string ScheduleText
+    {
+        get
+        {
+            if (!_options.Enabled || string.IsNullOrWhiteSpace(_options.FeedUrl)) return "Desligada";
+            if (!_options.AutoApply) return "Pergunta ao abrir o app";
+            var h = _options.CheckInterval.TotalHours;
+            var every = h >= 1 ? $"{h:0.#} h" : $"{_options.CheckInterval.TotalMinutes:0} min";
+            return $"Automática: confere a cada {every}, baixa em segundo plano e aplica ao fechar o app";
+        }
+    }
+
+    private AppUpdateStatus BuildInitialStatus()
+    {
+        var mgr = CreateManager();
+        var version = mgr?.CurrentVersion?.ToString()
+                      ?? typeof(AppUpdateService).Assembly.GetName().Version?.ToString(3)
+                      ?? "?";
+        if (!_options.Enabled || string.IsNullOrWhiteSpace(_options.FeedUrl))
+            return new AppUpdateStatus(AppUpdateState.Unavailable, version, Detail: "Atualização automática desligada neste PC.");
+        if (mgr is null)
+            return new AppUpdateStatus(AppUpdateState.Unavailable, version,
+                Detail: "Rodando fora do instalador (modo desenvolvimento ou portátil): sem atualização automática.");
+        return new AppUpdateStatus(AppUpdateState.Idle, version);
+    }
+
+    private void SetStatus(AppUpdateState state, string? newVersion = null, bool checkedNow = false, string? detail = null)
+    {
+        var current = Status;
+        var next = current with
+        {
+            State = state,
+            NewVersion = newVersion ?? current.NewVersion,
+            LastCheckedAt = checkedNow ? DateTimeOffset.Now : current.LastCheckedAt,
+            Detail = detail,
+        };
+        _status = next;
+        try { StatusChanged?.Invoke(next); }
+        catch (Exception ex) { AppLog.Warn("Update", "Ouvinte do estado da atualização falhou", ex); }
+    }
+
+    /// <summary>
+    /// Botão "Verificar agora" de Configurações: confere, baixa em segundo plano e deixa agendado para
+    /// quando o app fechar (nunca reinicia no meio do atendimento). Não faz nada se já estiver pronto.
+    /// </summary>
+    public async Task CheckNowAsync(CancellationToken ct = default)
+    {
+        if (Status.State == AppUpdateState.Unavailable || _staged)
+            return;
+        await Task.Run(() => StageInBackgroundAsync(ct), ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -29,7 +92,10 @@ public sealed class AppUpdateService
     public async Task StartAsync(CancellationToken ct = default)
     {
         if (!_options.Enabled || string.IsNullOrWhiteSpace(_options.FeedUrl))
+        {
+            _ = Status; // já nasce como "Unavailable"
             return;
+        }
 
         if (!_options.AutoApply)
         {
@@ -45,6 +111,24 @@ public sealed class AppUpdateService
 
         await StageInBackgroundAsync(ct).ConfigureAwait(false);
         _ = Task.Run(() => PeriodicLoopAsync(ct), ct);
+    }
+
+    /// <summary>
+    /// Versão instalada (a do Velopack). Fora de uma instalação (dev, pasta solta) usa a versão do assembly.
+    /// Vai no heartbeat de telemetria para o Triforce saber o que cada PC está rodando.
+    /// </summary>
+    public string? CurrentVersion()
+    {
+        try
+        {
+            var installed = CreateManager()?.CurrentVersion?.ToString();
+            if (!string.IsNullOrWhiteSpace(installed)) return installed;
+        }
+        catch
+        {
+            // cai para a versão do assembly
+        }
+        return typeof(AppUpdateService).Assembly.GetName().Version?.ToString(3);
     }
 
     private UpdateManager? CreateManager()
@@ -140,21 +224,28 @@ public sealed class AppUpdateService
             {
                 mgr.WaitExitThenApplyUpdates(pending, silent: true, restart: false);
                 _staged = true;
+                SetStatus(AppUpdateState.Ready, pending.Version?.ToString(), checkedNow: true);
                 AppLog.Info("Update", $"Atualização {pending.Version} agendada para quando o app fechar");
                 return;
             }
 
+            SetStatus(AppUpdateState.Checking);
             var update = await mgr.CheckForUpdatesAsync().ConfigureAwait(false);
             if (update is null)
+            {
+                SetStatus(AppUpdateState.UpToDate, checkedNow: true);
                 return;
+            }
 
             var newVersion = update.TargetFullRelease?.Version?.ToString() ?? "?";
             AppLog.Info("Update", $"Versão {newVersion} encontrada; baixando em segundo plano");
+            SetStatus(AppUpdateState.Downloading, newVersion, checkedNow: true);
             ClearPartialDownloads();
             await mgr.DownloadUpdatesAsync(update, null, ct).ConfigureAwait(false);
 
             mgr.WaitExitThenApplyUpdates(update.TargetFullRelease, silent: true, restart: false);
             _staged = true;
+            SetStatus(AppUpdateState.Ready, newVersion);
             AppLog.Info("Update", $"Versão {newVersion} baixada; será aplicada quando o app fechar");
         }
         catch (OperationCanceledException)
@@ -163,6 +254,7 @@ public sealed class AppUpdateService
         }
         catch (Exception ex)
         {
+            SetStatus(AppUpdateState.Error, checkedNow: true, detail: ex.Message);
             AppLog.Warn("Update", "Checagem/baixa de atualização em segundo plano falhou; tenta de novo depois", ex);
         }
         finally

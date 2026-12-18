@@ -3,13 +3,16 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flow_os/features/grillflow/data/grill_desktop_versions.dart';
+import 'package:flow_os/features/grillflow/data/grill_pdv_telemetry.dart';
 import 'package:flow_os/features/grillflow/data/grill_restaurants.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'infra_workspace_config.dart';
+import 'pdv/pdv_sections.dart';
 
 const _kGreen = Color(0xFF10B981);
 const _kRed = Color(0xFFEF4444);
@@ -24,19 +27,21 @@ String _dateTime(DateTime? d) {
 
 String _mb(int bytes) => bytes <= 0 ? '—' : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 
-/// Versões do PDV (GrillFlow Desktop) publicadas para cada restaurante do Growth Restaurante.
+/// Growth Restaurante PDV: tela estratégica, em página única, do PDV (GrillFlow Desktop).
+/// Saúde, versões em uso, erros e logs (telemetria dos PCs), distribuição de versões, adoção por
+/// restaurante e changelog. As seções de telemetria degradam sozinhas se o servidor ainda não responder.
 ///
-/// "Gerar nova versão" dispara a GitHub Action que compila o PDV e, se pedido, já publica o feed:
+/// Na seção de distribuição, "Gerar nova versão" dispara a GitHub Action que compila o PDV e, se pedido, já publica o feed:
 /// os PCs baixam em segundo plano e usam a versão nova na próxima abertura do app. Também dá para
 /// subir à mão os arquivos de `releases\<cliente>` (gerados com `run.cmd pack`).
-class InfraGrillVersionsScreen extends ConsumerStatefulWidget {
-  const InfraGrillVersionsScreen({super.key});
+class InfraGrillPdvScreen extends ConsumerStatefulWidget {
+  const InfraGrillPdvScreen({super.key});
 
   @override
-  ConsumerState<InfraGrillVersionsScreen> createState() => _InfraGrillVersionsScreenState();
+  ConsumerState<InfraGrillPdvScreen> createState() => _InfraGrillPdvScreenState();
 }
 
-class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScreen> {
+class _InfraGrillPdvScreenState extends ConsumerState<InfraGrillPdvScreen> {
   String? _uploadingSlug;
   String? _startingSlug;
   Timer? _poll;
@@ -51,6 +56,7 @@ class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScr
     ref.invalidate(desktopFeedsProvider);
     ref.invalidate(grillOperationProvider);
     ref.invalidate(desktopBuildsProvider);
+    ref.invalidate(pdvOverviewProvider);
   }
 
   /// Enquanto há build rodando, consulta o GitHub a cada 15 s; ao terminar, recarrega as versões.
@@ -182,6 +188,8 @@ class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScr
     final buildsAsync = ref.watch(desktopBuildsProvider);
     ref.listen<AsyncValue<DesktopBuildsInfo>>(desktopBuildsProvider, _onBuildsChanged);
     final builds = buildsAsync.valueOrNull ?? const DesktopBuildsInfo();
+    final overviewAsync = ref.watch(pdvOverviewProvider);
+    final overview = overviewAsync.valueOrNull ?? const PdvOverview();
 
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
@@ -191,9 +199,9 @@ class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScr
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         title: Row(children: [
-          Icon(Icons.system_update_alt_rounded, color: cfg.accent),
+          Icon(Icons.point_of_sale_rounded, color: cfg.accent),
           const SizedBox(width: 10),
-          Flexible(child: Text('${cfg.label} · Versões do PDV', style: alnText(18, weight: FontWeight.w800))),
+          Flexible(child: Text('${cfg.label} PDV', style: alnText(18, weight: FontWeight.w800))),
         ]),
         actions: [
           IconButton(tooltip: 'Atualizar', onPressed: _refresh, icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec)),
@@ -209,14 +217,82 @@ class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScr
             onRefresh: () async => _refresh(),
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-              children: [
-                Text(
-                  '"Gerar nova versão" compila o PDV na nuvem (GitHub Action). Com "publicar" ligado, ela já envia a versão e os PCs do '
-                  'restaurante baixam em segundo plano e passam a usá-la na próxima abertura do app. A versão nova precisa ser MAIOR que a instalada. '
-                  'Também dá para subir à mão os arquivos da pasta releases\\<cliente> (gerados com run.cmd pack).',
-                  style: alnText(12.5, color: kAlnTextSec),
-                ),
-                const SizedBox(height: 14),
+              children: () {
+                final rows = buildPdvRows(restaurants: op.restaurants, feeds: map, overview: overview);
+                final names = {for (final r in op.restaurants) r.slug: r.displayName};
+                final latest = latestPdvVersion(map.values);
+                final health = pdvHealth(rows: rows, overview: overview, builds: builds.runs);
+                final updated = rows.where((r) => r.adoption == PdvAdoption.updated).length;
+                final withVersion = rows.where((r) => r.adoption != PdvAdoption.noFeed).length;
+                final telemetryDown = overviewAsync.hasError && !overviewAsync.hasValue;
+                return <Widget>[
+                  PdvHealthStrip(health: health, kpis: [
+                    PdvKpi('Versão atual', latest == null ? '—' : 'v$latest', hint: 'Maior versão publicada entre os restaurantes'),
+                    PdvKpi('Restaurantes', '${op.restaurants.length}', hint: 'Organizações GrillFlow'),
+                    PdvKpi('Atualizados', withVersion == 0 ? '—' : '$updated/$withVersion',
+                        color: withVersion > 0 && updated == withVersion ? kPdvGreen : kPdvAmber,
+                        hint: 'Restaurantes cujos PCs estão na versão publicada'),
+                    PdvKpi('PCs online 24 h', '${overview.online24h}/${overview.devices.length}', hint: 'Abriram o PDV nas últimas 24 h'),
+                    PdvKpi('Erros 24 h', '${overview.errors24h}', color: overview.errors24h > 0 ? kPdvRed : kPdvGreen),
+                    PdvKpi('Builds com falha', '${builds.runs.where((b) => b.state == 'falhou').length}',
+                        color: builds.runs.any((b) => b.state == 'falhou') ? kPdvRed : Colors.white,
+                        hint: 'Entre os builds recentes'),
+                    PdvKpi('Feeds quebrados', '${rows.where((r) => r.feed?.broken ?? false).length}',
+                        color: rows.any((r) => r.feed?.broken ?? false) ? kPdvRed : Colors.white),
+                  ]),
+                  if (telemetryDown) ...[
+                    const SizedBox(height: 14),
+                    PdvCard(
+                      title: 'Telemetria indisponível',
+                      icon: Icons.cloud_off_rounded,
+                      child: Text(
+                        'Não foi possível carregar PCs e erros do PDV: ${'${overviewAsync.error}'.replaceFirst('Exception: ', '')}. '
+                        'As demais seções seguem funcionando.',
+                        style: alnText(12.5, color: kPdvAmber),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  PdvResponsiveRow(children: [
+                    PdvAdoptionCard(overview: overview, rows: rows),
+                    PdvErrorsChartCard(overview: overview),
+                  ]),
+                  const SizedBox(height: 14),
+                  PdvTopErrorsCard(overview: overview),
+                  const SizedBox(height: 14),
+                  PdvLogsCard(overview: overview, restaurantNames: names),
+                  const SizedBox(height: 14),
+                  PdvRestaurantsCard(rows: rows),
+                  const SizedBox(height: 14),
+                  PdvChangelogCard(
+                    entries: buildChangelog(map),
+                    restaurantNames: names,
+                    onOpenTasks: () => context.go(cfg.screenPath(InfraScreen.tarefas)),
+                  ),
+                  const SizedBox(height: 22),
+                  Text('Versões e distribuição', style: alnText(15, weight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Text(
+                    '"Gerar nova versão" compila o PDV na nuvem (GitHub Action). Com "publicar" ligado, ela já envia a versão e os PCs do '
+                    'restaurante baixam em segundo plano e passam a usá-la na próxima abertura do app. A versão nova precisa ser MAIOR que a instalada. '
+                    'Também dá para subir à mão os arquivos da pasta releases\\<cliente> (gerados com run.cmd pack).',
+                    style: alnText(12.5, color: kAlnTextSec),
+                  ),
+                  const SizedBox(height: 14),
+                  ..._distribution(op, map, builds, buildsAsync),
+                ];
+              }(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Seção "Versões e distribuição": builds recentes e um cartão por restaurante (gerar, subir, instalador).
+  List<Widget> _distribution(
+      GrillOperation op, Map<String, DesktopFeed> map, DesktopBuildsInfo builds, AsyncValue<DesktopBuildsInfo> buildsAsync) {
+    return [
                 _BuildsPanel(
                   async: buildsAsync,
                   restaurants: {for (final r in op.restaurants) r.slug: r.displayName},
@@ -245,12 +321,7 @@ class _InfraGrillVersionsScreenState extends ConsumerState<InfraGrillVersionsScr
                   ),
                   const SizedBox(height: 10),
                 ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    ];
   }
 }
 

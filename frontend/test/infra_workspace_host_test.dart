@@ -88,6 +88,17 @@ void main() {
     expect(folhas.any((n) => n.id == 'imobgrowth-clientes' && n.rota!.contains('growth-restaurante')), isFalse);
   });
 
+  test('menu: Growth Restaurante tem Aplicações › Growth Restaurante PDV no lugar de Versões do PDV', () {
+    const rest = InfraWorkspaceConfig.growthRestaurante;
+    expect(rest.screens, contains(InfraScreen.aplicacoes));
+    expect(InfraScreen.values.map((s) => s.label), isNot(contains('Versões do PDV')));
+    final folhas = [for (final s in triforceNavSecoes()) for (final n in s.nos) ...n.folhas()];
+    expect(
+      folhas.where((n) => n.id == 'growth-restaurante-app-pdv').map((n) => (n.label, n.rota)),
+      [('Growth Restaurante PDV', '/alinhamento/operacao/infra-ia/growth-restaurante/aplicacoes/pdv')],
+    );
+  });
+
   test('GrillOperation lê o JSON do servidor', () {
     final op = GrillOperation.fromJson({
       'resumo': {'restaurantesTotal': 2, 'restaurantesPagantes': 1, 'mrr': 70, 'semVender30d': 1},

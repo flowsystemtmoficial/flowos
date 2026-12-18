@@ -48,7 +48,8 @@ import '../../features/alinhamento/presentation/triforce_operacao_screen.dart';
 import '../../features/alinhamento/presentation/triforce_domains_screen.dart';
 import '../../features/alinhamento/presentation/triforce_chips_screen.dart';
 import '../../features/alinhamento/presentation/triforce_corretorlink_screen.dart';
-import '../../features/alinhamento/presentation/triforce_corretorlink_versions_screen.dart';
+import '../../features/alinhamento/presentation/triforce_imobgrowth_app_screen.dart';
+import '../../features/alinhamento/presentation/triforce_imobgrowth_sites_screen.dart';
 import '../../features/alinhamento/presentation/triforce_clientes_leads_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_clients_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_support_screen.dart';
@@ -162,7 +163,8 @@ import '../../features/dashboard/presentation/flowos_mindmaps_screen.dart';
 import '../../features/dashboard/presentation/flowos_mindmap_editor_screen.dart';
 import '../../features/dashboard/presentation/mindmap_api.dart';
 import '../../features/alinhamento/presentation/infra_jarvis_screen.dart';
-import '../../features/alinhamento/presentation/infra_grill_versions_screen.dart';
+import '../../features/alinhamento/presentation/infra_grill_pdv_screen.dart';
+import '../../features/alinhamento/presentation/infra_grill_app_screen.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -305,11 +307,27 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               redirect: (context, state) => clientesLeadsPath(),
             ),
           ],
-        InfraScreen.versoes => [
+        InfraScreen.aplicacoes => [
+            GoRoute(
+              path: '$base/aplicacoes',
+              name: name('aplicacoes'),
+              redirect: (context, state) => '$base/aplicacoes/${kInfraApplications.first.$1}',
+            ),
+            GoRoute(
+              path: '$base/aplicacoes/pdv',
+              name: name('aplicacoes_pdv'),
+              builder: (context, state) => host(const InfraGrillPdvScreen()),
+            ),
+            GoRoute(
+              path: '$base/aplicacoes/app',
+              name: name('aplicacoes_app'),
+              builder: (context, state) => host(const InfraGrillAppScreen()),
+            ),
+            // Rota antiga "Versões do PDV": links e favoritos continuam valendo.
             GoRoute(
               path: '$base/versoes',
               name: name('versoes'),
-              builder: (context, state) => host(const InfraGrillVersionsScreen()),
+              redirect: (context, state) => '$base/aplicacoes/pdv',
             ),
           ],
         InfraScreen.financeiro => [
@@ -1144,7 +1162,7 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/sites',
     name: 'alinhamento_operacao_imobgrowth_sites',
-    builder: (context, state) => const TriforceImobgrowthSitesScreen(),
+    builder: (context, state) => const TriforceImobGrowthSitesScreen(),
   ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/modulos',
@@ -1167,14 +1185,14 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     builder: (context, state) => const TriforceAgendaTasksScreen.imobgrowth(),
   ),
   GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/app',
+    name: 'alinhamento_operacao_imobgrowth_app',
+    builder: (context, state) => const TriforceImobGrowthAppScreen(),
+  ),
+  GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/versoes',
     name: 'alinhamento_operacao_imobgrowth_versoes',
-    builder: (context, state) => const TriforceCorretorLinkVersionsScreen(
-      slug: 'imobgrowth',
-      title: 'ImobGrowth',
-      pwaUrl: 'https://imobgrowth.fgaos.com.br',
-      flavorMatch: 'imob',
-    ),
+    redirect: (context, state) => '/alinhamento/operacao/infra-ia/imobgrowth/app',
   ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
@@ -1585,7 +1603,7 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/plataformas/corretorlink/versoes',
     name: 'alinhamento_operacao_corretorlink_versoes',
-    redirect: (context, state) => '/alinhamento/operacao/infra-ia/imobgrowth/versoes',
+    redirect: (context, state) => '/alinhamento/operacao/infra-ia/imobgrowth/app',
   ),
   GoRoute(
     path: '/alinhamento/operacao/plataformas/corretorlink/relatorios',

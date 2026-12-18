@@ -154,6 +154,17 @@ router.get('/admin/sites', async (req, res) => {
   }
 });
 
+router.get('/admin/sites/overview', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json({ sites: await imob.adminSitesOverview(req) });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    if (status >= 500) console.error('[ImobGrowth] admin/sites/overview:', err.message);
+    res.status(status).json({ error: status >= 500 ? 'Erro ao carregar a visão geral dos sites.' : err.message });
+  }
+});
+
 router.patch('/admin/sites/:slug', express.json(), async (req, res) => {
   try {
     res.json({ ok: true, site: await imob.adminSetSiteEnabled(req, req.params.slug, req.body?.enabled) });

@@ -13,6 +13,7 @@ import {
   closeCaixaWithSummary,
 } from './grill_pdv_routes.js';
 import { ensureGrillPdvSchema, requireOpenCaixa } from './grill_pdv_schema.js';
+import { recordHeartbeat, recordErrors, buildPdvOverview } from './grill_pdv_telemetry.js';
 
 // ─── Helpers de billing para GrillFlow ────────────────────────────────────────
 
@@ -447,6 +448,12 @@ export const grillQueries = {
     return buildGrillOperation({ grillflow: grillPool, guardian: pool });
   },
 
+  // Tela Growth Restaurante PDV: PCs por versão, erros e logs. Só admin da plataforma.
+  'grill:adminPdvOverview': async (req, args = {}) => {
+    await requireGrillPlatformAdmin(req);
+    return buildPdvOverview(grillPool, args);
+  },
+
   'grill:getStrategicData': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) return null;
@@ -754,6 +761,19 @@ export const grillQueries = {
 };
 
 export const grillMutations = {
+  // Telemetria do PDV desktop: versão instalada (heartbeat) e erros/avisos do AppLog. Org vem do JWT.
+  'grill:pdvHeartbeat': async (req, args = {}) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Unauthorized');
+    return recordHeartbeat(grillPool, grillUser.orgSlug, args);
+  },
+
+  'grill:pdvReportErrors': async (req, args = {}) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Unauthorized');
+    return recordErrors(grillPool, grillUser.orgSlug, args);
+  },
+
   // Reset de senha do login do restaurante pelo admin da plataforma (Triforce › Clientes).
   'grill:adminResetPassword': async (req, args = {}) => {
     await requireGrillPlatformAdmin(req);

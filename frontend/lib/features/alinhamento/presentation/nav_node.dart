@@ -169,6 +169,18 @@ NavNode _imob(String seg, String label, IconData icon,
 /// Nó de uma infra gerada por [InfraWorkspaceConfig.screens]: mesmas telas das rotas e do menu lateral.
 NavNode _infraNode(InfraWorkspaceConfig cfg) {
   NavNode screen(InfraScreen s) {
+    if (s == InfraScreen.aplicacoes) {
+      return NavNode(
+        id: '${cfg.key}-aplicacoes',
+        label: s.label,
+        icon: s.icon,
+        cor: cfg.accent,
+        filhos: [
+          for (final (seg, label, icon) in kInfraApplications)
+            NavNode(id: '${cfg.key}-app-$seg', label: label, icon: icon, rota: '${cfg.basePath}/aplicacoes/$seg'),
+        ],
+      );
+    }
     if (s != InfraScreen.infraestrutura) {
       return _imob(s.seg, s.label, s.icon, prefixo: s.prefix, infra: cfg);
     }
@@ -593,13 +605,26 @@ List<NavSecao> triforceNavSecoes({
                     Icons.price_change_outlined),
                 _imob('relatorios', 'Relatórios', Icons.assignment_outlined),
                 _imob('tarefas', 'Tarefas', Icons.task_alt_rounded),
-                _imob('versoes', 'Versões & Distribuição',
-                    Icons.system_update_rounded),
                 _imob('financeiro', 'Financeiro',
                     Icons.account_balance_wallet_outlined),
-                _imob('logs-erros', 'Logs de Erros',
-                    Icons.bug_report_outlined),
-                _imob('sites', 'Sites', Icons.language_rounded),
+                NavNode(
+                  id: 'imob-apps',
+                  label: 'Aplicações',
+                  icon: Icons.apps_rounded,
+                  filhos: [
+                    NavNode(
+                      id: 'imob-app',
+                      label: 'ImobGrowth App',
+                      icon: Icons.phone_iphone_rounded,
+                      rota: '$infraBase/app',
+                      match: _qualquer([
+                        _prefixo('$infraBase/app'),
+                        _igual('$infraBase/logs-erros'),
+                      ]),
+                    ),
+                    _imob('sites', 'ImobGrowth Sites', Icons.language_rounded),
+                  ],
+                ),
                 _imob('playbook', 'Playbook', Icons.menu_book_rounded),
               ],
             ),

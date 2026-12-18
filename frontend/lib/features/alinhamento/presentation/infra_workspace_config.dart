@@ -30,8 +30,8 @@ enum InfraScreen {
   /// Clientes do app da infra (restaurantes GrillFlow). Só para infras com `appKind` próprio e telas geradas.
   clientes('clientes', 'Clientes', Icons.storefront_rounded),
 
-  /// Versões do PDV (GrillFlow Desktop) publicadas para cada restaurante e envio de versão nova.
-  versoes('versoes', 'Versões do PDV', Icons.system_update_alt_rounded);
+  /// Grupo "Aplicações" com os apps da infra ([kInfraApplications]); a rota raiz redireciona para o primeiro.
+  aplicacoes('aplicacoes', 'Aplicações', Icons.apps_rounded, prefix: true);
 
   final String seg;
   final String label;
@@ -49,6 +49,13 @@ const kInfraLayers = <(String, String, IconData)>[
   ('orquestracao', 'Orquestração', Icons.account_tree_rounded),
   ('interface', 'Interface', Icons.forum_rounded),
   ('governanca', 'Governança', Icons.verified_user_rounded),
+];
+
+/// Aplicações da infra (segmento da URL, nome, ícone): o PDV desktop e o app GrillFlow do Growth Restaurante.
+/// A primeira é o destino de `.../aplicacoes`. Cada uma precisa de uma rota `.../aplicacoes/<seg>`.
+const kInfraApplications = <(String, String, IconData)>[
+  ('pdv', 'Growth Restaurante PDV', Icons.point_of_sale_rounded),
+  ('app', 'Growth Restaurante App', Icons.smartphone_rounded),
 ];
 
 /// Todas as telas que uma infra com app e site (o ImobGrowth) pode ter; as geradas usam um subconjunto.
@@ -81,7 +88,7 @@ const kInfraScreensWithGrillApp = <InfraScreen>[
   InfraScreen.mapaMental,
   InfraScreen.jarvis,
   InfraScreen.clientes,
-  InfraScreen.versoes,
+  InfraScreen.aplicacoes,
   InfraScreen.modulos,
   InfraScreen.precificacao,
   InfraScreen.relatorios,

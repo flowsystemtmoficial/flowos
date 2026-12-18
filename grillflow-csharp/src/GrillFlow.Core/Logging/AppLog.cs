@@ -37,6 +37,12 @@ public static class AppLog
         }
     }
 
+    /// <summary>
+    /// Disparado a cada registro gravado (nível, origem, mensagem, exceção). Usado pela telemetria para
+    /// enviar WARN/ERROR ao servidor. Quem assina não pode lançar: exceções do assinante são engolidas.
+    /// </summary>
+    public static event Action<string, string, string, Exception?>? EntryWritten;
+
     public static void Info(string source, string message) => Write("INFO", source, message, null);
 
     public static void Warn(string source, string message, Exception? ex = null) =>
@@ -74,6 +80,15 @@ public static class AppLog
         catch
         {
             // log é best-effort por definição
+        }
+
+        try
+        {
+            EntryWritten?.Invoke(level, source, message, ex);
+        }
+        catch
+        {
+            // assinante com defeito não pode quebrar o log
         }
     }
 

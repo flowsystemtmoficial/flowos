@@ -768,7 +768,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
   bool _fitflowExpanded = false;
   bool _sentinelaExpanded = false;
   bool _agendaExpanded = false;
-  bool _grillflowExpanded = false;
   bool _autoflowExpanded = false;
   bool _conectaplayExpanded = false;
   bool _triforceExpanded = false;
@@ -777,6 +776,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
   bool _infraIaExpanded = false;
   bool _imobgrowthExpanded = false;
   bool _imobInfraExpanded = false;
+  bool _imobAppsExpanded = false;
   /// Grupos abertos das infras geradas por config: `<key>` (a infra) e `<key>:infra` (as camadas).
   final Set<String> _infraOpen = {};
 
@@ -852,6 +852,31 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                 icon: icon,
                                 isSelected: currentPath == '${cfg.basePath}/infraestrutura/$seg',
                                 onTap: () => context.go('${cfg.basePath}/infraestrutura/$seg'),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ] else if (s == InfraScreen.aplicacoes) ...[
+                    _AlnSubNavItem(
+                      label: s.label,
+                      icon: s.icon,
+                      trailing: chevron(_infraOpen.contains('${cfg.key}:apps')),
+                      isSelected: currentPath.startsWith('${cfg.basePath}/aplicacoes') &&
+                          !_infraOpen.contains('${cfg.key}:apps'),
+                      onTap: () => toggle('${cfg.key}:apps'),
+                    ),
+                    if (_infraOpen.contains('${cfg.key}:apps'))
+                      Padding(
+                        padding: const EdgeInsets.only(left: 12.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final (seg, label, icon) in kInfraApplications)
+                              _AlnSubNavItem(
+                                label: label,
+                                icon: icon,
+                                isSelected: currentPath.startsWith('${cfg.basePath}/aplicacoes/$seg'),
+                                onTap: () => context.go('${cfg.basePath}/aplicacoes/$seg'),
                               ),
                           ],
                         ),
@@ -1078,6 +1103,9 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
       } else if (currentUri.path.startsWith('/alinhamento/operacao/infra-ia')) {
         final isImob = currentUri.path.contains('/imobgrowth');
         final isImobInfra = currentUri.path.contains('/imobgrowth/infraestrutura');
+        final isImobApps = currentUri.path.contains('/imobgrowth/app') ||
+            currentUri.path.contains('/imobgrowth/sites') ||
+            currentUri.path.contains('/imobgrowth/logs-erros');
         // Infras geradas: abrem o grupo da infra (e o das camadas) da rota atual.
         final toOpen = <String>{
           for (final c in InfraWorkspaceConfig.generated)
@@ -1089,11 +1117,13 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
         if (!_infraIaExpanded ||
             (isImob && !_imobgrowthExpanded) ||
             (isImobInfra && !_imobInfraExpanded) ||
+            (isImobApps && !_imobAppsExpanded) ||
             !_infraOpen.containsAll(toOpen)) {
           setState(() {
             _infraIaExpanded = true;
             if (isImob) _imobgrowthExpanded = true;
             if (isImobInfra) _imobInfraExpanded = true;
+            if (isImobApps) _imobAppsExpanded = true;
             _infraOpen.addAll(toOpen);
           });
         }
@@ -1113,9 +1143,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
         }
         if (currentUri.path.contains('/agenda') && !_agendaExpanded) {
           setState(() => _agendaExpanded = true);
-        }
-        if (currentUri.path.contains('/grillflow') && !_grillflowExpanded) {
-          setState(() => _grillflowExpanded = true);
         }
         if (currentUri.path.contains('/autoflow') && !_autoflowExpanded) {
           setState(() => _autoflowExpanded = true);
@@ -2686,63 +2713,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                     ],
                                     const SizedBox(height: 4),
                                     _AlnSubNavItem(
-                                      label: 'GrillFlow',
-                                      icon: Icons.local_fire_department_rounded,
-                                      leading: platformIcon(
-                                        'grill_flow',
-                                        Icons.local_fire_department_rounded,
-                                        fallbackColor: const Color(0xFFF59E0B),
-                                      ),
-                                      trailing: Icon(
-                                        _grillflowExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 14,
-                                        color: kAlnTextSec,
-                                      ),
-                                      isSelected: currentPath.contains('/grillflow'),
-                                      onTap: () {
-                                        setState(() {
-                                          _grillflowExpanded = !_grillflowExpanded;
-                                        });
-                                      },
-                                    ),
-                                    if (_grillflowExpanded) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 12.0),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            _AlnSubNavItem(
-                                              label: 'Preço, Margem e Finanças',
-                                              icon: Icons.attach_money_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/grillflow/financas',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/grillflow/financas'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Simulador de Contrato',
-                                              icon: Icons.calculate_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/grillflow/simulador-contrato',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/grillflow/simulador-contrato'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Ambiente de Teste',
-                                              icon: Icons.science_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/grillflow/ambiente-teste',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/grillflow/ambiente-teste'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Branding White Label',
-                                              icon: Icons.palette_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/grillflow/whitelabel',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/grillflow/whitelabel'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 4),
-                                    _AlnSubNavItem(
                                       label: 'AutoFlow',
                                       icon: Icons.directions_car_rounded,
                                       leading: platformIcon(
@@ -3301,29 +3271,49 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                               onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/tarefas'),
                                             ),
                                             _AlnSubNavItem(
-                                              label: 'Versões & Distribuição',
-                                              icon: Icons.system_update_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/versoes',
-                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/versoes'),
-                                            ),
-                                            _AlnSubNavItem(
                                               label: 'Financeiro',
                                               icon: Icons.account_balance_wallet_outlined,
                                               isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
                                               onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/financeiro'),
                                             ),
                                             _AlnSubNavItem(
-                                              label: 'Logs de Erros',
-                                              icon: Icons.bug_report_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/logs-erros',
-                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/logs-erros'),
+                                              label: 'Aplicações',
+                                              icon: Icons.apps_rounded,
+                                              trailing: Icon(
+                                                _imobAppsExpanded
+                                                    ? Icons.keyboard_arrow_down_rounded
+                                                    : Icons.keyboard_arrow_right_rounded,
+                                                size: 14,
+                                                color: kAlnTextSec,
+                                              ),
+                                              isSelected: (currentPath.startsWith('/alinhamento/operacao/infra-ia/imobgrowth/app') ||
+                                                      currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/sites' ||
+                                                      currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/logs-erros') &&
+                                                  !_imobAppsExpanded,
+                                              onTap: () => setState(() => _imobAppsExpanded = !_imobAppsExpanded),
                                             ),
-                                            _AlnSubNavItem(
-                                              label: 'Sites',
-                                              icon: Icons.language_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/sites',
-                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/sites'),
-                                            ),
+                                            if (_imobAppsExpanded)
+                                              Padding(
+                                                padding: const EdgeInsets.only(left: 12.0),
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                                  children: [
+                                                    _AlnSubNavItem(
+                                                      label: 'ImobGrowth App',
+                                                      icon: Icons.phone_iphone_rounded,
+                                                      isSelected: currentPath.startsWith('/alinhamento/operacao/infra-ia/imobgrowth/app') ||
+                                                          currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/logs-erros',
+                                                      onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/app'),
+                                                    ),
+                                                    _AlnSubNavItem(
+                                                      label: 'ImobGrowth Sites',
+                                                      icon: Icons.language_rounded,
+                                                      isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/sites',
+                                                      onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/sites'),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
                                           ],
                                         ),
                                       ),

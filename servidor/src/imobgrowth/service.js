@@ -27,6 +27,7 @@ import { computeKpis } from './kpis.js';
 import { IMOB_BILLING_SQL, getOrCreatePix, nextCharge, ymd } from './billing.js';
 import bcrypt from 'bcrypt';
 import { generateTempPassword } from '../temp_password.js';
+import { SITES_OVERVIEW_SQL, mapSiteOverviewRow } from './sites_overview.js';
 
 export const IMOB_SCHEMA_SQL = `
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -1097,6 +1098,13 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     }));
   }
 
+  /** Admin (Triforce): sites com imóveis publicados e leads dos últimos 30 dias (só leitura). */
+  async function adminSitesOverview(req) {
+    await requireAdmin(req);
+    const res = await db.query(SITES_OVERVIEW_SQL);
+    return res.rows.map(mapSiteOverviewRow);
+  }
+
   /** Admin (Triforce): liga/desliga o site público do cliente (o app do corretor não é afetado). */
   async function adminSetSiteEnabled(req, slug, enabled) {
     await requireAdmin(req);
@@ -1192,6 +1200,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     publicDomains,
     publicSites,
     adminListSites,
+    adminSitesOverview,
     adminSetSiteEnabled,
   };
 }

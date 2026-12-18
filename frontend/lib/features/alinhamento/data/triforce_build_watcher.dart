@@ -13,7 +13,7 @@ const _kWorkflows = <String, ({String label, String route})>{
   'fitflow': (label: 'FitFlow', route: '/alinhamento/operacao/plataformas/fitflow/versoes'),
   'sentinela': (label: 'Sentinela GPS', route: '/alinhamento/operacao/plataformas/sentinela/versoes'),
   'autoflow': (label: 'AutoFlow', route: '/alinhamento/operacao/plataformas/autoflow/versoes'),
-  'imobgrowth': (label: 'ImobGrowth', route: '/alinhamento/operacao/infra-ia/imobgrowth/versoes'),
+  'imobgrowth': (label: 'ImobGrowth', route: '/alinhamento/operacao/infra-ia/imobgrowth/app'),
   'corretorlink': (label: 'CorretorLink', route: '/alinhamento/operacao/plataformas/corretorlink/versoes'),
   'bioflow': (label: 'BioFlow', route: '/alinhamento/operacao/plataformas/bioflow/versoes'),
   'triforce': (label: 'Triforce', route: '/alinhamento/operacao/plataformas/triforce/versoes'),

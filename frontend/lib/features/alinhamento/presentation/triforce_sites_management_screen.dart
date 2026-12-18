@@ -19,7 +19,18 @@ class TriforceSitesManagementScreen extends StatefulWidget {
   /// Modo ImobGrowth: só os sites dos clientes ImobGrowth (sem Páginas/BioSites).
   final bool onlyInfra;
 
-  const TriforceSitesManagementScreen({super.key, this.onlyInfra = false});
+  /// Sem scroll/hero/KPIs próprios: só busca, filtros e cards (usado dentro de outra página).
+  final bool embedded;
+
+  /// Notifica a página hospedeira com a lista de sites Infra carregada (modo embedded).
+  final void Function(List<Map<String, dynamic>> sites)? onSites;
+
+  const TriforceSitesManagementScreen({
+    super.key,
+    this.onlyInfra = false,
+    this.embedded = false,
+    this.onSites,
+  });
 
   @override
   State<TriforceSitesManagementScreen> createState() =>
@@ -78,6 +89,7 @@ class _TriforceSitesManagementScreenState
           _lastUpdated = DateTime.now();
           _isLoading = false;
         });
+        widget.onSites?.call(infra);
         return;
       }
       final res = await http.get(Uri.parse('$_apiBase/api/pagina/sites'));
@@ -321,6 +333,27 @@ class _TriforceSitesManagementScreenState
     final enabledCount = _groupSites.where((s) => s['enabled'] != false).length;
     final disabledCount = total - enabledCount;
     final filtered = _filteredSites;
+
+    if (widget.embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildFilterBar(total, enabledCount, disabledCount),
+          const SizedBox(height: 16),
+          if (_isLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Center(child: CircularProgressIndicator(color: _siteEmerald)),
+            )
+          else if (_error != null)
+            _buildErrorBox()
+          else if (filtered.isEmpty)
+            _buildEmptyBox()
+          else
+            _buildGrid(filtered),
+        ],
+      );
+    }
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),

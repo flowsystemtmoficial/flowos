@@ -19,7 +19,19 @@ class TriforceCorretorLinkVersionsScreen extends ConsumerStatefulWidget {
     this.title = 'CorretorLink',
     this.pwaUrl = 'https://corretorlink.fgaos.com.br',
     this.flavorMatch = 'corretor',
+    this.embedded = false,
+    this.onSnapshot,
   });
+
+  /// Sem scaffold/scroll próprios: usado como seção dentro de outra página.
+  final bool embedded;
+
+  /// Notifica a página hospedeira com releases, builds e instalações carregados.
+  final void Function(
+    List<Map<String, dynamic>> releases,
+    List<Map<String, dynamic>> builds,
+    Map<String, int> installs,
+  )? onSnapshot;
 
   /// Slug OTA / workflow do app (corretorlink ou imobgrowth).
   final String slug;
@@ -132,6 +144,7 @@ class _TriforceCorretorLinkVersionsScreenState
         _loading = false;
       });
       _syncFastPolling(buildRuns);
+      widget.onSnapshot?.call(filtered, buildRuns, installs);
     } catch (_) {
       if (!mounted) return;
       setState(() => _loading = false);
@@ -630,6 +643,17 @@ class _TriforceCorretorLinkVersionsScreenState
         'https://api.fgaos.com.br/downloads/android/${widget.slug}/app.apk';
     final pwaUrl = widget.pwaUrl;
 
+    if (widget.embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(alignment: Alignment.centerRight, child: _actionsRow()),
+          const SizedBox(height: 12),
+          _contentColumn(apkDirect, pwaUrl),
+        ],
+      );
+    }
+
     return AlnScaffold(
       navIndex: widget.slug == 'imobgrowth'
           ? AlnBottomNav.infraIa
@@ -678,36 +702,7 @@ class _TriforceCorretorLinkVersionsScreenState
                     ),
                   ],
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: _emerald),
-                      onPressed: _openTriggerBuildDialog,
-                      icon: const Icon(Icons.android_rounded,
-                          size: 18, color: Colors.black),
-                      label: Text(
-                        'Gerar APK (Nuvem)',
-                        style: alnText(12.5,
-                            weight: FontWeight.w800, color: Colors.black),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      tooltip: 'Atualizar',
-                      onPressed: _loading ? null : () => _load(),
-                      icon: _loading
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: _emerald),
-                            )
-                          : const Icon(Icons.refresh_rounded,
-                              color: Colors.white70),
-                    ),
-                  ],
-                ),
+                _actionsRow(),
               ],
             ),
           ),
@@ -717,7 +712,18 @@ class _TriforceCorretorLinkVersionsScreenState
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1120),
-                  child: Column(
+                  child: _contentColumn(apkDirect, pwaUrl),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _contentColumn(String apkDirect, String pwaUrl) {
+    return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Wrap(
@@ -927,14 +933,40 @@ class _TriforceCorretorLinkVersionsScreenState
                         ),
                       ),
                     ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+                  );
+  }
+
+  Widget _actionsRow() {
+    return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: _emerald),
+                      onPressed: _openTriggerBuildDialog,
+                      icon: const Icon(Icons.android_rounded,
+                          size: 18, color: Colors.black),
+                      label: Text(
+                        'Gerar APK (Nuvem)',
+                        style: alnText(12.5,
+                            weight: FontWeight.w800, color: Colors.black),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Atualizar',
+                      onPressed: _loading ? null : () => _load(),
+                      icon: _loading
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: _emerald),
+                            )
+                          : const Icon(Icons.refresh_rounded,
+                              color: Colors.white70),
+                    ),
+                  ],
+                );
   }
 
   Widget _channelCard({

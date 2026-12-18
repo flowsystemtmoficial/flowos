@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Windows;
 using GrillFlow.App.Services;
+using GrillFlow.Core.Config;
 using GrillFlow.Core.Services;
 
 namespace GrillFlow.App.ViewModels;
@@ -12,6 +14,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly INavigationService _nav;
     private readonly IDialogService _dialogs;
     private readonly BrandingService _branding;
+    private readonly AppUpdateService _update;
 
     [ObservableProperty]
     private string email = "";
@@ -25,18 +28,51 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private bool canShowGestaoCards;
 
+    // Versão do PDV e situação da atualização.
+    [ObservableProperty]
+    private string appVersion = "";
+
+    [ObservableProperty]
+    private string updateHeadline = "";
+
+    [ObservableProperty]
+    private string updateLastCheck = "";
+
+    [ObservableProperty]
+    private bool updateReady;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CheckUpdatesCommand))]
+    private bool isCheckingUpdate;
+
+    public string UpdateFeedUrl => _update.FeedUrl;
+    public string UpdateSchedule => _update.ScheduleText;
+
     public ObservableCollection<GestaoModuleCard> GestaoCards { get; } = new();
 
     public SettingsViewModel(
         AuthService auth,
         INavigationService nav,
         IDialogService dialogs,
-        BrandingService branding)
+        BrandingService branding,
+        AppUpdateService update)
     {
         _auth = auth;
         _nav = nav;
         _dialogs = dialogs;
         _branding = branding;
+        _update = update;
+        ApplyUpdateStatus(update.Status);
+        // O ViewModel é recriado a cada abertura da tela: ouvinte fraco para não prendê-lo na memória.
+        var weak = new WeakReference<SettingsViewModel>(this);
+        void Handler(AppUpdateStatus s)
+        {
+            if (weak.TryGetTarget(out var vm))
+                Application.Current?.Dispatcher.InvokeAsync(() => vm.ApplyUpdateStatus(s));
+            else
+                update.StatusChanged -= Handler;
+        }
+        update.StatusChanged += Handler;
         Refresh();
         _ = AutoRefreshContextAsync();
     }
@@ -141,6 +177,24 @@ public sealed partial class SettingsViewModel : ViewModelBase
         {
             // Mantém o contexto local se a rede falhar; UI já foi preenchida no construtor.
         }
+    }
+
+    private void ApplyUpdateStatus(AppUpdateStatus s)
+    {
+        AppVersion = s.CurrentVersion;
+        UpdateHeadline = s.Headline;
+        UpdateLastCheck = s.LastCheckText;
+        UpdateReady = s.State == AppUpdateState.Ready;
+        IsCheckingUpdate = s.IsBusy;
+    }
+
+    private bool CanCheckUpdates() => !IsCheckingUpdate && _update.Status.State != AppUpdateState.Unavailable;
+
+    [RelayCommand(CanExecute = nameof(CanCheckUpdates))]
+    private async Task CheckUpdatesAsync()
+    {
+        await _update.CheckNowAsync();
+        ApplyUpdateStatus(_update.Status);
     }
 
     [RelayCommand]

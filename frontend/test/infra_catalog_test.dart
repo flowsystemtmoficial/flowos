@@ -76,8 +76,15 @@ void main() {
             (rota.startsWith('${c.basePath}/infraestrutura/') && paths.contains('${c.basePath}/infraestrutura/:camada'));
         expect(existe, isTrue, reason: 'menu aponta para rota inexistente: $rota');
       }
-      for (final s in c.screens.where((s) => s != InfraScreen.infraestrutura)) {
+      // Grupos (infraestrutura, aplicações) não têm folha própria: as folhas são as camadas/apps do grupo.
+      for (final s in c.screens.where((s) => s != InfraScreen.infraestrutura && s != InfraScreen.aplicacoes)) {
         expect(doMenu.map((n) => n.rota), contains(c.screenPath(s)), reason: '${c.key}: ${s.seg} fora do menu');
+      }
+      if (c.screens.contains(InfraScreen.aplicacoes)) {
+        for (final (seg, _, _) in kInfraApplications) {
+          expect(doMenu.map((n) => n.rota), contains('${c.basePath}/aplicacoes/$seg'), reason: '${c.key}: app $seg fora do menu');
+          expect(paths, contains('${c.basePath}/aplicacoes/$seg'), reason: '${c.key}: sem rota para o app $seg');
+        }
       }
     }
   });
