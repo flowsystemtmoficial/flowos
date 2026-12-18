@@ -28,7 +28,10 @@ enum InfraScreen {
   financeiro('financeiro', 'Financeiro', Icons.account_balance_wallet_outlined),
 
   /// Clientes do app da infra (restaurantes GrillFlow). Só para infras com `appKind` próprio e telas geradas.
-  clientes('clientes', 'Clientes', Icons.storefront_rounded);
+  clientes('clientes', 'Clientes', Icons.storefront_rounded),
+
+  /// Versões do PDV (GrillFlow Desktop) publicadas para cada restaurante e envio de versão nova.
+  versoes('versoes', 'Versões do PDV', Icons.system_update_alt_rounded);
 
   final String seg;
   final String label;
@@ -78,6 +81,7 @@ const kInfraScreensWithGrillApp = <InfraScreen>[
   InfraScreen.mapaMental,
   InfraScreen.jarvis,
   InfraScreen.clientes,
+  InfraScreen.versoes,
   InfraScreen.modulos,
   InfraScreen.precificacao,
   InfraScreen.relatorios,

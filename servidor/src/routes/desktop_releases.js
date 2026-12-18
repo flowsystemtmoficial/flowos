@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
 import { requireAuth } from '../auth.js';
+import { readFeedSummary, listFeedSlugs, isFeedFileName } from '../desktop/feed.js';
 
 const router = express.Router();
 
@@ -53,6 +54,11 @@ const upload = multer({
       cb(null, safeName || `file-${Date.now()}`);
     },
   }),
+  // Só arquivos de feed Velopack; Setup/Portable/.pdb não entram.
+  fileFilter(req, file, cb) {
+    if (isFeedFileName(file.originalname)) return cb(null, true);
+    cb(new Error(`Arquivo não permitido no feed: ${file.originalname}`));
+  },
   limits: { fileSize: 150 * 1024 * 1024, files: 5 },
 });
 
@@ -91,17 +97,33 @@ router.post(
   }
 );
 
+// Painel (Triforce › Growth Restaurante › Versões do PDV): resumo do feed de cada slug.
+router.get('/', requireAuth, requireFlowosAdmin, (req, res) => {
+  const feeds = listFeedSlugs(DESKTOP_ROOT).map((slug) => ({
+    slug,
+    feedUrl: `/desktop/grillflow/${slug}/`,
+    ...readFeedSummary(path.join(DESKTOP_ROOT, slug)),
+  }));
+  return res.json({ feeds });
+});
+
 router.get('/:slug/status', async (req, res) => {
   const slug = sanitizeSlug(req.params.slug);
   const targetDir = path.join(DESKTOP_ROOT, slug);
-  if (!fs.existsSync(targetDir)) {
+  if (!slug || !fs.existsSync(targetDir)) {
     return res.json({ slug, exists: false, files: [] });
   }
   const files = fs.readdirSync(targetDir).map((name) => {
     const st = fs.statSync(path.join(targetDir, name));
     return { name, bytes: st.size, mtime: st.mtime.toISOString() };
   });
-  return res.json({ slug, exists: true, files, feedUrl: `/desktop/grillflow/${slug}/` });
+  return res.json({
+    slug,
+    exists: true,
+    files,
+    feedUrl: `/desktop/grillflow/${slug}/`,
+    ...readFeedSummary(targetDir),
+  });
 });
 
 export default router;
