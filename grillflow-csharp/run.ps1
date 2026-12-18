@@ -96,7 +96,8 @@ function Get-VpkExe {
     if ($candidates.Count -eq 0) {
         Write-Info "Instalando ferramenta global vpk 1.2.0..."
         $dotnet = Get-DotNetExe
-        & $dotnet tool install -g vpk --version 1.2.0
+        # Out-Host: a saida do install nao pode vazar para o retorno da funcao (virava o caminho do vpk).
+        & $dotnet tool install -g vpk --version 1.2.0 | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar vpk. Rode: dotnet tool install -g vpk --version 1.2.0" }
         $candidates = @("$env:USERPROFILE\.dotnet\tools\vpk.exe") | Where-Object { Test-Path $_ }
     }
