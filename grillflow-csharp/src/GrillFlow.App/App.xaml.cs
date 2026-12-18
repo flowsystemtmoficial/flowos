@@ -154,7 +154,7 @@ public partial class App : Application
 
         WarnIfNotConfigured();
 
-        _ = Services.GetRequiredService<AppUpdateService>().CheckAndOfferUpdateAsync();
+        _ = Services.GetRequiredService<AppUpdateService>().StartAsync();
     }
 
     private void WarnIfNotConfigured()

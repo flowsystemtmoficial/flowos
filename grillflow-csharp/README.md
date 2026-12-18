@@ -39,7 +39,20 @@ run.cmd upload -Slug braga
 
 No PC do cliente: execute o Setup uma vez. Nas próximas aberturas o app checa o feed e oferece reiniciar quando houver versão nova.
 
-### Fluxo de atualização
+### Publicar pela GitHub Action (sem usar o PC)
+
+Actions › **Build GrillFlow Desktop (PDV Windows)** › Run workflow: informe `slug`, `version` (maior que a publicada) e `publish`.
+
+- `publish` desligado (padrão): só gera os artefatos (Setup + feed). Útil para testar o Setup antes de publicar.
+- `publish` ligado: também envia o feed para a API, confere o resultado e os PCs atualizam sozinhos.
+- Requer o secret `DESKTOP_UPLOAD_TOKEN` no GitHub, com o mesmo valor de `DESKTOP_UPLOAD_TOKEN` no `.env` da API (mín. 32 caracteres; gere com `openssl rand -hex 32`). Esse token só publica feed de PDV, mas quem o tem manda código para os PCs dos restaurantes: não reutilize outros tokens.
+- Também dá para subir o feed à mão em Triforce › Growth Restaurante › Versões do PDV.
+
+### Como o PC do cliente atualiza
+
+Com `Update:AutoApply` (padrão `true`), o app checa o feed ao abrir e a cada `Update:CheckIntervalMinutes` (padrão 240; 15–1440), baixa a versão nova em segundo plano e a aplica **quando o app fecha**: sem pergunta e sem reiniciar no meio do atendimento. Se uma versão ficou baixada e o app foi aberto de novo antes de aplicar, ela é aplicada na abertura (janela "Atualizando o PDV"). Com `AutoApply: false` volta o modo antigo (pergunta na abertura). Falhas de rede só vão para o log (`%LocalAppData%\GrillFlow\logs`).
+
+### Fluxo de atualização manual
 
 1. Altere o código
 2. `run.cmd pack -Slug braga -Version 1.0.1` (suba o número da versão)
@@ -54,6 +67,7 @@ No PC do cliente: execute o Setup uma vez. Nas próximas aberturas o app checa o
 - `Api:OrgSlug` — slug white-label do restaurante
 - `Offline:DatabasePath` — SQLite local (isolado por slug)
 - `Update:FeedUrl` — feed Velopack do cliente
+- `Update:AutoApply` / `Update:CheckIntervalMinutes` — atualização automática (ver acima)
 
 ## Estrutura
 

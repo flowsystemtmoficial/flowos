@@ -20,4 +20,24 @@ public sealed class AppUpdateOptions
     public const string SectionName = "Update";
     public bool Enabled { get; set; } = true;
     public string FeedUrl { get; set; } = "";
+
+    /// <summary>
+    /// true (padrão): checa o feed em segundo plano, baixa sozinho e aplica quando o app fecha,
+    /// sem perguntar e sem reiniciar no meio do atendimento. false: só pergunta na abertura.
+    /// </summary>
+    public bool AutoApply { get; set; } = true;
+
+    /// <summary>Intervalo entre checagens enquanto o app está aberto (minutos).</summary>
+    public int CheckIntervalMinutes { get; set; } = DefaultCheckIntervalMinutes;
+
+    public const int DefaultCheckIntervalMinutes = 240;
+    public const int MinCheckIntervalMinutes = 15;
+    public const int MaxCheckIntervalMinutes = 1440;
+
+    /// <summary>Intervalo efetivo: valor ausente/inválido vira o padrão; limitado a 15 min–24 h.</summary>
+    public TimeSpan CheckInterval =>
+        TimeSpan.FromMinutes(Math.Clamp(
+            CheckIntervalMinutes <= 0 ? DefaultCheckIntervalMinutes : CheckIntervalMinutes,
+            MinCheckIntervalMinutes,
+            MaxCheckIntervalMinutes));
 }

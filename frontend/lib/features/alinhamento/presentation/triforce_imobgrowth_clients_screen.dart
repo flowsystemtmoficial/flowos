@@ -1014,19 +1014,13 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
             title: 'Domínio próprio',
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               _Field(_domain, 'Domínio', hint: 'assisalmeida.com.br'),
-              Text('Para ativar o domínio:', style: alnText(12.5, weight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              for (final step in const [
-                '1. Salve o domínio aqui.',
-                '2. No registro.br (ou onde o domínio está), aponte: registro A @ → 76.76.21.21 '
-                    'e CNAME www → cname.vercel-dns.com.',
-                '3. Adicione o domínio (com e sem www) no projeto da pagina na Vercel (sites.fgaos.com.br).',
-                '4. Aguarde a propagação do DNS e o certificado SSL (até algumas horas).',
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(step, style: alnText(12, color: kAlnTextSec)),
-                ),
+              const SizedBox(height: 4),
+              Text('Como ativar o domínio', style: alnText(13, weight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              ListenableBuilder(
+                listenable: _domain,
+                builder: (_, _) => _DomainSteps(domain: _domain.text),
+              ),
             ]),
           ),
         ],
@@ -1685,4 +1679,140 @@ class _MediaPreviewState extends State<_MediaPreview> {
       ),
     );
   }
+}
+
+/// Passo a passo visual para ligar o domínio próprio do corretor ao site.
+class _DomainSteps extends StatelessWidget {
+  const _DomainSteps({required this.domain});
+  final String domain;
+
+  static const _ip = '76.76.21.21';
+  static const _cname = 'cname.vercel-dns.com';
+
+  String get _clean => domain
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'^https?://'), '')
+      .replaceAll(RegExp(r'^www\.'), '')
+      .replaceAll(RegExp(r'/.*$'), '');
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _clean.isEmpty ? 'seudominio.com.br' : _clean;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _step(1, 'Salve o domínio aqui',
+          'Digite o domínio do cliente acima (sem https://) e toque em Salvar, no rodapé.'),
+      _step(2, 'Adicione na Vercel',
+          'Projeto da página (sites.fgaos.com.br) → Settings → Domains → Add. '
+          'Adicione os dois: $d e www.$d.',
+          extra: Wrap(spacing: 8, runSpacing: 6, children: [
+            _CopyChip(label: d, value: d),
+            _CopyChip(label: 'www.$d', value: 'www.$d'),
+          ])),
+      _step(3, 'Aponte o DNS',
+          'No Registro.br (ou onde o domínio foi comprado), crie estes 2 registros:',
+          extra: Column(children: const [
+            _DnsRow(type: 'A', name: '@', value: _ip),
+            SizedBox(height: 6),
+            _DnsRow(type: 'CNAME', name: 'www', value: _cname),
+          ])),
+      _step(4, 'Aguarde e teste',
+          'A propagação e o certificado SSL levam de alguns minutos a algumas horas. '
+          'Se aparecer 404 da Vercel, falta o passo 2 ou o DNS ainda não propagou.',
+          extra: OutlinedButton.icon(
+            onPressed: () => launchUrl(Uri.parse('https://$d'), mode: LaunchMode.externalApplication),
+            icon: const Icon(Icons.open_in_new, size: 14),
+            label: Text('Abrir https://$d', style: alnText(12, weight: FontWeight.w600)),
+          ),
+          last: true),
+    ]);
+  }
+
+  Widget _step(int n, String title, String body, {Widget? extra, bool last = false}) {
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          width: 28,
+          child: Column(children: [
+            Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(color: kAlnPrimary, shape: BoxShape.circle),
+              child: Text('$n', style: alnText(11.5, weight: FontWeight.w800)),
+            ),
+            if (!last) Expanded(child: Container(width: 1.5, color: kAlnBorder)),
+          ]),
+        ),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: last ? 0 : 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: alnText(13, weight: FontWeight.w700)),
+              const SizedBox(height: 3),
+              Text(body, style: alnText(12, color: kAlnTextSec)),
+              if (extra != null) ...[const SizedBox(height: 8), extra],
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _DnsRow extends StatelessWidget {
+  const _DnsRow({required this.type, required this.name, required this.value});
+  final String type, name, value;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget cell(String label, String text, {int flex = 1}) => Expanded(
+          flex: flex,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: alnText(10, color: kAlnTextSec)),
+            Text(text, style: alnText(12, weight: FontWeight.w700), overflow: TextOverflow.ellipsis),
+          ]),
+        );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: kAlnSurfaceAlt,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: kAlnBorder),
+      ),
+      child: Row(children: [
+        cell('Tipo', type),
+        cell('Nome', name),
+        cell('Valor', value, flex: 3),
+        IconButton(
+          tooltip: 'Copiar valor',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.copy_rounded, size: 16, color: kAlnTextSec),
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: value));
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text('Copiado: $value'), duration: const Duration(seconds: 2)));
+          },
+        ),
+      ]),
+    );
+  }
+}
+
+class _CopyChip extends StatelessWidget {
+  const _CopyChip({required this.label, required this.value});
+  final String label, value;
+
+  @override
+  Widget build(BuildContext context) => ActionChip(
+        avatar: const Icon(Icons.copy_rounded, size: 13, color: kAlnTextSec),
+        label: Text(label, style: alnText(12, weight: FontWeight.w600)),
+        backgroundColor: kAlnSurfaceAlt,
+        side: const BorderSide(color: kAlnBorder),
+        onPressed: () {
+          Clipboard.setData(ClipboardData(text: value));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Copiado: $value'), duration: const Duration(seconds: 2)));
+        },
+      );
 }

@@ -5,6 +5,7 @@ import multer from 'multer';
 import { requireAuth } from '../auth.js';
 import { requireGrillPlatformAdmin } from './grill_routes.js';
 import { readFeedSummary, listFeedSlugs, isFeedFileName } from '../desktop/feed.js';
+import { tokenMatches } from '../desktop/publish_auth.js';
 
 const router = express.Router();
 
@@ -36,6 +37,20 @@ async function requireFlowosAdmin(req, res, next) {
   }
 }
 
+// Upload do feed: GitHub Action (token dedicado DESKTOP_UPLOAD_TOKEN no header) ou admin logado.
+// O token só serve para publicar; listar e demais rotas continuam exigindo admin.
+function requireDesktopPublisher(req, res, next) {
+  const header = req.headers['x-desktop-upload-token'];
+  if (header) {
+    if (tokenMatches(String(header), process.env.DESKTOP_UPLOAD_TOKEN)) {
+      req.desktopPublisher = 'ci';
+      return next();
+    }
+    return res.status(401).json({ error: 'Token de publicação inválido ou não configurado.' });
+  }
+  return requireAuth(req, res, (err) => (err ? next(err) : requireFlowosAdmin(req, res, next)));
+}
+
 const upload = multer({
   storage: multer.diskStorage({
     destination(req, file, cb) {
@@ -43,7 +58,8 @@ const upload = multer({
       const targetDir = path.join(DESKTOP_ROOT, slug);
       try {
         ensureDir(targetDir);
-        if (String(req.query.clear || '') === '1' && !req._desktopCleared) {
+        // A Action nunca apaga a pasta do feed; só o admin logado pode usar ?clear=1.
+        if (String(req.query.clear || '') === '1' && !req.desktopPublisher && !req._desktopCleared) {
           for (const entry of fs.readdirSync(targetDir)) {
             fs.rmSync(path.join(targetDir, entry), { recursive: true, force: true });
           }
@@ -71,12 +87,22 @@ const upload = multer({
   limits: { fileSize: 150 * 1024 * 1024, files: 5 },
 });
 
+// Erros do multer (arquivo proibido, grande demais) viram 4xx com mensagem, não 500 com stack.
+function uploadFeedFile(req, res, next) {
+  upload.any()(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ error: 'Arquivo maior que o limite de 150 MB.' });
+    }
+    return res.status(400).json({ error: err.message || 'Upload recusado.' });
+  });
+}
+
 router.post(
   '/:slug/upload',
-  requireAuth,
-  requireFlowosAdmin,
-  // any() evita MulterError "Unexpected field" de clientes com nomes variados
-  upload.any(),
+  requireDesktopPublisher,
+  // any() (em uploadFeedFile) evita MulterError "Unexpected field" de clientes com nomes variados
+  uploadFeedFile,
   async (req, res) => {
     try {
       const slug = sanitizeSlug(req.params.slug);
@@ -91,7 +117,7 @@ router.post(
       }
 
       console.log(
-        `[Desktop] Upload GrillFlow slug=${slug} file=${file.filename} bytes=${file.size} by=${req.user?.email || req.user?.username}`
+        `[Desktop] Upload GrillFlow slug=${slug} file=${file.filename} bytes=${file.size} by=${req.desktopPublisher || req.user?.email || req.user?.username}`
       );
       return res.json({
         ok: true,

@@ -1,8 +1,11 @@
 name: Build GrillFlow Desktop (PDV Windows)
 
 # Compila o PDV em C#/WPF (grillflow-csharp/) e empacota com Velopack para UM restaurante.
-# Não publica nada: gera o Setup e o feed como artefatos. Para atualizar os PCs, baixe o
-# artefato "feed" e suba pela tela Triforce > Growth Restaurante > Versões do PDV.
+# Por padrão (publish = false) só gera o Setup e o feed como artefatos. Com publish = true,
+# também publica o feed na API (secret DESKTOP_UPLOAD_TOKEN): os PCs com o PDV instalado
+# baixam a versão em segundo plano e passam a usá-la na próxima abertura do app.
+# Para publicar manualmente, baixe o artefato "feed" e suba em
+# Triforce > Growth Restaurante > Versões do PDV.
 # (Este workflow NÃO é o build-grillflow-windows-velopack.yml, que compila o app Flutter.)
 
 on:
@@ -16,6 +19,11 @@ on:
         description: "Versão x.y.z (precisa ser MAIOR que a publicada no feed do cliente)"
         required: true
         type: string
+      publish:
+        description: "Publicar o feed na API (os PCs do cliente atualizam sozinhos). Desligado = só gera os artefatos."
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -44,9 +52,14 @@ jobs:
         env:
           SLUG: ${{ inputs.slug }}
           VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+          UPLOAD_TOKEN: ${{ secrets.DESKTOP_UPLOAD_TOKEN }}
         run: |
           if ($env:SLUG -notmatch '^[a-z0-9_-]+$') { throw "Slug invalido: '$($env:SLUG)' (use minusculas, numeros, - e _)." }
           if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Versao invalida: '$($env:VERSION)' (use x.y.z, ex.: 1.0.6)." }
+          if ($env:PUBLISH -eq 'true' -and [string]::IsNullOrWhiteSpace($env:UPLOAD_TOKEN)) {
+            throw "publish = true, mas o secret DESKTOP_UPLOAD_TOKEN nao esta configurado no repositorio."
+          }
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -69,6 +82,23 @@ jobs:
           }
           Write-Host "Restaurante: $($cfg.app_name) (logo: $([bool]$cfg.logo_url))"
 
+      - name: Conferir versao publicada (so se for publicar)
+        if: ${{ inputs.publish }}
+        env:
+          SLUG: ${{ inputs.slug }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          # Evita gastar o build e publicar uma versao que os apps nem enxergariam como atualizacao.
+          $st = Invoke-RestMethod -Uri "$($env:FLOWOS_API_URL)/api/grillflow/desktop/$($env:SLUG)/status" -TimeoutSec 30
+          if ($st.version) {
+            Write-Host "Versao hoje publicada para '$($env:SLUG)': $($st.version)"
+            if ([version]$env:VERSION -le [version]$st.version) {
+              throw "A versao $($env:VERSION) nao e maior que a publicada ($($st.version)). Use uma versao maior."
+            }
+          } else {
+            Write-Host "Nada publicado ainda para '$($env:SLUG)': esta sera a primeira versao no feed."
+          }
+
       - name: Testes
         run: dotnet test GrillFlow.sln -c Release --nologo
 
@@ -82,6 +112,7 @@ jobs:
         env:
           SLUG: ${{ inputs.slug }}
           VERSION: ${{ inputs.version }}
+          PUBLISH_MODE: ${{ inputs.publish && 'sim (veja os passos seguintes)' || 'nao (so artefatos)' }}
         run: |
           $setup = "dist\$($env:SLUG)\GrillFlow-$($env:SLUG)-Setup.exe"
           if (-not (Test-Path $setup)) { throw "Setup nao gerado: $setup" }
@@ -108,9 +139,53 @@ jobs:
 
           - Setup: ``GrillFlow-$($env:SLUG)-Setup.exe`` ($mb MB) -> enviar ao cliente (primeira instalacao)
           - Feed de atualizacao: $names
-          - Para atualizar PCs ja instalados: baixe o artefato **feed** e suba em *Triforce > Growth Restaurante > Versoes do PDV*.
+          - Publicado na API nesta execucao: $($env:PUBLISH_MODE)
+          - Se nao publicou: baixe o artefato **feed** e suba em *Triforce > Growth Restaurante > Versoes do PDV*, ou rode de novo com publish = true.
           - A versao precisa ser **maior** que a publicada no feed do cliente.
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Publicar feed na API
+        if: ${{ inputs.publish }}
+        env:
+          SLUG: ${{ inputs.slug }}
+          VERSION: ${{ inputs.version }}
+          UPLOAD_TOKEN: ${{ secrets.DESKTOP_UPLOAD_TOKEN }}
+        run: |
+          $url = "$($env:FLOWOS_API_URL)/api/grillflow/desktop/$($env:SLUG)/upload"
+          # Pacotes primeiro, manifestos por ultimo: o feed nunca aponta para um pacote ausente.
+          $rank = @{ 'assets.win.json' = 1; 'releases.win.json' = 2; 'RELEASES' = 3 }
+          $files = Get-ChildItem "feed-out" -File | Sort-Object { if ($rank.ContainsKey($_.Name)) { $rank[$_.Name] } else { 0 } }, Name
+          foreach ($f in $files) {
+            Write-Host ("Enviando {0} ({1} MB)..." -f $f.Name, [math]::Round($f.Length / 1MB, 1))
+            curl.exe --silent --show-error --fail-with-body --retry 3 --retry-all-errors --max-time 900 `
+              -X POST -H "x-desktop-upload-token: $($env:UPLOAD_TOKEN)" -F "file=@$($f.FullName)" $url
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar $($f.Name) (curl exit $LASTEXITCODE)." }
+            Write-Host ""
+          }
+
+      - name: Conferir o feed publicado
+        if: ${{ inputs.publish }}
+        env:
+          SLUG: ${{ inputs.slug }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          $api = $env:FLOWOS_API_URL
+          $st = Invoke-RestMethod -Uri "$api/api/grillflow/desktop/$($env:SLUG)/status" -TimeoutSec 30
+          if ($st.version -ne $env:VERSION) { throw "Feed mostra a versao '$($st.version)', esperado '$($env:VERSION)'." }
+          if ($st.broken) { throw "Feed incompleto: o manifesto aponta para um pacote ausente no servidor." }
+
+          # O que os apps baixam de verdade: o pacote precisa estar acessivel com o tamanho certo.
+          $nupkgName = "com.fgaos.grillflow.$($env:SLUG)-$($env:VERSION)-full.nupkg"
+          $local = (Get-Item "feed-out\$nupkgName").Length
+          $head = Invoke-WebRequest -Method Head -Uri "$api/desktop/grillflow/$($env:SLUG)/$nupkgName" -UseBasicParsing -TimeoutSec 60
+          $remote = [int64]($head.Headers['Content-Length'] | Select-Object -First 1)
+          if ($remote -ne $local) { throw "Tamanho do pacote no servidor ($remote) difere do enviado ($local)." }
+
+          $rel = Invoke-WebRequest -Uri "$api/desktop/grillflow/$($env:SLUG)/releases.win.json" -UseBasicParsing -TimeoutSec 60
+          if ($rel.Content -notmatch [regex]::Escape($env:VERSION)) { throw "releases.win.json publico nao cita a versao $($env:VERSION)." }
+          Write-Host "Feed OK: $($env:SLUG) em $($env:VERSION)."
+          "- Feed de ``$($env:SLUG)`` publicado em **$($env:VERSION)**. Os PCs baixam em segundo plano e usam a versao nova na proxima abertura do app." |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Artefato - instalador
         uses: actions/upload-artifact@v4

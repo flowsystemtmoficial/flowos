@@ -24,6 +24,19 @@ public partial class UpdateProgressWindow : Window
 
     public Task<bool> WaitForChoiceAsync() => _choice.Task;
 
+    /// <summary>Modo automático: sem botões nem pergunta; mostra só que está atualizando.</summary>
+    public void BeginAutomatic(string currentVersion, string newVersion)
+    {
+        Accepted = true;
+        TitleText.Text = "Atualizando o PDV";
+        MessageText.Text = $"Versão {currentVersion} → {newVersion}.\n\nAguarde: o aplicativo reinicia sozinho em instantes.";
+        ButtonsPanel.Visibility = Visibility.Collapsed;
+        ProgressBar.IsIndeterminate = true;
+        ProgressBar.Visibility = Visibility.Visible;
+        ProgressText.Visibility = Visibility.Collapsed;
+        _choice.TrySetResult(true);
+    }
+
     private void Update_Click(object sender, RoutedEventArgs e)
     {
         Accepted = true;
