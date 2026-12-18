@@ -57,7 +57,7 @@ final _fechamentoCtxProvider = FutureProvider.autoDispose
           ref.watch(alinhamentoRepositoryProvider).getFechamento(dia: dia),
     );
 
-enum _Etapa { noite, intencao, placar, vitorias, reflexao, soltar, amanha, selo }
+enum _Etapa { noite, intencao, placar, vitorias, habitos, reflexao, soltar, amanha, selo }
 
 class FechamentoDiaScreen extends ConsumerStatefulWidget {
   /// Veio do bloqueio diário (dia anterior pendente): sem saída até concluir.
@@ -91,6 +91,7 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
   bool? _autonomia, _aprendi, _contribui;
   final Set<String> _vitorias = {};
   final Set<String> _ids = {};
+  final Set<String> _habitosMarcados = {};
   bool _respirando = false;
   int _ciclos = 0;
   int _etapa = 0;
@@ -145,11 +146,12 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
     return (t == null || t.isEmpty) ? null : t;
   }
 
-  List<_Etapa> _etapas(String? intencao) => [
+  List<_Etapa> _etapas(String? intencao, FechamentoCtx ctx) => [
     _Etapa.noite,
     if (intencao != null) _Etapa.intencao,
     _Etapa.placar,
     _Etapa.vitorias,
+    if (ctx.habitosLista.isNotEmpty) _Etapa.habitos,
     _Etapa.reflexao,
     _Etapa.soltar,
     _Etapa.amanha,
@@ -178,6 +180,9 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
     _ids
       ..clear()
       ..addAll(ctx.candidatas.where((c) => c.top3).take(3).map((c) => c.id));
+    _habitosMarcados
+      ..clear()
+      ..addAll(ctx.habitosLista.where((h) => h.feito).map((h) => h.id));
   }
 
   String get _textoVitorias {
@@ -201,7 +206,7 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
 
   // ── Salvar ────────────────────────────────────────────────────────────────
 
-  Future<void> _salvar(String dia, String? intencao) async {
+  Future<void> _salvar(String dia, String? intencao, FechamentoCtx ctx) async {
     if (!_minimoOk) return;
     setState(() => _salvando = true);
     final repo = ref.read(alinhamentoRepositoryProvider);
@@ -217,6 +222,17 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
               : 'Não cumpri';
           melhorar = '$rotulo a intenção "$intencao".'
               '${melhorar.isEmpty ? '' : '\n$melhorar'}';
+        }
+      }
+      // Só os hábitos alterados (desmarcar apaga o check-in, inclusive quantidades).
+      for (final h in ctx.habitosLista) {
+        final agora = _habitosMarcados.contains(h.id);
+        if (agora != h.feito) {
+          await repo.acaoDia('toggleCheckinHabitoDia', {
+            'habitoId': h.id,
+            'dia': dia,
+            'feito': agora,
+          });
         }
       }
       await repo.salvarDia({
@@ -237,6 +253,7 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
         if (_novasCount > 0) 'novas': [_nova.text.trim()],
       });
       ref.invalidate(zonaAcaoProvider);
+      ref.invalidate(habitosProvider);
       ref.invalidate(diaProvider(dia));
       ref.invalidate(_fechamentoCtxProvider(dia));
       ref.invalidate(fechamentoPendenteProvider);
@@ -307,7 +324,7 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
         data: (ctx) {
           _preencher(dia, ctx, campos);
           final intencao = _intencaoDaManha(dia, zona, campos);
-          final etapas = _etapas(intencao);
+          final etapas = _etapas(intencao, ctx);
           if (_etapa >= etapas.length) _etapa = etapas.length - 1;
           final atual = etapas[_etapa];
           return Stack(
@@ -334,7 +351,7 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
                       ),
                     ),
                   ),
-                  _barraInferior(dia, etapas, intencao),
+                  _barraInferior(dia, etapas, intencao, ctx),
                 ],
               ),
               if (_celebrando) _celebracao(),
@@ -508,10 +525,12 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
             ),
           ),
         ];
+      case _Etapa.habitos:
+        return [_habitos(ctx)];
       case _Etapa.reflexao:
         return [
           _secao(
-            n: 5,
+            n: 6,
             titulo: 'Reflexão',
             sub: 'Opcional, mas é aqui que o dia vira aprendizado.',
             ok: _melhorar.text.trim().isNotEmpty || _insight.text.trim().isNotEmpty,
@@ -710,9 +729,93 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
     ],
   );
 
+  Widget _habitos(FechamentoCtx ctx) {
+    final lista = ctx.habitosLista;
+    final feitos = lista.where((h) => _habitosMarcados.contains(h.id)).length;
+    final todos = feitos == lista.length;
+    return _secao(
+      n: 5,
+      titulo: 'Hábitos seguidos',
+      sub: 'Marque o que você cumpriu hoje. Ajuste o que esqueceu de registrar.',
+      ok: todos,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: lista.isEmpty ? 0 : feitos / lista.length,
+                    minHeight: 6,
+                    color: _verde,
+                    backgroundColor: kAlnSurfaceAlt,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '$feitos/${lista.length}',
+                style: alnText(13, weight: FontWeight.w800, color: _verde),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final h in lista)
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => setState(
+                () => _habitosMarcados.contains(h.id)
+                    ? _habitosMarcados.remove(h.id)
+                    : _habitosMarcados.add(h.id),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Checkbox(
+                      value: _habitosMarcados.contains(h.id),
+                      activeColor: _verde,
+                      checkColor: Colors.black,
+                      side: const BorderSide(color: Colors.white70, width: 1.5),
+                      onChanged: (v) => setState(
+                        () => v == true
+                            ? _habitosMarcados.add(h.id)
+                            : _habitosMarcados.remove(h.id),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        h.titulo,
+                        style: alnText(13.5, weight: FontWeight.w600),
+                      ),
+                    ),
+                    if (h.horario != null)
+                      Text(h.horario!, style: alnText(12, color: kAlnTextSec)),
+                  ],
+                ),
+              ),
+            ),
+          if (!todos)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => setState(
+                  () => _habitosMarcados.addAll(lista.map((h) => h.id)),
+                ),
+                child: const Text('Marcar todos'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _soltar() {
     return _CardSecao(
-      n: 6,
+      n: 7,
       titulo: 'Solte o dia',
       sub: 'Opcional. Inspire 4s · segure 4s · solte 6s · 5 ciclos. Deite o dia para dormir leve.',
       ok: _ciclos >= 5,
@@ -816,7 +919,7 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
   Widget _amanha(FechamentoCtx ctx) {
     final total = _ids.length + _novasCount;
     return _secao(
-      n: 7,
+      n: 8,
       titulo: 'Batalhas de amanhã',
       sub: 'Escolha até 3 para o Vital 3. Quem decide hoje, executa amanhã.',
       ok: total > 0,
@@ -902,7 +1005,7 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
   Widget _selo(String dia, FechamentoCtx ctx, String? intencao) {
     final tit = ctx.candidatas.where((c) => _ids.contains(c.id)).map((c) => c.titulo).toList();
     return _secao(
-      n: 8,
+      n: 9,
       titulo: 'Selar o dia',
       sub: 'Confira e feche. Depois disso, o dia vira história.',
       ok: _minimoOk,
@@ -913,6 +1016,11 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
           _linhaResumo('⭐', _nota == null ? 'Nota do dia: falta escolher' : 'Nota do dia: $_nota/5'),
           if (_textoVitorias.trim().isNotEmpty)
             _linhaResumo('🏆', _textoVitorias.replaceAll('\n', ' · ')),
+          if (ctx.habitosLista.isNotEmpty)
+            _linhaResumo(
+              '🔁',
+              '${ctx.habitosLista.where((h) => _habitosMarcados.contains(h.id)).length}/${ctx.habitosLista.length} hábitos seguidos',
+            ),
           if (_ciclos >= 5) _linhaResumo('🌙', 'Dia solto com respiração'),
           for (final t in tit) _linhaResumo('⚔️', 'Amanhã: $t'),
           if (_novasCount > 0) _linhaResumo('⚔️', 'Amanhã: ${_nova.text.trim()}'),
@@ -1111,7 +1219,12 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
         ),
       );
 
-  Widget _barraInferior(String dia, List<_Etapa> etapas, String? intencao) {
+  Widget _barraInferior(
+    String dia,
+    List<_Etapa> etapas,
+    String? intencao,
+    FechamentoCtx ctx,
+  ) {
     final ultima = _etapa == etapas.length - 1;
     // Etapa obrigatória ainda incompleta não deixa avançar para o selo sem querer,
     // mas o usuário pode navegar livremente: o mínimo é validado ao concluir.
@@ -1175,7 +1288,7 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
                         : const Icon(Icons.nightlight_round, size: 18),
                     label: const Text('Fechar o dia'),
                     onPressed: _minimoOk && !_salvando
-                        ? () => _salvar(dia, intencao)
+                        ? () => _salvar(dia, intencao, ctx)
                         : null,
                   ),
               ],

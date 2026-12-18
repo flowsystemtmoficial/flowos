@@ -1,0 +1,129 @@
+name: Build GrillFlow Desktop (PDV Windows)
+
+# Compila o PDV em C#/WPF (grillflow-csharp/) e empacota com Velopack para UM restaurante.
+# Não publica nada: gera o Setup e o feed como artefatos. Para atualizar os PCs, baixe o
+# artefato "feed" e suba pela tela Triforce > Growth Restaurante > Versões do PDV.
+# (Este workflow NÃO é o build-grillflow-windows-velopack.yml, que compila o app Flutter.)
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: "Slug do restaurante (ex: braga)"
+        required: true
+        type: string
+      version:
+        description: "Versão x.y.z (precisa ser MAIOR que a publicada no feed do cliente)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grillflow-desktop-${{ inputs.slug }}
+  cancel-in-progress: false
+
+env:
+  FLOWOS_API_URL: https://api.fgaos.com.br
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  pack:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell
+        working-directory: grillflow-csharp
+
+    steps:
+      - name: Validar entradas
+        working-directory: .
+        env:
+          SLUG: ${{ inputs.slug }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:SLUG -notmatch '^[a-z0-9_-]+$') { throw "Slug invalido: '$($env:SLUG)' (use minusculas, numeros, - e _)." }
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Versao invalida: '$($env:VERSION)' (use x.y.z, ex.: 1.0.6)." }
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Conferir se o restaurante existe na API
+        env:
+          SLUG: ${{ inputs.slug }}
+        run: |
+          # Sem isso o pack cairia no fallback "cliente local" e geraria app sem logo/nome do cliente.
+          $uri = "$($env:FLOWOS_API_URL)/api/grillflow/whitelabel/config?slug=$([uri]::EscapeDataString($env:SLUG))"
+          try {
+            $cfg = Invoke-RestMethod -Uri $uri -TimeoutSec 30
+          } catch {
+            throw "Nao foi possivel ler a config do restaurante '$($env:SLUG)' em $uri : $($_.Exception.Message)"
+          }
+          Write-Host "Restaurante: $($cfg.app_name) (logo: $([bool]$cfg.logo_url))"
+
+      - name: Testes
+        run: dotnet test GrillFlow.sln -c Release --nologo
+
+      - name: Publish + Velopack pack
+        env:
+          SLUG: ${{ inputs.slug }}
+          VERSION: ${{ inputs.version }}
+        run: ./run.ps1 pack -Slug $env:SLUG -Version $env:VERSION
+
+      - name: Conferir o resultado
+        env:
+          SLUG: ${{ inputs.slug }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          $setup = "dist\$($env:SLUG)\GrillFlow-$($env:SLUG)-Setup.exe"
+          if (-not (Test-Path $setup)) { throw "Setup nao gerado: $setup" }
+
+          $nupkg = "releases\$($env:SLUG)\com.fgaos.grillflow.$($env:SLUG)-$($env:VERSION)-full.nupkg"
+          if (-not (Test-Path $nupkg)) { throw "Pacote completo nao gerado: $nupkg" }
+
+          # O app embutido precisa apontar para o restaurante e o feed certos.
+          $cfg = Get-Content "publish\$($env:SLUG)\appsettings.json" -Raw | ConvertFrom-Json
+          if ($cfg.Api.OrgSlug -ne $env:SLUG) { throw "OrgSlug embutido ('$($cfg.Api.OrgSlug)') difere de '$($env:SLUG)'." }
+          $feed = "$($env:FLOWOS_API_URL)/desktop/grillflow/$($env:SLUG)/"
+          if ($cfg.Update.FeedUrl -ne $feed) { throw "FeedUrl embutido ('$($cfg.Update.FeedUrl)') difere de '$feed'." }
+
+          # Mesmo filtro do run.ps1 upload: so manifesto + nupkg vao para o feed.
+          New-Item -ItemType Directory -Force -Path "feed-out" | Out-Null
+          Get-ChildItem "releases\$($env:SLUG)" -File | Where-Object {
+            $_.Name -notlike "*.pdb" -and $_.Name -notlike "*Portable.zip" -and $_.Name -notlike "*Setup*.exe"
+          } | Copy-Item -Destination "feed-out"
+
+          $names = (Get-ChildItem "feed-out" -File).Name -join ", "
+          $mb = [math]::Round((Get-Item $setup).Length / 1MB, 1)
+          @"
+          ### GrillFlow Desktop - $($env:SLUG) v$($env:VERSION)
+
+          - Setup: ``GrillFlow-$($env:SLUG)-Setup.exe`` ($mb MB) -> enviar ao cliente (primeira instalacao)
+          - Feed de atualizacao: $names
+          - Para atualizar PCs ja instalados: baixe o artefato **feed** e suba em *Triforce > Growth Restaurante > Versoes do PDV*.
+          - A versao precisa ser **maior** que a publicada no feed do cliente.
+          "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Artefato - instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: grillflow-${{ inputs.slug }}-${{ inputs.version }}-setup
+          path: grillflow-csharp/dist/${{ inputs.slug }}/GrillFlow-${{ inputs.slug }}-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Artefato - feed de atualização
+        uses: actions/upload-artifact@v4
+        with:
+          name: grillflow-${{ inputs.slug }}-${{ inputs.version }}-feed
+          path: grillflow-csharp/feed-out/
+          if-no-files-found: error
+          retention-days: 14

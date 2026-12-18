@@ -123,6 +123,10 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
   int _ciclos = 0;
   bool _salvando = false;
   bool _iniciado = false;
+  final Set<String> _vitais = {};
+  final Map<String, String> _horarios = {};
+  final Map<String, String> _horariosOrig = {};
+  Set<String> _vitaisOrig = {};
 
   @override
   void initState() {
@@ -165,9 +169,25 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
     _energia = (z.dia['energia'] as num?)?.toInt() ?? 3;
     _motivacao = (z.dia['motivacao'] as num?)?.toInt() ?? 3;
     _tocouEscala = z.checkinMatinalFeito;
+    _vitaisOrig = z.vital3.isNotEmpty
+        ? z.vital3.map((b) => b.id).toSet()
+        : <String>{};
+    _vitais
+      ..clear()
+      ..addAll(
+        z.vital3.isNotEmpty
+            ? z.vital3.map((b) => b.id)
+            : z.sugestao.take(3),
+      );
+    for (final r in [...z.ranking, ...z.vital3]) {
+      if (r.horario != null) {
+        _horarios[r.id] = r.horario!;
+        _horariosOrig[r.id] = r.horario!;
+      }
+    }
   }
 
-  static const _totalEtapas = 6;
+  static const _totalEtapas = 7;
   int _etapa = 0;
 
   /// Declarações ativas (Lei da Atração) ainda não recitadas hoje.
@@ -226,6 +246,17 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
         if (_gratidaoTexto.text.trim().isNotEmpty)
           'gratidao': _gratidaoTexto.text.trim(),
       });
+      // Vital 3 do dia + blocos de tempo (só o que mudou).
+      if (!(_vitais.length == _vitaisOrig.length &&
+          _vitais.containsAll(_vitaisOrig))) {
+        await repo.acaoDia('definirVital3', {'ids': _vitais.toList()});
+      }
+      for (final id in _vitais) {
+        final h = _horarios[id];
+        if (h != null && h != _horariosOrig[id]) {
+          await repo.acaoDia('blocarHorario', {'id': id, 'horario': h});
+        }
+      }
       final temDia =
           _dormi != null ||
           _acordei != null ||
@@ -288,6 +319,179 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
     if (!mounted) return;
     ref.read(checkinGateDispensadoProvider.notifier).state = true;
     context.go('/alinhamento/acao');
+  }
+
+  Future<void> _horaBloco(String id, String titulo) async {
+    final atual = _horarios[id];
+    final t = await showTimePicker(
+      context: context,
+      initialTime: atual != null
+          ? TimeOfDay(
+              hour: int.parse(atual.substring(0, 2)),
+              minute: int.parse(atual.substring(3, 5)),
+            )
+          : const TimeOfDay(hour: 9, minute: 0),
+      helpText: '📌 Bloco: $titulo',
+    );
+    if (t == null) return;
+    setState(
+      () => _horarios[id] =
+          '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
+    );
+  }
+
+  /// Vital 3 (as 3 batalhas do dia) + horário de cada uma (blocos de tempo).
+  Widget _etapaVitais(ZonaAcao z) {
+    final lista = <BatalhaPriorizada>[
+      ...z.ranking,
+      ...z.vital3.where((v) => !z.ranking.any((r) => r.id == v.id)),
+    ];
+    final sugeridas = z.sugestao.toSet();
+    lista.sort((a, b) {
+      final sa = _vitais.contains(a.id) ? 0 : 1;
+      final sb = _vitais.contains(b.id) ? 0 : 1;
+      return sa != sb ? sa - sb : 0;
+    });
+    final semHorario = _vitais.where((id) => _horarios[id] == null).length;
+    return _secao(
+      n: 4,
+      titulo: 'Vital 3 e blocos de tempo',
+      sub:
+          'Escolha até 3 batalhas e dê um horário a cada uma. O que não tem horário vira desejo.',
+      ok: _vitais.isNotEmpty && semHorario == 0,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              for (var i = 0; i < 3; i++)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Icon(
+                    i < _vitais.length
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                    color: i < _vitais.length ? kAlnGold : kAlnTextSec,
+                  ),
+                ),
+              Text(
+                '${_vitais.length}/3',
+                style: alnText(12.5, color: kAlnTextSec),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (lista.isEmpty)
+            Text(
+              'Nenhuma tarefa candidata. Marque tarefas como vitais ou dê datas a elas na Zona de Ação.',
+              style: alnText(12.5, color: kAlnTextSec),
+            ),
+          for (final b in lista.take(15))
+            Builder(
+              builder: (_) {
+                final sel = _vitais.contains(b.id);
+                final cheio = _vitais.length >= 3 && !sel;
+                final h = _horarios[b.id];
+                return Opacity(
+                  opacity: cheio ? 0.45 : 1,
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: sel
+                          ? _laranja.withValues(alpha: 0.12)
+                          : kAlnSurfaceAlt,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: sel ? _laranja : kAlnBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: cheio
+                                ? null
+                                : () => setState(
+                                    () => sel
+                                        ? _vitais.remove(b.id)
+                                        : _vitais.add(b.id),
+                                  ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    sel
+                                        ? Icons.star_rounded
+                                        : Icons.star_outline_rounded,
+                                    color: sel ? kAlnGold : kAlnTextSec,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${b.sapo ? '🐸 ' : ''}${b.titulo}',
+                                          style: alnText(
+                                            13.5,
+                                            weight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Text(
+                                          [
+                                            if (sugeridas.contains(b.id))
+                                              '✨ sugerida',
+                                            if (b.minutos != null)
+                                              '${b.minutos} min',
+                                            if (b.camadaTitulo.isNotEmpty)
+                                              '${b.camadaEmoji} ${b.camadaTitulo}',
+                                          ].join(' · '),
+                                          style: alnText(
+                                            11.5,
+                                            color: kAlnTextSec,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (sel)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: BorderSide(
+                                  color: h != null ? _laranja : kAlnBorder,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.schedule_rounded,
+                                size: 16,
+                              ),
+                              label: Text(h ?? 'Horário'),
+                              onPressed: () => _horaBloco(b.id, b.titulo),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          if (_vitais.isNotEmpty && semHorario > 0)
+            Text(
+              '⏰ $semHorario sem horário. Sem bloco de tempo, vira desejo.',
+              style: alnText(12, color: kAlnGold),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _hora(bool dormi) async {
@@ -364,9 +568,10 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
                                 ],
                               ),
                             ),
-                          if (_etapa == 3)
+                          if (_etapa == 3) _etapaVitais(z),
+                          if (_etapa == 4)
                             _secao(
-                              n: 4,
+                              n: 5,
                               titulo: 'Como estou agora',
                               sub:
                                   'Seja honesto. Isso alimenta seus gráficos de bem-estar.',
@@ -462,9 +667,9 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
                                 ],
                               ),
                             ),
-                          if (_etapa == 4)
+                          if (_etapa == 5)
                             _secao(
-                              n: 5,
+                              n: 6,
                               titulo: 'Sono da noite',
                               sub:
                                   'Opcional, mas é o que explica metade dos seus dias.',
@@ -500,9 +705,9 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
                                 ],
                               ),
                             ),
-                          if (_etapa == 5)
+                          if (_etapa == 6)
                             _secao(
-                              n: 6,
+                              n: 7,
                               titulo: 'Gratidão',
                               sub:
                                   'Marque ou crie. Gratidão antes do celular muda o tom do dia.',
@@ -584,7 +789,7 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
                 Text(
                   feito
                       ? 'Hoje já está registrado. Você pode ajustar e salvar de novo.'
-                      : 'Leva 3 minutos. Respire, declare, defina a intenção e diga como está.',
+                      : 'Leva 3 minutos. Respire, declare, defina a intenção, escolha o Vital 3 com horários e diga como está.',
                   style: alnText(12.5, color: Colors.white70),
                 ),
               ],

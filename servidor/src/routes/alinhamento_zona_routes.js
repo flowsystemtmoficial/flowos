@@ -437,6 +437,11 @@ export const alinhamentoZonaQueries = {
         ...habitos.filter((h) => h.feitaHoje).map((h) => `🔁 ${h.titulo}`),
       ],
       habitos: { programados: habitos.filter((h) => h.habito?.programadoHoje).length, feitos: habitos.filter((h) => h.feitaHoje).length },
+      // Lista para o usuário conferir/marcar quais hábitos seguiu no dia.
+      habitosLista: habitos
+        .filter((h) => h.habito?.programadoHoje || h.feitaHoje)
+        .map((h) => ({ id: h.id || h._id, titulo: h.titulo, horario: h.horario || null, feito: !!h.feitaHoje }))
+        .sort((a, b) => String(a.horario || '99:99').localeCompare(String(b.horario || '99:99'))),
       candidatas: abertas.slice(0, 20).map((t) => ({
         _id: t.id,
         titulo: t.titulo,

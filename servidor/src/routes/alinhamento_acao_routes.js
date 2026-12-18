@@ -617,6 +617,14 @@ export const alinhamentoAcaoMutations = {
       `UPDATE aln_tasks SET horario = $1, data_prevista = COALESCE(LEAST(data_prevista, $2::date), $2::date) WHERE id = $3 AND owner_email = $4`,
       [h, todayStr(), args.id, owner]
     );
+    // Passo 2 (blocos de tempo) conclui quando toda batalha do Vital 3 aberta já tem horário.
+    if (h) {
+      const sem = await q(
+        `SELECT 1 FROM aln_tasks WHERE owner_email = $1 AND top3 AND feita_em IS NULL AND NOT diaria AND horario IS NULL LIMIT 1`,
+        [owner]
+      );
+      if (!sem.length) await marcarPassoAuto(owner, todayStr(), 'blocos');
+    }
     return { success: true };
   },
 

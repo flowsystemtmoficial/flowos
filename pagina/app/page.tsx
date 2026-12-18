@@ -16,6 +16,7 @@ import {
   BrainCircuit,
   Globe,
   Building2,
+  Layers,
 } from "lucide-react";
 import { IMOB_API_URL } from "@/lib/imobgrowth";
 
@@ -58,6 +59,16 @@ interface RouteCard {
 }
 
 const ROUTES: RouteCard[] = [
+  {
+    title: "Plataformas",
+    description: "Todas as plataformas do ecossistema FGA OS / Triforce: Triforce, Sentinela GPS, FitFlow, Agenda OS, GrillFlow, AutoFlow, ImobGrowth e mais.",
+    path: "/plataformas",
+    category: "services",
+    badge: "Novo",
+    icon: <Layers className="w-6 h-6" />,
+    themeColor: "from-amber-400 to-yellow-600",
+    glowColor: "rgba(245, 158, 11, 0.25)"
+  },
   {
     title: "Infraestrutura de IA — ImobGrowth",
     description: "Plataforma de IA para imobiliárias: nossos sites, os sites dos clientes (imobiliárias e corretores), planos, produtos e app Android em um só lugar.",

@@ -218,12 +218,29 @@ class CandidataVital {
   );
 }
 
+/// Hábito do dia exibido no fechamento (para marcar o que foi seguido).
+class HabitoDia {
+  final String id;
+  final String titulo;
+  final String? horario;
+  final bool feito;
+  const HabitoDia(this.id, this.titulo, this.horario, this.feito);
+
+  factory HabitoDia.fromJson(Map<String, dynamic> j) => HabitoDia(
+    '${j['id'] ?? j['_id']}',
+    (j['titulo'] as String?) ?? '',
+    j['horario'] as String?,
+    j['feito'] == true,
+  );
+}
+
 class FechamentoCtx {
   final DateTime amanha;
   final Map<String, dynamic>? fechamento;
   final List<String> feitasHoje;
   final int habitosProgramados;
   final int habitosFeitos;
+  final List<HabitoDia> habitosLista;
   final List<CandidataVital> candidatas;
 
   const FechamentoCtx({
@@ -232,6 +249,7 @@ class FechamentoCtx {
     required this.feitasHoje,
     required this.habitosProgramados,
     required this.habitosFeitos,
+    this.habitosLista = const [],
     required this.candidatas,
   });
 
@@ -243,6 +261,7 @@ class FechamentoCtx {
       feitasHoje: _strs(j['feitasHoje']),
       habitosProgramados: _int(h['programados']),
       habitosFeitos: _int(h['feitos']),
+      habitosLista: _lista(j['habitosLista']).map(HabitoDia.fromJson).toList(),
       candidatas: _lista(j['candidatas']).map(CandidataVital.fromJson).toList(),
     );
   }
