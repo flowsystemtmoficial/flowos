@@ -39,6 +39,12 @@ public sealed partial class DeliveryViewModel : ViewModelBase
     [ObservableProperty]
     private string customerQuery = "";
 
+    /// <summary>A última busca não achou ninguém: o próximo ENTER abre o cadastro.</summary>
+    [ObservableProperty]
+    private bool noCustomerFound;
+
+    partial void OnCustomerQueryChanged(string value) => NoCustomerFound = false;
+
     /// <summary>Filtra o quadro por número, cliente, endereço ou telefone.</summary>
     [ObservableProperty]
     private string boardSearch = "";
@@ -207,9 +213,12 @@ public sealed partial class DeliveryViewModel : ViewModelBase
         var query = CustomerQuery?.Trim() ?? "";
         if (query.Length == 0) return;
 
-        Customer? customer = null;
-        string? prefillName = null;
-        string? prefillPhone = null;
+        // Segundo ENTER depois de "nenhum cliente encontrado": cadastra.
+        if (NoCustomerFound)
+        {
+            await RegisterCustomerAsync();
+            return;
+        }
 
         List<Customer> found;
         try
@@ -218,33 +227,63 @@ public sealed partial class DeliveryViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            // A busca é só uma facilidade: se falhar (sem rede ou servidor desatualizado), segue com o cadastro manual.
+            // Sem rede ou servidor desatualizado: não derruba o app; o botão NOVO CLIENTE continua disponível.
             GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Busca de cliente falhou", ex);
-            found = [];
             Notice = NetworkErrors.IsTransient(ex)
-                ? "Sem conexão — não foi possível buscar o cliente. O cadastro será digitado à mão."
-                : "Não foi possível buscar o cliente agora. O cadastro será digitado à mão.";
+                ? "Sem conexão — não foi possível buscar o cliente."
+                : "Não foi possível buscar o cliente agora.";
+            return;
         }
 
-        if (found.Count == 1)
+        Notice = null;
+        if (found.Count == 0)
         {
-            customer = found[0];
-        }
-        else if (found.Count > 1)
-        {
-            customer = _dialogs.PickCustomer(found);
-            if (customer == null) return;
-        }
-        else if (query.Any(char.IsDigit) && query.All(c => char.IsDigit(c) || " ()-+".Contains(c)))
-        {
-            prefillPhone = query;
-        }
-        else
-        {
-            prefillName = query;
+            NoCustomerFound = true;
+            return;
         }
 
-        if (await OpenEditorAsync(DeliveryKind.Delivery, customer, prefillName, prefillPhone))
+        var customer = found.Count == 1 ? found[0] : _dialogs.PickCustomer(found);
+        if (customer == null) return;
+
+        if (await OpenEditorAsync(DeliveryKind.Delivery, customer))
+            CustomerQuery = "";
+    }
+
+    /// <summary>Botão NOVO CLIENTE (ou ENTER após a busca vazia): cadastra e segue para o pedido.</summary>
+    [RelayCommand]
+    private async Task RegisterCustomerAsync()
+    {
+        var query = CustomerQuery?.Trim() ?? "";
+        var isPhone = query.Any(char.IsDigit) && query.All(c => char.IsDigit(c) || " ()-+".Contains(c));
+
+        var draft = _dialogs.EditCustomer(isPhone ? null : query, isPhone ? query : null);
+        if (draft == null) return;
+
+        Customer? created = null;
+        await RunBusyAsync(async () =>
+        {
+            await _api.CreateCustomerAsync(draft.ToPayload());
+
+            // O servidor devolve só o id interno; recarrega pelo telefone para pedir com o id certo.
+            try
+            {
+                created = (await _api.SearchCustomersAsync(draft.Phone))
+                    .FirstOrDefault(c => c.Name.Equals(draft.Name, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (Exception ex)
+            {
+                GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Cliente criado, mas a releitura falhou", ex);
+            }
+
+            created ??= new Customer { Name = draft.Name, Phone = draft.Phone, Address = draft.ComposeAddress() };
+        });
+
+        // Falha ao cadastrar: RunBusyAsync já mostrou o erro e o campo de busca fica como estava.
+        if (created == null) return;
+
+        NoCustomerFound = false;
+        Notice = "Cliente cadastrado.";
+        if (await OpenEditorAsync(DeliveryKind.Delivery, created))
             CustomerQuery = "";
     }
 

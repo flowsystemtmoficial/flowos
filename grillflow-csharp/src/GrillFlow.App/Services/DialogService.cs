@@ -41,6 +41,7 @@ public interface IDialogService
     EmployeeEditorResult? EditEmployee(Employee? employee = null);
     DeliveryCreateRequest? EditDeliveryOrder(DeliveryEditorContext context);
     Customer? PickCustomer(IReadOnlyList<Customer> customers);
+    CustomerDraft? EditCustomer(string? prefillName, string? prefillPhone);
 }
 
 public sealed record PaymentSelection(
@@ -296,6 +297,15 @@ public sealed class DialogService : IDialogService
     public DeliveryCreateRequest? EditDeliveryOrder(DeliveryEditorContext context)
     {
         var window = new DeliveryOrderEditorWindow(context)
+        {
+            Owner = Application.Current?.MainWindow,
+        };
+        return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public CustomerDraft? EditCustomer(string? prefillName, string? prefillPhone)
+    {
+        var window = new CustomerEditorWindow(prefillName, prefillPhone)
         {
             Owner = Application.Current?.MainWindow,
         };
