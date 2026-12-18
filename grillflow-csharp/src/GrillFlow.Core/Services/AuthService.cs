@@ -1,4 +1,5 @@
 using GrillFlow.Core.Api;
+using GrillFlow.Core.Logging;
 using GrillFlow.Core.Models;
 
 namespace GrillFlow.Core.Services;
@@ -136,9 +137,10 @@ public sealed class FileSessionStore : ISessionStore
                 if (data.Context != null) _inner.SetContext(data.Context);
             }
         }
-        catch
+        catch (Exception ex)
         {
             // corrupt session file — start clean
+            AppLog.Warn("Auth", "Arquivo de sessão ilegível; iniciando sem sessão", ex);
         }
     }
 
@@ -196,6 +198,46 @@ public sealed class AuthService
         _session = session;
         _client.SetTokenProvider(() => _session.Token);
         _client.Unauthorized += () => _session.Clear();
+        _client.SetRefreshHandler(RefreshTokenAsync);
+    }
+
+    /// <summary>
+    /// Troca o refresh token por um novo par de tokens (o servidor rotaciona o refresh token).
+    /// true = renovado; false = servidor recusou (sessão inválida); null = indeterminado (rede/5xx).
+    /// </summary>
+    internal async Task<bool?> RefreshTokenAsync(CancellationToken ct = default)
+    {
+        var refreshToken = _session.RefreshToken;
+        if (string.IsNullOrWhiteSpace(refreshToken))
+            return false;
+
+        try
+        {
+            var response = await _client.PostJsonAsync<LoginResponse>("/auth/refresh", new { refreshToken }, ct)
+                .ConfigureAwait(false);
+            if (response == null || string.IsNullOrWhiteSpace(response.Token))
+                return false;
+
+            // A resposta do refresh não traz o usuário: preserva o atual.
+            _session.SetSession(new LoginResponse
+            {
+                Token = response.Token,
+                RefreshToken = string.IsNullOrWhiteSpace(response.RefreshToken) ? refreshToken : response.RefreshToken,
+                User = _session.User,
+            });
+            _client.SetAuth(response.Token);
+            return true;
+        }
+        catch (ConvexApiException ex) when (ex.StatusCode is 400 or 401 or 403)
+        {
+            AppLog.Warn("Auth", $"Refresh recusado ({ex.StatusCode})", ex);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Auth", "Refresh indeterminado (rede ou servidor)", ex);
+            return null;
+        }
     }
 
     public ISessionStore Session => _session;
@@ -220,6 +262,25 @@ public sealed class AuthService
         _client.SetAuth(response.Token);
         await RefreshContextAsync(ct).ConfigureAwait(false);
         return response;
+    }
+
+    /// <summary>Envia código de recuperação (6 dígitos) por e-mail. Resposta do servidor é genérica.</summary>
+    public async Task RequestPasswordResetAsync(string email, CancellationToken ct = default)
+    {
+        await _client.PostJsonAsync<object>("/auth/forgot-password", new
+        {
+            email = email.Trim().ToLowerInvariant(),
+        }, ct).ConfigureAwait(false);
+    }
+
+    public async Task ResetPasswordAsync(string email, string code, string newPassword, CancellationToken ct = default)
+    {
+        await _client.PostJsonAsync<object>("/auth/reset-password", new
+        {
+            email = email.Trim().ToLowerInvariant(),
+            code = code.Trim(),
+            newPassword,
+        }, ct).ConfigureAwait(false);
     }
 
     public async Task ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct = default)
@@ -269,9 +330,15 @@ public sealed class AuthService
         {
             await RefreshContextAsync(ct).ConfigureAwait(false);
         }
-        catch
+        catch (ConvexApiException ex) when (ex.StatusCode == 401)
         {
+            AppLog.Warn("Auth", "Sessão salva não é mais válida; voltando ao login", ex);
             Logout();
+        }
+        catch (Exception ex)
+        {
+            // Sem rede ou servidor fora: mantém a sessão salva para o PDV abrir offline.
+            AppLog.Warn("Auth", "Não foi possível validar a sessão; seguindo offline", ex);
         }
     }
 }

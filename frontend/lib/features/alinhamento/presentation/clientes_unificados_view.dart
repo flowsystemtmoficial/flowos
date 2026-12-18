@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:flow_os/core/network/convex_client.dart';
 import 'package:flow_os/features/grillflow/data/grill_restaurants.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'alinhamento_theme.dart';
@@ -236,6 +237,66 @@ class _ClientesUnificadosViewState extends ConsumerState<ClientesUnificadosView>
     }
   }
 
+  Future<void> _resetarSenha(_Cliente c) async {
+    final login = c.isImob ? c.tenant!.loginEmail : null;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Resetar senha'),
+        content: Text(
+          'Gerar uma senha temporária para ${c.nome}${login != null ? ' ($login)' : ''}? '
+          'A senha atual deixa de funcionar e o cliente precisará trocá-la no próximo login.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Resetar')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final String email;
+      final String senha;
+      if (c.isImob) {
+        final r = await ref.read(imobGrowthRepositoryProvider).adminResetPassword(c.tenant!.id);
+        email = r.email;
+        senha = r.tempPassword;
+      } else {
+        final res = Map<String, dynamic>.from(
+            await ref.read(convexClientProvider).mutation('grill:adminResetPassword', {'slug': c.slug}) as Map);
+        email = '${res['email'] ?? ''}';
+        senha = '${res['tempPassword'] ?? ''}';
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Senha temporária gerada'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Login: $email'),
+            const SizedBox(height: 8),
+            SelectableText(senha, style: alnText(22, weight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Text('Ela só aparece agora. Envie ao cliente; ele troca no primeiro acesso.',
+                style: alnText(12, color: kAlnTextSec)),
+          ]),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: senha));
+                _snack(ctx, 'Senha copiada.');
+              },
+              child: const Text('Copiar'),
+            ),
+            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar')),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) _snack(context, 'Erro: $e', error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final imob = ref.watch(imobAdminTenantsProvider);
@@ -310,6 +371,7 @@ class _ClientesUnificadosViewState extends ConsumerState<ClientesUnificadosView>
                 cliente: c,
                 onGerenciar: c.isImob ? () => widget.onManageImob(c.tenant!.id) : null,
                 onAlternar: c.isImob ? () => _alternarImob(c.tenant!) : null,
+                onResetarSenha: c.isImob && c.tenant!.loginEmail == null ? null : () => _resetarSenha(c),
               ),
           ],
         ),
@@ -360,7 +422,8 @@ class _ClienteCard extends StatelessWidget {
   final _Cliente cliente;
   final VoidCallback? onGerenciar;
   final VoidCallback? onAlternar;
-  const _ClienteCard({required this.cliente, this.onGerenciar, this.onAlternar});
+  final VoidCallback? onResetarSenha;
+  const _ClienteCard({required this.cliente, this.onGerenciar, this.onAlternar, this.onResetarSenha});
 
   @override
   Widget build(BuildContext context) {
@@ -450,6 +513,8 @@ class _ClienteCard extends StatelessWidget {
                       onTap: () => launchUrl(Uri.parse(site), mode: LaunchMode.externalApplication),
                     ),
                   ],
+                  if (onResetarSenha != null)
+                    _Acao(icone: Icons.lock_reset_rounded, rotulo: 'Resetar senha', cor: infraCor, onTap: onResetarSenha!),
                   if (onAlternar != null)
                     _Acao(
                       icone: c.ativo ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded,

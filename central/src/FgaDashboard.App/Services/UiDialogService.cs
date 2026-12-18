@@ -37,13 +37,25 @@ public sealed class UiDialogService : IUiDialogService
         var header = presetSlug is null
             ? $"{moduleLabel} — {action.Label}"
             : $"{moduleLabel} — cliente {presetSlug} — {action.Label}";
+        var options = action.DeviceOptions ?? [];
+        // Padrão fixado nas configurações: roda direto, sem perguntar.
+        if (moduleKey is not null && _settings.GetDefaultDevice(moduleKey, action.Key) is { } fixedDevice && options.Contains(fixedDevice))
+            return fixedDevice;
         var preferred = moduleKey is null ? null : _settings.GetLastDevice(moduleKey, action.Key);
-        var dialog = new OptionsDialog(header, action.DeviceOptions ?? [], preferred) { Owner = Owner };
+        var dialog = new OptionsDialog(header, options, preferred) { Owner = Owner };
         if (dialog.ShowDialog() != true) return null;
+        if (moduleKey is not null && dialog.AlwaysUse && dialog.SelectedDevice is { } always)
+            _settings.SetDefaultDevice(moduleKey, action.Key, always);
         if (moduleKey is not null && dialog.SelectedDevice is { } chosen)
             _settings.SetLastDevice(moduleKey, action.Key, chosen);
         return dialog.SelectedDevice;
     }
+
+    public bool AutoOpenConsole => _settings.AutoOpenConsole;
+
+    public string? GetDefaultClient(string moduleKey) => _settings.GetDefaultClient(moduleKey);
+
+    public string? GetPreferredDevice(string moduleKey, string actionKey) => _settings.GetDefaultDevice(moduleKey, actionKey) ?? _settings.GetLastDevice(moduleKey, actionKey);
 
     public string? AskText(string title, string prompt, string defaultValue = "")
     {

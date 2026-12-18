@@ -10,3 +10,4 @@ dist/
 *.db
 appsettings.Development.json
 .grillflow-csharp-state.json
+src/GrillFlow.App/appsettings.json

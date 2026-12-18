@@ -5,7 +5,7 @@
         xmlns:views="clr-namespace:FgaDashboard.App.Views"
         Title="FlowOS — Centro de operação" Height="900" Width="1140" MinWidth="760" MinHeight="540"
         FontFamily="Segoe UI" WindowStartupLocation="CenterScreen" WindowState="Maximized"
-        Background="{StaticResource BgBrush}">
+        Background="{StaticResource BgBrush}" PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:HomeViewModel}">
             <views:HomeView />
@@ -29,9 +29,64 @@
                     <Border Width="1" Height="22" Background="{StaticResource BorderLineBrush}" Margin="20,0" />
                     <TextBlock Text="Centro de operação" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
                 </StackPanel>
-                <TextBlock Text="DESENVOLVIMENTO  /  PUBLICAÇÕES" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" FontSize="10" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Style="{StaticResource ActionButton}" Padding="12,6" Margin="0,0,20,0" Click="Search_Click"
+                            ToolTip="Busca global (Ctrl+K)">
+                        <TextBlock Text="🔍 Buscar   Ctrl+K" Foreground="{StaticResource MutedBrush}" FontSize="11.5" />
+                    </Button>
+                    <Button Style="{StaticResource ActionButton}" Padding="12,6" Margin="0,0,20,0" Click="Settings_Click"
+                            ToolTip="Configurações: padrão de execução por produto">
+                        <TextBlock Text="⚙ Configurações" Foreground="{StaticResource MutedBrush}" FontSize="11.5" />
+                    </Button>
+                    <TextBlock Text="DESENVOLVIMENTO  /  PUBLICAÇÕES" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" FontSize="10" />
+                </StackPanel>
             </Grid>
         </Border>
-        <ContentControl Grid.Row="1" Content="{Binding Current}" />
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <ContentControl Content="{Binding Current}" />
+            <Border Grid.Column="1" Width="290" Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource BorderLineBrush}" BorderThickness="1,0,0,0"
+                    DataContext="{Binding Sidebar}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding Header}" Style="{StaticResource SectionTitle}" Margin="18,18,18,10" />
+                    <TextBlock DockPanel.Dock="Top" Text="Nada rodando agora." Foreground="{StaticResource MutedBrush}" FontSize="12.5"
+                               Margin="18,0,18,0" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,0,12,12">
+                        <ItemsControl x:Name="RunningList" ItemsSource="{Binding Items}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:RunningItemVm}">
+                                    <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderLineBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="8" Height="8" Fill="{StaticResource Accent2Brush}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding Elapsed}" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextBrush}" FontSize="12.5"
+                                                       FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                            <WrapPanel Margin="0,8,0,0">
+                                                <Button Content="Console" Style="{StaticResource ActionButton}" Padding="8,4"
+                                                        Command="{Binding DataContext.ShowConsoleCommand, ElementName=RunningList}" CommandParameter="{Binding}" />
+                                                <Button Content="⚡ r" Style="{StaticResource ActionButton}" Padding="8,4" ToolTip="Hot reload"
+                                                        Visibility="{Binding CanHot, Converter={StaticResource BoolToVis}}"
+                                                        Command="{Binding DataContext.Reload_Command, ElementName=RunningList}" CommandParameter="{Binding}" />
+                                                <Button Content="⟲ R" Style="{StaticResource ActionButton}" Padding="8,4" ToolTip="Hot restart"
+                                                        Visibility="{Binding CanHot, Converter={StaticResource BoolToVis}}"
+                                                        Command="{Binding DataContext.RestartCommand, ElementName=RunningList}" CommandParameter="{Binding}" />
+                                                <Button Content="Abrir" Style="{StaticResource ActionButton}" Padding="8,4"
+                                                        Command="{Binding DataContext.OpenProductCommand, ElementName=RunningList}" CommandParameter="{Binding}" />
+                                                <Button Content="■" Style="{StaticResource DangerActionButton}" Padding="8,4" ToolTip="Parar"
+                                                        Command="{Binding DataContext.StopCommand, ElementName=RunningList}" CommandParameter="{Binding}" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

@@ -2029,7 +2029,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                           final currentPath = alnCurrentUri(context).path;
                           final isVisaoGeralBe = currentPath == '/alinhamento/bem-estar';
                           final isGratidaoActive = currentPath.startsWith('/alinhamento/gratidao');
-                          final isBemEstarActive = isVisaoGeralBe || isGratidaoActive;
+                          final isSonoActive = currentPath.startsWith('/alinhamento/sono');
+                          final isBemEstarActive = isVisaoGeralBe || isSonoActive || isGratidaoActive;
 
                           return _RailGroup(
                             recolhida: recolhida,
@@ -2090,6 +2091,12 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                           icon: Icons.self_improvement_rounded,
                                           isSelected: isVisaoGeralBe,
                                           onTap: () => context.go('/alinhamento/bem-estar'),
+                                        ),
+                                        _AlnSubNavItem(
+                                          label: 'Sono',
+                                          icon: Icons.bedtime_rounded,
+                                          isSelected: isSonoActive,
+                                          onTap: () => context.go('/alinhamento/sono'),
                                         ),
                                         _AlnSubNavItem(
                                           label: 'Diário de Gratidão',

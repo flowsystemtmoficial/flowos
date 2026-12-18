@@ -1,3 +1,4 @@
+using GrillFlow.Core.Logging;
 using System.Text.Json;
 using GrillFlow.Core.Api;
 using GrillFlow.Core.Config;
@@ -11,12 +12,12 @@ namespace GrillFlow.Offline;
 public sealed class SyncEngine
 {
     private readonly LocalDatabase _db;
-    private readonly GrillApiService _api;
+    private readonly IGrillSyncApi _api;
     private readonly string _deviceId;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _cacheLock = new();
 
-    public SyncEngine(LocalDatabase db, GrillApiService api, IOptions<OfflineOptions> options)
+    public SyncEngine(LocalDatabase db, IGrillSyncApi api, IOptions<OfflineOptions> options)
     {
         _db = db;
         _api = api;
@@ -68,81 +69,131 @@ public sealed class SyncEngine
         }
     }
 
+    /// <summary>Tentativas antes de uma mutação sem confirmação do servidor ir para "failed".</summary>
+    private const int MaxAttempts = 5;
+    private const int MaxBatchesPerCycle = 20;
+
+    /// <summary>
+    /// Empurra a fila em lotes. Só marca "applied" o que o servidor confirmou na lista
+    /// <c>applied</c>; o resto fica pendente (com contador de tentativas) em vez de ser
+    /// descartado em bloco.
+    /// </summary>
+    private async Task<int> PushPendingAsync(List<SyncConflict> conflicts, CancellationToken ct)
+    {
+        var pushed = 0;
+        for (var batchNo = 0; batchNo < MaxBatchesPerCycle; batchNo++)
+        {
+            var pending = _db.GetPendingMutations();
+            if (pending.Count == 0) break;
+
+            var mutations = pending.Select(m => new
+            {
+                clientMutationId = m.ClientMutationId,
+                path = m.Path,
+                args = JsonSerializer.Deserialize<JsonElement>(m.ArgsJson),
+            }).ToArray();
+
+            object? pushResult;
+            try
+            {
+                pushResult = await _api.SyncPushAsync(new
+                {
+                    deviceId = _deviceId,
+                    mutations,
+                }, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                if (NetworkErrors.IsTransient(ex))
+                {
+                    // Sem rede: mantém tudo pendente, sem gastar tentativas.
+                    conflicts.Add(new SyncConflict
+                    {
+                        ClientMutationId = "",
+                        Path = "grill:sync:push",
+                        Message = "Sem rede — sync adiado.",
+                    });
+                }
+                else
+                {
+                    RegisterBatchFailure(pending, ex.Message);
+                }
+                break;
+            }
+
+            var appliedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var failedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (pushResult is JsonElement el && el.ValueKind == JsonValueKind.Object)
+            {
+                CollectAppliedIds(el, appliedIds);
+                CollectPushFailures(el, "rejected", failedIds, conflicts);
+                CollectPushFailures(el, "conflicts", failedIds, conflicts);
+                CollectPushFailures(el, "failures", failedIds, conflicts);
+            }
+
+            var progressed = false;
+            var unconfirmed = new List<QueuedMutation>();
+            foreach (var item in pending)
+            {
+                if (failedIds.Contains(item.ClientMutationId))
+                {
+                    var msg = conflicts.FirstOrDefault(c => c.ClientMutationId == item.ClientMutationId)?.Message
+                              ?? "Falha no sync";
+                    _db.MarkMutation(item.ClientMutationId, "failed", msg);
+                    progressed = true;
+                }
+                else if (appliedIds.Contains(item.ClientMutationId))
+                {
+                    _db.MarkMutation(item.ClientMutationId, "applied");
+                    pushed++;
+                    progressed = true;
+                }
+                else
+                {
+                    unconfirmed.Add(item);
+                }
+            }
+
+            if (unconfirmed.Count > 0)
+                RegisterBatchFailure(unconfirmed, "Servidor não confirmou a mutação");
+
+            if (!progressed) break;
+        }
+        return pushed;
+    }
+
+    private void RegisterBatchFailure(IEnumerable<QueuedMutation> items, string error)
+    {
+        foreach (var item in items)
+        {
+            var attempts = _db.RegisterFailedAttempt(item.ClientMutationId, error);
+            if (attempts >= MaxAttempts)
+                _db.MarkMutation(item.ClientMutationId, "failed", error);
+        }
+    }
+
+    private static void CollectAppliedIds(JsonElement root, HashSet<string> appliedIds)
+    {
+        if (!root.TryGetProperty("applied", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return;
+        foreach (var a in arr.EnumerateArray())
+        {
+            if (a.ValueKind == JsonValueKind.Object &&
+                a.TryGetProperty("clientMutationId", out var cid) &&
+                cid.GetString() is { Length: > 0 } id)
+            {
+                appliedIds.Add(id);
+            }
+        }
+    }
+
     public async Task<SyncResult> SyncAsync(CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             var conflicts = new List<SyncConflict>();
-            var pushed = 0;
-            var pending = _db.GetPendingMutations();
-            if (pending.Count > 0)
-            {
-                var mutations = pending.Select(m => new
-                {
-                    clientMutationId = m.ClientMutationId,
-                    path = m.Path,
-                    args = JsonSerializer.Deserialize<JsonElement>(m.ArgsJson),
-                }).ToArray();
-
-                try
-                {
-                    var pushResult = await _api.SyncPushAsync(new
-                    {
-                        deviceId = _deviceId,
-                        mutations,
-                    }, ct).ConfigureAwait(false);
-
-                    var failedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    if (pushResult is JsonElement el && el.ValueKind == JsonValueKind.Object)
-                    {
-                        CollectPushFailures(el, "rejected", failedIds, conflicts);
-                        CollectPushFailures(el, "conflicts", failedIds, conflicts);
-                        CollectPushFailures(el, "failures", failedIds, conflicts);
-                    }
-
-                    foreach (var item in pending)
-                    {
-                        if (failedIds.Contains(item.ClientMutationId))
-                        {
-                            var msg = conflicts.FirstOrDefault(c => c.ClientMutationId == item.ClientMutationId)?.Message
-                                      ?? "Falha no sync";
-                            _db.MarkMutation(item.ClientMutationId, "failed", msg);
-                        }
-                        else
-                        {
-                            _db.MarkMutation(item.ClientMutationId, "applied");
-                            pushed++;
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    // Mantém pending para retry — não marca failed em queda total de rede
-                    if (!NetworkErrors.IsTransient(ex))
-                    {
-                        foreach (var item in pending)
-                        {
-                            _db.MarkMutation(item.ClientMutationId, "failed", ex.Message);
-                            conflicts.Add(new SyncConflict
-                            {
-                                ClientMutationId = item.ClientMutationId,
-                                Path = item.Path,
-                                Message = ex.Message,
-                            });
-                        }
-                    }
-                    else
-                    {
-                        conflicts.Add(new SyncConflict
-                        {
-                            ClientMutationId = "",
-                            Path = "grill:sync:push",
-                            Message = "Sem rede — sync adiado.",
-                        });
-                    }
-                }
-            }
+            var pushed = await PushPendingAsync(conflicts, ct).ConfigureAwait(false);
 
             await PullAndCacheAsync(ct).ConfigureAwait(false);
 
@@ -340,9 +391,10 @@ public sealed class SyncEngine
             }
             SnapshotUpdated?.Invoke();
         }
-        catch
+        catch (Exception ex)
         {
             // cache otimista best-effort
+            AppLog.Warn("Sync", $"Cache otimista falhou para {path}", ex);
         }
     }
 
@@ -571,10 +623,7 @@ public sealed class SyncEngine
 
     public void RetryConflict(string clientMutationId)
     {
-        using var cmd = _db.Connection.CreateCommand();
-        cmd.CommandText = "UPDATE sync_queue SET status = 'pending', error = NULL WHERE client_mutation_id = $id";
-        cmd.Parameters.AddWithValue("$id", clientMutationId);
-        cmd.ExecuteNonQuery();
+        _db.RequeueMutation(clientMutationId);
         QueueChanged?.Invoke();
     }
 }

@@ -25,11 +25,17 @@
     <ProjectReference Include="..\GrillFlow.Core\GrillFlow.Core.csproj" />
     <ProjectReference Include="..\GrillFlow.Offline\GrillFlow.Offline.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <None Update="appsettings.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
+  <!--
+    appsettings.json é gerado por cliente (run.ps1/run.sh gravam OrgSlug, banco local e feed) e NÃO é versionado.
+    Se não existir, nasce do appsettings.template.json para o build nunca sair sem configuração.
+  -->
+  <Target Name="EnsureAppSettings" BeforeTargets="AssignTargetPaths">
+    <Copy SourceFiles="appsettings.template.json" DestinationFiles="appsettings.json" Condition="!Exists('appsettings.json')" />
+    <ItemGroup>
+      <None Remove="appsettings.json" />
+      <None Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <Resource Include="Assets\capas\grillflow\**\*" />
   </ItemGroup>

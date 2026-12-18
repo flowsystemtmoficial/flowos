@@ -25,6 +25,8 @@ import { convertLeadToTenant } from './lead_conversion.js';
 import { listingIssues } from './portal_feed.js';
 import { computeKpis } from './kpis.js';
 import { IMOB_BILLING_SQL, getOrCreatePix, nextCharge, ymd } from './billing.js';
+import bcrypt from 'bcrypt';
+import { generateTempPassword } from '../temp_password.js';
 
 export const IMOB_SCHEMA_SQL = `
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -482,6 +484,27 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       trialDays: args.trialDays,
     });
     return { ...toClient(tenant), alreadyConverted };
+  }
+
+  /** Reset de senha pelo admin: gera senha temporária, exige troca no próximo login. Devolve a senha uma única vez. */
+  async function adminResetPassword(req, args = {}) {
+    await requireAdmin(req);
+    if (!args.id) throw imobError('id é obrigatório.');
+    const t = await db.query('SELECT slug FROM ig_tenants WHERE id = $1', [args.id]);
+    if (!t.rows[0]) throw imobError('Cliente não encontrado.', 404);
+    const tempPassword = generateTempPassword();
+    const hash = await bcrypt.hash(tempPassword, 12);
+    const upd = await db.query(
+      `UPDATE auth_users SET password_hash = $1, needs_password_change = true,
+              reset_code = NULL, reset_code_expires = NULL
+        WHERE id = (SELECT u.id FROM auth_users u
+                     WHERE u.organization_slug = $2 AND u.role = 'imobgrowth_admin'
+                     ORDER BY u.created_at ASC LIMIT 1)
+        RETURNING email`,
+      [hash, t.rows[0].slug],
+    );
+    if (!upd.rows[0]) throw imobError('Este cliente não tem usuário de login vinculado.', 404);
+    return { email: upd.rows[0].email, tempPassword };
   }
 
   async function adminUpdateTenant(req, args = {}) {
@@ -1147,6 +1170,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     mutations: {
       'imob:adminCreateTenant': adminCreateTenant,
       'imob:adminUpdateTenant': adminUpdateTenant,
+      'imob:adminResetPassword': adminResetPassword,
       'imob:adminConvertLead': adminConvertLead,
       'imob:updateMyTenant': updateMyTenant,
       'imob:createMyPix': createMyPix,

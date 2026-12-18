@@ -527,6 +527,111 @@
     </Setter>
   </Style>
 
+  <!-- Login vidro: campos translúcidos com espaço para ícone à esquerda -->
+  <Style x:Key="LoginGlassTextBox" TargetType="TextBox" BasedOn="{StaticResource LoginTextBox}">
+    <Setter Property="Background" Value="#990B0C10" />
+    <Setter Property="BorderBrush" Value="#33FFFFFF" />
+    <Setter Property="Padding" Value="23,14,7,14" />
+  </Style>
+
+  <Style x:Key="LoginGlassPasswordBox" TargetType="PasswordBox" BasedOn="{StaticResource LoginPasswordBox}">
+    <Setter Property="Background" Value="#990B0C10" />
+    <Setter Property="BorderBrush" Value="#33FFFFFF" />
+    <Setter Property="Padding" Value="23,14,24,14" />
+  </Style>
+
+  <!-- Link de texto (esqueci a senha, voltar, etc.) -->
+  <Style x:Key="LoginLinkButton" TargetType="Button">
+    <Setter Property="Foreground" Value="#FFFFB300" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="2,4" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <TextBlock x:Name="Tx" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                     Margin="{TemplateBinding Padding}" />
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Tx" Property="TextDecorations" Value="Underline" />
+              <Setter Property="Foreground" Value="White" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Tx" Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Pílula de suporte (rodapé do login) -->
+  <Style x:Key="LoginSupportPill" TargetType="Button">
+    <Setter Property="Foreground" Value="#E6FFFFFF" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Bd" CornerRadius="20" Background="#59000000" BorderBrush="#33FFFFFF"
+                  BorderThickness="1" Padding="16,8">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="#33FF4500" />
+              <Setter TargetName="Bd" Property="BorderBrush" Value="#99FF4500" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Botão circular com seta (estilo Saipos) -->
+  <Style x:Key="LoginRoundCtaButton" TargetType="Button">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="Width" Value="60" />
+    <Setter Property="Height" Value="60" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Bd" CornerRadius="30" RenderTransformOrigin="0.5,0.5">
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FFFF6A2B" Offset="0" />
+                <GradientStop Color="#FFFF4500" Offset="1" />
+              </LinearGradientBrush>
+            </Border.Background>
+            <Border.RenderTransform>
+              <ScaleTransform ScaleX="1" ScaleY="1" />
+            </Border.RenderTransform>
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentAmberBrush}" />
+              <Setter TargetName="Bd" Property="RenderTransform">
+                <Setter.Value>
+                  <ScaleTransform ScaleX="1.1" ScaleY="1.1" />
+                </Setter.Value>
+              </Setter>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Bd" Property="Opacity" Value="0.6" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key="LoginGhostIconButton" TargetType="Button">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />

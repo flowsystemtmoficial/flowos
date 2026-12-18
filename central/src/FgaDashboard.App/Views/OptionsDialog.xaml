@@ -8,6 +8,8 @@
         <TextBlock x:Name="HeaderText" Foreground="{StaticResource TextBrush}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,14" TextWrapping="Wrap" />
         <TextBlock Text="Onde deseja rodar" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,6" />
         <StackPanel x:Name="OptionsPanel" Orientation="Vertical" />
+        <CheckBox x:Name="AlwaysCheck" Content="Usar sempre este e não perguntar de novo (muda em ⚙ Configurações)"
+                  Foreground="{StaticResource MutedBrush}" FontSize="11.5" Margin="0,14,0,0" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button Content="Cancelar" Width="90" Margin="0,0,8,0" Click="Cancel_Click"
                     Background="{StaticResource Panel2Brush}" Foreground="{StaticResource TextBrush}"

@@ -15,6 +15,7 @@ import 'cerebro_theme.dart';
 import 'cursos_screen.dart' show CerBottomNav;
 import 'pesquisas_screen.dart' show invalidarConhecimento;
 import 'materiais_epicos_widget.dart';
+import 'youtube_busca_sheet.dart';
 import 'youtube_embed_widget.dart';
 
 /// Fontes de inspiração: quem e o que te inspira.
@@ -73,6 +74,14 @@ class _FontesScreenState extends ConsumerState<FontesScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Buscar vídeo no YouTube',
+            icon: const Icon(Icons.smart_display_rounded, color: Color(0xFFEF4444), size: 24),
+            onPressed: () async {
+              await abrirBuscaYoutubeSheet(context);
+              invalidarConhecimento(ref);
+            },
+          ),
+          IconButton(
             tooltip: 'Garimpo de Materiais Épicos 💎',
             icon: const Text('💎', style: TextStyle(fontSize: 20)),
             onPressed: () => abrirMateriaisEpicosModal(context),
@@ -107,6 +116,13 @@ class _FontesScreenState extends ConsumerState<FontesScreen> {
                   totalFrases: totalFrases,
                   soNovosVideos: _soNovosVideos,
                   onToggleNovos: totalNovos > 0 ? () => setState(() => _soNovosVideos = !_soNovosVideos) : null,
+                ),
+                const SizedBox(height: 12),
+                _BuscarYoutubeBanner(
+                  onTap: () async {
+                    await abrirBuscaYoutubeSheet(context);
+                    invalidarConhecimento(ref);
+                  },
                 ),
                 const SizedBox(height: 12),
                 const MateriaisEpicosCard(),
@@ -175,6 +191,43 @@ class _FontesScreenState extends ConsumerState<FontesScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _BuscarYoutubeBanner extends StatelessWidget {
+  final VoidCallback onTap;
+  const _BuscarYoutubeBanner({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF12141C),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.4)),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.search_rounded, color: kCerTextSec, size: 20),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Buscar qualquer vídeo no YouTube...',
+                  style: TextStyle(color: kCerTextSec, fontSize: 13.5),
+                ),
+              ),
+              Icon(Icons.play_circle_fill_rounded, color: Color(0xFFEF4444), size: 22),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -879,6 +932,7 @@ class _FonteFormState extends ConsumerState<_FonteForm> {
   late int? _inspiracao = f?.inspiracao;
   late final Set<String> _habs = {for (final h in f?.habilidades ?? const <HabRef>[]) h.id};
   bool _salvando = false;
+  bool _redeEscolhidaManual = false;
 
   @override
   void dispose() {
@@ -926,169 +980,318 @@ class _FonteFormState extends ConsumerState<_FonteForm> {
     }
   }
 
+  static String? _redeDoLink(String url) {
+    final u = url.toLowerCase();
+    if (u.contains('youtube.com') || u.contains('youtu.be')) return 'youtube';
+    if (u.contains('instagram.com')) return 'instagram';
+    if (u.contains('tiktok.com')) return 'tiktok';
+    if (u.contains('twitter.com') || u.contains('x.com/')) return 'x';
+    if (u.contains('linkedin.com')) return 'linkedin';
+    if (u.contains('spotify.com') || u.contains('podcasts.apple.com')) return 'podcast';
+    return null;
+  }
+
+  void _onLinkChanged(String v) {
+    final detectada = _redeDoLink(v);
+    setState(() {
+      if (detectada != null && detectada != _rede && (_rede == null || !_redeEscolhidaManual)) _rede = detectada;
+    });
+  }
+
+  Future<void> _confirmarExcluir() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCerSurface,
+        title: const Text('Excluir fonte?', style: TextStyle(color: Colors.white)),
+        content: Text(
+          'A fonte "${f!.nome}" e os vídeos/anotações ligados a ela serão removidos. Essa ação não pode ser desfeita.',
+          style: const TextStyle(color: kCerTextSec),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(cerebroRepositoryProvider).excluirFonte(f!.id);
+    invalidarConhecimento(ref);
+    if (mounted) context.pop();
+  }
+
+  Widget _bloco(IconData icon, String titulo, Widget child, {String? dica}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: CerCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(color: kCerPrimary.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(9)),
+                  child: Icon(icon, size: 16, color: kCerPrimary),
+                ),
+                const SizedBox(width: 10),
+                Text(titulo, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
+              ],
+            ),
+            if (dica != null) ...[
+              const SizedBox(height: 6),
+              Text(dica, style: const TextStyle(color: kCerTextSec, fontSize: 12)),
+            ],
+            const SizedBox(height: 14),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final linkTxt = _link.text.trim();
     return Scaffold(
       backgroundColor: kCerBg,
       appBar: AppBar(
         backgroundColor: kCerBg,
         surfaceTintColor: Colors.transparent,
         iconTheme: const IconThemeData(color: Colors.white),
-        title: Text(f == null ? 'Nova fonte' : f!.nome, style: const TextStyle(color: Colors.white)),
+        title: Text(
+          f == null ? 'Nova fonte' : 'Editar fonte',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
         actions: [
-          if (f?.link != null)
+          if (linkTxt.startsWith('http'))
             IconButton(
-              tooltip: 'Abrir',
+              tooltip: 'Abrir link',
               icon: const Icon(Icons.open_in_new_rounded, color: Colors.white),
-              onPressed: () => launchUrl(Uri.parse(f!.link!), mode: LaunchMode.externalApplication),
+              onPressed: () => launchUrl(Uri.parse(linkTxt), mode: LaunchMode.externalApplication),
             ),
           if (f != null)
             IconButton(
               tooltip: 'Excluir',
               icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFF87171)),
-              onPressed: () async {
-                await ref.read(cerebroRepositoryProvider).excluirFonte(f!.id);
-                invalidarConhecimento(ref);
-                if (context.mounted) context.pop();
-              },
+              onPressed: _confirmarExcluir,
             ),
+          const SizedBox(width: 4),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
-        children: [
-          if (f != null) ...[
-            CerCard(
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: const BoxDecoration(
+            color: kCerBg,
+            border: Border(top: BorderSide(color: kCerBorder)),
+          ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
               child: Row(
                 children: [
-                  _FonteAvatar(fonte: f!, size: 54),
-                  const SizedBox(width: 14),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                      onPressed: _salvando ? null : () => context.pop(),
+                      child: const Text('Cancelar'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: kCerPrimary, minimumSize: const Size.fromHeight(48)),
+                      onPressed: _salvando ? null : _salvar,
+                      icon: _salvando
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.check_rounded, size: 18),
+                      label: Text(_salvando ? 'Salvando…' : 'Salvar fonte'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              if (f != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: CerCard(
+                    child: Row(
                       children: [
-                        Text(f!.nome, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${rotulo(kRedes, f!.redeSocial)}${(f!.categoria ?? '').isNotEmpty ? ' · ${f!.categoria}' : ''}',
-                          style: const TextStyle(color: kCerTextSec, fontSize: 12.5),
+                        _FonteAvatar(fonte: f!, size: 56),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(f!.nome, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${rotulo(kRedes, f!.redeSocial)}${(f!.categoria ?? '').isNotEmpty ? ' · ${f!.categoria}' : ''}',
+                                style: const TextStyle(color: kCerTextSec, fontSize: 12.5),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${f!.statusRevisao}${f!.ultimaRevisao != null ? ' · revisada em ${dataHora(f!.ultimaRevisao!)}' : ''}',
+                                style: const TextStyle(color: kCerTextSec, fontSize: 11.5),
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonal(onPressed: _revisar, child: const Text('Revisar agora')),
                       ],
                     ),
                   ),
-                  NotaEstrelas(nota: f!.inspiracao, size: 15),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-          ],
-          if (f != null)
-            CerCard(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${f!.statusRevisao}${f!.ultimaRevisao != null ? '\nÚltima revisão ${dataHora(f!.ultimaRevisao!)}' : ''}',
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                    ),
-                  ),
-                  FilledButton.tonal(onPressed: _revisar, child: const Text('Revisar agora')),
-                ],
-              ),
-            ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _nome,
-            style: cerTxt,
-            decoration: cerDec('Fonte', hint: 'Pessoa, canal, perfil, autor…'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _link,
-            keyboardType: TextInputType.url,
-            style: cerTxt,
-            decoration: cerDec('Link (opcional)'),
-          ),
-          cerSecao('Rede social'),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final (api, label, emoji) in kRedes)
-                ChoiceChip(
-                  selected: _rede == api,
-                  onSelected: (s) => setState(() => _rede = s ? api : null),
-                  label: Text('$emoji $label'),
-                  showCheckmark: false,
                 ),
+              _bloco(
+                Icons.badge_rounded,
+                'Identidade',
+                Column(
+                  children: [
+                    TextField(
+                      controller: _nome,
+                      style: cerTxt,
+                      decoration: cerDec('Nome da fonte', hint: 'Pessoa, canal, perfil, autor…'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _link,
+                      keyboardType: TextInputType.url,
+                      onChanged: _onLinkChanged,
+                      style: cerTxt,
+                      decoration: cerDec('Link (opcional)', hint: 'Cole o link do canal ou perfil — a rede é detectada sozinha'),
+                    ),
+                    const SizedBox(height: 14),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final (api, label, emoji) in kRedes)
+                            ChoiceChip(
+                              selected: _rede == api,
+                              onSelected: (s) => setState(() {
+                                _rede = s ? api : null;
+                                _redeEscolhidaManual = s;
+                              }),
+                              label: Text('$emoji $label'),
+                              showCheckmark: false,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _bloco(
+                Icons.category_rounded,
+                'Classificação',
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: _categoria,
+                      style: cerTxt,
+                      decoration: cerDec('Categoria', hint: 'Negócios, saúde, espiritualidade…'),
+                    ),
+                    if (widget.d.categorias.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            for (final c in widget.d.categorias)
+                              ActionChip(
+                                visualDensity: VisualDensity.compact,
+                                label: Text(c, style: const TextStyle(fontSize: 12)),
+                                onPressed: () => setState(() => _categoria.text = c),
+                              ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    const Text('Quanto essa fonte te inspira? (1–5)', style: TextStyle(color: kCerTextSec, fontSize: 12.5)),
+                    const SizedBox(height: 6),
+                    NotaEstrelas(nota: _inspiracao, size: 32, onChanged: (v) => setState(() => _inspiracao = v)),
+                  ],
+                ),
+              ),
+              _bloco(
+                Icons.hub_rounded,
+                'Habilidades conectadas',
+                HabilidadesSelector(opcoes: widget.d.habilidades, selecionadas: _habs, onChanged: () => setState(() {})),
+                dica: 'Ligue esta fonte às habilidades do Triforce que ela ajuda a desenvolver.',
+              ),
+              _bloco(
+                Icons.format_quote_rounded,
+                'Frases marcantes',
+                FrasesEditor(controllers: _frases),
+              ),
+              _bloco(
+                Icons.sticky_note_2_rounded,
+                'Notas',
+                TextField(
+                  controller: _notas,
+                  minLines: 3,
+                  maxLines: 10,
+                  style: cerTxt,
+                  decoration: cerDec('Por que essa fonte te inspira?'),
+                ),
+              ),
+              if (f != null) ...[
+                _bloco(
+                  Icons.link_rounded,
+                  'Conectados a esta fonte',
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SecaoTitulo('Livros (${f!.livros.length})', icon: Icons.menu_book_rounded),
+                      if (f!.livros.isEmpty)
+                        Text(
+                          'Livros com "Fonte de inspiração" = ${f!.nome} aparecem aqui.',
+                          style: const TextStyle(color: kCerTextSec, fontSize: 13),
+                        ),
+                      for (final l in f!.livros) ItemConectado(emoji: '📚', item: l, rota: '/cerebro/biblioteca/${l.id}'),
+                      const SizedBox(height: 12),
+                      SecaoTitulo('Pesquisas (${f!.pesquisas.length})', icon: Icons.search_rounded),
+                      if (f!.pesquisas.isEmpty)
+                        const Text(
+                          'Escolha esta fonte numa pesquisa para conectá-las.',
+                          style: TextStyle(color: kCerTextSec, fontSize: 13),
+                        ),
+                      for (final p in f!.pesquisas)
+                        ItemConectado(
+                          emoji: '🔎',
+                          item: (id: p.id, titulo: p.titulo, sub: rotulo(kStatusPesquisa, p.status), status: p.status),
+                          rota: '/cerebro/pesquisas/${p.id}',
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
-          cerSecao('Categoria'),
-          TextField(
-            controller: _categoria,
-            style: cerTxt,
-            decoration: cerDec('Categoria', hint: 'Negócios, saúde, espiritualidade…'),
-          ),
-          if (widget.d.categorias.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Wrap(
-                spacing: 6,
-                children: [
-                  for (final c in widget.d.categorias)
-                    ActionChip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(c, style: const TextStyle(fontSize: 12)),
-                      onPressed: () => setState(() => _categoria.text = c),
-                    ),
-                ],
-              ),
-            ),
-          cerSecao('Inspiração (1–5)'),
-          NotaEstrelas(nota: _inspiracao, size: 30, onChanged: (v) => setState(() => _inspiracao = v)),
-          cerSecao('Habilidades (conexão)'),
-          HabilidadesSelector(opcoes: widget.d.habilidades, selecionadas: _habs, onChanged: () => setState(() {})),
-          cerSecao('Frases'),
-          FrasesEditor(controllers: _frases),
-          cerSecao('Notas'),
-          TextField(
-            controller: _notas,
-            minLines: 2,
-            maxLines: 8,
-            style: cerTxt,
-            decoration: cerDec('Por que essa fonte te inspira?'),
-          ),
-          const SizedBox(height: 20),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: kCerPrimary, minimumSize: const Size.fromHeight(50)),
-            onPressed: _salvando ? null : _salvar,
-            child: Text(_salvando ? 'Salvando…' : 'Salvar fonte'),
-          ),
-          if (f != null) ...[
-            const SizedBox(height: 24),
-            SecaoTitulo('Livros (${f!.livros.length})', icon: Icons.menu_book_rounded),
-            if (f!.livros.isEmpty)
-              Text(
-                'Livros com "Fonte de inspiração" = ${f!.nome} aparecem aqui.',
-                style: const TextStyle(color: kCerTextSec, fontSize: 13),
-              ),
-            for (final l in f!.livros) ItemConectado(emoji: '📚', item: l, rota: '/cerebro/biblioteca/${l.id}'),
-            const SizedBox(height: 12),
-            SecaoTitulo('Pesquisas (${f!.pesquisas.length})', icon: Icons.search_rounded),
-            if (f!.pesquisas.isEmpty)
-              const Text(
-                'Escolha esta fonte numa pesquisa para conectá-las.',
-                style: TextStyle(color: kCerTextSec, fontSize: 13),
-              ),
-            for (final p in f!.pesquisas)
-              ItemConectado(
-                emoji: '🔎',
-                item: (id: p.id, titulo: p.titulo, sub: rotulo(kStatusPesquisa, p.status), status: p.status),
-                rota: '/cerebro/pesquisas/${p.id}',
-              ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -1126,7 +1329,7 @@ class _YoutubeFonteSectionState extends ConsumerState<_YoutubeFonteSection> {
     super.initState();
     _carregarPrefs();
     _autoSyncTimer = Timer.periodic(const Duration(minutes: 5), (_) {
-      if (mounted && !_syncing) _sincronizar(silencioso: true);
+      if (mounted && !_syncing && (widget.fonte.link ?? '').trim().isNotEmpty) _sincronizar(silencioso: true);
     });
   }
 
@@ -1328,6 +1531,23 @@ class _YoutubeFonteSectionState extends ConsumerState<_YoutubeFonteSection> {
     }
   }
 
+  Future<void> _buscarNoCanal(String canalId) async {
+    final videoId = await abrirBuscaYoutubeSheet(
+      context,
+      fonteId: widget.fonte.id,
+      canalId: canalId,
+      canalNome: widget.fonte.nome,
+    );
+    if (videoId == null || !mounted) return;
+    ref.invalidate(videosFonteProvider(widget.fonte.id));
+    invalidarConhecimento(ref);
+    setState(() {
+      _filtroVideos = 'todos';
+      _selectedVideoId = videoId;
+    });
+    _prefs?.setString('yt_last_video_${widget.fonte.id}', videoId);
+  }
+
   Future<void> _marcarVisto(YoutubeVideo v, bool visto) async {
     await ref.read(cerebroRepositoryProvider).marcarVideoVisto(id: v.id, visto: visto);
     ref.invalidate(videosFonteProvider(widget.fonte.id));
@@ -1369,7 +1589,40 @@ class _YoutubeFonteSectionState extends ConsumerState<_YoutubeFonteSection> {
           'Vídeos do YouTube',
           style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 8),
+        if ((async.asData?.value.channelId ?? '').isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => _buscarNoCanal(async.asData!.value.channelId!),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF12141C),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.search_rounded, color: kCerTextSec, size: 19),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Buscar um vídeo em ${widget.fonte.nome}...',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: kCerTextSec, fontSize: 13.5),
+                      ),
+                    ),
+                    const Icon(Icons.play_circle_fill_rounded, color: Color(0xFFEF4444), size: 20),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
         async.when(
           loading: () => const Padding(
             padding: EdgeInsets.symmetric(vertical: 20),
@@ -1377,7 +1630,7 @@ class _YoutubeFonteSectionState extends ConsumerState<_YoutubeFonteSection> {
           ),
           error: (e, _) => Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
           data: (payload) {
-            if ((widget.fonte.link ?? '').trim().isEmpty) {
+            if ((widget.fonte.link ?? '').trim().isEmpty && payload.videos.isEmpty) {
               return const Text(
                 'Adicione o link do canal do YouTube acima e salve para acompanhar os novos vídeos.',
                 style: TextStyle(color: kCerTextSec),

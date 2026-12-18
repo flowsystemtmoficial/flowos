@@ -26,6 +26,7 @@ import 'yinyang.dart';
 import 'idforca.dart';
 import 'visoes_infinitas.dart';
 import 'bem_estar.dart';
+import 'sono_estrategico.dart';
 import 'cardapio.dart';
 import 'corridas.dart';
 import 'dias.dart';
@@ -204,6 +205,10 @@ class AlinhamentoRepository {
 
   Future<BemEstar> bemEstar() async =>
       BemEstar.fromJson(Map<String, dynamic>.from(await _client.query('alinhamento:bemEstar', {}) as Map));
+
+  Future<SonoEstrategico> sonoEstrategico(int dias) async => SonoEstrategico.fromJson(
+    Map<String, dynamic>.from(await _client.query('alinhamento:sonoEstrategico', {'dias': dias}) as Map),
+  );
 
   // ── Corridas ──
 
@@ -1221,6 +1226,11 @@ final corridasProvider = FutureProvider.autoDispose<Corridas>((ref) {
 
 final bemEstarProvider = FutureProvider.autoDispose<BemEstar>((ref) {
   return ref.watch(alinhamentoRepositoryProvider).bemEstar();
+});
+
+/// Santuário do Sono: análise estratégica no período (30/90/180 dias).
+final sonoEstrategicoProvider = FutureProvider.autoDispose.family<SonoEstrategico, int>((ref, dias) {
+  return ref.watch(alinhamentoRepositoryProvider).sonoEstrategico(dias);
 });
 
 // ── Planner de Ação / Projetos ⚡ (OKR · 12 Semanas · SCRUM · PDCA · Gemba Kaizen) ──

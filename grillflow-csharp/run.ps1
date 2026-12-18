@@ -37,6 +37,7 @@ try {
 $Root = $PSScriptRoot
 $AppProject = Join-Path $Root "src\GrillFlow.App\GrillFlow.App.csproj"
 $AppSettings = Join-Path $Root "src\GrillFlow.App\appsettings.json"
+$AppSettingsTemplate = Join-Path $Root "src\GrillFlow.App\appsettings.template.json"
 $StateFile = Join-Path $Root ".grillflow-csharp-state.json"
 $ClientsDir = Join-Path (Split-Path $Root -Parent) "frontend\clients"
 $DefaultVersion = "1.0.0"
@@ -453,8 +454,12 @@ function Resolve-ClientIcon([string]$orgSlug) {
 }
 
 function Set-AppSettingsOrg([string]$orgSlug) {
+    # appsettings.json não é versionado: nasce do template na primeira execução.
     if (-not (Test-Path $AppSettings)) {
-        throw "appsettings.json não encontrado: $AppSettings"
+        if (-not (Test-Path $AppSettingsTemplate)) {
+            throw "Template não encontrado: $AppSettingsTemplate"
+        }
+        Copy-Item $AppSettingsTemplate $AppSettings
     }
 
     $json = Get-Content $AppSettings -Raw | ConvertFrom-Json

@@ -48,7 +48,7 @@ No PC do cliente: execute o Setup uma vez. Nas próximas aberturas o app checa o
 
 ## Configuração
 
-`src/GrillFlow.App/appsettings.json` (o `run.ps1` atualiza automaticamente):
+`src/GrillFlow.App/appsettings.json` é **gerado por cliente e não é versionado** (o `run.ps1`/`run.sh` gravam o slug, o banco local e o feed). Se não existir, nasce de `appsettings.template.json`. Campos:
 
 - `Api:BaseUrl` — URL do Convex emu
 - `Api:OrgSlug` — slug white-label do restaurante

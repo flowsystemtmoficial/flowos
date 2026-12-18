@@ -1,3 +1,4 @@
+using GrillFlow.Core.Logging;
 using System.IO;
 using System.Windows;
 using GrillFlow.App.Views;
@@ -36,8 +37,9 @@ public sealed class AppUpdateService
             if (!mgr.IsInstalled)
                 return;
         }
-        catch
+        catch (Exception ex)
         {
+            AppLog.Warn("Update", "Velopack não inicializou", ex);
             return;
         }
 
@@ -62,6 +64,7 @@ public sealed class AppUpdateService
             }
             catch (Exception ex)
             {
+                AppLog.Error("Update", "Falha ao aplicar atualização pendente", ex);
                 await Application.Current.Dispatcher.InvokeAsync(() =>
                     applyNow.window.SetError("Falha ao aplicar atualização.\n\n" + ex.Message));
             }
@@ -77,8 +80,10 @@ public sealed class AppUpdateService
                 return;
             newVersion = update.TargetFullRelease?.Version?.ToString() ?? "?";
         }
-        catch
+        catch (Exception ex)
         {
+            // feed fora do ar ou sem rede: tentamos de novo na próxima abertura
+            AppLog.Warn("Update", "Checagem de atualização falhou", ex);
             return;
         }
 
@@ -103,6 +108,7 @@ public sealed class AppUpdateService
         }
         catch (Exception ex)
         {
+            AppLog.Error("Update", "Download/instalação da atualização falhou", ex);
             await Application.Current.Dispatcher.InvokeAsync(() =>
                 offer.window.SetError(
                     "Não foi possível baixar/instalar a atualização.\n\n" +

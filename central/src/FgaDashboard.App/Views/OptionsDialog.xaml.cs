@@ -5,6 +5,10 @@ namespace FgaDashboard.App.Views;
 
 public partial class OptionsDialog : Window
 {
+    public static string DeviceName(string device) => DeviceNames.GetValueOrDefault(device, device);
+
+    public bool AlwaysUse { get; private set; }
+
     private static readonly Dictionary<string, string> DeviceNames = new()
     {
         ["web"] = "🌐 PC (Chrome do Flutter, com depurador)",
@@ -42,6 +46,7 @@ public partial class OptionsDialog : Window
     {
         SelectedDevice = OptionsPanel.Children.OfType<RadioButton>()
             .FirstOrDefault(r => r.IsChecked == true)?.Tag as string;
+        AlwaysUse = AlwaysCheck.IsChecked == true;
         DialogResult = true;
     }
 

@@ -13,7 +13,25 @@ public partial class MainWindow : Window
         InitializeComponent();
         WindowState = WindowState.Maximized;
         Loaded += OnLoaded;
+        StateChanged += (_, _) => UpdateWindowState();
+        UpdateWindowState();
     }
+
+    // Com WindowChrome, maximizada a janela "vaza" a borda de redimensionamento para fora da tela.
+    private void UpdateWindowState()
+    {
+        var maximized = WindowState == WindowState.Maximized;
+        RootGrid.Margin = maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
+        MaxButton.Content = maximized ? "\uE923" : "\uE922";
+        MaxButton.ToolTip = maximized ? "Restaurar" : "Maximizar";
+    }
+
+    private void MinButton_OnClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void MaxButton_OnClick(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void CloseButton_OnClick(object sender, RoutedEventArgs e) => Close();
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {

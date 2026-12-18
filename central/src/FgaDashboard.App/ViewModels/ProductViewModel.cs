@@ -63,6 +63,12 @@ public sealed partial class HistoryItemVm : ObservableObject
     }
 }
 
+/// <summary>Card de um cliente white label (academia, restaurante, corretor): um clique roda o app dele.</summary>
+public sealed record ClientCardVm(string Slug, string Name)
+{
+    public string Initial => Name.Length > 0 ? Name[..1].ToUpperInvariant() : Slug[..1].ToUpperInvariant();
+}
+
 public sealed partial class RunningBarVm : ObservableObject
 {
     public required JobRecord Job { get; init; }
@@ -84,6 +90,9 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
     private readonly Action<JobRecord> _onJobStarted;
     private readonly Action<JobRecord> _onJobExited;
     private readonly Action _onHistoryChanged;
+    private readonly CancellationTokenSource _clientsLoading = new();
+    private readonly AppPaths _paths;
+    private readonly FitflowBackend _backend;
 
     public string Label => _module.Label;
     public string Icon => _module.Icon;
@@ -95,10 +104,26 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private RunningBarVm? _runningBar;
 
+    /// <summary>Clientes white label do produto (produtos que rodam por cliente).</summary>
+    public ObservableCollection<ClientCardVm> ClientCards { get; } = [];
+    public bool HasClientCards => ClientCards.Count > 0;
+    public bool IsWhiteLabel => _module.Key == "grillflow-pdv" || FitflowBackend.IsWhiteLabelProduct(_module.Key);
+    public string ClientsTitle => _module.Key switch
+    {
+        "imobgrowth" => "Clientes · clique para rodar",
+        "grillflow-pdv" or "grillflow" => "Restaurantes · clique para rodar",
+        "barber" => "Barbearias · clique para rodar",
+        "autoflow" => "Revendas · clique para rodar",
+        _ => "Academias · clique para rodar",
+    };
+    [ObservableProperty] private string _clientsStatus = "";
+
     public ProductViewModel(
         ModuleDef module, ProcessJobRunner jobs, HistoryStore history,
-        ActionDispatcher dispatcher, IUiDialogService dialogs, Action goHome, AppPaths paths)
+        ActionDispatcher dispatcher, IUiDialogService dialogs, Action goHome, AppPaths paths, FitflowBackend backend)
     {
+        _paths = paths;
+        _backend = backend;
         LogoPath = paths.ResolveLogo(module.Logo);
         _module = module;
         _jobs = jobs;
@@ -126,6 +151,7 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
 
         ReloadHistory();
         Refresh();
+        if (IsWhiteLabel) _ = LoadClientsAsync();
     }
 
     private static void RunOnUiThread(Action action)
@@ -135,8 +161,51 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
         else dispatcher.Invoke(action);
     }
 
+    private async Task LoadClientsAsync()
+    {
+        ClientsStatus = "Buscando no backend...";
+        var local = _module.Key == "fitflow" ? FitflowClients.Load(_paths) : [];
+        void Show(IEnumerable<FitflowClient> clients)
+        {
+            ClientCards.Clear();
+            foreach (var c in clients.DistinctBy(c => c.Slug).OrderBy(c => c.Name))
+                ClientCards.Add(new ClientCardVm(c.Slug, string.IsNullOrWhiteSpace(c.Name) ? c.Slug : c.Name));
+            OnPropertyChanged(nameof(HasClientCards));
+        }
+        Show(local);
+        try
+        {
+            var product = FitflowBackend.BackendProduct(_module.Key);
+            var remote = await _backend.LoadAsync(product, _clientsLoading.Token);
+            if (_clientsLoading.IsCancellationRequested) return;
+            Show(remote.Concat(local));
+            ClientsStatus = "";
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException
+                                   or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            if (_clientsLoading.IsCancellationRequested) return;
+            ClientsStatus = ClientCards.Count == 0 ? "Não foi possível consultar o backend." : "Backend offline — mostrando só os locais.";
+        }
+    }
+
+    /// <summary>Clique no card: roda o app do cliente direto, sem perguntar nada.</summary>
+    [RelayCommand]
+    private void RunClient(ClientCardVm card)
+    {
+        var action = _module.Actions.FirstOrDefault(a => a.Key == "run");
+        if (action is null) return;
+        var device = _dialogs.GetPreferredDevice(_module.Key, "run");
+        if (action.DeviceOptions is { Length: > 0 } options && (device is null || !options.Contains(device)))
+            device = options[0];
+        else if (action.DeviceOptions is null or { Length: 0 })
+            device = null;
+        Execute("run", device, card.Slug);
+    }
+
     public void Dispose()
     {
+        _clientsLoading.Cancel();
         _jobs.JobStarted -= _onJobStarted;
         _jobs.JobExited -= _onJobExited;
         _jobs.JobUpdated -= _onJobExited;
@@ -190,7 +259,9 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
         string? slug = null;
         if (FitflowBackend.AsksClient(_module.Key, action.Key))
         {
-            slug = _dialogs.AskFitflowClient(_module.Key);
+            // Ao só rodar, usa o cliente padrão das configurações (publicar/empacotar sempre pergunta).
+            slug = action.Key == "run" ? _dialogs.GetDefaultClient(_module.Key) : null;
+            slug ??= _dialogs.AskFitflowClient(_module.Key);
             if (slug is null) return;
             if (slug.Length == 0) slug = null; // ImobGrowth: app padrão, sem cliente
         }
@@ -225,7 +296,7 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
             if (slug is not null) label += $" — {slug}";
             var resources = FlutterRunWorkspace.Resources(_module.Key, actionKey, _module.Resources);
             var job = _jobs.Start(_module.Key, actionKey, label, resources, slug, canSendStdin, body, device);
-            _dialogs.ShowConsole(job.Id);
+            if (_dialogs.AutoOpenConsole) _dialogs.ShowConsole(job.Id);
         }
         catch (JobBusyException ex)
         {
@@ -281,7 +352,7 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
         var slug = item.Entry.Slug;
         if (_module.Key is "fitflow" or "grillflow-pdv" && item.Entry.ActionKey == "run" && slug is null)
         {
-            slug = _dialogs.AskFitflowClient();
+            slug = _dialogs.GetDefaultClient(_module.Key) ?? _dialogs.AskFitflowClient(_module.Key);
             if (slug is null) return;
         }
         Execute(item.Entry.ActionKey, item.Entry.Device, slug);

@@ -10,6 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_PROJECT="$ROOT/src/GrillFlow.App/GrillFlow.App.csproj"
 APP_SETTINGS="$ROOT/src/GrillFlow.App/appsettings.json"
+APP_SETTINGS_TEMPLATE="$ROOT/src/GrillFlow.App/appsettings.template.json"
 STATE_FILE="$ROOT/.grillflow-csharp-state.json"
 API_URL="${FLOWOS_API_URL:-https://api.fgaos.com.br}"
 API_URL="${API_URL%/}"
@@ -49,6 +50,8 @@ validate_slug() {
 
 set_appsettings() {
   local slug="$1"
+  # appsettings.json não é versionado: nasce do template na primeira execução.
+  [[ -f "$APP_SETTINGS" ]] || cp "$APP_SETTINGS_TEMPLATE" "$APP_SETTINGS"
   python - "$APP_SETTINGS" "$slug" "$API_URL" <<'PY'
 import json, sys
 path, slug, api = sys.argv[1], sys.argv[2], sys.argv[3]

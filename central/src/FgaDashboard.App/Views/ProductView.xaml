@@ -84,6 +84,42 @@
                 </StackPanel>
             </Border>
 
+            <Border Style="{StaticResource CardBorder}" Padding="16,14"
+                    Visibility="{Binding IsWhiteLabel, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <TextBlock Text="{Binding ClientsTitle}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding ClientsStatus}" Foreground="{StaticResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" />
+                    </Grid>
+                    <ItemsControl x:Name="ClientCardsControl" ItemsSource="{Binding ClientCards}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:ClientCardVm}">
+                                <Button Style="{StaticResource ActionButton}" Padding="12,10" Margin="0,0,10,10" MinWidth="170"
+                                        HorizontalContentAlignment="Left" ToolTip="Rodar o app deste cliente"
+                                        Command="{Binding DataContext.RunClientCommand, ElementName=ClientCardsControl}"
+                                        CommandParameter="{Binding}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="30" Height="30" CornerRadius="8" Background="{StaticResource Panel2Brush}"
+                                                BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" Margin="0,0,10,0">
+                                            <TextBlock Text="{Binding Initial}" Foreground="{StaticResource AccentBrush}" FontFamily="Bahnschrift"
+                                                       FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" FontSize="12.5" />
+                                            <TextBlock Text="{Binding Slug}" Foreground="{StaticResource MutedBrush}" FontSize="10.5" />
+                                        </StackPanel>
+                                        <TextBlock Text="▶" Foreground="{StaticResource Accent2Brush}" FontSize="11" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <Border Style="{StaticResource CardBorder}" Padding="0">
                 <StackPanel>
                     <Grid Margin="16,14,16,10">

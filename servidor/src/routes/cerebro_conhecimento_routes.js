@@ -10,6 +10,9 @@ import { cerebroPool } from '../db_cerebro.js';
 import { alinhamentoPool } from '../db_alinhamento.js';
 import { toConvex } from './convex_emu_core.js';
 import { requireOwner, httpError, fileUrl } from './alinhamento_routes.js';
+import { buscarYoutube, VIDEO_ID_RE, YoutubeBuscaError } from './cerebro_youtube_busca.js';
+
+const NOME_FONTE_AVULSA = 'Vídeos avulsos';
 
 const schemaReady = (async () => {
   try {
@@ -51,6 +54,7 @@ const schemaReady = (async () => {
       ALTER TABLE cer_youtube_videos ADD COLUMN IF NOT EXISTS notas TEXT;
       ALTER TABLE cer_youtube_videos ADD COLUMN IF NOT EXISTS prints JSONB NOT NULL DEFAULT '[]'::jsonb;
       ALTER TABLE cer_youtube_videos ADD COLUMN IF NOT EXISTS ignorado BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE cer_youtube_videos ADD COLUMN IF NOT EXISTS manual BOOLEAN NOT NULL DEFAULT false;
       CREATE TABLE IF NOT EXISTS cer_pesquisas (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         owner_email VARCHAR(255) NOT NULL,
@@ -279,7 +283,7 @@ async function syncYoutubeFonte(owner, fonte, { force = false } = {}) {
       await q(
         `DELETE FROM cer_youtube_videos
           WHERE fonte_id = $1 AND owner_email = $2 AND video_id <> ALL($3::text[])
-            AND visto = false AND COALESCE(notas, '') = ''`,
+            AND visto = false AND manual = false AND COALESCE(notas, '') = ''`,
         [fonte.id, owner, validIds]
       );
     }
@@ -566,7 +570,7 @@ export const cerebroConhecimentoQueries = {
          FROM cer_youtube_videos
         WHERE fonte_id = $1 AND owner_email = $2
         ORDER BY published_at DESC
-        LIMIT 20`,
+        LIMIT 60`,
       [fonteId, owner]
     );
     const atual = (await q('SELECT yt_channel_id, yt_sync_at FROM cer_fontes WHERE id = $1 AND owner_email = $2', [fonteId, owner]))[0];
@@ -575,6 +579,17 @@ export const cerebroConhecimentoQueries = {
       channelId: atual?.yt_channel_id || null,
       syncAt: atual?.yt_sync_at || null,
     };
+  },
+
+  // { q, pageToken? } → busca qualquer vídeo do YouTube (Data API v3).
+  'cerebro:buscarYoutube': async (req, args) => {
+    await dono(req);
+    try {
+      return await buscarYoutube(args);
+    } catch (e) {
+      if (e instanceof YoutubeBuscaError) throw httpError(e.message, e.status);
+      throw e;
+    }
   },
 
   'cerebro:listTodasAnotacoesFontes': async (req) => {
@@ -747,6 +762,53 @@ export const cerebroConhecimentoMutations = {
     return { id: fonteId };
   },
 
+  // { videoId, titulo, thumbnail?, publishedAt?, fonteId? } → guarda o vídeo na fonte indicada (do YouTube)
+  // ou, sem fonteId, na fonte "Vídeos avulsos". Vídeos salvos à mão (manual = true) não são removidos pelo sync.
+  'cerebro:salvarVideoAvulso': async (req, args) => {
+    const owner = await dono(req);
+    const videoId = String(args?.videoId || '').trim();
+    if (!VIDEO_ID_RE.test(videoId)) throw httpError('Vídeo do YouTube inválido.');
+    const titulo = texto(args?.titulo, 500) || 'Vídeo do YouTube';
+    const thumbnail = texto(args?.thumbnail, 1000) || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    const pub = args?.publishedAt ? new Date(args.publishedAt) : new Date();
+    const publishedAt = Number.isNaN(pub.getTime()) ? new Date() : pub;
+
+    let fonte;
+    if (args?.fonteId) {
+      fonte = (
+        await q(`SELECT id FROM cer_fontes WHERE id = $1 AND owner_email = $2 AND rede_social = 'youtube'`, [
+          UUID.test(String(args.fonteId)) ? args.fonteId : null,
+          owner,
+        ])
+      )[0];
+      if (!fonte) throw httpError('Fonte do YouTube não encontrada.', 404);
+    } else {
+      fonte = (
+        await q(
+          `SELECT id FROM cer_fontes WHERE owner_email = $1 AND nome = $2 AND rede_social = 'youtube' AND COALESCE(link, '') = '' LIMIT 1`,
+          [owner, NOME_FONTE_AVULSA]
+        )
+      )[0];
+    }
+    if (!fonte) {
+      fonte = (
+        await q(
+          `INSERT INTO cer_fontes (nome, rede_social, categoria, owner_email)
+           VALUES ($1, 'youtube', 'Avulsos', $2) RETURNING id`,
+          [NOME_FONTE_AVULSA, owner]
+        )
+      )[0];
+    }
+    const r = await q(
+      `INSERT INTO cer_youtube_videos (owner_email, fonte_id, video_id, titulo, link, thumbnail, published_at, visto, manual)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, false, true)
+       ON CONFLICT (fonte_id, video_id) DO UPDATE SET titulo = EXCLUDED.titulo, thumbnail = EXCLUDED.thumbnail
+       RETURNING id`,
+      [owner, fonte.id, videoId, titulo, `https://www.youtube.com/watch?v=${videoId}`, thumbnail, publishedAt]
+    );
+    return { fonteId: fonte.id, id: r[0].id, videoId };
+  },
+
   'cerebro:sincronizarYoutubeFonte': async (req, args) => {
     const owner = await dono(req);
     const fonteId = args?.fonteId;
@@ -762,7 +824,7 @@ export const cerebroConhecimentoMutations = {
          FROM cer_youtube_videos
         WHERE fonte_id = $1 AND owner_email = $2
         ORDER BY published_at DESC
-        LIMIT 20`,
+        LIMIT 60`,
       [fonteId, owner]
     );
     return { ...res, videos: videos.map((v) => ytVideoOut(req, v)) };

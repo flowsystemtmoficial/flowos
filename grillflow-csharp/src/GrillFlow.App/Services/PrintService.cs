@@ -1,3 +1,4 @@
+using GrillFlow.Core.Logging;
 using System.IO;
 using System.Net.Sockets;
 using System.Printing;
@@ -35,9 +36,10 @@ public sealed class PrintService
                 SendEscPosText(settings.TcpHost, settings.TcpPort, body, bigHeader: true);
                 return;
             }
-            catch
+            catch (Exception ex)
             {
                 // fallback Windows
+                AppLog.Warn("Print", $"ESC/POS {settings.TcpHost}:{settings.TcpPort} falhou no recibo; usando impressora Windows", ex);
             }
         }
 
@@ -56,9 +58,10 @@ public sealed class PrintService
                 SendEscPosTcp(settings.TcpHost, settings.TcpPort, header, lines, waiter);
                 return;
             }
-            catch
+            catch (Exception ex)
             {
-                // Sem ESC/POS disponível — tenta Windows em silêncio
+                // Sem ESC/POS disponível — tenta Windows
+                AppLog.Warn("Print", $"ESC/POS {settings.TcpHost}:{settings.TcpPort} falhou na cozinha ({header}); usando impressora Windows", ex);
             }
         }
 
@@ -216,9 +219,10 @@ public sealed class PrintService
                     var server = new LocalPrintServer();
                     pd.PrintQueue = server.GetPrintQueue(preferredPrinter);
                 }
-                catch
+                catch (Exception ex)
                 {
                     // cai na padrão
+                    AppLog.Warn("Print", $"Impressora '{preferredPrinter}' indisponível; usando a padrão", ex);
                 }
             }
 
@@ -234,8 +238,9 @@ public sealed class PrintService
             pd.PrintDocument(((IDocumentPaginatorSource)doc).DocumentPaginator, title);
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            AppLog.Error("Print", $"Falha ao imprimir '{title}' no Windows", ex);
             return false;
         }
     }

@@ -1,3 +1,4 @@
+using GrillFlow.Core.Logging;
 using System.Net.Http;
 using System.Windows;
 using GrillFlow.App.Services;
@@ -112,9 +113,10 @@ public partial class App : Application
         {
             await branding.LoadAsync();
         }
-        catch
+        catch (Exception ex)
         {
             // branding opcional
+            AppLog.Warn("Startup", "Branding não carregou", ex);
         }
 
         var auth = Services.GetRequiredService<Core.Services.AuthService>();
@@ -150,7 +152,22 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
 
+        WarnIfNotConfigured();
+
         _ = Services.GetRequiredService<AppUpdateService>().CheckAndOfferUpdateAsync();
+    }
+
+    private void WarnIfNotConfigured()
+    {
+        var problems = StartupCheck.Problems(Services.GetRequiredService<IOptions<ApiOptions>>().Value);
+        if (problems.Count == 0) return;
+
+        foreach (var problem in problems)
+            AppLog.Warn("Startup", problem);
+
+        // Fora do OnStartup para a janela principal aparecer antes do aviso.
+        var dialogs = Services.GetRequiredService<IDialogService>();
+        _ = Dispatcher.BeginInvoke(() => dialogs.Info(StartupCheck.UserMessage(problems), "Configuração incompleta"));
     }
 
     private static object? ResolveContent(IServiceProvider sp, string key) => key switch

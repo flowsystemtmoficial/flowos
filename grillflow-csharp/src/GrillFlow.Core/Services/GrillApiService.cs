@@ -3,7 +3,7 @@ using GrillFlow.Core.Models;
 
 namespace GrillFlow.Core.Services;
 
-public sealed class GrillApiService
+public sealed class GrillApiService : IGrillSyncApi
 {
     private readonly ConvexClient _client;
 

@@ -73,6 +73,7 @@ public class GrillUsernamesTests
         Assert.Contains("FitFlow", msg);
         Assert.Contains("joao.silva1", msg);
     }
+}
 
 public class LocalDatabaseTests
 {

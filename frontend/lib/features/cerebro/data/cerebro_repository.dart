@@ -249,6 +249,42 @@ class CerebroRepository {
   Future<YoutubeVideosPayload> videosFonte(String fonteId) async =>
       YoutubeVideosPayload.fromJson(Map<String, dynamic>.from(await _client.query('cerebro:videosFonte', {'fonteId': fonteId}) as Map));
 
+  /// Busca na API do YouTube. Com [channelId] (UC...) restringe a busca a esse canal.
+  Future<YoutubeSearchPayload> buscarYoutube(String q, {String? pageToken, String? channelId}) async =>
+      YoutubeSearchPayload.fromJson(
+        Map<String, dynamic>.from(
+          await _client.query('cerebro:buscarYoutube', {'q': q, 'pageToken': ?pageToken, 'channelId': ?channelId}) as Map,
+        ),
+      );
+
+  /// Guarda o vídeo na fonte [fonteId] (canal do YouTube) ou, sem ela, em "Vídeos avulsos". Devolve o id da fonte.
+  Future<String> salvarVideoAvulso(YoutubeSearchResult v, {String? fonteId}) async {
+    final r = Map<String, dynamic>.from(
+      await _client.mutation('cerebro:salvarVideoAvulso', {
+            'fonteId': ?fonteId,
+            'videoId': v.videoId,
+            'titulo': v.titulo,
+            'thumbnail': v.thumbnail,
+            'publishedAt': v.publishedAt?.toUtc().toIso8601String(),
+          })
+          as Map,
+    );
+    return r['fonteId'] as String;
+  }
+
+  /// Cadastra o canal do vídeo como fonte do YouTube. Devolve o id da fonte.
+  Future<String> adicionarCanalComoFonte(YoutubeSearchResult v) async {
+    final r = Map<String, dynamic>.from(
+      await _client.mutation('cerebro:salvarFonte', {
+            'nome': v.canalNome.isEmpty ? 'Canal do YouTube' : v.canalNome,
+            'redeSocial': 'youtube',
+            'link': 'https://www.youtube.com/channel/${v.canalId}',
+          })
+          as Map,
+    );
+    return r['id'] as String;
+  }
+
   Future<Map<String, dynamic>> sincronizarYoutubeFonte(String fonteId, {bool resetChannel = false}) async =>
       Map<String, dynamic>.from(
         await _client.mutation('cerebro:sincronizarYoutubeFonte', {'fonteId': fonteId, 'resetChannel': resetChannel}, idempotent: true) as Map,

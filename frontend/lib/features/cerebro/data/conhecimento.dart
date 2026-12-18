@@ -388,6 +388,48 @@ class YoutubeVideosPayload {
   );
 }
 
+/// Resultado da busca de vídeos do YouTube (`cerebro:buscarYoutube`).
+class YoutubeSearchResult {
+  final String videoId;
+  final String titulo;
+  final String? thumbnail;
+  final String? canalId;
+  final String canalNome;
+  final DateTime? publishedAt;
+  final String? duracao;
+
+  const YoutubeSearchResult({
+    required this.videoId,
+    required this.titulo,
+    this.thumbnail,
+    this.canalId,
+    this.canalNome = '',
+    this.publishedAt,
+    this.duracao,
+  });
+
+  factory YoutubeSearchResult.fromJson(Map<String, dynamic> j) => YoutubeSearchResult(
+    videoId: (j['videoId'] as String?) ?? '',
+    titulo: (j['titulo'] as String?) ?? '',
+    thumbnail: j['thumbnail'] as String?,
+    canalId: j['canalId'] as String?,
+    canalNome: (j['canalNome'] as String?) ?? '',
+    publishedAt: _date(j['publishedAt']),
+    duracao: j['duracao'] as String?,
+  );
+}
+
+class YoutubeSearchPayload {
+  final List<YoutubeSearchResult> resultados;
+  final String? nextPageToken;
+  const YoutubeSearchPayload({this.resultados = const [], this.nextPageToken});
+
+  factory YoutubeSearchPayload.fromJson(Map<String, dynamic> j) => YoutubeSearchPayload(
+    resultados: _lista(j['resultados']).map(YoutubeSearchResult.fromJson).where((r) => r.videoId.isNotEmpty).toList(),
+    nextPageToken: j['nextPageToken'] as String?,
+  );
+}
+
 class FontesPayload {
   final List<Fonte> fontes;
   final List<String> categorias;

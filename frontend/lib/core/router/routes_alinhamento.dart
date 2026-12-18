@@ -301,7 +301,7 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               path: '$base/clientes',
               name: name('clientes'),
               // Clientes e usuários das infras moram na página unificada Operação › Clientes & Leads.
-              redirect: (context, state) => clientesLeadsPath(infra: cfg.key),
+              redirect: (context, state) => clientesLeadsPath(),
             ),
           ],
         InfraScreen.financeiro => [
@@ -1021,7 +1021,7 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     path: '/alinhamento/operacao/clientes',
     name: 'alinhamento_operacao_clientes',
     builder: (context, state) {
-      return TriforceClientesLeadsScreen(infra: state.uri.queryParameters['infra'] ?? 'todas');
+      return const TriforceClientesLeadsScreen();
     },
   ),
   GoRoute(
@@ -1480,7 +1480,7 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/plataformas/grillflow/usuarios',
     name: 'alinhamento_operacao_grillflow_usuarios',
-    redirect: (context, state) => clientesLeadsPath(infra: InfraWorkspaceConfig.growthRestaurante.key),
+    redirect: (context, state) => clientesLeadsPath(),
   ),
   GoRoute(
     path: '/alinhamento/operacao/plataformas/autoflow/usuarios',

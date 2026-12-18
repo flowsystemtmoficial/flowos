@@ -562,6 +562,23 @@ app.get('/api/autoflow/whitelabel/config', async (req, res) => {
   }
 });
 
+app.get('/api/autoflow/organizations', async (req, res) => {
+  try {
+    const { rows } = await autoPool.query(
+      'SELECT slug, name FROM auto_agencies WHERE slug IS NOT NULL ORDER BY name ASC'
+    );
+    res.json({
+      organizations: rows.map((row) => ({
+        slug: row.slug,
+        name: row.name,
+      })),
+    });
+  } catch (err) {
+    console.error('[AutoFlow API] Erro ao listar revendas:', err.message);
+    res.status(500).json({ error: 'Erro interno ao listar revendas.' });
+  }
+});
+
 app.get('/api/barberflow/organizations', async (req, res) => {
   try {
     const { rows } = await barberPool.query(

@@ -1,3 +1,4 @@
+using GrillFlow.Core.Logging;
 using System.Text;
 using System.Windows;
 using Velopack;
@@ -18,9 +19,9 @@ public static class Program
             {
                 VelopackApp.Build().Run();
             }
-            catch
+            catch (Exception ex)
             {
-                // ignora bootstrap de update
+                AppLog.Warn("Startup", "Bootstrap do Velopack falhou", ex);
             }
 
             var app = new App();
@@ -29,6 +30,7 @@ public static class Program
         }
         catch (Exception ex)
         {
+            AppLog.Error("Startup", "Falha fatal ao iniciar", ex);
             MessageBox.Show(
                 "Falha ao iniciar o GrillFlow:\n\n" + ex.Message,
                 "GrillFlow",

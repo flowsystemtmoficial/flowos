@@ -10,6 +10,7 @@ test('handlers de plataforma recusam chamada sem autenticação', async () => {
     [grillMutations, 'grill:removeOrganization'],
     [grillMutations, 'grill:createOrganization'],
     [grillMutations, 'grill:createUser'],
+    [grillMutations, 'grill:adminResetPassword'],
     [grillQueries, 'grill:listOrganizations'],
     [grillQueries, 'grill:adminListRestaurants'],
   ]) {

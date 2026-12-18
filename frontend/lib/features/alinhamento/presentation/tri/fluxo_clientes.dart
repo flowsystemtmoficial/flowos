@@ -61,7 +61,7 @@ Map<String, _Fluxo> _fluxosClientes({String imobNome = 'ImobGrowth', String gril
       );
       return _Resultado(
         '🏠 Cliente "${r['nome']}" cadastrado no $imobNome! Site: ${ImobUrls.catalogBase}/$slug',
-        rota: clientesLeadsPath(infra: kInfraImob),
+        rota: clientesLeadsPath(),
         rotuloRota: 'Ver clientes $imobNome',
       );
     },
@@ -101,7 +101,7 @@ Map<String, _Fluxo> _fluxosClientes({String imobNome = 'ImobGrowth', String gril
       );
       return _Resultado(
         '🍽️ Restaurante "${r['nome']}" cadastrado no $grillNome!',
-        rota: clientesLeadsPath(infra: kInfraGrill),
+        rota: clientesLeadsPath(),
         rotuloRota: 'Ver restaurantes',
       );
     },

@@ -85,9 +85,11 @@ public sealed class SyncEngineAdapter
         {
             await _engine.SyncAsync().ConfigureAwait(true);
         }
-        catch
+        catch (Exception ex)
         {
-            // silencioso — próximo ciclo tenta de novo
+            // próximo ciclo tenta de novo; rede fora é esperado e não vai para o log
+            if (!GrillFlow.Offline.NetworkErrors.IsTransient(ex))
+                GrillFlow.Core.Logging.AppLog.Error("Sync", "Ciclo de sincronização falhou", ex);
         }
         finally
         {

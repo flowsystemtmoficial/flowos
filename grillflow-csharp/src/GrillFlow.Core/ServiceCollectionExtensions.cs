@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISessionStore, FileSessionStore>();
         services.AddSingleton<AuthService>();
         services.AddSingleton<GrillApiService>();
+        services.AddSingleton<IGrillSyncApi>(sp => sp.GetRequiredService<GrillApiService>());
         return services;
     }
 }

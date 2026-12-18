@@ -419,13 +419,6 @@ class GratidaoScreen extends ConsumerWidget {
         iconTheme: const IconThemeData(color: Colors.white),
         title: Text('🙏 Diário de Gratidão', style: alnText(18, weight: FontWeight.w800)),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: kCorGratidao,
-        foregroundColor: Colors.black,
-        icon: const Icon(Icons.auto_awesome_rounded),
-        label: const Text('Nova gratidão com o Tri'),
-        onPressed: () => novaGratidaoComTri(context, ref, dia: hojeApi),
-      ),
       body: ref
           .watch(gratidaoProvider)
           .when(

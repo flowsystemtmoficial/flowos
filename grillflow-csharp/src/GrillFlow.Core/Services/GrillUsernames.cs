@@ -19,7 +19,7 @@ public static class GrillUsernames
 
     public static string SuggestPassword(string? cargo)
     {
-        var role = Normalize(cargo ?? "garcom");
+        var role = Normalize(cargo ?? "garcom").ToLowerInvariant();
         if (string.IsNullOrEmpty(role)) role = "garcom";
         return role + "123";
     }

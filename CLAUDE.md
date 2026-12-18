@@ -62,6 +62,7 @@ npm test               # tests/*.test.js, exceto *.integration.test.js (esses ex
 Tudo é publicado por GitHub Actions ao fazer push em `main`. PRs só validam e geram artefatos.
 
 - **API na VPS**: `deploy-server.yml` (quando muda `servidor/**`). Valida sintaxe e `npm test`, envia o código para `/root/flowos-deploy-incoming/<run>/`, faz backup em `/root/flowos-deploy-backups/<run>/` e roda `servidor/scripts/setup/deploy_api.sh`, que reinicia o PM2, checa `/health` e faz rollback da API se falhar. O rollback **não** reverte banco nem migrações.
+- **Via MCP `fgaos-vps` (preferido pelo Gabriel quando disponível)**: use as ferramentas do MCP para publicar o `servidor/` e reiniciar a API. Antes, compare o `sha256sum` dos arquivos na VPS com o `HEAD` (se divergirem, pare e avise), aplique só o diff, faça backup em `/root/flowos-deploy-backups/`, rode `node --check`, reinicie só o PM2 `server` e confirme `/health` = 200. O MCP passa pela própria API e responde 502 por alguns segundos no restart. Continua obrigatório commitar e dar push depois, senão o próximo deploy por Actions sobrescreve o hotfix. Banco, migrações e limpeza de disco seguem exigindo pedido explícito.
 - **Infra da VPS** (communications, Traccar, Nginx): workflow manual `server-infrastructure.yml`.
 - **`servidor/scripts/setup/deploy_vps.sh`**: script legado de rsync direto. Use só para `--full-setup` (VPS nova) ou `--traccar-setup`, e só com pedido explícito do Gabriel. Para deploy normal, use o push em `main`. Não edite arquivos direto na VPS por SSH.
 - **Flutter web na Vercel**: `deploy-unified-vercel.yml` (push em `frontend/**`) e `deploy-frontend.yml` + `flutter-web.yml` (manual). Projetos em `scripts/ci/products.json`.
@@ -93,7 +94,7 @@ Tudo é publicado por GitHub Actions ao fazer push em `main`. PRs só validam e 
 - **`gt_invoices` é compartilhada** entre Sentinela GPS, GrillFlow e BarberFlow. GrillFlow/BarberFlow marcam suas faturas com prefixo `grillflow:`/`barberflow:` em `notes`. Toda consulta ou alteração precisa respeitar esse filtro (ver `gt_billing:listAllInvoices` em `billing_routes.js`) para não misturar cobrança entre produtos.
 - **Isolamento de tenant**: todo handler de `autoflow_routes.js` resolve o tenant com `getAutoflowUser(req)`; handlers multi-tenant sempre filtram por organização. Esquecer isso vaza dados entre clientes (`.agents/AGENTS.md` §31).
 - **Segredos**: `.env`, `.env.*`, `*.keystore`, `*.key`, `key.properties` nunca são commitados (só `.env.example`). Não leia nem copie valores de `.env` para código, logs, docs ou mensagens.
-- **Produção**: o banco da VPS é de produção. Não rode scripts que escrevem nele, nem SSH/rsync na VPS, sem pedido explícito.
+- **Produção**: o banco da VPS é de produção. Não rode scripts que escrevem nele, nem SSH/rsync na VPS, sem pedido explícito. Exceção permanente: deploy de código e restart da API via MCP `fgaos-vps`, como descrito em "Deploy".
 - **Cobrança, autenticação e deploy** (`billing_*`, `*_billing_helpers.js`, `mercadopago.js`, `infinitypay.js`, `fitflow_pix.js`, `auth.js`, `.github/workflows/`, `servidor/scripts/setup/`): antes de commit/push nessas áreas, sugira ao Gabriel rodar `/code-review`.
 - **Mudanças grandes** (várias pastas, schema de banco, novo produto, refatoração de rotas): sugira usar o modo planejamento antes de editar.
 

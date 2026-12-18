@@ -14,7 +14,16 @@ public sealed class FitflowBackend(HttpClient http, IConfiguration config)
     private readonly string _baseUrl = (config["Api:VpsApiUrl"] ?? "https://api.fgaos.com.br").TrimEnd('/');
 
     /// <summary>Produtos do catálogo que rodam em modo white-label por cliente.</summary>
-    public static bool IsWhiteLabelProduct(string moduleKey) => moduleKey is "fitflow" or "imobgrowth";
+    public static bool IsWhiteLabelProduct(string moduleKey) =>
+        moduleKey is "fitflow" or "imobgrowth" or "barber" or "grillflow" or "autoflow";
+
+    /// <summary>Nome do produto na API da VPS (<c>/api/{produto}/...</c>) para a chave do módulo do catálogo.</summary>
+    public static string BackendProduct(string moduleKey) => moduleKey switch
+    {
+        "barber" => "barberflow",
+        "grillflow-pdv" => "grillflow",
+        _ => moduleKey,
+    };
 
     /// <summary>Ações que pedem o cliente antes de rodar. No ImobGrowth o cliente é opcional (vazio = app padrão).</summary>
     public static bool AsksClient(string moduleKey, string actionKey) =>
@@ -26,6 +35,7 @@ public sealed class FitflowBackend(HttpClient http, IConfiguration config)
 
     public async Task<FitflowClient[]> LoadAsync(string product, CancellationToken token)
     {
+        product = BackendProduct(product);
         using var response = await http.GetAsync($"{_baseUrl}/api/{product}/organizations", token);
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
@@ -50,6 +60,7 @@ public sealed class FitflowBackend(HttpClient http, IConfiguration config)
 
     public async Task<Dictionary<string, string>> LoadDefinesAsync(string product, string slug, CancellationToken token)
     {
+        product = BackendProduct(product);
         using var response = await http.GetAsync(
             $"{_baseUrl}/api/{product}/whitelabel/config?slug={Uri.EscapeDataString(slug)}", token);
         response.EnsureSuccessStatusCode();

@@ -14,12 +14,17 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly PublishedAppsService _publishedApps;
     private readonly string _vpsApiUrl;
     private readonly AppPaths _paths;
+    private readonly FitflowBackend _fitflowBackend;
 
     [ObservableProperty] private object _current = null!;
 
+    /// <summary>Barra lateral fixa com os jobs em execução.</summary>
+    public RunningSidebarViewModel Sidebar { get; }
+
     public ShellViewModel(ProcessJobRunner jobs, HistoryStore history, ActionDispatcher dispatcher, IUiDialogService dialogs,
-        PublishedAppsService publishedApps, IConfiguration config, AppPaths paths)
+        PublishedAppsService publishedApps, IConfiguration config, AppPaths paths, FitflowBackend fitflowBackend)
     {
+        _fitflowBackend = fitflowBackend;
         _paths = paths;
         _vpsApiUrl = (config["Api:VpsApiUrl"] ?? "https://api.fgaos.com.br").TrimEnd('/');
         _jobs = jobs;
@@ -27,6 +32,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _dispatcher = dispatcher;
         _dialogs = dialogs;
         _publishedApps = publishedApps;
+        Sidebar = new RunningSidebarViewModel(jobs, dialogs, key => NavigateToModule(key));
         GoHome();
     }
 
@@ -36,12 +42,12 @@ public sealed partial class ShellViewModel : ObservableObject
         SetCurrent(new InfraViewModel(infra, _jobs, _history, _paths, key => NavigateToModule(key, infra), GoHome));
 
     /// <summary>Abre o produto; "voltar" retorna à página da infra de onde veio (ou à home, se veio da busca).</summary>
-    private void NavigateToModule(string moduleKey, string? fromInfra = null)
+    public void NavigateToModule(string moduleKey, string? fromInfra = null)
     {
         var module = CatalogService.Find(moduleKey);
         if (module is null) return;
         Action back = fromInfra is null ? GoHome : () => NavigateToInfra(fromInfra);
-        SetCurrent(new ProductViewModel(module, _jobs, _history, _dispatcher, _dialogs, back, _paths));
+        SetCurrent(new ProductViewModel(module, _jobs, _history, _dispatcher, _dialogs, back, _paths, _fitflowBackend));
     }
 
     private void SetCurrent(object next)

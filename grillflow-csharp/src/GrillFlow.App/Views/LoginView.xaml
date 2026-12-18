@@ -4,212 +4,493 @@
              Loaded="LoginView_OnLoaded"
              Unloaded="LoginView_OnUnloaded">
   <UserControl.Resources>
-    <Storyboard x:Key="HeroEnter">
-      <DoubleAnimation Storyboard.TargetName="HeroBrand"
-                       Storyboard.TargetProperty="Opacity"
-                       From="0" To="1" Duration="0:0:0.7" />
-      <DoubleAnimation Storyboard.TargetName="HeroBrandTranslate"
-                       Storyboard.TargetProperty="Y"
-                       From="16" To="0" Duration="0:0:0.7">
-        <DoubleAnimation.EasingFunction>
-          <QuadraticEase EasingMode="EaseOut" />
-        </DoubleAnimation.EasingFunction>
-      </DoubleAnimation>
-      <DoubleAnimation Storyboard.TargetName="HeroCopy"
-                       Storyboard.TargetProperty="Opacity"
-                       From="0" To="1" Duration="0:0:0.75" BeginTime="0:0:0.12" />
-      <DoubleAnimation Storyboard.TargetName="HeroCopyTranslate"
-                       Storyboard.TargetProperty="Y"
-                       From="28" To="0" Duration="0:0:0.8" BeginTime="0:0:0.12">
+    <Storyboard x:Key="LogoEnter">
+      <DoubleAnimation Storyboard.TargetName="LogoPanel" Storyboard.TargetProperty="Opacity"
+                       From="0" To="1" Duration="0:0:0.8" />
+      <DoubleAnimation Storyboard.TargetName="LogoTranslate" Storyboard.TargetProperty="Y"
+                       From="-24" To="0" Duration="0:0:0.8">
         <DoubleAnimation.EasingFunction>
           <QuadraticEase EasingMode="EaseOut" />
         </DoubleAnimation.EasingFunction>
       </DoubleAnimation>
     </Storyboard>
-    <Storyboard x:Key="FormEnter">
-      <DoubleAnimation Storyboard.TargetName="FormPanel"
-                       Storyboard.TargetProperty="Opacity"
-                       From="0" To="1" Duration="0:0:0.55" />
-      <DoubleAnimation Storyboard.TargetName="FormTranslate"
-                       Storyboard.TargetProperty="X"
-                       From="36" To="0" Duration="0:0:0.65">
+
+    <Storyboard x:Key="CardEnter">
+      <DoubleAnimation Storyboard.TargetName="CardWrap" Storyboard.TargetProperty="Opacity"
+                       From="0" To="1" Duration="0:0:0.7" BeginTime="0:0:0.25" />
+      <DoubleAnimation Storyboard.TargetName="CardTranslate" Storyboard.TargetProperty="Y"
+                       From="48" To="0" Duration="0:0:0.8" BeginTime="0:0:0.25">
         <DoubleAnimation.EasingFunction>
-          <QuadraticEase EasingMode="EaseOut" />
+          <CubicEase EasingMode="EaseOut" />
         </DoubleAnimation.EasingFunction>
       </DoubleAnimation>
+      <DoubleAnimation Storyboard.TargetName="CtaPopScale" Storyboard.TargetProperty="ScaleX"
+                       From="0" To="1" Duration="0:0:0.6" BeginTime="0:0:0.85">
+        <DoubleAnimation.EasingFunction>
+          <BackEase EasingMode="EaseOut" Amplitude="0.8" />
+        </DoubleAnimation.EasingFunction>
+      </DoubleAnimation>
+      <DoubleAnimation Storyboard.TargetName="CtaPopScale" Storyboard.TargetProperty="ScaleY"
+                       From="0" To="1" Duration="0:0:0.6" BeginTime="0:0:0.85">
+        <DoubleAnimation.EasingFunction>
+          <BackEase EasingMode="EaseOut" Amplitude="0.8" />
+        </DoubleAnimation.EasingFunction>
+      </DoubleAnimation>
+      <DoubleAnimation Storyboard.TargetName="FooterText" Storyboard.TargetProperty="Opacity"
+                       From="0" To="0.8" Duration="0:0:0.8" BeginTime="0:0:1.1" />
     </Storyboard>
+
     <Storyboard x:Key="GlowPulse" RepeatBehavior="Forever" AutoReverse="True">
-      <DoubleAnimation Storyboard.TargetName="CtaGlow"
-                       Storyboard.TargetProperty="Opacity"
-                       From="0.28" To="0.55" Duration="0:0:1.6">
+      <DoubleAnimation Storyboard.TargetName="CtaGlow" Storyboard.TargetProperty="Opacity"
+                       From="0.3" To="0.8" Duration="0:0:1.6">
         <DoubleAnimation.EasingFunction>
           <SineEase EasingMode="EaseInOut" />
         </DoubleAnimation.EasingFunction>
       </DoubleAnimation>
     </Storyboard>
+
+    <Storyboard x:Key="KenBurns" RepeatBehavior="Forever" AutoReverse="True">
+      <DoubleAnimation Storyboard.TargetName="VideoScale" Storyboard.TargetProperty="ScaleX"
+                       From="1.0" To="1.07" Duration="0:0:22" />
+      <DoubleAnimation Storyboard.TargetName="VideoScale" Storyboard.TargetProperty="ScaleY"
+                       From="1.0" To="1.07" Duration="0:0:22" />
+    </Storyboard>
+
+    <Storyboard x:Key="HaloBreath" RepeatBehavior="Forever" AutoReverse="True">
+      <DoubleAnimation Storyboard.TargetName="FireHalo" Storyboard.TargetProperty="Opacity"
+                       From="0.55" To="1" Duration="0:0:3.2">
+        <DoubleAnimation.EasingFunction>
+          <SineEase EasingMode="EaseInOut" />
+        </DoubleAnimation.EasingFunction>
+      </DoubleAnimation>
+    </Storyboard>
+
+    <Storyboard x:Key="CardShake">
+      <DoubleAnimationUsingKeyFrames Storyboard.TargetName="CardTranslate" Storyboard.TargetProperty="X">
+        <LinearDoubleKeyFrame KeyTime="0:0:0.00" Value="0" />
+        <LinearDoubleKeyFrame KeyTime="0:0:0.06" Value="-14" />
+        <LinearDoubleKeyFrame KeyTime="0:0:0.12" Value="12" />
+        <LinearDoubleKeyFrame KeyTime="0:0:0.18" Value="-9" />
+        <LinearDoubleKeyFrame KeyTime="0:0:0.24" Value="7" />
+        <LinearDoubleKeyFrame KeyTime="0:0:0.30" Value="-3" />
+        <LinearDoubleKeyFrame KeyTime="0:0:0.36" Value="0" />
+      </DoubleAnimationUsingKeyFrames>
+    </Storyboard>
+
+    <Storyboard x:Key="Spin" RepeatBehavior="Forever">
+      <DoubleAnimation Storyboard.TargetName="SpinRotate" Storyboard.TargetProperty="Angle"
+                       From="0" To="360" Duration="0:0:0.9" />
+    </Storyboard>
+
+    <Storyboard x:Key="VideoFadeIn">
+      <DoubleAnimation Storyboard.TargetName="BgVideo" Storyboard.TargetProperty="Opacity"
+                       From="0" To="1" Duration="0:0:1.2" />
+    </Storyboard>
   </UserControl.Resources>
 
-  <Grid Background="#FF0B0C10">
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="*" />
-      <ColumnDefinition Width="*" />
-    </Grid.ColumnDefinitions>
+  <Grid Background="#FF0B0C10" ClipToBounds="True">
 
-    <!-- Vídeo + hero -->
-    <Grid Grid.Column="0" ClipToBounds="True" Background="#FF0B0C10">
-      <Ellipse Width="420" Height="420" HorizontalAlignment="Right" VerticalAlignment="Top"
-               Margin="0,-80,-120,0" IsHitTestVisible="False">
+    <!-- Fallback animado (brasas) quando não há vídeo -->
+    <Grid x:Name="FallbackLayer" IsHitTestVisible="False">
+      <Ellipse x:Name="FireHalo" Width="1400" Height="700" HorizontalAlignment="Center"
+               VerticalAlignment="Bottom" Margin="0,0,0,-360">
         <Ellipse.Fill>
           <RadialGradientBrush>
-            <GradientStop Color="#22FF4500" Offset="0" />
+            <GradientStop Color="#99FF4500" Offset="0" />
+            <GradientStop Color="#33FFB300" Offset="0.45" />
             <GradientStop Color="#00FF4500" Offset="1" />
           </RadialGradientBrush>
         </Ellipse.Fill>
       </Ellipse>
-
-      <MediaElement x:Name="BgVideo"
-                    LoadedBehavior="Manual"
-                    UnloadedBehavior="Manual"
-                    IsMuted="True"
-                    Stretch="UniformToFill"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    MediaEnded="BgVideo_OnMediaEnded"
-                    MediaFailed="BgVideo_OnMediaFailed" />
-
-      <Border IsHitTestVisible="False">
-        <Border.Background>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#33000000" Offset="0" />
-            <GradientStop Color="#CC000000" Offset="1" />
-          </LinearGradientBrush>
-        </Border.Background>
-      </Border>
-
-      <Grid Margin="40,36,40,40">
-        <StackPanel x:Name="HeroBrand" VerticalAlignment="Top" Opacity="0">
-          <StackPanel.RenderTransform>
-            <TranslateTransform x:Name="HeroBrandTranslate" Y="16" />
-          </StackPanel.RenderTransform>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Image Source="{Binding LogoImage}" Height="36" Stretch="Uniform" Margin="0,0,12,0"
-                   Visibility="{Binding LogoImage, Converter={StaticResource NullToVis}}" />
-            <TextBlock Text="{Binding AppName}" FontSize="15" FontWeight="Bold"
-                       Foreground="White" VerticalAlignment="Center" />
-          </StackPanel>
-        </StackPanel>
-
-        <StackPanel x:Name="HeroCopy" VerticalAlignment="Bottom" Opacity="0" MaxWidth="480">
-          <StackPanel.RenderTransform>
-            <TranslateTransform x:Name="HeroCopyTranslate" Y="28" />
-          </StackPanel.RenderTransform>
-          <TextBlock Text="PDV DA SUA&#x0a;CHURRASCARIA"
-                     FontSize="36" FontWeight="ExtraBold" Foreground="White"
-                     LineHeight="38" TextWrapping="Wrap">
-            <TextBlock.Effect>
-              <DropShadowEffect BlurRadius="12" ShadowDepth="0" Opacity="0.5" Color="Black" />
-            </TextBlock.Effect>
-          </TextBlock>
-          <Border Width="60" Height="4" Background="{StaticResource AccentBrush}"
-                  HorizontalAlignment="Left" Margin="0,16,0,16" CornerRadius="2" />
-          <TextBlock Text="{Binding AppName}" FontSize="16" Foreground="#E6FFFFFF"
-                     TextWrapping="Wrap" Margin="0,0,0,20" />
-          <TextBlock Text="PRESSIONE ENTER PARA ENTRAR"
-                     FontSize="12" FontWeight="SemiBold"
-                     Foreground="{StaticResource AccentBrush}"
-                     Opacity="0.95" />
-        </StackPanel>
-      </Grid>
+      <Canvas x:Name="EmberCanvas" ClipToBounds="True" />
     </Grid>
 
-    <!-- Formulário -->
-    <Border x:Name="FormPanel" Grid.Column="1" Background="#FF101010" Opacity="0"
-            BorderBrush="#33FF4500" BorderThickness="1,0,0,0">
-      <Border.RenderTransform>
-        <TranslateTransform x:Name="FormTranslate" X="36" />
-      </Border.RenderTransform>
-      <Grid>
-        <Ellipse Width="280" Height="280" HorizontalAlignment="Right" VerticalAlignment="Top"
-                 Margin="0,-60,-80,0" IsHitTestVisible="False">
-          <Ellipse.Fill>
-            <RadialGradientBrush>
-              <GradientStop Color="#18FF4500" Offset="0" />
-              <GradientStop Color="#00FF4500" Offset="1" />
-            </RadialGradientBrush>
-          </Ellipse.Fill>
-        </Ellipse>
+    <!-- Vídeo em tela cheia -->
+    <MediaElement x:Name="BgVideo"
+                  LoadedBehavior="Manual"
+                  UnloadedBehavior="Manual"
+                  IsMuted="True"
+                  Stretch="UniformToFill"
+                  Opacity="0"
+                  HorizontalAlignment="Stretch"
+                  VerticalAlignment="Stretch"
+                  RenderTransformOrigin="0.5,0.5"
+                  MediaOpened="BgVideo_OnMediaOpened"
+                  MediaEnded="BgVideo_OnMediaEnded"
+                  MediaFailed="BgVideo_OnMediaFailed">
+      <MediaElement.RenderTransform>
+        <ScaleTransform x:Name="VideoScale" ScaleX="1" ScaleY="1" />
+      </MediaElement.RenderTransform>
+    </MediaElement>
 
-        <StackPanel VerticalAlignment="Center" MaxWidth="620" MinWidth="420"
-                    HorizontalAlignment="Center" Margin="40,40">
-          <Image Source="{Binding LogoImage}" MaxHeight="72" Stretch="Uniform"
-                 HorizontalAlignment="Center" Margin="0,0,0,20"
-                 Visibility="{Binding LogoImage, Converter={StaticResource NullToVis}}" />
+    <!-- Legibilidade: gradiente + vinheta + tint laranja -->
+    <Border IsHitTestVisible="False">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+          <GradientStop Color="#40000000" Offset="0" />
+          <GradientStop Color="#66000000" Offset="0.5" />
+          <GradientStop Color="#D9000000" Offset="1" />
+        </LinearGradientBrush>
+      </Border.Background>
+    </Border>
+    <Border IsHitTestVisible="False">
+      <Border.Background>
+        <RadialGradientBrush Center="0.5,0.5" RadiusX="0.85" RadiusY="0.85">
+          <GradientStop Color="#00000000" Offset="0.45" />
+          <GradientStop Color="#B3000000" Offset="1" />
+        </RadialGradientBrush>
+      </Border.Background>
+    </Border>
+    <Border IsHitTestVisible="False" Opacity="0.35">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+          <GradientStop Color="#55FF4500" Offset="0" />
+          <GradientStop Color="#00FF4500" Offset="0.6" />
+        </LinearGradientBrush>
+      </Border.Background>
+    </Border>
 
-          <TextBlock Text="ACESSE SUA CONTA" FontSize="22" FontWeight="Bold"
-                     Foreground="White" HorizontalAlignment="Center" Margin="0,0,0,6" />
-          <TextBlock Text="Informe seu usuário para continuar"
-                     FontSize="14" Foreground="{StaticResource TextMutedBrush}"
-                     HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,32" />
+    <!-- Conteúdo central -->
+    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center"
+             HorizontalAlignment="Center" Margin="24,24,24,120">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="40,0">
+      <StackPanel x:Name="LogoPanel" HorizontalAlignment="Center" Opacity="0" Margin="0,0,0,36">
+        <StackPanel.RenderTransform>
+          <TranslateTransform x:Name="LogoTranslate" Y="-24" />
+        </StackPanel.RenderTransform>
+        <Image Source="{Binding LogoImage}" MaxHeight="150" MaxWidth="360" Stretch="Uniform"
+               HorizontalAlignment="Center"
+               Visibility="{Binding LogoImage, Converter={StaticResource NullToVis}}">
+          <Image.Effect>
+            <DropShadowEffect Color="#FFFF4500" BlurRadius="30" ShadowDepth="0" Opacity="0.55" />
+          </Image.Effect>
+        </Image>
+        <TextBlock Text="{Binding AppName}" FontSize="34" FontWeight="ExtraBold"
+                   Foreground="White" HorizontalAlignment="Center" Margin="0,10,0,0">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding LogoImage}" Value="{x:Null}">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+          <TextBlock.Effect>
+            <DropShadowEffect BlurRadius="18" ShadowDepth="0" Opacity="0.7" Color="Black" />
+          </TextBlock.Effect>
+        </TextBlock>
+        <Border Width="56" Height="4" Background="{StaticResource AccentBrush}" CornerRadius="2"
+                HorizontalAlignment="Center" Margin="0,12,0,0" />
+      </StackPanel>
 
-          <TextBlock Text="USUÁRIO" Style="{StaticResource LoginFieldLabel}" />
-          <TextBox x:Name="LoginBox"
-                   Style="{StaticResource LoginTextBox}"
-                   Text="{Binding Login, UpdateSourceTrigger=PropertyChanged}"
-                   Margin="0,0,0,18"
-                   KeyDown="LoginBox_OnKeyDown"
-                   TabIndex="0" />
+      <!-- Cartão de vidro + CTA circular -->
+      <Grid x:Name="CardWrap" Width="500" Opacity="0">
+        <Grid.RenderTransform>
+          <TranslateTransform x:Name="CardTranslate" Y="48" />
+        </Grid.RenderTransform>
 
-          <TextBlock Text="SENHA" Style="{StaticResource LoginFieldLabel}" />
-          <Grid Margin="0,0,0,12">
+        <Border CornerRadius="18" Background="#D9101014" BorderBrush="#33FFFFFF" BorderThickness="1">
+          <Border.Effect>
+            <DropShadowEffect Color="Black" BlurRadius="50" ShadowDepth="14" Opacity="0.6" />
+          </Border.Effect>
+        </Border>
+        <Border CornerRadius="18" IsHitTestVisible="False">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#18FFFFFF" Offset="0" />
+              <GradientStop Color="#00FFFFFF" Offset="0.4" />
+            </LinearGradientBrush>
+          </Border.Background>
+        </Border>
+
+        <!-- ===== Painel: entrar ===== -->
+        <StackPanel x:Name="SignInPanel" Margin="40,30,40,28"
+                    Visibility="{Binding IsSignIn, Converter={StaticResource BoolToVis}}">
+          <TextBlock Text="BEM-VINDO DE VOLTA" FontSize="15" FontWeight="Bold"
+                     Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,22" />
+
+          <Grid Margin="0,0,0,14">
+            <TextBox x:Name="LoginBox"
+                     Style="{StaticResource LoginGlassTextBox}"
+                     Text="{Binding Login, UpdateSourceTrigger=PropertyChanged}"
+                     KeyDown="LoginBox_OnKeyDown"
+                     TabIndex="0" />
+            <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                       Foreground="#99FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center"
+                       Margin="16,0,0,0" IsHitTestVisible="False" />
+            <TextBlock Text="Usuário ou e-mail" FontSize="15" Foreground="#55FFFFFF"
+                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="46,0,0,0"
+                       IsHitTestVisible="False">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Text.Length, ElementName=LoginBox}" Value="0">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </Grid>
+
+          <Grid>
             <PasswordBox x:Name="PasswordBox"
-                         Style="{StaticResource LoginPasswordBox}"
+                         Style="{StaticResource LoginGlassPasswordBox}"
                          PasswordChanged="PasswordBox_OnPasswordChanged"
                          KeyDown="PasswordBox_OnKeyDown"
-                         Padding="14,12,48,12"
                          TabIndex="1"
                          Visibility="{Binding IsPasswordVisible, Converter={StaticResource InvBoolToVis}}" />
             <TextBox x:Name="PasswordRevealBox"
-                     Style="{StaticResource LoginTextBox}"
+                     Style="{StaticResource LoginGlassTextBox}"
                      Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}"
-                     Padding="14,12,48,12"
+                     Padding="23,14,24,14"
                      KeyDown="PasswordRevealBox_OnKeyDown"
                      TabIndex="1"
                      Visibility="{Binding IsPasswordVisible, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                       Foreground="#99FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center"
+                       Margin="16,0,0,0" IsHitTestVisible="False" />
+            <TextBlock Text="Senha" FontSize="15" Foreground="#55FFFFFF"
+                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="46,0,0,0"
+                       IsHitTestVisible="False">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Password}" Value="">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
             <Button Style="{StaticResource LoginGhostIconButton}"
                     HorizontalAlignment="Right" VerticalAlignment="Center"
                     Margin="0,0,4,0" Click="TogglePassword_OnClick"
-                    ToolTip="Mostrar ou ocultar senha">
+                    ToolTip="Mostrar ou ocultar senha" IsTabStop="False">
               <TextBlock x:Name="PasswordToggleGlyph" Text="•••" FontSize="12" FontWeight="Bold" />
             </Button>
           </Grid>
 
+          <Button Style="{StaticResource LoginLinkButton}" Content="Esqueci minha senha"
+                  Command="{Binding ShowForgotCommand}"
+                  HorizontalAlignment="Right" Margin="0,12,2,0" />
+        </StackPanel>
+
+        <!-- ===== Painel: recuperar senha (e-mail) ===== -->
+        <StackPanel x:Name="ForgotEmailPanel" Margin="40,30,40,28"
+                    Visibility="{Binding IsForgotEmail, Converter={StaticResource BoolToVis}}">
+          <TextBlock Text="RECUPERAR SENHA" FontSize="15" FontWeight="Bold"
+                     Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,8" />
+          <TextBlock Text="Informe o e-mail da sua conta. Enviaremos um código de 6 dígitos."
+                     FontSize="13" Foreground="#B3FFFFFF" TextWrapping="Wrap" Margin="0,0,0,18" />
+          <Grid>
+            <TextBox x:Name="ResetEmailBox"
+                     Style="{StaticResource LoginGlassTextBox}"
+                     Text="{Binding ResetEmail, UpdateSourceTrigger=PropertyChanged}"
+                     KeyDown="ResetEmailBox_OnKeyDown" />
+            <TextBlock Text="&#xE715;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                       Foreground="#99FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center"
+                       Margin="16,0,0,0" IsHitTestVisible="False" />
+            <TextBlock Text="E-mail cadastrado" FontSize="15" Foreground="#55FFFFFF"
+                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="46,0,0,0"
+                       IsHitTestVisible="False">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Text.Length, ElementName=ResetEmailBox}" Value="0">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </Grid>
+          <Button Style="{StaticResource LoginLinkButton}" Content="←  Voltar ao login"
+                  Command="{Binding BackToLoginCommand}"
+                  HorizontalAlignment="Left" Margin="0,14,0,0" />
+        </StackPanel>
+
+        <!-- ===== Painel: código + nova senha ===== -->
+        <StackPanel x:Name="ForgotCodePanel" Margin="40,30,40,28"
+                    Visibility="{Binding IsForgotCode, Converter={StaticResource BoolToVis}}">
+          <TextBlock Text="NOVA SENHA" FontSize="15" FontWeight="Bold"
+                     Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,18" />
+
+          <Grid Margin="0,0,0,12">
+            <TextBox x:Name="ResetCodeBox"
+                     Style="{StaticResource LoginGlassTextBox}"
+                     Text="{Binding ResetCode, UpdateSourceTrigger=PropertyChanged}"
+                     MaxLength="6"
+                     KeyDown="ResetCodeBox_OnKeyDown" />
+            <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                       Foreground="#99FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center"
+                       Margin="16,0,0,0" IsHitTestVisible="False" />
+            <TextBlock Text="Código de 6 dígitos" FontSize="15" Foreground="#55FFFFFF"
+                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="46,0,0,0"
+                       IsHitTestVisible="False">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Text.Length, ElementName=ResetCodeBox}" Value="0">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </Grid>
+
+          <Grid Margin="0,0,0,12">
+            <PasswordBox x:Name="NewPasswordBox"
+                         Style="{StaticResource LoginGlassPasswordBox}"
+                         PasswordChanged="NewPasswordBox_OnPasswordChanged"
+                         KeyDown="NewPasswordBox_OnKeyDown" />
+            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                       Foreground="#99FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center"
+                       Margin="16,0,0,0" IsHitTestVisible="False" />
+            <TextBlock Text="Nova senha (mín. 6 caracteres)" FontSize="15" Foreground="#55FFFFFF"
+                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="46,0,0,0"
+                       IsHitTestVisible="False">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding NewPassword}" Value="">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </Grid>
+
+          <Grid>
+            <PasswordBox x:Name="ConfirmPasswordBox"
+                         Style="{StaticResource LoginGlassPasswordBox}"
+                         PasswordChanged="ConfirmPasswordBox_OnPasswordChanged"
+                         KeyDown="ConfirmPasswordBox_OnKeyDown" />
+            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                       Foreground="#99FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center"
+                       Margin="16,0,0,0" IsHitTestVisible="False" />
+            <TextBlock Text="Confirmar nova senha" FontSize="15" Foreground="#55FFFFFF"
+                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="46,0,0,0"
+                       IsHitTestVisible="False">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding ConfirmPassword}" Value="">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </Grid>
+
+          <Grid Margin="0,14,0,0">
+            <Button Style="{StaticResource LoginLinkButton}" Content="←  Voltar ao login"
+                    Command="{Binding BackToLoginCommand}" HorizontalAlignment="Left" />
+            <Button Style="{StaticResource LoginLinkButton}" Content="Reenviar código"
+                    Command="{Binding SendResetCodeCommand}" HorizontalAlignment="Right" />
+          </Grid>
+        </StackPanel>
+
+        <!-- Botão circular saltando da borda direita -->
+        <Grid HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-44,0"
+              RenderTransformOrigin="0.5,0.5">
+          <Grid.RenderTransform>
+            <ScaleTransform x:Name="CtaPopScale" ScaleX="0" ScaleY="0" />
+          </Grid.RenderTransform>
           <Button x:Name="SubmitButton"
-                  Style="{StaticResource LoginPrimaryButton}"
-                  Command="{Binding SubmitCommand}"
+                  Style="{StaticResource LoginRoundCtaButton}"
+                  Click="SubmitButton_OnClick"
                   IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}"
-                  Margin="0,10,0,0"
+                  ToolTip="Continuar"
                   TabIndex="2">
             <Button.Effect>
-              <DropShadowEffect x:Name="CtaGlow" Color="#FFFF4500" BlurRadius="22"
-                                ShadowDepth="0" Opacity="0.35" />
+              <DropShadowEffect x:Name="CtaGlow" Color="#FFFF4500" BlurRadius="28"
+                                ShadowDepth="0" Opacity="0.5" />
             </Button.Effect>
             <Grid>
-              <StackPanel x:Name="SubmitIdle" Orientation="Horizontal" HorizontalAlignment="Center">
-                <TextBlock Text="Entrar" FontWeight="Bold" FontSize="15" VerticalAlignment="Center" />
-                <TextBlock Text="  →" FontSize="16" VerticalAlignment="Center" Margin="4,0,0,0" />
-              </StackPanel>
-              <StackPanel x:Name="SubmitBusy" Orientation="Horizontal" HorizontalAlignment="Center"
-                          Visibility="Collapsed">
-                <TextBlock Text="Entrando…" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
-              </StackPanel>
+              <TextBlock x:Name="SubmitIdle" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets"
+                         FontSize="22" Foreground="White"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <TextBlock x:Name="SubmitBusy" Text="&#xE895;" FontFamily="Segoe MDL2 Assets"
+                         FontSize="22" Foreground="White" Visibility="Collapsed"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                         RenderTransformOrigin="0.5,0.5">
+                <TextBlock.RenderTransform>
+                  <RotateTransform x:Name="SpinRotate" Angle="0" />
+                </TextBlock.RenderTransform>
+              </TextBlock>
             </Grid>
           </Button>
-
-          <TextBlock Text="{Binding ErrorMessage}" Foreground="#FFFF5252"
-                     Margin="0,18,0,0" TextWrapping="Wrap" TextAlignment="Center"
-                     FontSize="14" />
-        </StackPanel>
+        </Grid>
       </Grid>
-    </Border>
+
+      <!-- Erro -->
+      <Border CornerRadius="14" Background="#E6B3261E" Padding="16,8" Margin="0,22,0,0"
+              HorizontalAlignment="Center" MaxWidth="420">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Visibility" Value="Visible" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding ErrorMessage}" Value="">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding ErrorMessage}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <TextBlock Text="{Binding ErrorMessage}" Foreground="White" FontSize="13" FontWeight="SemiBold"
+                   TextWrapping="Wrap" TextAlignment="Center" />
+      </Border>
+
+      <!-- Sucesso / informação -->
+      <Border CornerRadius="14" Background="#E61B7F3B" Padding="16,8" Margin="0,22,0,0"
+              HorizontalAlignment="Center" MaxWidth="460">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Visibility" Value="Visible" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding InfoMessage}" Value="">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding InfoMessage}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <TextBlock Text="{Binding InfoMessage}" Foreground="White" FontSize="13" FontWeight="SemiBold"
+                   TextWrapping="Wrap" TextAlignment="Center" />
+      </Border>
+    </StackPanel>
+    </Viewbox>
+
+    <StackPanel x:Name="FooterText" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                Margin="0,0,0,20" Opacity="0">
+      <Button Style="{StaticResource LoginSupportPill}" Command="{Binding ContactSupportCommand}"
+              HorizontalAlignment="Center" ToolTip="Abrir conversa de suporte no WhatsApp">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="&#xE8BD;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                     Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <TextBlock Text="Precisa de ajuda? " FontSize="13" Foreground="#B3FFFFFF" VerticalAlignment="Center" />
+          <TextBlock Text="Falar com o suporte" FontSize="13" FontWeight="SemiBold" Foreground="White"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <TextBlock Text="PRESSIONE ENTER PARA CONTINUAR" HorizontalAlignment="Center" Margin="0,10,0,0"
+                 FontSize="10" FontWeight="SemiBold" Foreground="#99FFFFFF" />
+    </StackPanel>
   </Grid>
 </UserControl>

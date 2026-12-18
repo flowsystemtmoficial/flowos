@@ -12,6 +12,7 @@ import { alinhamentoDiasQueries } from './alinhamento_dias_routes.js';
 import { alinhamentoGratidaoQueries } from './alinhamento_gratidao_routes.js';
 import { corridasPorDia } from './alinhamento_corridas_routes.js';
 import { cerebroPool } from '../db_cerebro.js';
+import { analisarSono } from './alinhamento_sono_estrategico.js';
 
 const q = (sql, params) => alinhamentoPool.query(sql, params).then((r) => r.rows);
 const clamp = (n) => Math.max(0, Math.min(100, Math.round(n)));
@@ -73,6 +74,15 @@ function kpisSono(dias, meta) {
 }
 
 export const alinhamentoBemEstarQueries = {
+  // Santuário do Sono: análise estratégica do sono em 30/90/180 dias (`args.dias`).
+  'alinhamento:sonoEstrategico': async (req, args) => {
+    await requireOwner(req);
+    const dias = [30, 90, 180].includes(Number(args?.dias)) ? Number(args.dias) : 90;
+    const today = todayStr();
+    const lista = await alinhamentoDiasQueries['alinhamento:listDias'](req, { de: addDaysStr(today, -(dias - 1)), ate: today });
+    const meta = lista.metas?.metaSonoH || 8;
+    return { periodo: dias, ...analisarSono(lista.dias || [], meta, addDaysStr(today, -6)) };
+  },
   'alinhamento:bemEstar': async (req) => {
     const owner = await requireOwner(req);
     const today = todayStr();

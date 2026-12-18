@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using GrillFlow.Core.Config;
+using GrillFlow.Core.Logging;
 using Microsoft.Extensions.Options;
 
 namespace GrillFlow.Core.Api;
@@ -32,6 +33,8 @@ public sealed class ConvexClient
     private string? _token;
     private string? _orgSlug;
     private Func<string?>? _tokenProvider;
+    private Func<CancellationToken, Task<bool?>>? _refreshHandler;
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
 
     public event Action? Unauthorized;
 
@@ -62,42 +65,32 @@ public sealed class ConvexClient
     public Task<T?> ActionAsync<T>(string path, object? args = null, CancellationToken ct = default) =>
         SendAsync<T>("/api/action", path, args, ct);
 
+    /// <summary>
+    /// Chamado quando uma requisição autenticada volta 401. Retorna true se renovou o token
+    /// (a requisição é repetida uma vez), false se o servidor recusou a renovação (sessão
+    /// inválida) e null se não deu para saber (ex.: sem rede) — nesse caso a sessão é mantida.
+    /// </summary>
+    public void SetRefreshHandler(Func<CancellationToken, Task<bool?>> handler) => _refreshHandler = handler;
+
     public async Task<T?> GetJsonAsync<T>(string relativeUrl, CancellationToken ct = default)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, relativeUrl.TrimStart('/'));
-        ApplyHeaders(request);
-        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
-        var payload = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-        {
-            var detail = TryReadConvexError(payload)
-                         ?? GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(payload, (int)response.StatusCode);
-            throw new ConvexApiException(detail, (int)response.StatusCode);
-        }
-        try
-        {
-            return JsonSerializer.Deserialize<T>(payload, JsonOptions);
-        }
-        catch (JsonException ex)
-        {
-            throw new ConvexApiException(
-                GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(ex.Message),
-                (int)response.StatusCode);
-        }
+        var (code, payload) = await SendRawAsync(HttpMethod.Get, relativeUrl, null, ct).ConfigureAwait(false);
+        return ParseJson<T>(code, payload);
     }
 
     public async Task<T?> PostJsonAsync<T>(string relativeUrl, object body, CancellationToken ct = default)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, relativeUrl.TrimStart('/'));
-        ApplyHeaders(request);
-        request.Content = new StringContent(JsonSerializer.Serialize(body, JsonOptions), Encoding.UTF8, "application/json");
-        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
-        var payload = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        var (code, payload) = await SendRawAsync(HttpMethod.Post, relativeUrl, body, ct).ConfigureAwait(false);
+        return ParseJson<T>(code, payload);
+    }
+
+    private static T? ParseJson<T>(int code, string payload)
+    {
+        if (code is < 200 or >= 300)
         {
             var detail = TryReadConvexError(payload)
-                         ?? GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(payload, (int)response.StatusCode);
-            throw new ConvexApiException(detail, (int)response.StatusCode);
+                         ?? GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(payload, code);
+            throw new ConvexApiException(detail, code);
         }
         try
         {
@@ -107,68 +100,136 @@ public sealed class ConvexClient
         {
             throw new ConvexApiException(
                 GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(ex.Message),
-                (int)response.StatusCode);
+                code);
         }
+    }
+
+    private async Task<(int Code, string Payload)> SendRawAsync(
+        HttpMethod method, string url, object? body, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, url.TrimStart('/'));
+        ApplyHeaders(request);
+        if (body != null)
+        {
+            request.Content = new StringContent(
+                JsonSerializer.Serialize(body, JsonOptions), Encoding.UTF8, "application/json");
+        }
+        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+        var payload = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        return ((int)response.StatusCode, payload);
     }
 
     private async Task<T?> SendAsync<T>(string endpoint, string path, object? args, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint.TrimStart('/'));
-        ApplyHeaders(request);
         var body = new Dictionary<string, object?>
         {
             ["path"] = path,
             ["args"] = args ?? new { },
             ["format"] = "json",
         };
-        request.Content = new StringContent(JsonSerializer.Serialize(body, JsonOptions), Encoding.UTF8, "application/json");
 
-        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
-        var payload = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-
-        if ((int)response.StatusCode == 401)
+        for (var attempt = 0; ; attempt++)
         {
-            Unauthorized?.Invoke();
-            throw new ConvexApiException(
-                TryReadConvexError(payload)
-                ?? GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(payload, 401),
-                401);
-        }
+            var tokenUsed = CurrentToken();
+            var (code, payload) = await SendRawAsync(HttpMethod.Post, endpoint, body, ct).ConfigureAwait(false);
 
-        if (!response.IsSuccessStatusCode)
-        {
-            var detail = TryReadConvexError(payload)
-                         ?? GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(payload, (int)response.StatusCode);
-            throw new ConvexApiException(detail, (int)response.StatusCode);
-        }
-
-        using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(payload) ? "{}" : payload);
-        var root = doc.RootElement;
-        if (root.TryGetProperty("status", out var status) &&
-            status.GetString() == "success")
-        {
-            if (!root.TryGetProperty("value", out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            if (code == 401 || (code is >= 200 and < 300 && IsAuthErrorBody(payload)))
             {
-                return default;
-            }
-            return value.Deserialize<T>(JsonOptions);
-        }
+                var message = TryReadConvexError(payload)
+                              ?? GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(payload, 401);
 
-        var error = root.TryGetProperty("errorMessage", out var err)
-            ? err.GetString()
-            : "Erro desconhecido do Convex";
-        if (ContainsUnauthorized(error))
-        {
-            Unauthorized?.Invoke();
+                if (attempt == 0 && _refreshHandler != null)
+                {
+                    var refreshed = await TryRefreshAsync(tokenUsed, ct).ConfigureAwait(false);
+                    if (refreshed == true)
+                    {
+                        AppLog.Info("Auth", $"Token renovado; repetindo {path}");
+                        continue;
+                    }
+                    if (refreshed == null)
+                    {
+                        // Não deu para renovar (rede). Mantém a sessão: o offline continua válido.
+                        AppLog.Warn("Auth", $"401 em {path} e renovação indeterminada; sessão mantida");
+                        throw new ConvexApiException(message, 401);
+                    }
+                }
+
+                AppLog.Warn("Auth", $"Sessão recusada em {path}; encerrando sessão");
+                Unauthorized?.Invoke();
+                throw new ConvexApiException(message, 401);
+            }
+
+            if (code is < 200 or >= 300)
+            {
+                var detail = TryReadConvexError(payload)
+                             ?? GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(payload, code);
+                throw new ConvexApiException(detail, code);
+            }
+
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(payload) ? "{}" : payload);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("status", out var status) &&
+                status.GetString() == "success")
+            {
+                if (!root.TryGetProperty("value", out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                {
+                    return default;
+                }
+                return value.Deserialize<T>(JsonOptions);
+            }
+
+            var error = root.TryGetProperty("errorMessage", out var err)
+                ? err.GetString()
+                : "Erro desconhecido do Convex";
+            throw new ConvexApiException(error ?? "Erro desconhecido do Convex", code);
         }
-        throw new ConvexApiException(error ?? "Erro desconhecido do Convex", (int)response.StatusCode);
+    }
+
+    private async Task<bool?> TryRefreshAsync(string? tokenUsed, CancellationToken ct)
+    {
+        var handler = _refreshHandler;
+        if (handler == null) return false;
+
+        // Uma renovação por vez: requisições concorrentes com 401 esperam e reaproveitam o token novo
+        // (o refresh token é rotacionado no servidor, então dois refreshes simultâneos invalidariam um ao outro).
+        await _refreshGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var current = CurrentToken();
+            if (!string.IsNullOrWhiteSpace(current) && current != tokenUsed)
+                return true;
+            return await handler(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _refreshGate.Release();
+        }
+    }
+
+    private string? CurrentToken() => _tokenProvider?.Invoke() ?? _token;
+
+    private static bool IsAuthErrorBody(string payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(payload);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            if (root.TryGetProperty("status", out var st) && st.GetString() == "success") return false;
+            return root.TryGetProperty("errorMessage", out var err) && ContainsUnauthorized(err.GetString());
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private void ApplyHeaders(HttpRequestMessage request)
     {
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.TryAddWithoutValidation("X-App-Flavor", _options.Flavor);
-        var token = _tokenProvider?.Invoke() ?? _token;
+        var token = CurrentToken();
         if (!string.IsNullOrWhiteSpace(token))
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -196,9 +257,9 @@ public sealed class ConvexClient
                 if (!string.IsNullOrWhiteSpace(msg)) return msg;
             }
         }
-        catch
+        catch (JsonException)
         {
-            // ignore
+            // corpo não é JSON — sem mensagem estruturada
         }
         return null;
     }

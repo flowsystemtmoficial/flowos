@@ -1589,11 +1589,15 @@ class _TriforceScreenSearchDialogState extends ConsumerState<TriforceScreenSearc
 
   void _navegarPara(TriforceScreenItem item) {
     _saveRecent(item.route);
-    Navigator.of(context).pop();
+    // O diálogo vive no Navigator raiz, fora do GoRouterState da página:
+    // GoRouterState.of(context) lançava erro e a navegação nunca acontecia.
+    // Pegamos o router antes do pop e lemos a rota atual direto dele.
+    final router = GoRouter.of(context);
     final rota = item.route;
-    final atual = GoRouterState.of(context).uri.toString();
+    final atual = router.routeInformationProvider.value.uri.toString();
+    Navigator.of(context).pop();
     if (atual != rota) {
-      context.go(rota);
+      router.go(rota);
     }
   }
 

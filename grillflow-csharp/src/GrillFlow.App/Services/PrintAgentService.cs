@@ -1,3 +1,4 @@
+using GrillFlow.Core.Logging;
 using GrillFlow.Core.Models;
 using GrillFlow.Core.Services;
 
@@ -47,9 +48,11 @@ public sealed class PrintAgentService
             foreach (var job in jobs)
                 await PrintAndAckAsync(job);
         }
-        catch
+        catch (Exception ex)
         {
-            // PC offline ou API fora — tenta de novo no próximo tick
+            // PC offline ou API fora — tenta de novo no próximo tick (só registra se não for rede)
+            if (!GrillFlow.Offline.NetworkErrors.IsTransient(ex))
+                AppLog.Warn("PrintAgent", "Falha ao buscar/imprimir jobs", ex);
         }
         finally
         {
@@ -74,9 +77,10 @@ public sealed class PrintAgentService
             {
                 await _api.AckPrintJobAsync(job.Id, printed: false, error: ex.Message);
             }
-            catch
+            catch (Exception ackEx)
             {
                 // ack falhou — o claim reprocessa em 2 minutos
+                AppLog.Warn("PrintAgent", $"Ack do job {job.Id} falhou", ackEx);
             }
         }
     }
@@ -167,8 +171,9 @@ public sealed class PrintAgentService
                 .SelectMany(o => o.ParsedItems())
                 .ToList();
         }
-        catch
+        catch (Exception ex)
         {
+            AppLog.Warn("PrintAgent", $"Não carregou itens da mesa {tableNumber}", ex);
             return [];
         }
     }

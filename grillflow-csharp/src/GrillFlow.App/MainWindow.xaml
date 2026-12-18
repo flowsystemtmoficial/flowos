@@ -8,7 +8,77 @@
         WindowState="Maximized"
         Background="{StaticResource BgDeepBrush}"
         PreviewKeyDown="Window_PreviewKeyDown">
-  <Grid>
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="32" ResizeBorderThickness="6" GlassFrameThickness="0"
+                  CornerRadius="0" UseAeroCaptionButtons="False" />
+  </WindowChrome.WindowChrome>
+
+  <Window.Resources>
+    <Style x:Key="CaptionButton" TargetType="Button">
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Foreground" Value="#E6FFFFFF" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}">
+              <TextBlock Text="{TemplateBinding Content}" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                         Foreground="{TemplateBinding Foreground}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#33FFFFFF" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#22FFFFFF" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="CaptionCloseButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}">
+              <TextBlock x:Name="Gl" Text="{TemplateBinding Content}" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                         Foreground="{TemplateBinding Foreground}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#FFE81123" />
+                <Setter TargetName="Gl" Property="Foreground" Value="White" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#FFB30F1E" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Grid x:Name="RootGrid">
+  <Grid x:Name="ShellGrid">
+    <Grid.Style>
+      <Style TargetType="Grid">
+        <Setter Property="Margin" Value="0,32,0,0" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsLoggedIn}" Value="False">
+            <Setter Property="Margin" Value="0" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </Grid.Style>
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="Auto" />
       <ColumnDefinition Width="*" />
@@ -230,5 +300,54 @@
         </Style>
       </ContentControl.Style>
     </ContentControl>
+  </Grid>
+
+  <!-- Barra de título própria: transparente sobre o vídeo no login, escura após entrar -->
+  <Grid x:Name="TitleBar" Height="32" VerticalAlignment="Top">
+    <Grid.Style>
+      <Style TargetType="Grid">
+        <Setter Property="Background" Value="#FF08090D" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsLoggedIn}" Value="False">
+            <Setter Property="Background">
+              <Setter.Value>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                  <GradientStop Color="#99000000" Offset="0" />
+                  <GradientStop Color="#00000000" Offset="1" />
+                </LinearGradientBrush>
+              </Setter.Value>
+            </Setter>
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </Grid.Style>
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center"
+                Margin="12,0,0,0" IsHitTestVisible="False">
+      <StackPanel.Style>
+        <Style TargetType="StackPanel">
+          <Setter Property="Visibility" Value="Visible" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsLoggedIn}" Value="False">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </StackPanel.Style>
+      <Image Source="{Binding LogoImage}" Height="16" Margin="0,0,8,0"
+             Visibility="{Binding LogoImage, Converter={StaticResource NullToVis}}"
+             RenderOptions.BitmapScalingMode="HighQuality" />
+      <TextBlock Text="{Binding Title}" FontSize="12" Foreground="#B3FFFFFF" VerticalAlignment="Center" />
+    </StackPanel>
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+      <Button x:Name="MinButton" Style="{StaticResource CaptionButton}" Content="&#xE921;"
+              Click="MinButton_OnClick" ToolTip="Minimizar" />
+      <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;"
+              Click="MaxButton_OnClick" ToolTip="Maximizar" />
+      <Button x:Name="CloseButton" Style="{StaticResource CaptionCloseButton}" Content="&#xE8BB;"
+              Click="CloseButton_OnClick" ToolTip="Fechar" />
+    </StackPanel>
+  </Grid>
   </Grid>
 </Window>

@@ -745,6 +745,12 @@ class ImobGrowthRepository {
     return ImobTenant.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
+  /// Reseta a senha do login do cliente. Devolve (email, senha temporária), exibida uma única vez.
+  Future<({String email, String tempPassword})> adminResetPassword(String id) async {
+    final res = Map<String, dynamic>.from(await _client.mutation('imob:adminResetPassword', {'id': id}) as Map);
+    return (email: '${res['email'] ?? ''}', tempPassword: '${res['tempPassword'] ?? ''}');
+  }
+
   // ── Tenant (app do corretor) ──
   Future<ImobTenant> getMyTenant({String? tenantSlug}) async {
     final res = await _client.query('imob:getMyTenant', _t(tenantSlug));

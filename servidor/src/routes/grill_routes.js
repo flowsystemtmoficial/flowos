@@ -754,6 +754,31 @@ export const grillQueries = {
 };
 
 export const grillMutations = {
+  // Reset de senha do login do restaurante pelo admin da plataforma (Triforce › Clientes).
+  'grill:adminResetPassword': async (req, args = {}) => {
+    await requireGrillPlatformAdmin(req);
+    const slug = String(args.slug || '').trim();
+    if (!slug) throw new Error('slug é obrigatório.');
+    const found = await pool.query(
+      `SELECT id FROM auth_users
+        WHERE organization_slug = $1 AND app = 'grillflow' AND active = true
+        ORDER BY (role IN ('admin','owner','grill_admin')) DESC, created_at ASC LIMIT 1`,
+      [slug],
+    );
+    if (!found.rows[0]) throw new Error('Este restaurante não tem usuário de login.');
+    const bcrypt = (await import('bcrypt')).default;
+    const { generateTempPassword } = await import('../temp_password.js');
+    const tempPassword = generateTempPassword();
+    const hash = await bcrypt.hash(tempPassword, 12);
+    const upd = await pool.query(
+      `UPDATE auth_users SET password_hash = $1, needs_password_change = true,
+              reset_code = NULL, reset_code_expires = NULL
+        WHERE id = $2 RETURNING email`,
+      [hash, found.rows[0].id],
+    );
+    return { email: upd.rows[0].email, tempPassword };
+  },
+
   'grill:openTable': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');

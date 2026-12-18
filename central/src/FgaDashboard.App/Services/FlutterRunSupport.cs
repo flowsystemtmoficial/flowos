@@ -206,13 +206,60 @@ public sealed class SettingsStore
         lock (_lock) return _lastDevice.GetValueOrDefault(Key(moduleKey, actionKey));
     }
 
+    private static string DefaultKey(string moduleKey, string actionKey) => "default:" + Key(moduleKey, actionKey);
+
+    /// <summary>Dispositivo padrão fixado nas configurações (null = perguntar sempre).</summary>
+    public string? GetDefaultDevice(string moduleKey, string actionKey)
+    {
+        lock (_lock) return _lastDevice.GetValueOrDefault(DefaultKey(moduleKey, actionKey));
+    }
+
+    /// <summary>Fixa (ou, com null, remove) o dispositivo padrão da ação.</summary>
+    public void SetDefaultDevice(string moduleKey, string actionKey, string? device)
+    {
+        lock (_lock)
+        {
+            if (string.IsNullOrEmpty(device)) _lastDevice.Remove(DefaultKey(moduleKey, actionKey));
+            else _lastDevice[DefaultKey(moduleKey, actionKey)] = device;
+            Save();
+        }
+    }
+
+    /// <summary>Cliente (slug) padrão ao rodar o produto; null = perguntar sempre.</summary>
+    public string? GetDefaultClient(string moduleKey)
+    {
+        lock (_lock) return _lastDevice.GetValueOrDefault("defaultclient:" + moduleKey);
+    }
+
+    public void SetDefaultClient(string moduleKey, string? slug)
+    {
+        lock (_lock)
+        {
+            if (string.IsNullOrWhiteSpace(slug)) _lastDevice.Remove("defaultclient:" + moduleKey);
+            else _lastDevice["defaultclient:" + moduleKey] = slug.Trim().ToLowerInvariant();
+            Save();
+        }
+    }
+
+    /// <summary>Abre a janela de console sozinha ao iniciar uma ação (padrão: não abre; o console fica na barra lateral).</summary>
+    public bool AutoOpenConsole
+    {
+        get { lock (_lock) return _lastDevice.GetValueOrDefault("pref:autoOpenConsole") == "1"; }
+        set { lock (_lock) { _lastDevice["pref:autoOpenConsole"] = value ? "1" : "0"; Save(); } }
+    }
+
+    private void Save()
+    {
+        try { System.IO.File.WriteAllText(_filePath, System.Text.Json.JsonSerializer.Serialize(_lastDevice)); }
+        catch { /* melhor esforço */ }
+    }
+
     public void SetLastDevice(string moduleKey, string actionKey, string device)
     {
         lock (_lock)
         {
             _lastDevice[Key(moduleKey, actionKey)] = device;
-            try { System.IO.File.WriteAllText(_filePath, System.Text.Json.JsonSerializer.Serialize(_lastDevice)); }
-            catch { /* melhor esforço */ }
+            Save();
         }
     }
 }
