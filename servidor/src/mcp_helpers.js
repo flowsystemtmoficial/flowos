@@ -26,15 +26,9 @@ export const WRITE_PATH_PREFIXES = [
 ];
 
 export const ADMIN_NODE_SCRIPTS = {
-  'patch_members_list.js': { restartApi: true },
-  'patch_partnership_mutations.js': { restartApi: true },
-  'patch_partnership_sync.cjs': { restartApi: true },
-  'patch_member_username.cjs': { restartApi: true },
   'migrate_imeis_to_traccar.js': { restartApi: false },
   'migrate_john_sponsors_from_convex_backup.cjs': { restartApi: false },
-  'patch_sponsors_public_api.cjs': { restartApi: true },
   'patch_opem_register_athlete.js': { restartApi: true },
-  'patch_update_registration_birthdate.js': { restartApi: true },
   'patch_gt_tasks_due_at.js': { restartApi: true },
 };
 

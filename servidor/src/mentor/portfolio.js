@@ -1,7 +1,7 @@
 // Portfólio do ecossistema FlowOS para o Jarvis travado numa Infraestrutura de IA.
 // A infra só enxerga a própria camada de dados; sem isso ele não sabe que o Gabriel já tem, por exemplo,
 // um PDV (GrillFlow) e trata "oferecer um PDV" como "construir um PDV do zero".
-// Conteúdo estático e SEM dados de clientes. Fontes: docs/PRODUCT-MAP.md e docs/grillflow-oferta-atual.md.
+// Conteúdo estático e SEM dados de clientes. Fontes: docs/PRODUCT-MAP.md e docs/produtos/grillflow/grillflow-oferta-atual.md.
 // Preços e lacunas podem envelhecer: o texto manda o Jarvis tratá-los como "a confirmar" quando decisivos.
 export const ECOSYSTEM_PORTFOLIO_SOURCE = 'triforce:portfolio_ecossistema';
 

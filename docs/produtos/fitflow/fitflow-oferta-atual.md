@@ -127,4 +127,4 @@ Salvaguardas: janela de 24h, limites próprios (100 envios/dia/CT, 12/hora por c
 - Planos/limites: `servidor/src/routes/fitflow_routes.js` (`PLATFORM_PLAN_LIMITS`, `platformSubscription:getMyPlan`).
 - Add-ons: `frontend/lib/fitflow/features/admin/widgets/{event,sponsor,store}_addon_upgrade_sheet.dart`.
 - Comunicação: `servidor/src/communications/fitflow-*.js`, `.agents/memory/communications-ai.md`.
-- Dados/mentoria: `.agents/memory/triforce-business.md`, `docs/fitflow-infrastructure-data.md`.
+- Dados/mentoria: `.agents/memory/triforce-business.md`, `docs/produtos/fitflow/fitflow-infrastructure-data.md`.

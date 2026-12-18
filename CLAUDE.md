@@ -22,7 +22,7 @@ Prioridade do projeto: receita e velocidade de entrega acima de perfeição (ver
 | `scripts/ci/` | Automação do CI: `products.json` (flavors, logos, projetos Vercel), `affected.mjs` (seleciona produtos afetados), testes em `scripts/ci/tests/`. |
 | `scripts/lib/` | Helpers bash do CLI/fluxo `fgaos` (`config.sh` mapeia app → entrypoint/flavor/projeto Vercel; estado local em `~/.config/fgaos`), APKs e Velopack. |
 | `scripts/ai-team/` | CLI A360 (`a360.cmd` na raiz: `status`, `travas`, `vamos`…). Ver `docs/A360-FABRICA.md`. |
-| `docs/` | Docs de negócio e operação. Leia `docs/MONOREPO.md` (CI/deploy) e `docs/PRODUCT-MAP.md` (produtos, rotas). |
+| `docs/` | Docs de negócio e operação, organizados em `produtos/<produto>/`, `operacao/`, `manuais/`. Leia `docs/MONOREPO.md` (CI/deploy), `docs/PRODUCT-MAP.md` (produtos, rotas) e `docs/README.md` (índice). |
 | `infra/` | Configs Firebase / Google Services e vínculos Vercel por produto (`infra/vercel/<produto>/`). |
 | `.agents/` | Memória e regras próprias dos agentes (ver "Regras dos agentes" abaixo). |
 
@@ -73,6 +73,7 @@ Tudo é publicado por GitHub Actions ao fazer push em `main`. PRs só validam e 
 
 **Backend**
 - Entrada em `servidor/src/server.js`. Rotas por produto em `servidor/src/routes/` (`barber_routes.js`, `tracker_routes.js`, `fitflow_routes.js`, `grill_routes.js`, `autoflow_routes.js`, `billing_routes.js`, `alinhamento_*`, `cerebro_*`…).
+- `routes/fitflow_routes.js` só compõe `fitflowQueries`/`fitflowMutations`/`fitflowActions` a partir de `routes/fitflow/<domínio>.js` (events, members, payments, store, auth, organizations, catalog, notifications, actions). Helpers compartilhados em `routes/fitflow/helpers.js`; migrações de schema de carga em `routes/fitflow/schema_bootstrap.js`. Handler novo vai no arquivo do domínio, nunca em `fitflow_routes.js`.
 - `convex_emu.js` emula o estilo Convex (`query`/`mutation`/`action` por `path`) sobre PostgreSQL + JWT. Registre novos handlers nos mapas do produto (ex.: `fitflowQueries`/`fitflowMutations`), não em cadeias de `if/else`.
 - O app chamador vem no header `X-App-Flavor` (`flowos | tracker | barber | grillflow | fitflow | autoflow`…). `flowos` ignora o escopo de admin, `tracker` filtra pelo JWT do cliente, os demais validam por organização (multi-tenant).
 - Um pool de conexão por produto: `db.js` (global: `auth_users`, tabelas `gt_*`), `db_barber.js`, `db_fitflow.js`, `db_grill.js`, `db_auto.js`, `db_alinhamento.js`, `db_financeiro.js`, `db_cerebro.js`. O pool global não tem `organizations`: não misture pools.

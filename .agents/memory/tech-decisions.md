@@ -346,7 +346,7 @@ updated: 2026-09-07
 - Integração: texto do nó, bullets, rótulo de conexão, quadros/temas, renomear mapa e título na criação via TRI. pt-BR; resultados cumulativos substituem a fala da sessão preservando o texto na posição do cursor (não apaga seleção).
 - Uma sessão compartilhada por app; cancela ao editar manualmente, remover/fechar campo ou pausar/ocultar app. Geração ignora callbacks atrasados inclusive permissão pendente. Serviço aguarda done (não notListening) e até 2s de resultado final ao parar; sem reinício automático.
 - Android RECORD_AUDIO + RecognitionService no manifest, Bluetooth desabilitado no driver. iOS exige NSMicrophoneUsageDescription e NSSpeechRecognitionUsageDescription. Nativos além Android/iOS não iniciam plugin nesta entrega. Web depende de navegador/HTTPS. Reiniciar/buildar app após adicionar plugin; iOS real precisa validação em ambiente Apple.
-- Sete testes sintéticos de preservação, parciais, exclusividade, erros, cancelamento e ciclo de vida. Guia docs/mindmap-dictation.md. Não alegar teste de áudio em celular físico sem fazê-lo.
+- Sete testes sintéticos de preservação, parciais, exclusividade, erros, cancelamento e ciclo de vida. Guia docs/produtos/triforce/mindmap-dictation.md. Não alegar teste de áudio em celular físico sem fazê-lo.
 
 
 - Complemento do ditado: nove testes passaram, incluindo dois do driver para notListening sem done e cancelamento do timer entre sessões. A API moderna usa SpeechListenOptions (sem parâmetros legados). Primeiras compilações web e APK Android debug passaram; compilação final inclui a espera de término com fallback de 2s. iOS físico permanece sem validação neste Windows.

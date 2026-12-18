@@ -2216,14 +2216,25 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                       builder: (context) {
                                         final currentPath = alnCurrentUri(context).path;
                                         final isClientes = currentPath.startsWith('/alinhamento/operacao/clientes') ||
-                                            currentPath.startsWith('/alinhamento/operacao/leads') ||
-                                            currentPath.startsWith('/alinhamento/operacao/infra-ia/imobgrowth/clientes') ||
-                                            (currentPath == '/alinhamento/business' && alnCurrentUri(context).queryParameters['aba'] == '12');
+                                            currentPath.startsWith('/alinhamento/operacao/infra-ia/imobgrowth/clientes');
                                         return _AlnSubNavItem(
-                                          label: 'Clientes & Leads',
+                                          label: 'Clientes',
                                           icon: Icons.people_alt_rounded,
                                           isSelected: isClientes,
                                           onTap: () => context.go('/alinhamento/operacao/clientes'),
+                                        );
+                                      },
+                                    ),
+                                    Builder(
+                                      builder: (context) {
+                                        final currentPath = alnCurrentUri(context).path;
+                                        final isLeads = currentPath.startsWith('/alinhamento/operacao/leads') ||
+                                            (currentPath == '/alinhamento/business' && alnCurrentUri(context).queryParameters['aba'] == '12');
+                                        return _AlnSubNavItem(
+                                          label: 'Leads & Diagnósticos',
+                                          icon: Icons.person_pin_circle_rounded,
+                                          isSelected: isLeads,
+                                          onTap: () => context.go('/alinhamento/operacao/leads'),
                                         );
                                       },
                                     ),

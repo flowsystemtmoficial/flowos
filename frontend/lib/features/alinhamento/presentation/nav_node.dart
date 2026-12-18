@@ -498,14 +498,20 @@ List<NavSecao> triforceNavSecoes({
         ),
         NavNode(
           id: 'op-clientes',
-          label: 'Clientes & Leads',
+          label: 'Clientes',
           icon: Icons.people_alt_rounded,
           rota: '$opBase/clientes',
           match: _qualquer([
             _prefixo('$opBase/clientes'),
-            _prefixo('$opBase/leads'),
             _prefixo('$infraBase/clientes'),
           ]),
+        ),
+        NavNode(
+          id: 'op-leads',
+          label: 'Leads & Diagnósticos',
+          icon: Icons.person_pin_circle_rounded,
+          rota: '$opBase/leads',
+          match: _prefixo('$opBase/leads'),
         ),
         NavNode(
           id: 'op-conexao',

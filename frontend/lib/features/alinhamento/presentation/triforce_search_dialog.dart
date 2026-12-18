@@ -1101,8 +1101,8 @@ const triforceScreens = <TriforceScreenItem>[
     description: 'Mapeamento de nichos e oportunidades de mercado',
   ),
   TriforceScreenItem(
-    title: 'Clientes & Leads · Leads & Diagnósticos',
-    route: '/alinhamento/operacao/clientes?aba=leads',
+    title: 'Operação · Leads & Diagnósticos',
+    route: '/alinhamento/operacao/leads',
     category: 'Operação',
     icon: Icons.person_pin_circle_rounded,
     color: Color(0xFF00E5FF),

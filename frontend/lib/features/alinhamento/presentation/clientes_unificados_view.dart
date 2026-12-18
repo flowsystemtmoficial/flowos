@@ -161,12 +161,11 @@ class _Cliente {
 /// com KPIs consolidados, distribuição de receita e saúde, busca, filtros e ações por cliente.
 class ClientesUnificadosView extends ConsumerStatefulWidget {
   /// Abre a aba Usuários da infra, já filtrada pelo cliente (slug).
-  final void Function(String infra, String orgSlug) onOpenUsers;
 
   /// Abre o detalhe (Gerenciar) de um cliente ImobGrowth.
   final void Function(String tenantId) onManageImob;
 
-  const ClientesUnificadosView({super.key, required this.onOpenUsers, required this.onManageImob});
+  const ClientesUnificadosView({super.key, required this.onManageImob});
 
   @override
   ConsumerState<ClientesUnificadosView> createState() => _ClientesUnificadosViewState();
@@ -252,15 +251,6 @@ class _ClientesUnificadosViewState extends ConsumerState<ClientesUnificadosView>
     ];
     final lista = _aplicar(todos);
 
-    final pagantes = todos.where((c) => c.paga).toList();
-    final mrr = pagantes.fold<double>(0, (s, c) => s + c.mensal);
-    final mrrImob = pagantes.where((c) => c.isImob).fold<double>(0, (s, c) => s + c.mensal);
-    final mrrGrill = mrr - mrrImob;
-    final ativos = todos.where((c) => c.ativo).length;
-    final atrasados = todos.where((c) => c.atrasado).toList();
-    final valorAtrasado = atrasados.fold<double>(0, (s, c) => s + (c.tenant?.monthlyFee ?? c.restaurante?.monthlyFee ?? 0));
-    int saude(String s) => todos.where((c) => c.saude == s).length;
-    final risco = saude('vermelho');
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -272,62 +262,6 @@ class _ClientesUnificadosViewState extends ConsumerState<ClientesUnificadosView>
             if (imob.hasError) _Aviso('${infraDisplayName(ref, InfraWorkspaceConfig.imobgrowth)}: não foi possível carregar os clientes (${imob.error}).'),
             if (grill.hasError)
               _Aviso('${infraDisplayName(ref, InfraWorkspaceConfig.growthRestaurante)}: não foi possível carregar os restaurantes. Só o administrador da plataforma tem acesso.'),
-            Wrap(spacing: 10, runSpacing: 10, children: [
-              _Kpi(icon: Icons.payments_rounded, valor: _brl(mrr), rotulo: 'MRR total (${pagantes.length} pagantes)', cor: _kVerde),
-              _Kpi(
-                icon: Icons.sell_rounded,
-                valor: pagantes.isEmpty ? '—' : _brl(mrr / pagantes.length),
-                rotulo: 'Ticket médio',
-              ),
-              _Kpi(icon: Icons.verified_user_rounded, valor: '$ativos', rotulo: 'Clientes ativos (de ${todos.length})'),
-              _Kpi(
-                icon: Icons.warning_amber_rounded,
-                valor: '${atrasados.length}',
-                rotulo: 'Atrasados (${_brl(valorAtrasado)})',
-                cor: atrasados.isEmpty ? null : _kVermelho,
-              ),
-              _Kpi(
-                icon: Icons.monitor_heart_rounded,
-                valor: '$risco',
-                rotulo: 'Em risco',
-                cor: risco == 0 ? null : _kAmarelo,
-              ),
-            ]),
-            const SizedBox(height: 14),
-            LayoutBuilder(builder: (context, c) {
-              final largo = c.maxWidth > 760;
-              final receita = _Painel(
-                titulo: 'Receita recorrente por infra',
-                child: _StackBar(
-                  vazio: 'Sem receita recorrente ainda.',
-                  fatias: [
-                    (infraDisplayName(ref, InfraWorkspaceConfig.imobgrowth), mrrImob, kImobCor, _brl(mrrImob)),
-                    (infraDisplayName(ref, InfraWorkspaceConfig.growthRestaurante), mrrGrill, kGrillCor, _brl(mrrGrill)),
-                  ],
-                ),
-              );
-              final carteira = _Painel(
-                titulo: 'Saúde da carteira',
-                child: _StackBar(
-                  vazio: 'Nenhum cliente ainda.',
-                  fatias: [
-                    ('Saudável', saude('verde').toDouble(), _kVerde, '${saude('verde')}'),
-                    ('Atenção', saude('amarelo').toDouble(), _kAmarelo, '${saude('amarelo')}'),
-                    ('Em risco', saude('vermelho').toDouble(), _kVermelho, '${saude('vermelho')}'),
-                    ('Em teste', saude('teste').toDouble(), const Color(0xFFFBBF24), '${saude('teste')}'),
-                    ('Inativo', saude('inativo').toDouble(), _kCinza, '${saude('inativo')}'),
-                  ],
-                ),
-              );
-              return largo
-                  ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Expanded(child: receita),
-                      const SizedBox(width: 10),
-                      Expanded(child: carteira),
-                    ])
-                  : Column(children: [receita, const SizedBox(height: 10), carteira]);
-            }),
-            const SizedBox(height: 16),
             Row(children: [
               Expanded(
                 child: TextField(
@@ -374,7 +308,6 @@ class _ClientesUnificadosViewState extends ConsumerState<ClientesUnificadosView>
             for (final c in lista)
               _ClienteCard(
                 cliente: c,
-                onUsuarios: () => widget.onOpenUsers(c.infra, c.slug),
                 onGerenciar: c.isImob ? () => widget.onManageImob(c.tenant!.id) : null,
                 onAlternar: c.isImob ? () => _alternarImob(c.tenant!) : null,
               ),
@@ -406,92 +339,6 @@ class _Aviso extends StatelessWidget {
       );
 }
 
-class _Kpi extends StatelessWidget {
-  final IconData icon;
-  final String valor;
-  final String rotulo;
-  final Color? cor;
-  const _Kpi({required this.icon, required this.valor, required this.rotulo, this.cor});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: 200,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: kAlnSurface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: kAlnBorder),
-        ),
-        child: Row(children: [
-          Icon(icon, color: cor ?? kImobCor, size: 22),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(valor, style: alnText(20, weight: FontWeight.w800, color: cor ?? Colors.white)),
-              Text(rotulo, style: alnText(11.5, color: kAlnTextSec)),
-            ]),
-          ),
-        ]),
-      );
-}
-
-class _Painel extends StatelessWidget {
-  final String titulo;
-  final Widget child;
-  const _Painel({required this.titulo, required this.child});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: kAlnSurface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: kAlnBorder),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(titulo, style: alnText(12.5, weight: FontWeight.w800, color: kAlnTextSec)),
-          const SizedBox(height: 10),
-          child,
-        ]),
-      );
-}
-
-/// Barra empilhada proporcional + legenda: (rótulo, valor, cor, texto exibido).
-class _StackBar extends StatelessWidget {
-  final List<(String, double, Color, String)> fatias;
-  final String vazio;
-  const _StackBar({required this.fatias, required this.vazio});
-
-  @override
-  Widget build(BuildContext context) {
-    final total = fatias.fold<double>(0, (s, f) => s + f.$2);
-    if (total <= 0) return Text(vazio, style: alnText(12.5, color: kAlnTextSec));
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(6),
-        child: SizedBox(
-          height: 12,
-          child: Row(children: [
-            for (final f in fatias)
-              if (f.$2 > 0) Expanded(flex: (f.$2 / total * 1000).round().clamp(1, 1000), child: Container(color: f.$3)),
-          ]),
-        ),
-      ),
-      const SizedBox(height: 10),
-      Wrap(spacing: 16, runSpacing: 6, children: [
-        for (final f in fatias)
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 9, height: 9, decoration: BoxDecoration(color: f.$3, shape: BoxShape.circle)),
-            const SizedBox(width: 6),
-            Text('${f.$1}  ', style: alnText(12, color: kAlnTextSec)),
-            Text(f.$4, style: alnText(12, weight: FontWeight.w800)),
-          ]),
-      ]),
-    ]);
-  }
-}
-
 class _Chip extends StatelessWidget {
   final String texto;
   final Color cor;
@@ -511,10 +358,9 @@ class _Chip extends StatelessWidget {
 
 class _ClienteCard extends StatelessWidget {
   final _Cliente cliente;
-  final VoidCallback onUsuarios;
   final VoidCallback? onGerenciar;
   final VoidCallback? onAlternar;
-  const _ClienteCard({required this.cliente, required this.onUsuarios, this.onGerenciar, this.onAlternar});
+  const _ClienteCard({required this.cliente, this.onGerenciar, this.onAlternar});
 
   @override
   Widget build(BuildContext context) {
@@ -585,7 +431,6 @@ class _ClienteCard extends StatelessWidget {
                 ]),
                 const SizedBox(height: 10),
                 Wrap(spacing: 8, runSpacing: 8, children: [
-                  _Acao(icone: Icons.people_outline_rounded, rotulo: 'Usuários', cor: infraCor, onTap: onUsuarios),
                   if (onGerenciar != null)
                     _Acao(icone: Icons.edit_rounded, rotulo: 'Gerenciar', cor: infraCor, onTap: onGerenciar!),
                   if (site != null) ...[

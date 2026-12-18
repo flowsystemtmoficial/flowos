@@ -121,7 +121,7 @@ export function registerFitflowTools(mcp, { execAsync, fitflowPool }) {
     'fitflow_run_admin_script',
     'Executa um script Node da whitelist em scripts/admin (sem shell livre).',
     {
-      script: z.string().describe('Nome do arquivo, ex: patch_member_username.cjs'),
+      script: z.string().describe('Nome do arquivo, ex: migrate_imeis_to_traccar.js'),
       confirm: z.boolean().optional().describe('Deve ser true para executar'),
     },
     async ({ script, confirm }) => {

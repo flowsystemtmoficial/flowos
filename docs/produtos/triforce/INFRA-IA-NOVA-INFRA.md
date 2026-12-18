@@ -47,5 +47,5 @@ cd ../servidor; npm test
 - **Banco de Módulos é global**, compartilhado por todas as infras.
 - Versões, Logs de Erros e Sites dependem de um app; ficam de fora até existir.
 - Algumas cores internas das telas de nicho ainda usam o azul do ImobGrowth.
-- O primeiro acesso a Mercado cria infra e mercado no banco do dono logado: teste com banco local isolado, nunca na VPS (ver `docs/GROWTH-RESTAURANTE-ROTEIRO-TESTE.md`).
+- O primeiro acesso a Mercado cria infra e mercado no banco do dono logado: teste com banco local isolado, nunca na VPS (ver `docs/produtos/triforce/GROWTH-RESTAURANTE-ROTEIRO-TESTE.md`).
 - Se houver 3 ou mais infras, vale mover o `InfraSector` para o banco (JSON por infra), para criar infra sem deploy.

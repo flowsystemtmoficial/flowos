@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show Consumer;
 import 'package:flutter/material.dart' show Color, Widget;
 import 'package:go_router/go_router.dart';
 import '../../features/alinhamento/data/visao.dart' show TipoVisao;
+import '../../features/alinhamento/presentation/business_leads_screen.dart';
 import '../../features/alinhamento/presentation/investimentos_screen.dart';
 import '../../features/alinhamento/presentation/patrimonio_screen.dart';
 import '../../features/alinhamento/presentation/rendimentos_ativos_screen.dart';
@@ -1011,18 +1012,16 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/leads',
     name: 'alinhamento_operacao_leads',
-    redirect: (context, state) => '/alinhamento/operacao/clientes?aba=leads',
+    builder: (context, state) => const AlnScaffold(
+      navIndex: AlnBottomNav.operacao,
+      body: BusinessLeadsScreen(),
+    ),
   ),
   GoRoute(
     path: '/alinhamento/operacao/clientes',
     name: 'alinhamento_operacao_clientes',
     builder: (context, state) {
-      final q = state.uri.queryParameters;
-      return TriforceClientesLeadsScreen(
-        aba: switch (q['aba']) { 'leads' => 'leads', 'usuarios' => 'usuarios', _ => 'clientes' },
-        infra: q['infra'] ?? 'todas',
-        org: q['org'],
-      );
+      return TriforceClientesLeadsScreen(infra: state.uri.queryParameters['infra'] ?? 'todas');
     },
   ),
   GoRoute(
@@ -1481,9 +1480,7 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/plataformas/grillflow/usuarios',
     name: 'alinhamento_operacao_grillflow_usuarios',
-    // Usuários do GrillFlow agora são uma aba de Operação › Clientes & Leads.
-    redirect: (context, state) =>
-        clientesLeadsPath(aba: 'usuarios', infra: InfraWorkspaceConfig.growthRestaurante.key),
+    redirect: (context, state) => clientesLeadsPath(infra: InfraWorkspaceConfig.growthRestaurante.key),
   ),
   GoRoute(
     path: '/alinhamento/operacao/plataformas/autoflow/usuarios',
