@@ -9,6 +9,16 @@ import {
   collectTableItems,
   recordSaleAndCaixa,
 } from './grill_pdv_schema.js';
+import {
+  buildDeliverySearch,
+  canTransitionDeliveryStatus,
+  normalizeDeliveryCreate,
+  normalizeDeliveryScope,
+  normalizeDeliveryStatus,
+  normalizeDeliveryType,
+  saleModalityFor,
+  statusesForScope,
+} from '../grill/delivery_rules.js';
 
 function requireOrg(grillUser) {
   if (!grillUser?.orgSlug) throw new Error('Não autenticado ou organização não associada.');
@@ -54,6 +64,30 @@ export const grillPdvQueries = {
     const { rows } = await grillPool.query(
       'SELECT * FROM grill_customers WHERE organization_slug = $1 AND active = true ORDER BY name',
       [orgSlug]
+    );
+    return rows.map(toConvex);
+  },
+
+  // Busca rápida do balcão: telefone (só dígitos, com ou sem DDD) ou nome. Até 10 resultados.
+  'grill:customers:search': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    await ensureGrillPdvSchema();
+    const search = buildDeliverySearch(args?.query);
+    if (!search) return [];
+
+    const params = [orgSlug, search.text];
+    let phoneClause = '';
+    if (search.digits) {
+      params.push(search.digits);
+      phoneClause = ` OR regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE $${params.length}`;
+    }
+    const { rows } = await grillPool.query(
+      `SELECT * FROM grill_customers
+       WHERE organization_slug = $1 AND active = true
+         AND (name ILIKE $2 OR phone ILIKE $2${phoneClause})
+       ORDER BY name LIMIT 10`,
+      params
     );
     return rows.map(toConvex);
   },
@@ -111,14 +145,48 @@ export const grillPdvQueries = {
     return rows.map(toConvex);
   },
 
-  'grill:delivery:list': async (req) => {
+  // args opcionais: { scope: 'ativos'|'entregues'|'cancelados', type, search }.
+  // Sem args = só pedidos ativos (contrato do app Flutter e do snapshot de sync).
+  'grill:delivery:list': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
     await ensureGrillPdvSchema();
+
+    const scope = normalizeDeliveryScope(args?.scope);
+    const params = [orgSlug, statusesForScope(scope)];
+    let where = 'organization_slug = $1 AND status = ANY($2::text[])';
+
+    if (scope !== 'ativos') {
+      // Entregues e cancelados só do dia: o quadro não deve crescer sem limite.
+      where += ` AND COALESCE(updated_at, created_at) >= date_trunc('day', NOW())`;
+    }
+    if (args?.type) {
+      params.push(normalizeDeliveryType(args.type));
+      where += ` AND order_type = $${params.length}`;
+    }
+    const search = buildDeliverySearch(args?.search);
+    if (search) {
+      params.push(search.text);
+      const textIdx = params.length;
+      const parts = [
+        `customer_name ILIKE $${textIdx}`,
+        `address ILIKE $${textIdx}`,
+        `customer_phone ILIKE $${textIdx}`,
+      ];
+      if (search.digits) {
+        params.push(search.digits);
+        parts.push(`regexp_replace(COALESCE(customer_phone, ''), '\\D', '', 'g') LIKE $${params.length}`);
+      }
+      if (search.number != null) {
+        params.push(search.number);
+        parts.push(`order_number = $${params.length}`);
+      }
+      where += ` AND (${parts.join(' OR ')})`;
+    }
+
     const { rows } = await grillPool.query(
-      `SELECT * FROM grill_delivery_orders WHERE organization_slug = $1
-       AND status NOT IN ('entregue','cancelado') ORDER BY created_at DESC`,
-      [orgSlug]
+      `SELECT * FROM grill_delivery_orders WHERE ${where} ORDER BY created_at DESC LIMIT 300`,
+      params
     );
     return rows.map((r) => ({
       ...toConvex(r),
@@ -684,40 +752,62 @@ export const grillPdvMutations = {
     const orgSlug = requireOrg(grillUser);
     await ensureGrillPdvSchema();
     await requireOpenCaixa(orgSlug);
-    const {
-      customerId, customerName, customerPhone, address, items,
-      deliveryFee, driverName, notes,
-    } = args;
-    const subtotal = (items || []).reduce((s, i) => s + (i.preco * i.qtd), 0);
-    const fee = Number(deliveryFee) || 0;
-    const total = subtotal + fee;
+    const order = normalizeDeliveryCreate(args);
 
-    const res = await grillPool.query(
-      `INSERT INTO grill_delivery_orders (
-        organization_slug, customer_id, customer_name, customer_phone, address,
-        items, delivery_fee, subtotal, total, driver_name, notes, status
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'preparando') RETURNING id`,
-      [
-        orgSlug, customerId || null, customerName, customerPhone || null, address,
-        JSON.stringify(items), fee, subtotal, total, driverName || null, notes || null,
-      ]
-    );
-    return res.rows[0].id;
+    // order_number é sequencial por organização. Duas criações simultâneas podem calcular o mesmo
+    // número: o índice único recusa a segunda (23505) e ela tenta de novo com o próximo.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        const res = await grillPool.query(
+          `INSERT INTO grill_delivery_orders (
+            organization_slug, customer_id, customer_name, customer_phone, address,
+            items, delivery_fee, subtotal, total, driver_name, notes, status,
+            order_type, comanda_id, order_number
+          ) VALUES (
+            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'preparando',$12,$13,
+            (SELECT COALESCE(MAX(order_number), 0) + 1 FROM grill_delivery_orders WHERE organization_slug = $1)
+          ) RETURNING id, order_number`,
+          [
+            orgSlug, order.customerId, order.customerName, order.customerPhone, order.address,
+            JSON.stringify(order.items), order.deliveryFee, order.subtotal, order.total,
+            order.driverName, order.notes, order.orderType, order.comandaId,
+          ]
+        );
+        return res.rows[0].id;
+      } catch (err) {
+        if (err?.code !== '23505' || attempt === 3) throw err;
+      }
+    }
+    return null;
   },
 
   'grill:delivery:updateStatus': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
-    const { orderId, status, paymentMethodId, paymentMethodName, paymentType } = args;
+    // `id` é aceito como alias: o PDV desktop antigo mandava { id, status } e a mudança era ignorada.
+    const orderId = args.orderId ?? args.id;
+    const { paymentMethodId, paymentMethodName, paymentType } = args;
+    const status = normalizeDeliveryStatus(args.status);
+    const driverName = typeof args.driverName === 'string' && args.driverName.trim()
+      ? args.driverName.trim()
+      : null;
+    if (!orderId) throw new Error('Informe o pedido');
+
+    const currentRes = await grillPool.query(
+      'SELECT * FROM grill_delivery_orders WHERE id = $1 AND organization_slug = $2',
+      [orderId, orgSlug]
+    );
+    if (currentRes.rows.length === 0) throw new Error('Pedido não encontrado');
+    const order = currentRes.rows[0];
+
+    if (!canTransitionDeliveryStatus(order.status, status)) {
+      throw new Error(`Pedido já está ${order.status} e não pode mudar para ${status}`);
+    }
+    // Reenvio da mesma mudança (fila offline reprocessada): não repete a venda nem o caixa.
+    if (order.status === status) return status === 'entregue' ? { saleId: order.sale_id } : true;
 
     if (status === 'entregue') {
       await requireOpenCaixa(orgSlug);
-      const orderRes = await grillPool.query(
-        'SELECT * FROM grill_delivery_orders WHERE id = $1 AND organization_slug = $2',
-        [orderId, orgSlug]
-      );
-      if (orderRes.rows.length === 0) throw new Error('Pedido não encontrado');
-      const order = orderRes.rows[0];
       const parsed = typeof order.items === 'string' ? JSON.parse(order.items) : order.items;
       const items = (parsed || []).map((item) => ({
         menuItemId: item.id || null,
@@ -730,7 +820,7 @@ export const grillPdvMutations = {
 
       const saleId = await recordSaleAndCaixa({
         orgSlug,
-        modality: 'delivery',
+        modality: saleModalityFor(order.order_type),
         referenceId: orderId,
         customerId: order.customer_id,
         items,
@@ -746,15 +836,20 @@ export const grillPdvMutations = {
       });
 
       await grillPool.query(
-        'UPDATE grill_delivery_orders SET status = $1, sale_id = $2, updated_at = NOW() WHERE id = $3',
-        [status, saleId, orderId]
+        `UPDATE grill_delivery_orders
+         SET status = $1, sale_id = $2, payment_method_name = $3,
+             driver_name = COALESCE($4, driver_name), updated_at = NOW()
+         WHERE id = $5`,
+        [status, saleId, paymentMethodName || null, driverName, orderId]
       );
       return { saleId };
     }
 
     await grillPool.query(
-      'UPDATE grill_delivery_orders SET status = $1, updated_at = NOW() WHERE id = $2 AND organization_slug = $3',
-      [status, orderId, orgSlug]
+      `UPDATE grill_delivery_orders
+       SET status = $1, driver_name = COALESCE($2, driver_name), updated_at = NOW()
+       WHERE id = $3 AND organization_slug = $4`,
+      [status, driverName, orderId, orgSlug]
     );
     return true;
   },

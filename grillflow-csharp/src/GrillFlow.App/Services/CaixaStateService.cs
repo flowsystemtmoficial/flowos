@@ -1,0 +1,99 @@
+using System.Windows;
+using GrillFlow.App.ViewModels;
+using GrillFlow.Core.Models;
+using GrillFlow.Core.Services;
+using GrillFlow.Offline;
+
+namespace GrillFlow.App.Services;
+
+/// <summary>
+/// Estado do caixa compartilhado entre o header e a tela Caixa (que é recriada a cada navegação).
+/// </summary>
+public sealed class CaixaStateService
+{
+    private static readonly System.Globalization.CultureInfo Pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private readonly GrillApiService _api;
+    private readonly SyncEngineAdapter _sync;
+
+    public CaixaStateService(GrillApiService api, SyncEngineAdapter sync)
+    {
+        _api = api;
+        _sync = sync;
+    }
+
+    public CaixaSession? Current { get; private set; }
+
+    /// <summary>False até o primeiro carregamento: evita avisar "caixa fechado" antes de saber.</summary>
+    public bool IsLoaded { get; private set; }
+
+    public bool IsOpen => Current?.IsOpen == true;
+
+    public string BalanceText => (Current?.CurrentBalance ?? 0m).ToString("C", Pt);
+
+    public event Action? Changed;
+
+    public void Publish(CaixaSession? session)
+    {
+        Current = session;
+        IsLoaded = true;
+        RaiseChanged();
+    }
+
+    public void Reset()
+    {
+        Current = null;
+        IsLoaded = false;
+        RaiseChanged();
+    }
+
+    public async Task RefreshAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            Publish(await _api.GetCaixaAsync(ct));
+        }
+        catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+        {
+            Publish(_sync.GetCachedCaixa());
+        }
+    }
+
+    /// <summary>Abre o caixa (ou enfileira offline) e devolve a mensagem a exibir, se houver.</summary>
+    public async Task<string?> OpenAsync(decimal openingBalance, CancellationToken ct = default)
+    {
+        var result = await _sync.MutateAsync(
+            "grill:abrirCaixa",
+            new { openingBalance, initialBalance = openingBalance },
+            c => _api.AbrirCaixaAsync(openingBalance, ct: c),
+            ct);
+
+        if (result.QueuedOffline)
+        {
+            Publish(new CaixaSession
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Status = "aberto",
+                OpeningBalance = openingBalance,
+                CurrentBalance = openingBalance,
+                OpenedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            });
+            return result.Message;
+        }
+
+        await RefreshAsync(ct);
+        return null;
+    }
+
+    private void RaiseChanged()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher != null && !dispatcher.CheckAccess())
+        {
+            dispatcher.Invoke(() => Changed?.Invoke());
+            return;
+        }
+
+        Changed?.Invoke();
+    }
+}

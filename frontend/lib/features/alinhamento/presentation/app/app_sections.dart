@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flow_os/features/grillflow/data/grill_app_insights.dart';
@@ -776,6 +778,8 @@ class AppBrandCard extends StatelessWidget {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 8),
+                        _SiteLinkRow('https://${o.slug}.fgaos.com.br'),
                       ],
                     ),
                   ),
@@ -783,7 +787,7 @@ class AppBrandCard extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Instalações por aparelho ainda não são medidas para o GrillFlow; a versão mostrada é a configurada na marca de cada restaurante.',
+                    'O endereço web de cada restaurante é <slug>.fgaos.com.br. Instalações por aparelho ainda não são medidas para o GrillFlow; a versão mostrada é a configurada na marca de cada restaurante.',
                     style: alnText(11, color: kAlnTextSec),
                   ),
                 ),
@@ -791,6 +795,46 @@ class AppBrandCard extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Endereço web do restaurante (`<slug>.fgaos.com.br`) com copiar e abrir.
+class _SiteLinkRow extends StatelessWidget {
+  final String url;
+  const _SiteLinkRow(this.url);
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const Icon(Icons.language_rounded, size: 15, color: kAlnTextSec),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Text(
+          url,
+          style: alnText(12, color: kPdvBlue),
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      IconButton(
+        tooltip: 'Copiar link',
+        visualDensity: VisualDensity.compact,
+        icon: const Icon(Icons.copy_rounded, size: 16, color: kAlnTextSec),
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: url));
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Link copiado')),
+            );
+          }
+        },
+      ),
+      IconButton(
+        tooltip: 'Abrir',
+        visualDensity: VisualDensity.compact,
+        icon: const Icon(Icons.open_in_new_rounded, size: 16, color: kAlnTextSec),
+        onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+      ),
+    ],
+  );
 }
 
 class _Swatch extends StatelessWidget {

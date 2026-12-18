@@ -154,6 +154,15 @@ export async function ensureGrillPdvSchema() {
       created_at TIMESTAMP DEFAULT NOW(),
       updated_at TIMESTAMP DEFAULT NOW()
     )`,
+    // Quadro de pedidos (delivery / balcão / ficha). Só adiciona colunas: código antigo continua funcionando.
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS order_type VARCHAR(20) NOT NULL DEFAULT 'delivery'`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS comanda_id UUID`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS order_number INTEGER`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS payment_method_name VARCHAR(100)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_delivery_org_number
+       ON grill_delivery_orders(organization_slug, order_number)`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_delivery_org_status
+       ON grill_delivery_orders(organization_slug, status, created_at)`,
     `CREATE TABLE IF NOT EXISTS grill_delivery_integrations (
       id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
       organization_slug VARCHAR(100) NOT NULL,

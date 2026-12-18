@@ -19,6 +19,9 @@ public sealed class PrintAgentService
         _branding = branding;
     }
 
+    /// <summary>Disparado quando um job de impressão falha (mensagem do erro) — alimenta o sino do header.</summary>
+    public event Action<string>? JobFailed;
+
     public void Start()
     {
         if (_timer != null) return;
@@ -73,6 +76,7 @@ public sealed class PrintAgentService
         }
         catch (Exception ex)
         {
+            JobFailed?.Invoke(ex.Message);
             try
             {
                 await _api.AckPrintJobAsync(job.Id, printed: false, error: ex.Message);

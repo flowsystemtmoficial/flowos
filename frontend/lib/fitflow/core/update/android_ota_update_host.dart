@@ -19,8 +19,48 @@ class AndroidOtaUpdateHost extends ConsumerStatefulWidget {
       _AndroidOtaUpdateHostState();
 }
 
-class _AndroidOtaUpdateHostState extends ConsumerState<AndroidOtaUpdateHost> {
+class _AndroidOtaUpdateHostState extends ConsumerState<AndroidOtaUpdateHost>
+    with WidgetsBindingObserver {
   bool _scheduled = false;
+  bool _checking = false;
+  DateTime _lastCheck = DateTime.fromMillisecondsSinceEpoch(0);
+  static const _recheckEvery = Duration(minutes: 10);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Ao voltar para o app, rechecar o feed (com intervalo mínimo e sem
+  /// abrir um segundo diálogo enquanto outro check/diálogo está ativo).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_scheduled || _checking) return;
+    if (DateTime.now().difference(_lastCheck) < _recheckEvery) return;
+    _runCheck();
+  }
+
+  Future<void> _runCheck() async {
+    if (!mounted || _checking) return;
+    _checking = true;
+    _lastCheck = DateTime.now();
+    try {
+      await AndroidOtaUpdateDialog.showIfAvailable(context);
+    } catch (e, st) {
+      // ignore: avoid_print
+      print('[AndroidOta] check falhou: $e\n$st');
+    } finally {
+      _checking = false;
+      _lastCheck = DateTime.now();
+    }
+  }
 
   void _scheduleCheck() {
     if (_scheduled) return;
@@ -36,15 +76,7 @@ class _AndroidOtaUpdateHostState extends ConsumerState<AndroidOtaUpdateHost> {
     if (!enabled) return;
     _scheduled = true;
     Future<void>.delayed(const Duration(seconds: 4), () async {
-      if (!mounted) return;
-      // ignore: avoid_print
-      print('[AndroidOta] checando update…');
-      try {
-        await AndroidOtaUpdateDialog.showIfAvailable(context);
-      } catch (e, st) {
-        // ignore: avoid_print
-        print('[AndroidOta] check falhou: $e\n$st');
-      }
+      await _runCheck();
     });
   }
 

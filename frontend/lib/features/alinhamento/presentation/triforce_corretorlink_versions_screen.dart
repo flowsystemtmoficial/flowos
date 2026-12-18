@@ -8,7 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/network/convex_client.dart';
-import '../../imobgrowth/data/imobgrowth_repository.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 
@@ -21,6 +20,8 @@ class TriforceCorretorLinkVersionsScreen extends ConsumerStatefulWidget {
     this.flavorMatch = 'corretor',
     this.embedded = false,
     this.onSnapshot,
+    this.tenantsLoader,
+    this.defaultForce = false,
   });
 
   /// Sem scaffold/scroll próprios: usado como seção dentro de outra página.
@@ -33,7 +34,14 @@ class TriforceCorretorLinkVersionsScreen extends ConsumerStatefulWidget {
     Map<String, int> installs,
   )? onSnapshot;
 
-  /// Slug OTA / workflow do app (corretorlink ou imobgrowth).
+  /// Quando informado, o diálogo "Gerar APK" oferece escolher o cliente
+  /// (white-label) além do app padrão. Retorna pares (slug, nome).
+  final Future<List<({String slug, String name})>> Function()? tenantsLoader;
+
+  /// Valor inicial de "Atualização obrigatória" no diálogo.
+  final bool defaultForce;
+
+  /// Slug OTA / workflow do app (corretorlink, imobgrowth, grillflow).
   final String slug;
   final String title;
   final String pwaUrl;
@@ -251,15 +259,15 @@ class _TriforceCorretorLinkVersionsScreenState
     final versionNameCtrl = TextEditingController(text: currentName);
     final versionCodeCtrl = TextEditingController(text: '${currentCode + 1}');
     final notesCtrl = TextEditingController();
-    var force = false;
+    var force = widget.defaultForce;
     var sending = false;
 
     // ImobGrowth: permite gerar o APK de um cliente (white-label) além do app padrão.
-    final isImob = widget.slug == 'imobgrowth';
-    var tenants = <ImobTenant>[];
-    if (isImob) {
+    final isImob = widget.tenantsLoader != null;
+    var tenants = <({String slug, String name})>[];
+    if (widget.tenantsLoader != null) {
       try {
-        tenants = await ref.read(imobAdminTenantsProvider.future);
+        tenants = await widget.tenantsLoader!();
       } catch (_) {}
     }
     if (!mounted) return;
@@ -321,8 +329,9 @@ class _TriforceCorretorLinkVersionsScreenState
                           borderRadius: BorderRadius.circular(10)),
                     ),
                     items: [
-                      const DropdownMenuItem<String?>(
-                          value: null, child: Text('App padrão ImobGrowth')),
+                      DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('App padrão ${widget.title}')),
                       for (final t in tenants)
                         DropdownMenuItem<String?>(
                           value: t.slug,

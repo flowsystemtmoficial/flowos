@@ -6,6 +6,7 @@ import 'package:flow_os/features/grillflow/data/grill_app_insights.dart';
 import 'package:flow_os/features/grillflow/data/grill_pdv_telemetry.dart' show PdvHealth;
 import 'package:flow_os/features/grillflow/data/grill_restaurants.dart';
 import 'alinhamento_theme.dart';
+import 'triforce_corretorlink_versions_screen.dart';
 import 'aln_page_widgets.dart';
 import 'app/app_sections.dart';
 import 'infra_workspace_config.dart';
@@ -75,7 +76,7 @@ class InfraGrillAppScreen extends ConsumerWidget {
           onRefresh: () async => _refresh(ref),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-            children: _sections(context, cfg, op, errors, orgs),
+            children: _sections(context, ref, cfg, op, errors, orgs),
           ),
         ),
       ),
@@ -84,6 +85,7 @@ class InfraGrillAppScreen extends ConsumerWidget {
 
   List<Widget> _sections(
     BuildContext context,
+    WidgetRef ref,
     InfraWorkspaceConfig cfg,
     GrillOperation op,
     AsyncValue<List<AppErrorLog>> errors,
@@ -170,6 +172,25 @@ class InfraGrillAppScreen extends ConsumerWidget {
             AppErrorsChartCard(logs: logs),
             gap,
             AppErrorsListCard(logs: logs),
+          ],
+        ),
+      ),
+      gap,
+      PdvCard(
+        title: 'Versões & Distribuição',
+        subtitle:
+            'Gere o APK na nuvem. Os celulares instalados atualizam sozinhos (obrigatório).',
+        icon: Icons.system_update_rounded,
+        child: TriforceCorretorLinkVersionsScreen(
+          slug: 'grillflow',
+          title: 'GrillFlow',
+          pwaUrl: 'https://grillflow.fgaos.com.br',
+          flavorMatch: 'grillflow',
+          embedded: true,
+          defaultForce: true,
+          tenantsLoader: () async => [
+            for (final o in await ref.read(grillAppOrgsProvider.future))
+              (slug: o.slug, name: o.name),
           ],
         ),
       ),

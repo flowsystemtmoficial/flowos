@@ -37,6 +37,28 @@ public sealed partial class ShellViewModel : ViewModelBase
     [ObservableProperty]
     private bool passwordChangeRequired;
 
+    private readonly UiPreferencesService _prefs;
+
+    public HeaderViewModel Header { get; }
+
+    /// <summary>Menu lateral recolhido só para ícones (preferência salva neste PC).</summary>
+    [ObservableProperty]
+    private bool isSidebarCollapsed;
+
+    /// <summary>Header só aparece com operador logado e senha em dia.</summary>
+    public bool ShowHeader => IsLoggedIn && !PasswordChangeRequired;
+
+    partial void OnIsLoggedInChanged(bool value) => OnPropertyChanged(nameof(ShowHeader));
+
+    partial void OnPasswordChangeRequiredChanged(bool value) => OnPropertyChanged(nameof(ShowHeader));
+
+    [RelayCommand]
+    private void ToggleSidebar()
+    {
+        IsSidebarCollapsed = !IsSidebarCollapsed;
+        _prefs.SetSidebarCollapsed(IsSidebarCollapsed);
+    }
+
     public ObservableCollection<NavItem> PrimaryNav { get; } = new();
     public ObservableCollection<NavItem> SecondaryNav { get; } = new();
 
@@ -52,8 +74,13 @@ public sealed partial class ShellViewModel : ViewModelBase
         BrandingService branding,
         OrgSettingsService orgSettings,
         PrintAgentService printAgent,
+        HeaderViewModel header,
+        UiPreferencesService prefs,
         Func<string, object?> contentFactory)
     {
+        Header = header;
+        _prefs = prefs;
+        IsSidebarCollapsed = prefs.Preferences.SidebarCollapsed;
         _auth = auth;
         _nav = nav;
         _sync = sync;
@@ -70,6 +97,7 @@ public sealed partial class ShellViewModel : ViewModelBase
             CurrentContent = ContentFactory(key);
             RefreshHeader();
             RebuildNav();
+            Header.SetSession(ShowHeader);
             if (IsLoggedIn && !PasswordChangeRequired)
             {
                 _sync.StartBackgroundSync();
@@ -89,6 +117,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         RefreshHeader();
         RebuildNav();
         CurrentContent = ContentFactory(_nav.CurrentKey);
+        Header.SetSession(ShowHeader);
         if (IsLoggedIn && !PasswordChangeRequired)
         {
             _sync.StartBackgroundSync();
@@ -180,16 +209,8 @@ public sealed partial class ShellViewModel : ViewModelBase
                 PrimaryNav.Add(item);
         }
 
-        foreach (var item in new NavItem[]
-                 {
-                     new() { Key = "Settings", Label = "Configurações", Icon = "⚙", IsActive = CurrentModule == "Settings" },
-                 })
-        {
-            if (GrillAccess.CanAccessModule(role, item.Key))
-                SecondaryNav.Add(item);
-        }
-
-        HasSecondaryNav = SecondaryNav.Count > 0;
+        // Sem item de Configurações no menu lateral (acessível pelo menu do perfil).
+        HasSecondaryNav = false;
         RefreshSyncBadges();
     }
 

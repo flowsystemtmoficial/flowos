@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flow_os/features/grillflow/core/config/grill_runtime_bootstrap.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -78,13 +79,14 @@ class AuthService {
 
   /// Login com email e senha
   /// [flavor] é enviado no header X-App-Flavor para o backend validar o acesso.
-  Future<Map<String, dynamic>> login(String email, String password, {String? flavor}) async {
+  Future<Map<String, dynamic>> login(String email, String password, {String? flavor, String? orgSlug}) async {
     final uri = Uri.parse('$_baseUrl/auth/login');
     final response = await http.post(
       uri,
       headers: {
         'Content-Type': 'application/json',
         'X-App-Flavor': ?flavor,
+        'X-Org-Slug': ?orgSlug,
       },
       body: jsonEncode({'email': email, 'password': password}),
     );
@@ -1124,6 +1126,8 @@ class AuthNotifier extends StateNotifier<bool> {
       flavor: isCorretorApp
           ? 'corretorlink'
           : config.flavor.name, // ex: 'grillflow', 'tracker', 'flowos'
+      // Web de restaurante (<slug>.fgaos.com.br): o servidor recusa usuários de outra organização.
+      orgSlug: config.flavor == Flavor.grillflow ? GrillRuntimeBootstrap.appliedSlug : null,
     );
 
     final token        = result['token'] as String;

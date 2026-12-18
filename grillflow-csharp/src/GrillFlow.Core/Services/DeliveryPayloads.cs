@@ -1,0 +1,117 @@
+using GrillFlow.Core.Models;
+
+namespace GrillFlow.Core.Services;
+
+public sealed record DeliveryLineInput(string? MenuItemId, string Nome, decimal Preco, int Qtd, string? Observacao = null);
+
+public sealed record DeliveryCreateRequest(
+    DeliveryKind Kind,
+    IReadOnlyList<DeliveryLineInput> Items,
+    string? CustomerId = null,
+    string? CustomerName = null,
+    string? CustomerPhone = null,
+    string? Address = null,
+    string? ComandaId = null,
+    decimal DeliveryFee = 0,
+    string? DriverName = null,
+    string? Notes = null)
+{
+    /// <summary>Mesmas regras do servidor (delivery_rules.js), para avisar o operador antes de enviar.</summary>
+    public string? Validate()
+    {
+        if (Items.Count == 0) return "Adicione pelo menos um item ao pedido.";
+        if (Items.Any(i => i.Qtd <= 0)) return "Quantidade de item inválida.";
+        if (Items.Any(i => i.Preco < 0)) return "Preço de item inválido.";
+        if (DeliveryFee < 0) return "Taxa de entrega inválida.";
+
+        switch (Kind)
+        {
+            case DeliveryKind.Delivery:
+                if (string.IsNullOrWhiteSpace(CustomerName)) return "Informe o cliente do delivery.";
+                if (string.IsNullOrWhiteSpace(Address)) return "Informe o endereço de entrega.";
+                break;
+            case DeliveryKind.Ficha:
+                if (string.IsNullOrWhiteSpace(ComandaId)) return "Informe a ficha (comanda) do atendimento.";
+                break;
+        }
+
+        return null;
+    }
+
+    public decimal Subtotal => Items.Sum(i => i.Preco * i.Qtd);
+    public decimal Total => Subtotal + (Kind == DeliveryKind.Delivery ? DeliveryFee : 0m);
+}
+
+public sealed record DeliveryPaymentInput(string PaymentMethodId, string PaymentMethodName, string PaymentType);
+
+/// <summary>
+/// Monta os argumentos das rotas grill:delivery:*. Os nomes dos campos são os que o servidor lê
+/// (por exemplo orderId, customerPhone); mandar outros faz a mudança ser ignorada em silêncio.
+/// Campos nulos são omitidos.
+/// </summary>
+public static class DeliveryPayloads
+{
+    public static object List(string? scope, string? type, string? search)
+    {
+        var args = new Dictionary<string, object?>();
+        if (!string.IsNullOrWhiteSpace(scope)) args["scope"] = scope;
+        if (!string.IsNullOrWhiteSpace(type)) args["type"] = type;
+        if (!string.IsNullOrWhiteSpace(search)) args["search"] = search.Trim();
+        return args;
+    }
+
+    public static object Create(DeliveryCreateRequest r)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["orderType"] = DeliveryStatus.KindKey(r.Kind),
+            ["items"] = r.Items.Select(i => ItemPayload(i)).ToList(),
+        };
+        Put(args, "customerId", r.CustomerId);
+        Put(args, "customerName", r.CustomerName);
+        Put(args, "customerPhone", r.CustomerPhone);
+        Put(args, "address", r.Kind == DeliveryKind.Delivery ? r.Address : null);
+        Put(args, "comandaId", r.ComandaId);
+        Put(args, "driverName", r.DriverName);
+        Put(args, "notes", r.Notes);
+        if (r.Kind == DeliveryKind.Delivery) args["deliveryFee"] = r.DeliveryFee;
+        return args;
+    }
+
+    public static object UpdateStatus(
+        string orderId, string status, DeliveryPaymentInput? payment = null, string? driverName = null)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["orderId"] = orderId,
+            ["status"] = DeliveryStatus.Normalize(status),
+        };
+        Put(args, "driverName", driverName);
+        if (payment != null)
+        {
+            args["paymentMethodId"] = payment.PaymentMethodId;
+            args["paymentMethodName"] = payment.PaymentMethodName;
+            args["paymentType"] = payment.PaymentType;
+        }
+
+        return args;
+    }
+
+    private static Dictionary<string, object?> ItemPayload(DeliveryLineInput i)
+    {
+        var item = new Dictionary<string, object?>
+        {
+            ["nome"] = i.Nome,
+            ["preco"] = i.Preco,
+            ["qtd"] = i.Qtd,
+        };
+        Put(item, "id", i.MenuItemId);
+        Put(item, "observacao", i.Observacao);
+        return item;
+    }
+
+    private static void Put(Dictionary<string, object?> args, string key, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) args[key] = value.Trim();
+    }
+}

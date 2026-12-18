@@ -134,24 +134,27 @@ public sealed class GrillOrder
     [JsonPropertyName("createdAt")]
     public long? CreatedAt { get; set; }
 
-    public IReadOnlyList<OrderLineItem> ParsedItems()
+    public IReadOnlyList<OrderLineItem> ParsedItems() => ParseItems(Items);
+
+    /// <summary>Lê itens vindos como array, objeto indexado ou texto JSON (também usado pelo delivery).</summary>
+    public static IReadOnlyList<OrderLineItem> ParseItems(JsonElement items)
     {
         try
         {
             var jsonOpts = GrillFlow.Core.Api.ConvexClient.CreateJsonOptions();
-            var kind = Items.ValueKind;
+            var kind = items.ValueKind;
             if (kind == JsonValueKind.Undefined || kind == JsonValueKind.Null)
                 return [];
 
             if (kind == JsonValueKind.String)
             {
-                var raw = Items.GetString();
+                var raw = items.GetString();
                 if (string.IsNullOrWhiteSpace(raw)) return [];
                 using var doc = JsonDocument.Parse(raw);
                 return ParseItemsElement(doc.RootElement, jsonOpts);
             }
 
-            return ParseItemsElement(Items, jsonOpts);
+            return ParseItemsElement(items, jsonOpts);
         }
         catch
         {

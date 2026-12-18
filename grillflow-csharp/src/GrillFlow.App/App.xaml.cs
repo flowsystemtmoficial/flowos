@@ -56,6 +56,10 @@ public partial class App : Application
         services.AddSingleton<PrintAgentService>();
         services.AddSingleton<SyncEngineAdapter>();
         services.AddSingleton<OrgSettingsService>();
+        services.AddSingleton<UiPreferencesService>();
+        services.AddSingleton<CaixaStateService>();
+        services.AddSingleton<GrillFlow.Core.Services.NotificationCenter>(_ => new GrillFlow.Core.Services.NotificationCenter());
+        services.AddSingleton<HeaderViewModel>();
         // Branding DEVE ser singleton: AddHttpClient<T> cria instância nova a cada resolve
         // e o LoadAsync se perdia (login via sem logo/vídeo/nome).
         services.AddHttpClient("GrillFlow.Branding");
@@ -114,6 +118,8 @@ public partial class App : Application
                 sp.GetRequiredService<BrandingService>(),
                 sp.GetRequiredService<OrgSettingsService>(),
                 sp.GetRequiredService<PrintAgentService>(),
+                sp.GetRequiredService<HeaderViewModel>(),
+                sp.GetRequiredService<UiPreferencesService>(),
                 key => ResolveContent(sp, key));
         });
 

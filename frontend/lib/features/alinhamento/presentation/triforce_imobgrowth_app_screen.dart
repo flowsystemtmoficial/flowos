@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/convex_client.dart';
+import '../../imobgrowth/data/imobgrowth_repository.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_strategic_widgets.dart';
@@ -215,6 +216,10 @@ class _TriforceImobGrowthAppScreenState
                     pwaUrl: 'https://imobgrowth.fgaos.com.br',
                     flavorMatch: 'imob',
                     embedded: true,
+                    tenantsLoader: () async => [
+                      for (final t in await ref.read(imobAdminTenantsProvider.future))
+                        (slug: t.slug, name: t.name),
+                    ],
                     onSnapshot: (rel, builds, installs) {
                       if (!mounted) return;
                       setState(() {

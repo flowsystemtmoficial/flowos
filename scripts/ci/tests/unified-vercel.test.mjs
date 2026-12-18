@@ -42,3 +42,19 @@ test('outros subdomínios continuam abrindo o Flutter na raiz', () => {
     ],
   );
 });
+
+test('grillflow white-label: curinga <slug>.fgaos.com.br vem depois dos hosts explícitos', () => {
+  const { rewrites } = buildUnifiedVercelConfig();
+  const wildcard = '^[a-z0-9-]+\\.fgaos\\.com\\.br$';
+  const wl = byHost(rewrites, wildcard);
+  assert.equal(wl.length, 3);
+  assert.equal(wl[0].destination, '/grillflow/index.html');
+  const re = new RegExp(wildcard);
+  assert.ok(re.test('bragas.fgaos.com.br'));
+  assert.ok(!re.test('x.fitflow.fgaos.com.br'));
+  assert.ok(!re.test('fgaos.com.br'));
+  const first = rewrites.findIndex(r => r.has?.[0]?.value === wildcard);
+  for (const host of ['triforce.fgaos.com.br', 'grillflow.fgaos.com.br', 'imobgrowth.fgaos.com.br']) {
+    assert.ok(rewrites.findIndex(r => r.has?.[0]?.value === host) < first, `${host} antes do curinga`);
+  }
+});

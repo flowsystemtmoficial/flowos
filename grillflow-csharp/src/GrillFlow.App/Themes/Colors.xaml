@@ -27,6 +27,22 @@
   <conv:HexToBrushConverter x:Key="HexToBrush" />
   <conv:ActiveLabelConverter x:Key="ActiveLabel" />
 
+  <!-- ToolTip escuro (o padrão do WPF ficava branco sobre texto claro) -->
+  <Style TargetType="ToolTip">
+    <Setter Property="Foreground" Value="#FFF5F5F5" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToolTip">
+          <Border Background="#FF1A1B22" BorderBrush="#66FF6A00" BorderThickness="1"
+                  CornerRadius="8" Padding="10,6">
+            <ContentPresenter TextElement.Foreground="#FFF5F5F5" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style TargetType="Window">
     <Setter Property="Background" Value="{StaticResource BgDeepBrush}" />
     <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />

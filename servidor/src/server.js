@@ -63,6 +63,7 @@ import jwt from 'jsonwebtoken';
 import { fitflowPool } from './db_fitflow.js';
 import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
+import { buildGrillManifest } from './grill/web_slug.js';
 import { JWT_SECRET } from './jwt_secrets.js';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -460,7 +461,7 @@ app.get('/api/grillflow/whitelabel/config', async (req, res) => {
       primary_color: (org.primary_color || 'FF4500').replace('#', ''),
       secondary_color: (org.secondary_color || 'FFB300').replace('#', ''),
       logo_url: org.logo_url || '',
-      server_url: 'http://167.172.136.42:4000',
+      server_url: 'https://api.fgaos.com.br',
       version_name: org.version_name || '1.0.0',
       version_code: String(org.version_code || 1),
       login_video_url: org.login_video_url || ''
@@ -469,6 +470,27 @@ app.get('/api/grillflow/whitelabel/config', async (req, res) => {
     console.error('[GrillFlow Whitelabel API] Erro ao buscar configuração:', err.message);
     res.status(500).json({ error: 'Erro interno ao processar a configuração.' });
   }
+});
+
+// Manifest PWA do restaurante (<slug>.fgaos.com.br): nome, cor e ícone da organização.
+app.get('/api/grillflow/pwa-manifest', async (req, res) => {
+  const origin = resolveRequestOrigin(req, resolveManifestHost(req));
+  const slug = String(req.query.slug || '').toLowerCase().trim();
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+  let org = null;
+  if (slug) {
+    try {
+      const { rows } = await grillPool.query(
+        'SELECT name, app_name, logo_url, primary_color FROM organizations WHERE slug = $1 LIMIT 1',
+        [slug],
+      );
+      org = rows[0] || null;
+    } catch (err) {
+      console.error('[GrillFlow PWA Manifest] Erro:', err.message);
+    }
+  }
+  return res.json(buildGrillManifest(origin, org));
 });
 
 app.get('/api/grillflow/organizations', async (req, res) => {

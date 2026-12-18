@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildDeliverySearch,
+  canTransitionDeliveryStatus,
+  normalizeDeliveryCreate,
+  normalizeDeliveryScope,
+  normalizeDeliveryStatus,
+  normalizeDeliveryType,
+  saleModalityFor,
+  statusesForScope,
+} from '../src/grill/delivery_rules.js';
+
+const COMANDA = '3f8a1c52-9d4e-4b7a-8c11-2a6f0d9e5b34';
+
+test('tipo e escopo ausentes usam o padrão dos apps antigos', () => {
+  assert.equal(normalizeDeliveryType(undefined), 'delivery');
+  assert.equal(normalizeDeliveryType(' Balcao '), 'balcao');
+  assert.equal(normalizeDeliveryScope(undefined), 'ativos');
+  assert.equal(normalizeDeliveryScope('Cancelados'), 'cancelados');
+});
+
+test('tipo, escopo e status desconhecidos são recusados', () => {
+  assert.throws(() => normalizeDeliveryType('drive-thru'));
+  assert.throws(() => normalizeDeliveryScope('todos'));
+  assert.throws(() => normalizeDeliveryStatus('voando'));
+  assert.throws(() => normalizeDeliveryStatus(undefined));
+});
+
+test('escopos mapeiam para os statuses certos', () => {
+  assert.deepEqual(statusesForScope('ativos'), ['preparando', 'pronto', 'saiu']);
+  assert.deepEqual(statusesForScope('entregues'), ['entregue']);
+  assert.deepEqual(statusesForScope('cancelados'), ['cancelado']);
+  assert.deepEqual(statusesForScope(undefined), ['preparando', 'pronto', 'saiu']);
+});
+
+test('transições: avança, pula etapa e volta; final não muda', () => {
+  assert.equal(canTransitionDeliveryStatus('preparando', 'pronto'), true);
+  assert.equal(canTransitionDeliveryStatus('preparando', 'entregue'), true);
+  assert.equal(canTransitionDeliveryStatus('saiu', 'pronto'), true);
+  assert.equal(canTransitionDeliveryStatus('pronto', 'cancelado'), true);
+  assert.equal(canTransitionDeliveryStatus('entregue', 'cancelado'), false);
+  assert.equal(canTransitionDeliveryStatus('cancelado', 'preparando'), false);
+  // reenvio da mesma mudança é idempotente, mesmo em status final
+  assert.equal(canTransitionDeliveryStatus('entregue', 'entregue'), true);
+});
+
+test('status legado desconhecido no banco não trava o pedido', () => {
+  assert.equal(canTransitionDeliveryStatus('pendente', 'preparando'), true);
+  assert.throws(() => canTransitionDeliveryStatus('preparando', 'pendente'));
+});
+
+test('modalidade da venda segue o tipo do pedido', () => {
+  assert.equal(saleModalityFor('delivery'), 'delivery');
+  assert.equal(saleModalityFor('balcao'), 'balcao');
+  assert.equal(saleModalityFor('ficha'), 'comanda');
+  assert.equal(saleModalityFor(undefined), 'delivery');
+});
+
+test('busca: vazia vira null; número, telefone e texto geram os parâmetros certos', () => {
+  assert.equal(buildDeliverySearch('   '), null);
+  assert.equal(buildDeliverySearch(undefined), null);
+
+  assert.deepEqual(buildDeliverySearch('1218'), { text: '%1218%', digits: '%1218%', number: 1218 });
+  assert.deepEqual(buildDeliverySearch('(88) 99999-1234'), {
+    text: '%(88) 99999-1234%',
+    digits: '%88999991234%',
+    number: null,
+  });
+  assert.deepEqual(buildDeliverySearch('Ana'), { text: '%Ana%', digits: null, number: null });
+});
+
+test('busca: curinga do LIKE digitado pelo usuário é escapado', () => {
+  assert.equal(buildDeliverySearch('50%_x').text, '%50\\%\\_x%');
+});
+
+test('busca: termo gigante é cortado', () => {
+  assert.equal(buildDeliverySearch('a'.repeat(500)).text.length, 80 + 2);
+});
+
+test('criar delivery calcula subtotal, taxa e total', () => {
+  const o = normalizeDeliveryCreate({
+    customerName: ' Ana ',
+    address: 'Rua A, 10',
+    customerPhone: '88999991234',
+    items: [{ nome: 'X-Bacon', preco: 20.5, qtd: 2 }, { nome: 'Suco', preco: 6, qtd: 1 }],
+    deliveryFee: 5,
+  });
+  assert.equal(o.orderType, 'delivery');
+  assert.equal(o.customerName, 'Ana');
+  assert.equal(o.subtotal, 47);
+  assert.equal(o.deliveryFee, 5);
+  assert.equal(o.total, 52);
+});
+
+test('delivery exige cliente e endereço', () => {
+  assert.throws(() => normalizeDeliveryCreate({ address: 'Rua A' }), /cliente/i);
+  assert.throws(() => normalizeDeliveryCreate({ customerName: 'Ana' }), /endereço/i);
+});
+
+test('balcão aceita venda sem cliente, sem endereço e ignora taxa de entrega', () => {
+  const o = normalizeDeliveryCreate({
+    orderType: 'balcao',
+    address: 'ignorado',
+    deliveryFee: 9,
+    items: [{ nome: 'Água', preco: 4, qtd: 1 }],
+  });
+  assert.equal(o.customerName, 'Balcão');
+  assert.equal(o.address, null);
+  assert.equal(o.deliveryFee, 0);
+  assert.equal(o.total, 4);
+});
+
+test('ficha exige comanda válida', () => {
+  assert.throws(() => normalizeDeliveryCreate({ orderType: 'ficha' }), /ficha/i);
+  assert.throws(() => normalizeDeliveryCreate({ orderType: 'ficha', comandaId: 'abc' }), /inválida/i);
+  const o = normalizeDeliveryCreate({ orderType: 'ficha', comandaId: COMANDA, items: [] });
+  assert.equal(o.comandaId, COMANDA);
+  assert.equal(o.total, 0);
+});
+
+test('itens e taxa inválidos são recusados', () => {
+  const base = { customerName: 'Ana', address: 'Rua A' };
+  assert.throws(() => normalizeDeliveryCreate({ ...base, items: 'x' }));
+  assert.throws(() => normalizeDeliveryCreate({ ...base, items: [{ preco: -1, qtd: 1 }] }));
+  assert.throws(() => normalizeDeliveryCreate({ ...base, items: [{ preco: 1, qtd: 0 }] }));
+  assert.throws(() => normalizeDeliveryCreate({ ...base, deliveryFee: -3 }));
+  assert.throws(() => normalizeDeliveryCreate({ ...base, deliveryFee: 'abc' }));
+});
+
+test('payload do app Flutter (sem orderType, itens e taxa) continua válido', () => {
+  const o = normalizeDeliveryCreate({
+    localOrderId: 'x',
+    customerName: 'Bia',
+    customerPhone: '88',
+    address: 'Rua B',
+    items: [{ id: 'i1', nome: 'Pizza', preco: 40, qtd: 1 }],
+    deliveryFee: 0,
+  });
+  assert.equal(o.orderType, 'delivery');
+  assert.equal(o.total, 40);
+});

@@ -111,6 +111,19 @@ const APP_ROLES = {
 
 export { APP_ROLES };
 
+const ORG_BYPASS_ROLES = new Set(['admin', 'flowos_admin', 'alinhamento_admin']);
+
+/**
+ * App web de restaurante (<slug>.fgaos.com.br) envia X-Org-Slug: só entra quem pertence àquela
+ * organização (ou é admin da plataforma). Sem o header, o comportamento não muda.
+ */
+export function loginOrgMismatch(user, flavor, orgHeader) {
+  const wanted = String(orgHeader || '').trim().toLowerCase();
+  if (!wanted || flavor !== 'grillflow') return false;
+  if (ORG_BYPASS_ROLES.has(user?.role)) return false;
+  return String(user?.organization_slug || '').trim().toLowerCase() !== wanted;
+}
+
 const APP_PRODUCT = {
   flowos: 'FlowOS',
   barberflow: 'Agenda OS',
@@ -246,6 +259,13 @@ router.post('/login', async (req, res) => {
 
     let requestedFlavor = req.headers['x-app-flavor'];
     if (requestedFlavor === 'barber') requestedFlavor = 'barberflow';
+    if (loginOrgMismatch(user, requestedFlavor, req.headers['x-org-slug'])) {
+      console.warn(`[Auth] Login bloqueado: ${user.email} não pertence à organização '${req.headers['x-org-slug']}'`);
+      return res.status(403).json({
+        error: 'Sua conta não pertence a este restaurante.',
+        code: 'ORG_MISMATCH',
+      });
+    }
     if (requestedFlavor && APP_ROLES[requestedFlavor]) {
       const allowed = APP_ROLES[requestedFlavor];
 

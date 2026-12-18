@@ -15,6 +15,7 @@ public sealed partial class CaixaViewModel : ViewModelBase
     private readonly SyncEngineAdapter _sync;
     private readonly IDialogService _dialogs;
     private readonly PrintService _print;
+    private readonly CaixaStateService _caixaState;
     private readonly System.Globalization.CultureInfo _pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
 
     public ObservableCollection<CaixaMovement> Movements { get; } = new();
@@ -84,15 +85,21 @@ public sealed partial class CaixaViewModel : ViewModelBase
 
     public bool IsCaixaOpen => Current?.IsOpen == true;
 
-    public CaixaViewModel(GrillApiService api, SyncEngineAdapter sync, IDialogService dialogs, PrintService print)
+    public CaixaViewModel(GrillApiService api, SyncEngineAdapter sync, IDialogService dialogs, PrintService print, CaixaStateService caixaState)
     {
         _api = api;
         _sync = sync;
         _dialogs = dialogs;
         _print = print;
+        _caixaState = caixaState;
     }
 
-    partial void OnCurrentChanged(CaixaSession? value) => RefreshStatus();
+    partial void OnCurrentChanged(CaixaSession? value)
+    {
+        RefreshStatus();
+        // O header mostra o mesmo caixa: mantém os dois em sincronia.
+        _caixaState.Publish(value);
+    }
 
     partial void OnCounterItemChanged(MenuItem? value) => RefreshCounterTotal();
 

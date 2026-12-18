@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using GrillFlow.App.ViewModels;
 using GrillFlow.App.Views;
 using GrillFlow.Core.Models;
 using GrillFlow.Core.Services;
@@ -38,6 +39,8 @@ public interface IDialogService
     PaymentSelection? PickPayment(IReadOnlyList<PaymentMethod> methods, string title = "Pagamento");
     MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item = null);
     EmployeeEditorResult? EditEmployee(Employee? employee = null);
+    DeliveryCreateRequest? EditDeliveryOrder(DeliveryEditorContext context);
+    Customer? PickCustomer(IReadOnlyList<Customer> customers);
 }
 
 public sealed record PaymentSelection(
@@ -50,6 +53,8 @@ public sealed record PaymentSelection(
 
 public sealed class DialogService : IDialogService
 {
+    private sealed record CustomerRow(Customer Customer, string Label);
+
     private readonly GrillApiService _api;
 
     public DialogService(GrillApiService api) => _api = api;
@@ -84,8 +89,8 @@ public sealed class DialogService : IDialogService
         panel.Children.Add(box);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         string? result = null;
-        var ok = new Button { Content = "OK", Width = 80, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
-        var cancel = new Button { Content = "Cancelar", Width = 90, IsCancel = true };
+        var ok = new Button { Style = (Style)Application.Current.FindResource("PrimaryButton"), Content = "OK", Width = 80, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        var cancel = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Cancelar", Width = 90, IsCancel = true };
         ok.Click += (_, _) => { result = box.Text; window.DialogResult = true; };
         cancel.Click += (_, _) => { window.DialogResult = false; };
         buttons.Children.Add(ok);
@@ -141,6 +146,7 @@ public sealed class DialogService : IDialogService
 
         var close = new Button
         {
+            Style = (Style)Application.Current.FindResource("GhostButton"),
             Content = "Fechar",
             Width = 100,
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -252,8 +258,8 @@ public sealed class DialogService : IDialogService
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 12, 0, 0),
         };
-        var ok = new Button { Content = "Confirmar", Width = 100, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
-        var cancel = new Button { Content = "Cancelar", Width = 90, IsCancel = true };
+        var ok = new Button { Style = (Style)Application.Current.FindResource("PrimaryButton"), Content = "Confirmar", Width = 100, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        var cancel = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Cancelar", Width = 90, IsCancel = true };
         ok.Click += (_, _) =>
         {
             if (list.SelectedItem is not PaymentMethod pm) return;
@@ -285,6 +291,78 @@ public sealed class DialogService : IDialogService
             Owner = Application.Current?.MainWindow,
         };
         return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public DeliveryCreateRequest? EditDeliveryOrder(DeliveryEditorContext context)
+    {
+        var window = new DeliveryOrderEditorWindow(context)
+        {
+            Owner = Application.Current?.MainWindow,
+        };
+        return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public Customer? PickCustomer(IReadOnlyList<Customer> customers)
+    {
+        var window = new Window
+        {
+            Title = "Escolha o cliente",
+            Width = 460,
+            Height = 420,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            Owner = Application.Current?.MainWindow,
+            Background = new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x16)),
+        };
+
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Vários clientes encontrados:",
+            Foreground = Brushes.White,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 10),
+        });
+
+        var rows = customers
+            .Select(c => new CustomerRow(c, string.IsNullOrWhiteSpace(c.Phone) ? c.Name : $"{c.Name} — {c.Phone}"))
+            .ToList();
+        var list = new ListBox
+        {
+            Height = 270,
+            Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x1B, 0x22)),
+            Foreground = Brushes.White,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x00)),
+            BorderThickness = new Thickness(1),
+            DisplayMemberPath = "Label",
+            ItemsSource = rows,
+            SelectedIndex = 0,
+        };
+        panel.Children.Add(list);
+
+        Customer? result = null;
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 12, 0, 0),
+        };
+        var ok = new Button { Content = "Selecionar", Width = 100, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        var cancel = new Button { Content = "Cancelar", Width = 90, IsCancel = true };
+        void Confirm()
+        {
+            if (list.SelectedItem is not CustomerRow row) return;
+            result = row.Customer;
+            window.DialogResult = true;
+        }
+        ok.Click += (_, _) => Confirm();
+        list.MouseDoubleClick += (_, _) => Confirm();
+        cancel.Click += (_, _) => window.DialogResult = false;
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        panel.Children.Add(buttons);
+        window.Content = panel;
+        return window.ShowDialog() == true ? result : null;
     }
 
     public EmployeeEditorResult? EditEmployee(Employee? employee = null)

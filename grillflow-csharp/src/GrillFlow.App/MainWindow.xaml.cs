@@ -60,6 +60,13 @@ public partial class MainWindow : Window
     {
         if (DataContext is not ShellViewModel shell || !shell.IsLoggedIn) return;
 
+        if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.Control && shell.ShowHeader)
+        {
+            shell.ToggleSidebarCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         string? target = e.Key switch
         {
             Key.F2 => "Caixa",

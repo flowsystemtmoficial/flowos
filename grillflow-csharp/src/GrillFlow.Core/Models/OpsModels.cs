@@ -107,23 +107,111 @@ public sealed class DeliveryOrder
     [JsonPropertyName("customerName")]
     public string CustomerName { get; set; } = "";
 
+    /// <summary>O servidor devolve customerPhone; "phone" fica só como alias de payloads antigos.</summary>
+    [JsonPropertyName("customerPhone")]
+    public string? CustomerPhone { get; set; }
+
     [JsonPropertyName("phone")]
-    public string? Phone { get; set; }
+    public string? Phone
+    {
+        get => CustomerPhone;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(CustomerPhone)) CustomerPhone = value;
+        }
+    }
 
     [JsonPropertyName("address")]
     public string? Address { get; set; }
 
     [JsonPropertyName("status")]
-    public string Status { get; set; } = "pendente";
+    public string Status { get; set; } = DeliveryStatus.Preparando;
 
     [JsonPropertyName("total")]
     public decimal Total { get; set; }
 
+    [JsonPropertyName("subtotal")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleDecimalConverter))]
+    public decimal Subtotal { get; set; }
+
+    [JsonPropertyName("deliveryFee")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleDecimalConverter))]
+    public decimal DeliveryFee { get; set; }
+
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
 
+    [JsonPropertyName("orderNumber")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleNullableIntConverter))]
+    public int? OrderNumber { get; set; }
+
+    /// <summary>delivery, balcao ou ficha. Pedidos antigos não têm o campo e contam como delivery.</summary>
+    [JsonPropertyName("orderType")]
+    public string? OrderType { get; set; }
+
+    [JsonPropertyName("comandaId")]
+    public string? ComandaId { get; set; }
+
+    [JsonPropertyName("driverName")]
+    public string? DriverName { get; set; }
+
+    [JsonPropertyName("paymentMethodName")]
+    public string? PaymentMethodName { get; set; }
+
+    /// <summary>Bruto do servidor (array, texto JSON ou ausente); use <see cref="ParsedItems"/>.</summary>
+    [JsonPropertyName("items")]
+    public System.Text.Json.JsonElement Items { get; set; }
+
     [JsonPropertyName("createdAt")]
     public long? CreatedAt { get; set; }
+
+    [JsonPropertyName("updatedAt")]
+    public long? UpdatedAt { get; set; }
+
+    [JsonIgnore]
+    public DeliveryKind Kind => DeliveryStatus.KindOf(OrderType);
+
+    /// <summary>Status já normalizado (valores legados como "pendente" viram "preparando").</summary>
+    [JsonIgnore]
+    public string StatusKey => DeliveryStatus.Normalize(Status);
+
+    [JsonIgnore]
+    public DeliveryColumn? Column => DeliveryStatus.ColumnOf(Status);
+
+    /// <summary>"#1218"; pedidos sem número (anteriores ao quadro) mostram o início do id.</summary>
+    [JsonIgnore]
+    public string DisplayNumber =>
+        OrderNumber is > 0 ? $"#{OrderNumber}" : (Id.Length >= 4 ? $"#{Id[..4].ToUpperInvariant()}" : "#—");
+
+    [JsonIgnore]
+    public decimal EffectiveTotal => Total != 0 ? Total : Subtotal + DeliveryFee;
+
+    public IReadOnlyList<OrderLineItem> ParsedItems() => GrillOrder.ParseItems(Items);
+
+    /// <summary>Mesma regra da busca do servidor: número, cliente, endereço ou telefone.</summary>
+    public bool Matches(string? search)
+    {
+        var term = search?.Trim();
+        if (string.IsNullOrEmpty(term)) return true;
+
+        if (term.TrimStart('#') is { Length: > 0 } number
+            && number.All(char.IsDigit)
+            && OrderNumber is int n
+            && n.ToString() == number.TrimStart('0'))
+            return true;
+
+        if (TextSearch.ContainsIgnoreDiacritics(CustomerName, term)) return true;
+        if (TextSearch.ContainsIgnoreDiacritics(Address ?? "", term)) return true;
+
+        var digits = new string(term.Where(char.IsDigit).ToArray());
+        if (digits.Length >= 3)
+        {
+            var phoneDigits = new string((CustomerPhone ?? "").Where(char.IsDigit).ToArray());
+            if (phoneDigits.Contains(digits, StringComparison.Ordinal)) return true;
+        }
+
+        return false;
+    }
 }
 
 public sealed class Employee
@@ -284,6 +372,9 @@ public sealed class Customer
 
     [JsonPropertyName("email")]
     public string? Email { get; set; }
+
+    [JsonPropertyName("address")]
+    public string? Address { get; set; }
 }
 
 public sealed class PaymentMethod

@@ -177,9 +177,15 @@
         'imobgrowth.fgaos.com.br': 'imobgrowth'
       };
       var eco = ecosystems[location.hostname];
+      // GrillFlow white-label: <slug>.fgaos.com.br (mesma lista de grill_hostname_resolver.dart).
+      var reserved = ['www','api','sites','triforce','sentinela','fitflow','agenda','grillflow','autoflow','admin','corretorlink','imobgrowth','app','mail','smtp','ftp','cdn','static','assets','download','downloads','status','blog','docs','help','suporte','painel','dashboard'];
+      var m = /^([a-z0-9][a-z0-9-]{1,40})\.fgaos\.com\.br$/.exec(location.hostname);
+      var grillSlug = !eco && m && reserved.indexOf(m[1]) < 0 ? m[1] : null;
       var link = document.createElement('link');
       link.rel = 'manifest';
-      link.href = eco ? '/api/pwa-manifest/' + eco : 'manifest.json';
+      link.href = grillSlug
+        ? '/api/grillflow/pwa-manifest?slug=' + encodeURIComponent(grillSlug)
+        : (eco ? '/api/pwa-manifest/' + eco : 'manifest.json');
       document.head.appendChild(link);
     })();
   </script>

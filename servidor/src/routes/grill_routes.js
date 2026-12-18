@@ -13,6 +13,7 @@ import {
   closeCaixaWithSummary,
 } from './grill_pdv_routes.js';
 import { ensureGrillPdvSchema, requireOpenCaixa } from './grill_pdv_schema.js';
+import { normalizeGrillSlug } from '../grill/web_slug.js';
 import { recordHeartbeat, recordErrors, buildPdvOverview } from './grill_pdv_telemetry.js';
 
 // ─── Helpers de billing para GrillFlow ────────────────────────────────────────
@@ -1215,7 +1216,8 @@ export const grillMutations = {
 
   'grill:createOrganization': async (req, args) => {
     await requireGrillPlatformAdmin(req);
-    const { name, slug } = args;
+    const { name } = args;
+    const slug = normalizeGrillSlug(args.slug);
     const result = await grillPool.query(
       `INSERT INTO organizations (id, name, slug, ecosystem, created_at)
        VALUES (uuid_generate_v4(), $1, $2, 'grill_flow', NOW())

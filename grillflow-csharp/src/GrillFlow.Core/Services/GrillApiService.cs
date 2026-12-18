@@ -145,14 +145,24 @@ public sealed class GrillApiService : IGrillSyncApi
         ListAsync(_client.QueryAsync<List<GrillOrder>>("grill:comandas:getOrders", new { comandaId }, ct));
 
     // —— Delivery ——
-    public Task<List<DeliveryOrder>> GetDeliveriesAsync(CancellationToken ct = default) =>
-        ListAsync(_client.QueryAsync<List<DeliveryOrder>>("grill:delivery:list", new { }, ct));
+    /// <summary>
+    /// Sem argumentos devolve só os pedidos ativos. scope: ativos | entregues | cancelados (os dois últimos são do dia).
+    /// </summary>
+    public Task<List<DeliveryOrder>> GetDeliveriesAsync(
+        string? scope = null, string? type = null, string? search = null, CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<DeliveryOrder>>(
+            "grill:delivery:list", DeliveryPayloads.List(scope, type, search), ct));
 
+    /// <param name="order">Monte com <see cref="DeliveryPayloads.Create"/>.</param>
     public Task CreateDeliveryAsync(object order, CancellationToken ct = default) =>
         _client.MutationAsync("grill:delivery:create", order, ct);
 
-    public Task UpdateDeliveryStatusAsync(string id, string status, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:delivery:updateStatus", new { id, status }, ct);
+    /// <param name="payload">Monte com <see cref="DeliveryPayloads.UpdateStatus"/> (o servidor lê orderId, não id).</param>
+    public Task UpdateDeliveryStatusAsync(object payload, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:delivery:updateStatus", payload, ct);
+
+    public Task<List<Customer>> SearchCustomersAsync(string query, CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<Customer>>("grill:customers:search", new { query }, ct));
 
     // —— Equipe ——
     public Task<List<Employee>> GetEmployeesAsync(CancellationToken ct = default) =>

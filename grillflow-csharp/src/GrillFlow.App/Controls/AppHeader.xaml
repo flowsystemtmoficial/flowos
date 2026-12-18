@@ -1,0 +1,334 @@
+<UserControl x:Class="GrillFlow.App.Controls.AppHeader"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Height="54">
+  <UserControl.Resources>
+    <Style x:Key="HeaderIconButton" TargetType="Button">
+      <Setter Property="Width" Value="42" />
+      <Setter Property="Height" Value="38" />
+      <Setter Property="Margin" Value="2,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#FFF5F5F5" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="10"
+                    BorderThickness="1" BorderBrush="Transparent">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="#22FF4500" />
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="#44FF6A00" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="#33FF4500" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="HeaderNavButton" TargetType="Button" BasedOn="{StaticResource HeaderIconButton}">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsActive}" Value="True">
+          <Setter Property="Background" Value="#33FFB300" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="HeaderMenuButton" TargetType="Button">
+      <Setter Property="Foreground" Value="#FFF5F5F5" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="8" Padding="12,9">
+              <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="#22FF4500" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="HeaderLinkButton" TargetType="Button" BasedOn="{StaticResource LoginLinkButton}">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+  </UserControl.Resources>
+
+  <Border BorderThickness="0,0,0,1" BorderBrush="#28FF4500">
+    <Border.Background>
+      <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FF0F1015" Offset="0" />
+        <GradientStop Color="#FF16110F" Offset="1" />
+      </LinearGradientBrush>
+    </Border.Background>
+
+    <Grid Margin="10,0,12,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Hambúrguer: recolhe/expande o menu lateral -->
+      <Button Grid.Column="0" Style="{StaticResource HeaderIconButton}"
+              Command="{Binding ToggleSidebarCommand}" ToolTip="Mostrar/ocultar menu (Ctrl+B)"
+              AutomationProperties.Name="Alternar menu lateral">
+        <TextBlock Text="&#xE700;" FontFamily="Segoe MDL2 Assets" FontSize="18" />
+      </Button>
+
+      <!-- Marca -->
+      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,16,0">
+        <Image Source="{Binding LogoImage}" Height="30" MaxWidth="120" Margin="0,0,10,0"
+               Visibility="{Binding LogoImage, Converter={StaticResource NullToVis}}"
+               RenderOptions.BitmapScalingMode="HighQuality" />
+        <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="Bold" Foreground="#FFFF6A00"
+                   FontFamily="Segoe UI Semibold" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" MaxWidth="260" />
+      </StackPanel>
+
+      <!-- Atalhos dos módulos de operação -->
+      <ItemsControl Grid.Column="2" ItemsSource="{Binding PrimaryNav}" VerticalAlignment="Center">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Style="{StaticResource HeaderNavButton}"
+                    Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding Key}" ToolTip="{Binding Label}">
+              <TextBlock Text="{Binding Icon}" FontSize="17" Foreground="#FFFFB300" />
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <!-- Lado direito: caixa, relógio, sino, perfil -->
+      <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+
+        <!-- Caixa aberto: chip verde com saldo -->
+        <Button Margin="0,0,14,0" Cursor="Hand" Focusable="False"
+                Command="{Binding NavigateCommand}" CommandParameter="Caixa"
+                ToolTip="Ir para o Caixa">
+          <Button.Style>
+            <Style TargetType="Button">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="Button">
+                    <Border x:Name="Chip" CornerRadius="10" Padding="12,6" Background="#224CAF50"
+                            BorderBrush="#664CAF50" BorderThickness="1">
+                      <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="8" Height="8" Fill="#FF4CAF50" Margin="0,0,8,0" VerticalAlignment="Center">
+                          <Ellipse.Effect>
+                            <DropShadowEffect BlurRadius="8" ShadowDepth="0" Opacity="0.8" Color="#FF4CAF50" />
+                          </Ellipse.Effect>
+                        </Ellipse>
+                        <StackPanel>
+                          <TextBlock Text="CAIXA ABERTO" FontSize="10" FontWeight="Bold" Foreground="#FF81C784" />
+                          <TextBlock Text="{Binding Header.CaixaBalanceText}" FontSize="13" FontWeight="SemiBold" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Chip" Property="Background" Value="#334CAF50" />
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+              <Style.Triggers>
+                <MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding Header.IsCaixaKnown}" Value="True" />
+                    <Condition Binding="{Binding Header.IsCaixaOpen}" Value="True" />
+                  </MultiDataTrigger.Conditions>
+                  <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+        </Button>
+
+        <!-- Caixa fechado: chamada para abrir -->
+        <Button Margin="0,0,14,0" Content="ABRIR CAIXA"
+                Command="{Binding Header.OpenCaixaCommand}" ToolTip="Abrir o caixa e iniciar o turno">
+          <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+              <Setter Property="Padding" Value="16,8" />
+              <Setter Property="FontSize" Value="12" />
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding Header.IsCaixaKnown}" Value="True" />
+                    <Condition Binding="{Binding Header.IsCaixaOpen}" Value="False" />
+                  </MultiDataTrigger.Conditions>
+                  <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+        </Button>
+
+        <!-- Relógio -->
+        <StackPanel Margin="0,0,10,0" VerticalAlignment="Center" ToolTip="{Binding Header.DateText}">
+          <TextBlock Text="{Binding Header.TimeText}" FontSize="18" FontWeight="Bold"
+                     HorizontalAlignment="Right" />
+          <TextBlock Text="{Binding Header.DateText}" FontSize="10" Foreground="#FF9AA0A6"
+                     HorizontalAlignment="Right" />
+        </StackPanel>
+
+        <!-- Notificações -->
+        <Grid>
+          <Button x:Name="BellButton" Style="{StaticResource HeaderIconButton}"
+                  Command="{Binding Header.ToggleNotificationsCommand}"
+                  IsHitTestVisible="{Binding Header.IsNotificationsOpen, Converter={StaticResource InvBool}}"
+                  ToolTip="Notificações" AutomationProperties.Name="Notificações">
+            <TextBlock Text="&#xE7ED;" FontFamily="Segoe MDL2 Assets" FontSize="18" />
+          </Button>
+          <Border Width="17" Height="17" CornerRadius="9" Background="#FFE53935"
+                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0"
+                  IsHitTestVisible="False"
+                  Visibility="{Binding Header.HasUnread, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding Header.UnreadText}" FontSize="9" FontWeight="Bold" Foreground="White"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+
+          <Popup IsOpen="{Binding Header.IsNotificationsOpen, Mode=TwoWay}" StaysOpen="False"
+                 PlacementTarget="{Binding ElementName=BellButton}" Placement="Bottom"
+                 HorizontalOffset="-334" VerticalOffset="6"
+                 AllowsTransparency="True" PopupAnimation="Fade">
+            <Border Width="352" Background="#FF14151C" BorderBrush="#66FF4500" BorderThickness="1"
+                    CornerRadius="12" Margin="12">
+              <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.5" />
+              </Border.Effect>
+              <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="14,12,14,8" LastChildFill="False">
+                  <TextBlock DockPanel.Dock="Left" Text="Notificações" FontWeight="Bold" FontSize="14"
+                             VerticalAlignment="Center" />
+                  <Button DockPanel.Dock="Right" Content="Limpar" Style="{StaticResource HeaderLinkButton}"
+                          Command="{Binding Header.ClearNotificationsCommand}" />
+                  <Button DockPanel.Dock="Right" Content="Marcar como lidas" Style="{StaticResource HeaderLinkButton}"
+                          Command="{Binding Header.MarkAllReadCommand}" />
+                </DockPanel>
+                <Border DockPanel.Dock="Top" Height="1" Background="#22FFFFFF" />
+
+                <TextBlock Text="Nenhuma notificação por aqui." Foreground="#FF9AA0A6" FontSize="12"
+                           HorizontalAlignment="Center" Margin="0,28"
+                           Visibility="{Binding Header.HasNotifications, Converter={StaticResource InvBoolToVis}}" />
+
+                <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding Header.HasNotifications, Converter={StaticResource BoolToVis}}">
+                  <ItemsControl ItemsSource="{Binding Header.Notifications}" Margin="6">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border CornerRadius="8" Padding="10,8" Margin="0,2">
+                          <Border.Style>
+                            <Style TargetType="Border">
+                              <Setter Property="Background" Value="Transparent" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsUnread}" Value="True">
+                                  <Setter Property="Background" Value="#1AFF6A00" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </Border.Style>
+                          <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontSize="16"
+                                       Foreground="{Binding AccentHex, Converter={StaticResource HexToBrush}}"
+                                       Width="26" VerticalAlignment="Top" Margin="0,1,6,0" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding TimeText}" FontSize="11"
+                                       Foreground="#FF9AA0A6" VerticalAlignment="Top" Margin="8,2,0,0" />
+                            <StackPanel>
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" />
+                              <TextBlock Text="{Binding Message}" FontSize="12" Foreground="#FFB4B9C0"
+                                         TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                          </DockPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </DockPanel>
+            </Border>
+          </Popup>
+        </Grid>
+
+        <!-- Perfil -->
+        <Border Width="1" Height="26" Background="#22FFFFFF" Margin="8,0" />
+        <Button x:Name="ProfileButton" Style="{StaticResource HeaderIconButton}" Width="Auto" Padding="0"
+                Command="{Binding Header.ToggleProfileCommand}"
+                IsHitTestVisible="{Binding Header.IsProfileOpen, Converter={StaticResource InvBool}}"
+                ToolTip="Perfil" AutomationProperties.Name="Perfil">
+          <StackPanel Orientation="Horizontal" Margin="6,0,8,0">
+            <Border Width="32" Height="32" CornerRadius="16" Margin="0,0,8,0">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                  <GradientStop Color="#FFFF6A2B" Offset="0" />
+                  <GradientStop Color="#FFFF4500" Offset="1" />
+                </LinearGradientBrush>
+              </Border.Background>
+              <TextBlock Text="{Binding UserDisplay, Converter={StaticResource Initials}}" FontSize="12"
+                         FontWeight="Bold" Foreground="White"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Text="{Binding UserDisplay}" FontSize="12" FontWeight="SemiBold"
+                       VerticalAlignment="Center" MaxWidth="140" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Margin="8,0,0,0"
+                       VerticalAlignment="Center" Foreground="#FF9AA0A6" />
+          </StackPanel>
+        </Button>
+
+        <Popup IsOpen="{Binding Header.IsProfileOpen, Mode=TwoWay}" StaysOpen="False"
+               PlacementTarget="{Binding ElementName=ProfileButton}" Placement="Bottom"
+               HorizontalOffset="-40" VerticalOffset="6"
+               AllowsTransparency="True" PopupAnimation="Fade">
+          <Border Width="220" Background="#FF14151C" BorderBrush="#66FF4500" BorderThickness="1"
+                  CornerRadius="12" Margin="12" Padding="6">
+            <Border.Effect>
+              <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.5" />
+            </Border.Effect>
+            <StackPanel>
+              <TextBlock Text="{Binding UserDisplay}" FontWeight="Bold" FontSize="13" Margin="12,8,12,2"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding Title}" FontSize="11" Foreground="#FF9AA0A6" Margin="12,0,12,8"
+                         TextTrimming="CharacterEllipsis" />
+              <Border Height="1" Background="#22FFFFFF" Margin="4,0,4,4" />
+              <Button Style="{StaticResource HeaderMenuButton}" Content="Configurações"
+                      Command="{Binding NavigateCommand}" CommandParameter="Settings"
+                      Visibility="{Binding HasSecondaryNav, Converter={StaticResource BoolToVis}}"
+                      Click="OnProfileMenuClick" />
+              <Button Style="{StaticResource HeaderMenuButton}" Content="Alterar senha"
+                      Command="{Binding NavigateCommand}" CommandParameter="ChangePassword"
+                      Click="OnProfileMenuClick" />
+              <Button Style="{StaticResource HeaderMenuButton}" Content="Sair" Foreground="#FFFF8A80"
+                      Command="{Binding LogoutCommand}" Click="OnProfileMenuClick" />
+            </StackPanel>
+          </Border>
+        </Popup>
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

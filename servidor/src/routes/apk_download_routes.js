@@ -630,6 +630,10 @@ router.post('/android/trigger-build', requireAuth, requireFlowosAdmin, express.j
     slug === 'imobgrowth' ||
     slug.startsWith('imobgrowth') ||
     req.body?.platform === 'imobgrowth';
+  const isGrillflow =
+    slug === 'grillflow' ||
+    slug.startsWith('grillflow') ||
+    req.body?.platform === 'grillflow';
   const isCorretorLink =
     !isImobGrowth && (slug === 'corretorlink' ||
     slug.startsWith('corretor') ||
@@ -648,6 +652,8 @@ router.post('/android/trigger-build', requireAuth, requireFlowosAdmin, express.j
       ? 'build-autoflow-apk.yml'
       : isImobGrowth
         ? 'build-imobgrowth-apk.yml'
+        : isGrillflow
+        ? 'build-grillflow-apk.yml'
         : isCorretorLink
         ? 'build-corretorlink-apk.yml'
         : isBioflow
@@ -656,21 +662,21 @@ router.post('/android/trigger-build', requireAuth, requireFlowosAdmin, express.j
             ? 'build-triforce-apk.yml'
             : 'build-fitflow-apk.yml';
 
-  const orgSlugInput = isImobGrowth
+  const orgSlugInput = (isImobGrowth || isGrillflow)
     ? String(req.body?.orgSlug || '').trim().toLowerCase()
     : '';
   if (orgSlugInput && !/^[a-z0-9][a-z0-9-]{0,59}$/.test(orgSlugInput)) {
     return res.status(400).json({ error: 'orgSlug inválido' });
   }
 
-  const inputs = (isSentinela || isAutoflow || isImobGrowth || isCorretorLink || isBioflow || isTriforce)
+  const inputs = (isSentinela || isAutoflow || isImobGrowth || isGrillflow || isCorretorLink || isBioflow || isTriforce)
     ? {
         slug,
         versionName,
         versionCode: String(nextVersionCode),
         force: force ? 'true' : 'false',
         releaseNotes,
-        ...(isImobGrowth ? { orgSlug: orgSlugInput } : {}),
+        ...((isImobGrowth || isGrillflow) ? { orgSlug: orgSlugInput } : {}),
       }
     : {
         slug,
@@ -738,6 +744,8 @@ router.get('/android/builds', requireAuth, requireFlowosAdmin, async (req, res) 
       ? 'build-autoflow-apk.yml'
       : wfParam === 'imobgrowth'
         ? 'build-imobgrowth-apk.yml'
+      : wfParam === 'grillflow'
+        ? 'build-grillflow-apk.yml'
       : wfParam === 'corretorlink'
         ? 'build-corretorlink-apk.yml'
         : wfParam === 'bioflow'

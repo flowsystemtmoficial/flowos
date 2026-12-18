@@ -5,16 +5,8 @@
              x:Name="Root">
   <UserControl.Resources>
     <Storyboard x:Key="EnterStory">
-      <DoubleAnimation Storyboard.TargetName="HeroBlock" Storyboard.TargetProperty="Opacity"
-                       From="0" To="1" Duration="0:0:0.45" />
-      <ThicknessAnimation Storyboard.TargetName="HeroBlock" Storyboard.TargetProperty="Margin"
-                          From="0,-18,0,0" To="0,0,0,28" Duration="0:0:0.5">
-        <ThicknessAnimation.EasingFunction>
-          <CubicEase EasingMode="EaseOut" />
-        </ThicknessAnimation.EasingFunction>
-      </ThicknessAnimation>
       <DoubleAnimation Storyboard.TargetName="KpiRow" Storyboard.TargetProperty="Opacity"
-                       From="0" To="1" Duration="0:0:0.5" BeginTime="0:0:0.08" />
+                       From="0" To="1" Duration="0:0:0.5" />
       <DoubleAnimation Storyboard.TargetName="OpsStrip" Storyboard.TargetProperty="Opacity"
                        From="0" To="1" Duration="0:0:0.5" BeginTime="0:0:0.14" />
       <DoubleAnimation Storyboard.TargetName="ChartsRow" Storyboard.TargetProperty="Opacity"
@@ -49,50 +41,6 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Hidden" Padding="4">
       <StackPanel Margin="8,4,8,20">
-
-        <!-- Hero -->
-        <Grid x:Name="HeroBlock" Margin="0,0,0,28">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-          </Grid.ColumnDefinitions>
-
-          <StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-              <Border Background="#33FF4500" CornerRadius="8" Padding="8,3" Margin="0,0,8,0"
-                      BorderBrush="#66FF4500" BorderThickness="1" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                  <Ellipse Width="7" Height="7" Fill="#FF4CAF50" Margin="0,0,6,0" VerticalAlignment="Center">
-                    <Ellipse.Effect>
-                      <DropShadowEffect BlurRadius="8" ShadowDepth="0" Color="#FF4CAF50" Opacity="0.9" />
-                    </Ellipse.Effect>
-                  </Ellipse>
-                  <TextBlock Text="AO VIVO" FontSize="10" FontWeight="Bold"
-                             Foreground="{StaticResource AccentAmberBrush}"
-                             VerticalAlignment="Center" />
-                </StackPanel>
-              </Border>
-              <TextBlock Text="{Binding DateText}" Foreground="{StaticResource TextMutedBrush}"
-                         FontSize="12" VerticalAlignment="Center" />
-            </StackPanel>
-            <TextBlock Text="{Binding Greeting}" FontSize="30" FontWeight="Bold" />
-            <TextBlock Text="{Binding RoleHint}" Foreground="{StaticResource TextMutedBrush}"
-                       Margin="0,6,0,18" FontSize="13" />
-          </StackPanel>
-
-          <Border Grid.Column="1" Style="{StaticResource DashGlassCard}" Padding="16,10" Margin="8,0,0,0"
-                  MinWidth="148" VerticalAlignment="Center">
-            <StackPanel HorizontalAlignment="Center">
-              <TextBlock Text="{Binding ClockText}" FontSize="26" FontWeight="Bold"
-                         Foreground="{StaticResource AccentAmberBrush}"
-                         HorizontalAlignment="Center"
-                         FontFamily="Cascadia Mono, Consolas, Segoe UI" />
-              <TextBlock Text="{Binding LastUpdatedText}" FontSize="10"
-                         Foreground="{StaticResource TextMutedBrush}"
-                         HorizontalAlignment="Center" Margin="0,6,0,0" />
-            </StackPanel>
-          </Border>
-        </Grid>
 
         <!-- KPI tiles -->
         <UniformGrid x:Name="KpiRow" Columns="4" Margin="0,0,0,10">
