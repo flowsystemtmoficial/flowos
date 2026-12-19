@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { foldText, groupDeliveryByArea, mergeCouponUsage } from '../src/grill/report_rules.js';
+import { couponSalesStatusSql, foldText, groupDeliveryByArea, mergeCouponUsage, normalizeCouponSales } from '../src/grill/report_rules.js';
+
+test('status da venda dos cupons: válidas por padrão, com opção de canceladas e todas', () => {
+  assert.equal(normalizeCouponSales(undefined), 'valid');
+  assert.equal(normalizeCouponSales("x'; DROP"), 'valid');
+  assert.equal(couponSalesStatusSql('valid'), "AND status <> 'cancelado'");
+  assert.equal(couponSalesStatusSql('cancelled'), "AND status = 'cancelado'");
+  assert.equal(couponSalesStatusSql('ALL'), '');
+});
 
 test('foldText ignora acento e caixa', () => {
   assert.equal(foldText('  São JOSÉ '), 'sao jose');
@@ -17,7 +25,7 @@ test('agrupa delivery por área pelo bairro do endereço', () => {
   ];
   const rows = groupDeliveryByArea(orders, areas);
   assert.deepEqual(rows.map((r) => r.area), ['Centro', 'São José', 'Sem área cadastrada']);
-  assert.deepEqual(rows[0], { area: 'Centro', orders: 2, subtotal: 60, deliveryFees: 10, total: 70, avgTicket: 35 });
+  assert.deepEqual(rows[0], { area: 'Centro', orders: 2, subtotal: 60, deliveryFees: 10, total: 70, avgTicket: 35, percent: 54.69 });
   assert.equal(rows[2].orders, 1);
   assert.deepEqual(groupDeliveryByArea([], areas), []);
 });
@@ -33,4 +41,14 @@ test('junta cupons com o uso do período', () => {
   assert.equal(rows[0].usedCount, 7);
   assert.equal(rows[1].periodUses, 0);
   assert.equal(rows[1].maxUses, null);
+});
+
+test('retirada vira "Delivery - Retirada" e cada área recebe o percentual do total', () => {
+  const areas = [{ name: 'Centro' }];
+  const orders = [
+    { address: 'Rua A, 1 - Centro - Itapipoca', order_type: 'delivery', delivery_fee: 5, subtotal: 75, total: 80 },
+    { address: null, order_type: 'balcao', delivery_fee: 0, subtotal: 20, total: 20 },
+  ];
+  const rows = groupDeliveryByArea(orders, areas);
+  assert.deepEqual(rows.map((r) => [r.area, r.percent]), [['Centro', 80], ['Delivery - Retirada', 20]]);
 });

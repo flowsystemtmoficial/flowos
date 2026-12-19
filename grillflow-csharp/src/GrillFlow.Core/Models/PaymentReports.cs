@@ -36,6 +36,9 @@ public sealed class PaymentsReport
 {
     [JsonPropertyName("total")] public decimal Total { get; set; }
     [JsonPropertyName("count")] public int Count { get; set; }
+    /// <summary>Quantidade e valor das vendas do filtro (inclui fiado), para o rodapé "Totais das vendas".</summary>
+    [JsonPropertyName("salesCount")] public int SalesCount { get; set; }
+    [JsonPropertyName("salesTotal")] public decimal SalesTotal { get; set; }
     [JsonPropertyName("rows")] public List<PaymentLine> Rows { get; set; } = [];
 }
 

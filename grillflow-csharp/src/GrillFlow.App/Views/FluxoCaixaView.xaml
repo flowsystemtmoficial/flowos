@@ -1,0 +1,175 @@
+<UserControl x:Class="GrillFlow.App.Views.FluxoCaixaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <!-- Larguras fixas: cabeçalho, linhas e totais alinham coluna a coluna. -->
+    <GridLength x:Key="StripWidth">96</GridLength>
+    <GridLength x:Key="LabelWidth">250</GridLength>
+    <system:Double xmlns:system="clr-namespace:System;assembly=mscorlib" x:Key="CellWidth">108</system:Double>
+    <system:Double xmlns:system="clr-namespace:System;assembly=mscorlib" x:Key="TotalWidth">128</system:Double>
+
+    <SolidColorBrush x:Key="FlowSaldoBrush" Color="#FF3B82F6" />
+    <SolidColorBrush x:Key="FlowReceitaBrush" Color="#FF3DBE6B" />
+    <SolidColorBrush x:Key="FlowDespesaBrush" Color="#FFE5484D" />
+    <SolidColorBrush x:Key="FlowResultBrush" Color="#FFF5A524" />
+    <SolidColorBrush x:Key="FlowNegativeBrush" Color="#FFFF6B6B" />
+    <SolidColorBrush x:Key="FlowZeroBrush" Color="#FF6B7280" />
+    <SolidColorBrush x:Key="FlowCurrentMonthBrush" Color="#1AFFFFFF" />
+
+    <!-- Cor da faixa lateral e do nome da seção. -->
+    <Style x:Key="SectionText" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{StaticResource FlowSaldoBrush}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Section}" Value="receitas"><Setter Property="Foreground" Value="{StaticResource FlowReceitaBrush}" /></DataTrigger>
+        <DataTrigger Binding="{Binding Section}" Value="despesas"><Setter Property="Foreground" Value="{StaticResource FlowDespesaBrush}" /></DataTrigger>
+        <DataTrigger Binding="{Binding Section}" Value="resultado"><Setter Property="Foreground" Value="{StaticResource FlowResultBrush}" /></DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="SectionBar" TargetType="Border">
+      <Setter Property="Width" Value="3" />
+      <Setter Property="Background" Value="{StaticResource FlowSaldoBrush}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Section}" Value="receitas"><Setter Property="Background" Value="{StaticResource FlowReceitaBrush}" /></DataTrigger>
+        <DataTrigger Binding="{Binding Section}" Value="despesas"><Setter Property="Background" Value="{StaticResource FlowDespesaBrush}" /></DataTrigger>
+        <DataTrigger Binding="{Binding Section}" Value="resultado"><Setter Property="Background" Value="{StaticResource FlowResultBrush}" /></DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- Valor: vermelho se negativo, cinza se zero. -->
+    <Style x:Key="CellValue" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Padding" Value="0,0,12,0" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsZero}" Value="True"><Setter Property="Foreground" Value="{StaticResource FlowZeroBrush}" /></DataTrigger>
+        <DataTrigger Binding="{Binding IsNegative}" Value="True"><Setter Property="Foreground" Value="{StaticResource FlowNegativeBrush}" /></DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <DataTemplate x:Key="CellTemplate">
+      <Border Width="{StaticResource CellWidth}" MinHeight="32">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsCurrentMonth}" Value="True"><Setter Property="Background" Value="{StaticResource FlowCurrentMonthBrush}" /></DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <TextBlock Text="{Binding Text}" Style="{StaticResource CellValue}" />
+      </Border>
+    </DataTemplate>
+
+    <DataTemplate x:Key="HeaderTemplate">
+      <TextBlock Width="{StaticResource CellWidth}" Text="{Binding}" FontSize="11" FontWeight="SemiBold"
+                 Foreground="{StaticResource TextMutedBrush}" TextAlignment="Center" VerticalAlignment="Center" />
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <DockPanel Margin="8">
+    <!-- Título -->
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <TextBlock Text="Fluxo de caixa" FontSize="22" FontWeight="Bold" />
+      <TextBlock Text="Saldo, receitas e despesas mês a mês. Clique em uma linha com ▸ para ver o detalhe."
+                 FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0" />
+    </StackPanel>
+
+    <!-- Ano, conta e previsto -->
+    <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+        <Button Content="‹" Style="{StaticResource GhostButton}" Command="{Binding PreviousYearCommand}" Width="36" Padding="0,4" />
+        <TextBlock Text="{Binding Year}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0" MinWidth="48" TextAlignment="Center" />
+        <Button Content="›" Style="{StaticResource GhostButton}" Command="{Binding NextYearCommand}" Width="36" Padding="0,4" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Margin="24,0,0,0" Width="220">
+        <TextBlock Text="Conta" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+        <ComboBox ItemsSource="{Binding AccountOptions}" SelectedItem="{Binding SelectedAccount}"
+                  DisplayMemberPath="Label" MinHeight="32" Margin="0,2,0,0" />
+      </StackPanel>
+      <CheckBox Grid.Column="2" Content="Exibir previsto" IsChecked="{Binding ShowForecast}"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+    </Grid>
+
+    <TextBlock DockPanel.Dock="Top" Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
+               TextWrapping="Wrap" Margin="0,0,0,6" />
+
+    <!-- Quadro: rola na horizontal como um todo; o cabeçalho acompanha as colunas. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,2">
+          <Border Width="{StaticResource StripWidth}" />
+          <Border Width="{StaticResource LabelWidth}" />
+          <ItemsControl ItemsSource="{Binding MonthHeaders}" ItemTemplate="{StaticResource HeaderTemplate}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+          <TextBlock Width="{StaticResource TotalWidth}" Text="TOTAL" FontSize="11" FontWeight="Bold"
+                     Foreground="{StaticResource TextMutedBrush}" TextAlignment="Center" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Kind}" Value="total"><Setter Property="Background" Value="#14FFFFFF" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Kind}" Value="closing"><Setter Property="Background" Value="#22FFFFFF" /></DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <StackPanel Orientation="Horizontal">
+                    <!-- Faixa lateral com o nome da seção -->
+                    <Grid Width="{StaticResource StripWidth}">
+                      <Border Style="{StaticResource SectionBar}" HorizontalAlignment="Left" />
+                      <TextBlock Text="{Binding SectionTitle}" Style="{StaticResource SectionText}" Margin="12,0,0,0" />
+                    </Grid>
+                    <!-- Rótulo; linha-pai recolhe/expande ao clicar -->
+                    <Border Width="{StaticResource LabelWidth}" MinHeight="32" Background="Transparent">
+                      <Border.InputBindings>
+                        <MouseBinding Gesture="LeftClick"
+                                      Command="{Binding DataContext.ToggleGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                      CommandParameter="{Binding}" />
+                      </Border.InputBindings>
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Arrow}" Width="16" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                        <TextBlock Text="{Binding Label}" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="220">
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsChild}" Value="True"><Setter Property="Margin" Value="18,0,0,0" /><Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="forecast"><Setter Property="FontStyle" Value="Italic" /><Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="total"><Setter Property="FontWeight" Value="Bold" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="closing"><Setter Property="FontWeight" Value="Bold" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="result"><Setter Property="FontWeight" Value="SemiBold" /></DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                      </StackPanel>
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Cells}" ItemTemplate="{StaticResource CellTemplate}">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <Border Width="{StaticResource TotalWidth}" MinHeight="32">
+                      <TextBlock DataContext="{Binding Total}" Text="{Binding Text}" Style="{StaticResource CellValue}" FontWeight="SemiBold" />
+                    </Border>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

@@ -582,20 +582,38 @@ public sealed class GrillApiService : IGrillSyncApi
     public Task ReorderPaymentMethodsAsync(IReadOnlyList<string> ids, CancellationToken ct = default) =>
         _client.MutationAsync("grill:paymentMethods:reorder", new { ids }, ct);
 
-    public async Task<PaymentsReport> GetPaymentsReportAsync(string from, string to, CancellationToken ct = default) =>
-        await _client.QueryAsync<PaymentsReport>("grill:reports:paymentsPeriod", new { from, to }, ct) ?? new PaymentsReport();
+    /// <param name="origins">entrega,retirada,salao,ficha separados por vírgula (vazio = todas).</param>
+    /// <param name="turn">manha, almoco, jantar (vazio = o dia todo).</param>
+    public async Task<PaymentsReport> GetPaymentsReportAsync(string from, string to, string origins = "", string turn = "",
+        bool ignoreCancelled = true, CancellationToken ct = default) =>
+        await _client.QueryAsync<PaymentsReport>("grill:reports:paymentsPeriod",
+            new { from, to, origins, turn, ignoreCancelled }, ct) ?? new PaymentsReport();
+
+    public async Task<SalesPeriodReport> GetSalesPeriodReportAsync(string from, string to, string origins, string channel, string turn, CancellationToken ct = default) =>
+        await _client.QueryAsync<SalesPeriodReport>("grill:reports:salesPeriod", new { from, to, origins, channel, turn }, ct) ?? new SalesPeriodReport();
+
+    /// <param name="account">todas, caixa ou banco.</param>
+    public async Task<CashFlowReport> GetCashFlowAsync(int year, string account, bool includeForecast, CancellationToken ct = default) =>
+        await _client.QueryAsync<CashFlowReport>("grill:reports:cashFlow", new { year, account, includeForecast }, ct) ?? new CashFlowReport();
 
     public Task<List<SalesDayRow>> GetSalesByDayAsync(int days, CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<SalesDayRow>>("grill:reports:sales", new { days }, ct));
 
-    public Task<List<ProductSalesRow>> GetSoldItemsAsync(int days, CancellationToken ct = default) =>
-        ListAsync(_client.QueryAsync<List<ProductSalesRow>>("grill:reports:byProduct", new { days }, ct));
+    /// <param name="origins">entrega,retirada,salao,ficha separados por vírgula (vazio = todas).</param>
+    /// <param name="categories">Categorias marcadas (vazio = todas).</param>
+    public async Task<SoldItemsReport> GetSoldItemsReportAsync(string from, string to, string origins, string turn,
+        IReadOnlyList<string> categories, bool groupByCategory, bool groupByOptions, CancellationToken ct = default) =>
+        await _client.QueryAsync<SoldItemsReport>("grill:reports:soldItems",
+            new { from, to, origins, turn, categories, groupByCategory, groupByOptions }, ct) ?? new SoldItemsReport();
 
-    public async Task<DeliveryAreasReport> GetDeliveryAreasReportAsync(string from, string to, CancellationToken ct = default) =>
-        await _client.QueryAsync<DeliveryAreasReport>("grill:reports:deliveryAreas", new { from, to }, ct) ?? new DeliveryAreasReport();
+    public async Task<DeliveryAreasReport> GetDeliveryAreasReportAsync(string from, string to, string origins = "", string turn = "",
+        bool ignoreCancelled = true, CancellationToken ct = default) =>
+        await _client.QueryAsync<DeliveryAreasReport>("grill:reports:deliveryAreas",
+            new { from, to, origins, turn, ignoreCancelled }, ct) ?? new DeliveryAreasReport();
 
-    public Task<List<CouponUsageRow>> GetCouponsReportAsync(string from, string to, CancellationToken ct = default) =>
-        ListAsync(_client.QueryAsync<List<CouponUsageRow>>("grill:reports:coupons", new { from, to }, ct));
+    /// <param name="sales">"valid" (padrão do servidor), "cancelled" ou "all".</param>
+    public Task<List<CouponUsageRow>> GetCouponsReportAsync(string from, string to, string sales = "valid", CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<CouponUsageRow>>("grill:reports:coupons", new { from, to, sales }, ct));
 
     public Task<List<ConsumedItemRow>> GetConsumedItemsAsync(string from, string to, CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<ConsumedItemRow>>("grill:reports:consumedItems", new { from, to }, ct));

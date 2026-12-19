@@ -1,0 +1,92 @@
+<UserControl x:Class="GrillFlow.App.Views.VendasEntregaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <TextBlock Text="Vendas por áreas de entrega" FontSize="22" FontWeight="Bold" />
+      <TextBlock Text="Pedidos de delivery entregues, agrupados pela área (o bairro do endereço precisa bater com o nome da área cadastrada). Retiradas ficam em &quot;Delivery - Retirada&quot;."
+                 FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12" />
+
+      <WrapPanel>
+        <StackPanel Margin="0,0,10,8" Width="120">
+          <TextBlock Text="Data inicial" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBox Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
+        </StackPanel>
+        <StackPanel Margin="0,0,10,8" Width="120">
+          <TextBlock Text="Data final" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBox Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
+        </StackPanel>
+        <StackPanel Margin="0,0,16,8" Width="140">
+          <TextBlock Text="Turno" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <ComboBox ItemsSource="{Binding Turns}" SelectedItem="{Binding SelectedTurn}" DisplayMemberPath="Label" MinHeight="32" Margin="0,2,0,0" />
+        </StackPanel>
+        <UniformGrid Columns="1" Margin="0,0,16,8" VerticalAlignment="Bottom">
+          <CheckBox Content="Entrega" IsChecked="{Binding IncludeDelivery}" Margin="0,0,16,4" />
+          <CheckBox Content="Retirada" IsChecked="{Binding IncludePickup}" Margin="0,0,16,0" />
+        </UniformGrid>
+        <CheckBox Content="Ignorar vendas canceladas" IsChecked="{Binding IgnoreCancelled}" VerticalAlignment="Bottom" Margin="0,0,16,12" />
+        <Button Content="BUSCAR" Style="{StaticResource GhostButton}" Command="{Binding SearchCommand}" VerticalAlignment="Bottom" Padding="20,6" Margin="0,0,0,8" />
+      </WrapPanel>
+
+      <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+    </StackPanel>
+
+    <!-- Rodapé: TOTAL -->
+    <Border DockPanel.Dock="Bottom" Background="#CC1C1C24" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,6,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="2*" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="3*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="TOTAL" FontWeight="Bold" />
+        <TextBlock Grid.Column="1" Text="{Binding TotalText}" FontWeight="Bold" />
+        <TextBlock Grid.Column="2" Text="{Binding OrdersText}" FontWeight="Bold" />
+      </Grid>
+    </Border>
+
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" Margin="14,0,14,6">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="2*" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="3*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="LOCAL DE ENTREGA" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" />
+        <TextBlock Grid.Column="1" Text="VALOR TOTAL DAS VENDAS" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" />
+        <TextBlock Grid.Column="2" Text="QUANT. DE VENDAS" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" />
+      </Grid>
+      <TextBlock DockPanel.Dock="Top" Text="Nenhuma entrega neste período." Margin="14,8" Foreground="{StaticResource TextMutedBrush}"
+                 Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ItemsControl ItemsSource="{Binding Rows}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Background="#CC121218" BorderBrush="#18FFFFFF" BorderThickness="0,0,0,1" Padding="14,10">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="3*" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Area}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Text="{Binding TotalText}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding Orders}" VerticalAlignment="Center" />
+                  <Grid Grid.Column="3" Height="18" VerticalAlignment="Center">
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay}"
+                                 Foreground="#FF7CB342" Background="#FF3A3A42" BorderThickness="0" />
+                    <TextBlock Text="{Binding PercentText}" FontSize="11" FontWeight="SemiBold" Foreground="White"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  </Grid>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </DockPanel>
+  </DockPanel>
+</UserControl>

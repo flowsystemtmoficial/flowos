@@ -46,6 +46,10 @@ public sealed class DeliveryAreaRow
     [JsonPropertyName("deliveryFees")] public decimal DeliveryFees { get; set; }
     [JsonPropertyName("total")] public decimal Total { get; set; }
     [JsonPropertyName("avgTicket")] public decimal AvgTicket { get; set; }
+    [JsonPropertyName("percent")] public decimal Percent { get; set; }
+
+    [JsonIgnore] public string TotalText => DriverSettlementRules.Money(Total);
+    [JsonIgnore] public string PercentText => $"{Percent:0.##}%".Replace('.', ',');
 }
 
 public sealed class DeliveryAreasReport
@@ -64,9 +68,14 @@ public sealed class CouponUsageRow
     [JsonPropertyName("active")] public bool Active { get; set; }
     [JsonPropertyName("usedCount")] public int UsedCount { get; set; }
     [JsonPropertyName("maxUses")] public int? MaxUses { get; set; }
+    [JsonPropertyName("validFrom")] public string? ValidFrom { get; set; }
     [JsonPropertyName("validUntil")] public string? ValidUntil { get; set; }
     [JsonPropertyName("periodUses")] public int PeriodUses { get; set; }
     [JsonPropertyName("periodDiscount")] public decimal PeriodDiscount { get; set; }
+
+    /// <summary>Ativo, Inativo, Expirado, Agendado ou Esgotado (mesma regra do cadastro).</summary>
+    [JsonIgnore]
+    public string StatusText => CouponsReportRules.StatusOf(this, Coupon.Today());
 }
 
 /// <summary>Consumo teórico de um ingrediente (vendas x ficha técnica) em grill:reports:consumedItems.</summary>

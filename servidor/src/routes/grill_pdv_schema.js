@@ -1,5 +1,6 @@
 import { grillPool } from '../db_grill.js';
 import { salePaymentLabel } from '../grill/table_payment_rules.js';
+import { normalizeChosenOptions } from '../grill/menu_options.js';
 
 let schemaReady = false;
 
@@ -216,8 +217,6 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_org_settings ADD COLUMN IF NOT EXISTS store_profile JSONB`,
     `ALTER TABLE grill_org_settings ADD COLUMN IF NOT EXISTS fiscal_profile JSONB`,
     // Acerto de entregadores: diária e comissão padrão, comissão por pedido e ligação com o acerto pago.
-    `ALTER TABLE grill_delivery_drivers ADD COLUMN IF NOT EXISTS daily_rate DECIMAL(10,2) NOT NULL DEFAULT 0`,
-    `ALTER TABLE grill_delivery_drivers ADD COLUMN IF NOT EXISTS default_commission DECIMAL(10,2) NOT NULL DEFAULT 0`,
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS driver_commission DECIMAL(10,2)`,
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS driver_settlement_id UUID`,
     `CREATE TABLE IF NOT EXISTS grill_driver_settlements (
@@ -395,6 +394,9 @@ export async function ensureGrillPdvSchema() {
     )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_delivery_drivers_org_name
        ON grill_delivery_drivers(organization_slug, lower(name))`,
+    // Diária e comissão padrão: só depois do CREATE da tabela (antes quebrava em banco novo).
+    `ALTER TABLE grill_delivery_drivers ADD COLUMN IF NOT EXISTS daily_rate DECIMAL(10,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE grill_delivery_drivers ADD COLUMN IF NOT EXISTS default_commission DECIMAL(10,2) NOT NULL DEFAULT 0`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_delivery_org_number
        ON grill_delivery_orders(organization_slug, order_number)`,
     `CREATE INDEX IF NOT EXISTS idx_grill_delivery_org_status
@@ -421,6 +423,8 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_menu_items ADD COLUMN IF NOT EXISTS estoque_minimo DECIMAL(10,2) DEFAULT 0`,
     `ALTER TABLE grill_menu_items ADD COLUMN IF NOT EXISTS custo DECIMAL(10,2) DEFAULT 0`,
     `ALTER TABLE grill_menu_items ADD COLUMN IF NOT EXISTS option_groups JSONB DEFAULT '[]'::jsonb`,
+    // Variações/adicionais escolhidos na linha (snapshot): alimenta o painel "Opções" de Itens vendidos.
+    `ALTER TABLE grill_sale_items ADD COLUMN IF NOT EXISTS options JSONB DEFAULT '[]'::jsonb`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closing_summary JSONB`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closed_by VARCHAR(255)`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS opening_notes TEXT`,
@@ -598,6 +602,7 @@ export async function collectTableItems(orgSlug, tableNumber) {
         unitPrice: Number(item.preco) || 0,
         unitCost: Number(item.custo) || 0,
         observation: item.observacao || item.observation || null,
+        options: item.opcoes,
       });
     }
   }
@@ -679,11 +684,12 @@ export async function recordSaleAndCaixa({
 
   for (const item of items) {
     await grillPool.query(
-      `INSERT INTO grill_sale_items (sale_id, menu_item_id, product_name, quantity, unit_price, unit_cost, observation)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      `INSERT INTO grill_sale_items (sale_id, menu_item_id, product_name, quantity, unit_price, unit_cost, observation, options)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,
       [
         saleId, item.menuItemId || null, item.productName, item.quantity,
         item.unitPrice, item.unitCost || 0, item.observation || null,
+        JSON.stringify(normalizeChosenOptions(item.options)),
       ]
     );
 

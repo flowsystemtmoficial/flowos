@@ -14,10 +14,7 @@ public enum RelatorioKind
 {
     VendasPeriodo,
     VendasPagamento,
-    ItensVendidos,
-    FluxoCaixa,
     PosicaoEstoque,
-    VendasEntrega,
     Cupons,
     ItensConsumidos,
     ListaCompras,
@@ -65,8 +62,7 @@ public sealed partial class RelatorioViewModel : ViewModelBase
     /// <summary>Posição de estoque é uma foto de agora: sem filtro de datas.</summary>
     public bool ShowPeriod => Kind is not (RelatorioKind.PosicaoEstoque or RelatorioKind.ListaCompras);
 
-    /// <summary>Itens vendidos só aceita "últimos N dias" no servidor, então a data final é ignorada.</summary>
-    public bool ShowToDate => ShowPeriod && Kind != RelatorioKind.ItensVendidos;
+    public bool ShowToDate => ShowPeriod;
 
     public bool IsEmpty => Items.Count == 0;
 
@@ -81,15 +77,6 @@ public sealed partial class RelatorioViewModel : ViewModelBase
             RelatorioKind.VendasPagamento => ("Vendas por forma de pagamento",
                 "Quanto foi recebido em cada forma de pagamento. Fiado fica de fora até ser pago.",
                 "Nenhum recebimento neste período."),
-            RelatorioKind.ItensVendidos => ("Itens vendidos",
-                "Quantidade e receita por item, do mais vendido em receita ao menos vendido (até 50 itens), de \"De\" até hoje.",
-                "Nenhum item vendido neste período."),
-            RelatorioKind.FluxoCaixa => ("Fluxo de caixa",
-                "Turnos de caixa abertos no período: troco inicial, vendas e saldo atual.",
-                "Nenhum caixa aberto neste período."),
-            RelatorioKind.VendasEntrega => ("Vendas por área de entrega",
-                "Pedidos de delivery entregues, agrupados pela área (o bairro do endereço precisa bater com o nome da área cadastrada).",
-                "Nenhuma entrega neste período."),
             RelatorioKind.Cupons => ("Cupons gerados",
                 "Cupons cadastrados, com os usos e o desconto concedido nos pedidos do período.",
                 "Nenhum cupom cadastrado."),
@@ -141,15 +128,6 @@ public sealed partial class RelatorioViewModel : ViewModelBase
                 break;
             case RelatorioKind.VendasPagamento:
                 (rows, summary) = await LoadPaymentsAsync(from, to);
-                break;
-            case RelatorioKind.ItensVendidos:
-                (rows, summary) = await LoadSoldItemsAsync(from);
-                break;
-            case RelatorioKind.FluxoCaixa:
-                (rows, summary) = await LoadCashFlowAsync(from, to);
-                break;
-            case RelatorioKind.VendasEntrega:
-                (rows, summary) = await LoadDeliveryAreasAsync(from, to);
                 break;
             case RelatorioKind.Cupons:
                 (rows, summary) = await LoadCouponsAsync(from, to);
@@ -217,39 +195,6 @@ public sealed partial class RelatorioViewModel : ViewModelBase
             .Select(r => new RelatorioRow(r.Method, $"{r.TypeText} · {r.Count} venda(s) · {r.PercentText}", r.TotalText))
             .ToList();
         return (rows, $"{report.Count} venda(s) · recebido {DriverSettlementRules.Money(report.Total)}");
-    }
-
-    private async Task<(List<RelatorioRow>, string)> LoadSoldItemsAsync(string from)
-    {
-        var data = await _api.GetSoldItemsAsync(DaysSince(from));
-        var rows = data
-            .Select(r => new RelatorioRow(r.ProductName, $"{r.Qty} unidade(s)", DriverSettlementRules.Money(r.Revenue)))
-            .ToList();
-        return (rows, $"{data.Count} item(ns) · {data.Sum(r => r.Qty)} unidade(s) · receita {DriverSettlementRules.Money(data.Sum(r => r.Revenue))}");
-    }
-
-    private async Task<(List<RelatorioRow>, string)> LoadCashFlowAsync(string from, string to)
-    {
-        var shifts = await _api.GetCaixaShiftsAsync(from, to);
-        var rows = shifts
-            .Select(s => new RelatorioRow(
-                $"{s.OperatorText} · {s.StatusText}",
-                $"Abertura {s.OpenedText} · Fechamento {s.ClosedText} · Troco {s.InitialText} · Vendas {s.SalesText}",
-                s.BalanceText))
-            .ToList();
-        return (rows, $"{shifts.Count} turno(s) · vendas {DriverSettlementRules.Money(shifts.Sum(s => s.SalesTotal))} · saldo somado {DriverSettlementRules.Money(shifts.Sum(s => s.CurrentBalance))}");
-    }
-
-    private async Task<(List<RelatorioRow>, string)> LoadDeliveryAreasAsync(string from, string to)
-    {
-        var report = await _api.GetDeliveryAreasReportAsync(from, to);
-        var rows = report.Rows
-            .Select(r => new RelatorioRow(
-                r.Area,
-                $"{r.Orders} pedido(s) · ticket médio {DriverSettlementRules.Money(r.AvgTicket)} · taxas {DriverSettlementRules.Money(r.DeliveryFees)}",
-                DriverSettlementRules.Money(r.Total)))
-            .ToList();
-        return (rows, $"{report.Orders} entrega(s) · total {DriverSettlementRules.Money(report.Total)}");
     }
 
     private async Task<(List<RelatorioRow>, string)> LoadCouponsAsync(string from, string to)

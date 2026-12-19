@@ -114,6 +114,11 @@ public partial class App : Application
         services.AddTransient<MetodosPagamentoViewModel>();
         services.AddTransient<FrentesCaixaViewModel>();
         services.AddTransient<RelatorioViewModel>();
+        services.AddTransient<VendasPeriodoViewModel>();
+        services.AddTransient<ItensVendidosViewModel>();
+        services.AddTransient<VendasEntregaViewModel>();
+        services.AddTransient<FluxoCaixaViewModel>();
+        services.AddTransient<CuponsGeradosViewModel>();
         services.AddSingleton<WaiterDetailsDialog>();
 
         services.AddTransient<LoginView>();
@@ -156,6 +161,11 @@ public partial class App : Application
         services.AddTransient<MetodosPagamentoView>();
         services.AddTransient<FrentesCaixaView>();
         services.AddTransient<RelatorioView>();
+        services.AddTransient<VendasPeriodoView>();
+        services.AddTransient<ItensVendidosView>();
+        services.AddTransient<VendasEntregaView>();
+        services.AddTransient<FluxoCaixaView>();
+        services.AddTransient<CuponsGeradosView>();
 
         services.AddSingleton<ShellViewModel>(sp =>
         {
@@ -262,16 +272,16 @@ public partial class App : Application
         "Ingredientes" => Bind(sp.GetRequiredService<IngredientesView>(), sp.GetRequiredService<IngredientesViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "NotasEntrada" => Bind(sp.GetRequiredService<NotasEntradaView>(), sp.GetRequiredService<NotasEntradaViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "OrdemCompra" => Bind(sp.GetRequiredService<OrdemCompraView>(), sp.GetRequiredService<OrdemCompraViewModel>(), vm => vm.LoadCommand.Execute(null)),
-        "RelVendasPeriodo" => Relatorio(sp, RelatorioKind.VendasPeriodo),
-        "RelVendasPagamento" => Relatorio(sp, RelatorioKind.VendasPagamento),
-        "RelItensVendidos" => Relatorio(sp, RelatorioKind.ItensVendidos),
-        "RelFluxoCaixa" => Relatorio(sp, RelatorioKind.FluxoCaixa),
-        "RelCupons" => Relatorio(sp, RelatorioKind.Cupons),
+        "RelVendasPeriodo" => Bind(sp.GetRequiredService<VendasPeriodoView>(), sp.GetRequiredService<VendasPeriodoViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "RelVendasPagamento" => Bind(sp.GetRequiredService<MetodosPagamentoView>(), sp.GetRequiredService<MetodosPagamentoViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "RelItensVendidos" => Bind(sp.GetRequiredService<ItensVendidosView>(), sp.GetRequiredService<ItensVendidosViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "RelFluxoCaixa" => Bind(sp.GetRequiredService<FluxoCaixaView>(), sp.GetRequiredService<FluxoCaixaViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "RelCupons" => Bind(sp.GetRequiredService<CuponsGeradosView>(), sp.GetRequiredService<CuponsGeradosViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "FranFaturamento" => Relatorio(sp, RelatorioKind.FranFaturamento),
         "FranCanais" => Relatorio(sp, RelatorioKind.FranCanais),
         "RelItensConsumidos" => Relatorio(sp, RelatorioKind.ItensConsumidos),
         "RelListaCompras" => Relatorio(sp, RelatorioKind.ListaCompras),
-        "RelVendasEntrega" => Relatorio(sp, RelatorioKind.VendasEntrega),
+        "RelVendasEntrega" => Bind(sp.GetRequiredService<VendasEntregaView>(), sp.GetRequiredService<VendasEntregaViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "RelPosicaoEstoque" => Relatorio(sp, RelatorioKind.PosicaoEstoque),
         "Variacoes" => Bind(sp.GetRequiredService<OptionGroupsView>(), sp.GetRequiredService<OptionGroupsViewModel>(),
             vm => { vm.Mode = GrillFlow.Core.Models.OptionGroup.VariationType; vm.LoadCommand.Execute(null); }),

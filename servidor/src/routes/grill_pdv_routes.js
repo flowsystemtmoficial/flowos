@@ -56,7 +56,11 @@ import { marginOf, normalizeRecipe, recipeCost } from '../grill/recipes.js';
 import { normalizeEntry, weightedCost } from '../grill/stock_entries.js';
 import { assertTransition, entryFromOrder, normalizePurchaseOrder } from '../grill/purchase_orders.js';
 import { entryTotal } from '../grill/stock_entries.js';
-import { groupDeliveryByArea, mergeCouponUsage } from '../grill/report_rules.js';
+import { couponSalesStatusSql, groupDeliveryByArea, mergeCouponUsage } from '../grill/report_rules.js';
+import { normalizeOrigins, normalizeTurn, originOf, summarizeSalesPeriod, turnOfHour } from '../grill/sales_period.js';
+import { buildCashFlow, normalizeAccount, normalizeYear } from '../grill/cash_flow.js';
+import { normalizeChosenOptions } from '../grill/menu_options.js';
+import { summarizeSoldItems } from '../grill/sold_items.js';
 import { allowedStores, groupByChannel, resolveStoreFilter, summarizeUnits } from '../grill/franchise_rules.js';
 import { randomUUID } from 'node:crypto';
 import { applyCouponToOrder, couponDiscount, normalizeCoupon, normalizeCouponCode } from '../grill/coupon_rules.js';
@@ -453,43 +457,256 @@ export const grillPdvQueries = {
     requireStoreAdmin(grillUser);
     await ensureGrillPdvSchema();
     const { from, to } = normalizeRange(args?.from, args?.to);
-    const { rows } = await grillPool.query(
-      `SELECT payment_method_name, payment_type, COUNT(DISTINCT sale_id)::int AS count, SUM(amount)::float AS total
-       FROM (
-         SELECT s.id AS sale_id, sp.payment_method_name, sp.payment_type, sp.amount
-         FROM grill_sales s JOIN grill_sale_payments sp ON sp.sale_id = s.id
-         WHERE s.organization_slug = $1 AND s.status = 'closed' AND sp.is_on_credit = false
-           AND ${SALE_DAY_SQL} BETWEEN $2::date AND $3::date
-         UNION ALL
-         SELECT s.id, s.payment_method_name, s.payment_type, s.total
-         FROM grill_sales s
-         WHERE s.organization_slug = $1 AND s.status = 'closed' AND s.is_on_credit = false
-           AND ${SALE_DAY_SQL} BETWEEN $2::date AND $3::date
-           AND NOT EXISTS (SELECT 1 FROM grill_sale_payments sp WHERE sp.sale_id = s.id)
-       ) x GROUP BY payment_method_name, payment_type`,
-      [orgSlug, from, to]
+    // Filtros opcionais da tela: origens (entrega,retirada,salao,ficha), turno e se ignora canceladas (padrão: sim).
+    const origins = normalizeOrigins(args?.origins);
+    const turn = normalizeTurn(args?.turn);
+    const statuses = args?.ignoreCancelled === false ? ['closed', 'cancelled'] : ['closed'];
+    const { rows: sales } = await grillPool.query(
+      `SELECT s.id, s.modality, s.total::float AS total, s.is_on_credit, s.payment_method_name, s.payment_type,
+              d.order_type, EXTRACT(HOUR FROM (s.created_at - interval '3 hours'))::int AS hour,
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'name', sp.payment_method_name, 'type', sp.payment_type,
+                  'amount', sp.amount::float, 'credit', sp.is_on_credit))
+                FROM grill_sale_payments sp WHERE sp.sale_id = s.id
+              ), '[]'::json) AS payments
+       FROM grill_sales s
+       LEFT JOIN grill_delivery_orders d ON d.sale_id = s.id AND d.organization_slug = s.organization_slug
+       WHERE s.organization_slug = $1 AND s.status = ANY($4::text[])
+         AND ${SALE_DAY_SQL} BETWEEN $2::date AND $3::date`,
+      [orgSlug, from, to, statuses]
     );
-    return summarizePayments(rows);
+    const perMethod = new Map();
+    let salesTotal = 0;
+    let salesCount = 0;
+    for (const s of sales) {
+      if (origins.length && !origins.includes(originOf(s))) continue;
+      if (turn && turnOfHour(s.hour) !== turn) continue;
+      salesCount += 1;
+      salesTotal += Number(s.total) || 0;
+      // Venda sem linhas em grill_sale_payments usa a forma gravada na própria venda.
+      const lines = s.payments.length
+        ? s.payments.map((p) => ({ name: p.name, type: p.type, amount: p.amount, credit: p.credit }))
+        : [{ name: s.payment_method_name, type: s.payment_type, amount: s.total, credit: s.is_on_credit }];
+      const seen = new Set();
+      for (const p of lines) {
+        if (p.credit) continue; // fiado ainda não entrou dinheiro
+        const key = `${p.name ?? ''}|${p.type ?? ''}`;
+        const cur = perMethod.get(key) ?? { payment_method_name: p.name, payment_type: p.type, count: 0, total: 0 };
+        if (!seen.has(key)) { cur.count += 1; seen.add(key); }
+        cur.total += Number(p.amount) || 0;
+        perMethod.set(key, cur);
+      }
+    }
+    return {
+      ...summarizePayments([...perMethod.values()]),
+      salesCount,
+      salesTotal: Math.round(salesTotal * 100) / 100,
+    };
   },
 
-  // Delivery entregue por área de entrega no período (a área sai do bairro do endereço). Só administrador.
+  // Fluxo de caixa mensal do ano (tela "Fluxo de caixa" do GrillFlow desktop). Só leitura, só administrador.
+  // args: { year?, account?: todas|caixa|banco, includeForecast? }. Agrega por mês no SQL; a matriz sai de buildCashFlow.
+  'grill:reports:cashFlow': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    const year = normalizeYear(args?.year, Number(brazilToday().slice(0, 4)));
+    const account = normalizeAccount(args?.account);
+    const includeForecast = args?.includeForecast === true;
+    const end = `${year}-12-31`;
+    const q = async (sql, params) => {
+      try {
+        return (await grillPool.query(sql, params)).rows;
+      } catch (e) {
+        if (e?.code !== '42P01') throw e; // tabela ainda não existe: sem dados
+        return [];
+      }
+    };
+    const money = (rows, map) => rows.map((r) => ({ ...map(r), amount: Number(r.amount) || 0 }));
+
+    const sales = await q(
+      `SELECT ym, name, ptype, SUM(amount)::float AS amount FROM (
+         SELECT to_char(${SALE_DAY_SQL}, 'YYYY-MM') AS ym, sp.payment_method_name AS name, sp.payment_type AS ptype, sp.amount AS amount
+         FROM grill_sales s JOIN grill_sale_payments sp ON sp.sale_id = s.id
+         WHERE s.organization_slug = $1 AND s.status = 'closed' AND NOT COALESCE(sp.is_on_credit, false)
+           AND ${SALE_DAY_SQL} <= $2::date
+         UNION ALL
+         SELECT to_char(${SALE_DAY_SQL}, 'YYYY-MM'), s.payment_method_name, s.payment_type, s.total
+         FROM grill_sales s
+         WHERE s.organization_slug = $1 AND s.status = 'closed' AND NOT COALESCE(s.is_on_credit, false)
+           AND ${SALE_DAY_SQL} <= $2::date
+           AND NOT EXISTS (SELECT 1 FROM grill_sale_payments sp WHERE sp.sale_id = s.id)
+       ) t GROUP BY ym, name, ptype`,
+      [orgSlug, end]
+    );
+    const credit = await q(
+      `SELECT to_char((COALESCE(paid_at, created_at) - interval '3 hours')::date, 'YYYY-MM') AS ym, SUM(amount_paid)::float AS amount
+       FROM grill_accounts_receivable
+       WHERE organization_slug = $1 AND amount_paid > 0 AND (COALESCE(paid_at, created_at) - interval '3 hours')::date <= $2::date
+       GROUP BY 1`,
+      [orgSlug, end]
+    );
+    const ledger = await q(
+      `SELECT to_char((date - interval '3 hours')::date, 'YYYY-MM') AS ym, type, category, SUM(amount)::float AS amount
+       FROM grill_transactions
+       WHERE organization_slug = $1 AND (date - interval '3 hours')::date <= $2::date
+       GROUP BY 1, 2, 3`,
+      [orgSlug, end]
+    );
+    const payablesPaid = await q(
+      `SELECT to_char((COALESCE(paid_at, due_date::timestamp) - interval '3 hours')::date, 'YYYY-MM') AS ym,
+              COALESCE(NULLIF(supplier_name, ''), NULLIF(category, ''), 'Sem fornecedor') AS name, SUM(amount_paid)::float AS amount
+       FROM grill_accounts_payable
+       WHERE organization_slug = $1 AND amount_paid > 0 AND (COALESCE(paid_at, due_date::timestamp) - interval '3 hours')::date <= $2::date
+       GROUP BY 1, 2`,
+      [orgSlug, end]
+    );
+    const settlements = [
+      ...(await q(
+        `SELECT to_char((created_at - interval '3 hours')::date, 'YYYY-MM') AS ym, 'Entregadores' AS name, SUM(total)::float AS amount
+         FROM grill_driver_settlements WHERE organization_slug = $1 AND (created_at - interval '3 hours')::date <= $2::date GROUP BY 1`,
+        [orgSlug, end]
+      )),
+      ...(await q(
+        `SELECT to_char((created_at - interval '3 hours')::date, 'YYYY-MM') AS ym, 'Garçons' AS name, SUM(total)::float AS amount
+         FROM grill_waiter_settlements WHERE organization_slug = $1 AND (created_at - interval '3 hours')::date <= $2::date GROUP BY 1`,
+        [orgSlug, end]
+      )),
+    ];
+    const payablesDue = includeForecast
+      ? await q(
+        `SELECT to_char(due_date, 'YYYY-MM') AS ym, 'Contas a pagar' AS name, SUM(amount - amount_paid)::float AS amount
+         FROM grill_accounts_payable
+         WHERE organization_slug = $1 AND amount > amount_paid AND due_date <= $2::date GROUP BY 1`,
+        [orgSlug, end]
+      )
+      : [];
+
+    return buildCashFlow({
+      year, account, includeForecast,
+      sales: money(sales, (r) => ({ ym: r.ym, name: r.name, type: r.ptype })),
+      credit: money(credit, (r) => ({ ym: r.ym })),
+      income: money(ledger.filter((r) => r.type === 'income'), (r) => ({ ym: r.ym, category: r.category })),
+      expenses: money(ledger.filter((r) => r.type === 'expense'), (r) => ({ ym: r.ym, category: r.category })),
+      payablesPaid: money(payablesPaid, (r) => ({ ym: r.ym, name: r.name })),
+      settlements: money(settlements, (r) => ({ ym: r.ym, name: r.name })),
+      payablesDue: money(payablesDue, (r) => ({ ym: r.ym, name: r.name })),
+    });
+  },
+
+  // Vendas por período, pedido a pedido, com resumo (tela "Vendas por período" do GrillFlow desktop).
+  // args: { from, to, origins?: 'entrega,retirada,salao,ficha', channel?, turn?: manha|almoco|jantar }. Só administrador.
+  'grill:reports:salesPeriod': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    const { from, to } = normalizeRange(args?.from, args?.to);
+    const origins = normalizeOrigins(args?.origins);
+    const turn = normalizeTurn(args?.turn);
+    const channel = String(args?.channel ?? '').trim();
+
+    const [sales, coupons] = await Promise.all([
+      grillPool.query(
+        `SELECT s.id, s.modality, s.table_number, s.comanda_number, s.status,
+                s.service_fee::float AS service_fee, s.discount::float AS discount, s.total::float AS total,
+                to_char(s.created_at - interval '3 hours', 'YYYY-MM-DD"T"HH24:MI:SS') AS sold_at,
+                EXTRACT(HOUR FROM (s.created_at - interval '3 hours'))::int AS hour,
+                d.order_type, d.order_number, d.delivery_fee::float AS delivery_fee, d.surcharge::float AS surcharge,
+                COALESCE(NULLIF(trim(d.sales_channel_name), ''), '') AS channel,
+                COALESCE(NULLIF(trim(c.name), ''), NULLIF(trim(d.customer_name), '')) AS consumer,
+                COALESCE(
+                  (SELECT string_agg(DISTINCT sp.payment_method_name, ', ') FROM grill_sale_payments sp WHERE sp.sale_id = s.id),
+                  s.payment_method_name, ''
+                ) AS payment,
+                COALESCE((SELECT SUM(si.quantity) FROM grill_sale_items si WHERE si.sale_id = s.id), 0)::int AS items
+         FROM grill_sales s
+         LEFT JOIN grill_delivery_orders d ON d.sale_id = s.id AND d.organization_slug = s.organization_slug
+         LEFT JOIN grill_customers c ON c.id = s.customer_id AND c.organization_slug = s.organization_slug
+         WHERE s.organization_slug = $1 AND s.status IN ('closed', 'cancelled')
+           AND ${SALE_DAY_SQL} BETWEEN $2::date AND $3::date
+         ORDER BY s.created_at DESC
+         LIMIT 5000`,
+        [orgSlug, from, to]
+      ),
+      grillPool.query(
+        `SELECT COUNT(*)::int AS uses FROM grill_delivery_orders
+         WHERE organization_slug = $1 AND coupon_code IS NOT NULL AND status <> 'cancelado'
+           AND (created_at - interval '3 hours')::date BETWEEN $2::date AND $3::date`,
+        [orgSlug, from, to]
+      ),
+    ]);
+
+    const rows = sales.rows.filter((r) => {
+      if (origins.length > 0 && !origins.includes(originOf(r))) return false;
+      if (turn && turnOfHour(r.hour) !== turn) return false;
+      if (channel && String(r.channel || '').toLowerCase() !== channel.toLowerCase()) return false;
+      return true;
+    });
+    return summarizeSalesPeriod(rows, { couponsIssued: coupons.rows[0]?.uses || 0 });
+  },
+
+  // Itens vendidos no período (tela "Itens vendidos" do GrillFlow desktop): painéis Itens e Opções.
+  // args: { from, to, origins?, turn?, categories?: string[], groupByCategory?, groupByOptions? }. Só administrador.
+  'grill:reports:soldItems': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    const { from, to } = normalizeRange(args?.from, args?.to);
+    const origins = normalizeOrigins(args?.origins);
+    const turn = normalizeTurn(args?.turn);
+    const { rows } = await grillPool.query(
+      `SELECT si.product_name, si.quantity::int AS quantity, si.unit_price::float AS unit_price, si.options,
+              COALESCE(NULLIF(trim(m.categoria), ''), '') AS category,
+              s.modality, d.order_type,
+              EXTRACT(HOUR FROM (s.created_at - interval '3 hours'))::int AS hour
+       FROM grill_sale_items si
+       JOIN grill_sales s ON s.id = si.sale_id
+       LEFT JOIN grill_delivery_orders d ON d.sale_id = s.id AND d.organization_slug = s.organization_slug
+       LEFT JOIN grill_menu_items m ON m.id = si.menu_item_id AND m.organization_slug = s.organization_slug
+       WHERE s.organization_slug = $1 AND s.status = 'closed'
+         AND ${SALE_DAY_SQL} BETWEEN $2::date AND $3::date
+       LIMIT 100000`,
+      [orgSlug, from, to]
+    );
+    return summarizeSoldItems(rows, {
+      origins,
+      turn,
+      categories: args?.categories,
+      groupByCategory: args?.groupByCategory === true,
+      groupByOptions: args?.groupByOptions === true,
+    });
+  },
+
+  // Vendas por área de entrega no período (a área sai do bairro do endereço; retirada vai para "Delivery - Retirada").
+  // args: { from, to, origins?: 'entrega,retirada', turn?, ignoreCancelled? (padrão true) }. Só administrador.
   'grill:reports:deliveryAreas': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
     requireStoreAdmin(grillUser);
     await ensureGrillPdvSchema();
     const { from, to } = normalizeRange(args?.from, args?.to);
+    const origins = normalizeOrigins(args?.origins).filter((o) => o === 'entrega' || o === 'retirada');
+    const types = origins.length ? origins.map((o) => (o === 'retirada' ? 'balcao' : 'delivery')) : ['delivery', 'balcao'];
+    const turn = normalizeTurn(args?.turn);
+    const statuses = args?.ignoreCancelled === false ? ['entregue', 'cancelado'] : ['entregue'];
     const [orders, areas] = await Promise.all([
       grillPool.query(
-        `SELECT address, delivery_fee, subtotal, total FROM grill_delivery_orders
-         WHERE organization_slug = $1 AND order_type = 'delivery' AND status = 'entregue'
+        `SELECT address, order_type, delivery_fee, subtotal, total,
+                EXTRACT(HOUR FROM (created_at - interval '3 hours'))::int AS hour
+         FROM grill_delivery_orders
+         WHERE organization_slug = $1 AND order_type = ANY($4::text[]) AND status = ANY($5::text[])
            AND (created_at - interval '3 hours')::date BETWEEN $2::date AND $3::date
          LIMIT 20000`,
-        [orgSlug, from, to]
+        [orgSlug, from, to, types, statuses]
       ),
       grillPool.query('SELECT name FROM grill_delivery_areas WHERE organization_slug = $1', [orgSlug]),
     ]);
-    const rows = groupDeliveryByArea(orders.rows, areas.rows);
+    const filtered = turn ? orders.rows.filter((o) => turnOfHour(o.hour) === turn) : orders.rows;
+    const rows = groupDeliveryByArea(filtered, areas.rows);
     return {
       orders: rows.reduce((s, r) => s + r.orders, 0),
       total: roundMoney(rows.reduce((s, r) => s + r.total, 0)),
@@ -512,7 +729,7 @@ export const grillPdvQueries = {
       grillPool.query(
         `SELECT coupon_code AS code, COUNT(*)::int AS uses, COALESCE(SUM(discount), 0) AS discount
          FROM grill_delivery_orders
-         WHERE organization_slug = $1 AND coupon_code IS NOT NULL AND status <> 'cancelado'
+         WHERE organization_slug = $1 AND coupon_code IS NOT NULL ${couponSalesStatusSql(args?.sales)}
            AND (created_at - interval '3 hours')::date BETWEEN $2::date AND $3::date
          GROUP BY coupon_code`,
         [orgSlug, from, to]
@@ -2757,6 +2974,7 @@ export const grillPdvMutations = {
           unitPrice: Number(item.preco) || 0,
           unitCost: Number(item.custo) || 0,
           observation: item.observacao || null,
+          options: item.opcoes,
         });
       }
     }
@@ -2812,6 +3030,7 @@ export const grillPdvMutations = {
       unitPrice: Number(item.preco) || 0,
       unitCost: Number(item.custo) || 0,
       observation: item.observacao || null,
+      options: item.opcoes,
     }));
 
     const subtotal = normalized.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
@@ -3036,6 +3255,7 @@ export const grillPdvMutations = {
         unitPrice: Number(item.preco) || 0,
         unitCost: Number(item.custo) || 0,
         observation: item.observacao || null,
+        options: item.opcoes,
       }));
 
       const saleId = await recordSaleAndCaixa({
@@ -3173,8 +3393,8 @@ export const grillPdvMutations = {
         const productName = item.productName || item.nome || 'Item';
         subtotal += qty * unitPrice;
         await grillPool.query(
-          `INSERT INTO grill_sale_items (sale_id, menu_item_id, product_name, quantity, unit_price, unit_cost, observation)
-           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          `INSERT INTO grill_sale_items (sale_id, menu_item_id, product_name, quantity, unit_price, unit_cost, observation, options)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,
           [
             saleId,
             item.menuItemId || item.id || null,
@@ -3183,6 +3403,7 @@ export const grillPdvMutations = {
             unitPrice,
             Number(item.unitCost ?? item.custo) || 0,
             item.observation || item.observacao || null,
+            JSON.stringify(normalizeChosenOptions(item.opcoes ?? item.options)),
           ]
         );
       }
