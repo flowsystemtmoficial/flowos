@@ -180,7 +180,7 @@
     <Border Grid.Row="1" Grid.Column="0" Padding="0" ClipToBounds="True">
       <Border.Style>
         <Style TargetType="Border">
-          <Setter Property="Visibility" Value="Visible" />
+          <Setter Property="Visibility" Value="Collapsed" />
           <Setter Property="Width" Value="268" />
           <Style.Triggers>
             <DataTrigger Binding="{Binding IsSidebarCollapsed}" Value="True">
@@ -264,9 +264,25 @@
                           <DockPanel LastChildFill="True">
                             <Border DockPanel.Dock="Left" Style="{StaticResource RailBar}" />
                             <Border DockPanel.Dock="Left" Style="{StaticResource RailIconBox}">
-                              <TextBlock Text="{Binding Icon}" FontSize="15"
-                                         HorizontalAlignment="Center" VerticalAlignment="Center"
-                                         Foreground="#FFFFB300" />
+                              <Grid>
+                                <TextBlock Text="{Binding Icon}" FontSize="15"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="#FFFFB300">
+                                  <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                      <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IconImage, Converter={StaticResource NullToVis}}" Value="Visible">
+                                          <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                      </Style.Triggers>
+                                    </Style>
+                                  </TextBlock.Style>
+                                </TextBlock>
+                                <Image Source="{Binding IconImage}" Width="24" Height="24"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding IconImage, Converter={StaticResource NullToVis}}"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                              </Grid>
                             </Border>
                             <TextBlock Text="{Binding Label}" VerticalAlignment="Center"
                                        Style="{StaticResource RailText}"

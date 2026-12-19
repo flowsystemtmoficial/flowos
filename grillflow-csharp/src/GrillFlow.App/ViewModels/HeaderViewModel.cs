@@ -24,6 +24,7 @@ public sealed partial class HeaderViewModel : ViewModelBase
     private readonly NotificationCenter _center;
     private readonly SyncEngineAdapter _sync;
     private readonly OrgSettingsService _orgSettings;
+    private readonly CaixaOperationsService _caixaOps;
     private readonly NewOrderDetector _orders = new();
     private readonly DispatcherTimer _clock;
     private bool _active;
@@ -42,6 +43,18 @@ public sealed partial class HeaderViewModel : ViewModelBase
 
     [ObservableProperty]
     private string caixaBalanceText = "R$ 0,00";
+
+    [ObservableProperty]
+    private bool isCaixaMenuOpen;
+
+    [ObservableProperty]
+    private string caixaOpenedSinceText = "";
+
+    /// <summary>Transferência só faz sentido com outra frente de caixa aberta.</summary>
+    [ObservableProperty]
+    private bool canTransferCaixa;
+
+    public string TransferTooltip => "Só há uma frente de caixa aberta";
 
     [ObservableProperty]
     private int unreadCount;
@@ -66,8 +79,10 @@ public sealed partial class HeaderViewModel : ViewModelBase
         NotificationCenter center,
         SyncEngineAdapter sync,
         OrgSettingsService orgSettings,
-        PrintAgentService printAgent)
+        PrintAgentService printAgent,
+        CaixaOperationsService caixaOps)
     {
+        _caixaOps = caixaOps;
         _auth = auth;
         _nav = nav;
         _dialogs = dialogs;
@@ -97,6 +112,7 @@ public sealed partial class HeaderViewModel : ViewModelBase
         if (value)
         {
             IsProfileOpen = false;
+            IsCaixaMenuOpen = false;
             return;
         }
 
@@ -106,7 +122,20 @@ public sealed partial class HeaderViewModel : ViewModelBase
 
     partial void OnIsProfileOpenChanged(bool value)
     {
-        if (value) IsNotificationsOpen = false;
+        if (value)
+        {
+            IsNotificationsOpen = false;
+            IsCaixaMenuOpen = false;
+        }
+    }
+
+    partial void OnIsCaixaMenuOpenChanged(bool value)
+    {
+        if (!value) return;
+        IsNotificationsOpen = false;
+        IsProfileOpen = false;
+        UpdateCaixaOpenedSince();
+        _ = _caixa.RefreshAsync(); // outra frente pode ter aberto/fechado: atualiza o item Transferência
     }
 
     /// <summary>Chamado pela shell quando o operador entra ou sai.</summary>
@@ -169,6 +198,44 @@ public sealed partial class HeaderViewModel : ViewModelBase
             _auth.Session.User?.Email ?? _auth.Session.Context?.User?.Email);
 
     [RelayCommand]
+    private void ToggleCaixaMenu() => IsCaixaMenuOpen = !IsCaixaMenuOpen;
+
+    [RelayCommand]
+    private void GoToCaixa()
+    {
+        IsCaixaMenuOpen = false;
+        _nav.Navigate("Caixa");
+    }
+
+    [RelayCommand]
+    private Task RetiradaAsync() => RunCaixaActionAsync(_caixaOps.RetiradaAsync);
+
+    [RelayCommand]
+    private Task ReforcoAsync() => RunCaixaActionAsync(_caixaOps.ReforcoAsync);
+
+    [RelayCommand]
+    private Task TransferenciaAsync() => RunCaixaActionAsync(_caixaOps.TransferAsync);
+
+    [RelayCommand]
+    private Task FecharCaixaAsync() => RunCaixaActionAsync(_caixaOps.CloseAsync);
+
+    private async Task RunCaixaActionAsync(Func<Task<string?>> action)
+    {
+        IsCaixaMenuOpen = false;
+        if (!_caixaOps.CanOperate()) return;
+
+        string? message = null;
+        await RunBusyAsync(async () => message = await action());
+
+        // A tela Caixa é recriada ao navegar: recarrega para refletir a mudança feita aqui.
+        if (string.Equals(_nav.CurrentKey, "Caixa", StringComparison.OrdinalIgnoreCase))
+            _nav.Navigate("Caixa");
+
+        if (!string.IsNullOrWhiteSpace(message ?? ErrorMessage))
+            _dialogs.Info(message ?? ErrorMessage!, "Caixa");
+    }
+
+    [RelayCommand]
     private void ToggleNotifications() => IsNotificationsOpen = !IsNotificationsOpen;
 
     [RelayCommand]
@@ -185,13 +252,20 @@ public sealed partial class HeaderViewModel : ViewModelBase
         var now = DateTime.Now;
         TimeText = now.ToString("HH:mm", Pt);
         DateText = now.ToString("dddd, dd 'de' MMMM", Pt);
+        if (IsCaixaMenuOpen) UpdateCaixaOpenedSince();
     }
+
+    private void UpdateCaixaOpenedSince() =>
+        CaixaOpenedSinceText = CaixaOpenedSinceFormatter.Format(_caixa.Current?.OpenedAt, DateTimeOffset.UtcNow);
 
     private void OnCaixaChanged()
     {
         IsCaixaKnown = _caixa.IsLoaded;
         IsCaixaOpen = _caixa.IsOpen;
         CaixaBalanceText = _caixa.BalanceText;
+        CanTransferCaixa = _caixa.CanTransfer;
+        if (!_caixa.IsOpen) IsCaixaMenuOpen = false;
+        UpdateCaixaOpenedSince();
 
         if (!_active || !_caixa.IsLoaded)
         {

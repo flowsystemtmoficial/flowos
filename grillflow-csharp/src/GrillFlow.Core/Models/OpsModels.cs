@@ -40,6 +40,10 @@ public sealed class CaixaSession
     [JsonPropertyName("openingNotes")]
     public string? OpeningNotes { get; set; }
 
+    /// <summary>Só vem em grill:caixa:listOpen: a frente aberta pelo operador logado.</summary>
+    [JsonPropertyName("isMine")]
+    public bool IsMine { get; set; }
+
     public bool IsOpen => string.Equals(Status, "aberto", StringComparison.OrdinalIgnoreCase);
 }
 

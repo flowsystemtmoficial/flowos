@@ -17,15 +17,22 @@ public sealed partial class MesasViewModel
     private void EnrichTableItemCounts()
     {
         var counts = new Dictionary<int, int>();
+        var totals = new Dictionary<int, decimal>();
         foreach (var order in Orders)
         {
             if (order.TableNumber is not int tn) continue;
-            var n = order.ParsedItems().Sum(i => i.EffectiveQty);
+            var items = order.ParsedItems();
+            var n = items.Sum(i => i.EffectiveQty);
             counts[tn] = counts.TryGetValue(tn, out var cur) ? cur + n : n;
+            var sum = items.Sum(i => i.LineTotal);
+            totals[tn] = totals.TryGetValue(tn, out var curT) ? curT + sum : sum;
         }
 
         foreach (var table in Tables)
+        {
             table.ItemCount = counts.TryGetValue(table.TableNumber, out var c) ? c : 0;
+            table.OrdersTotal = totals.TryGetValue(table.TableNumber, out var t) ? t : 0m;
+        }
     }
 
     private void RebuildFilteredTables(int? preserveTableNumber = null)

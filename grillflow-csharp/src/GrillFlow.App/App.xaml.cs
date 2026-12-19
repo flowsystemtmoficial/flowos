@@ -58,6 +58,7 @@ public partial class App : Application
         services.AddSingleton<OrgSettingsService>();
         services.AddSingleton<UiPreferencesService>();
         services.AddSingleton<CaixaStateService>();
+        services.AddSingleton<CaixaOperationsService>();
         services.AddSingleton<GrillFlow.Core.Services.NotificationCenter>(_ => new GrillFlow.Core.Services.NotificationCenter());
         services.AddSingleton<HeaderViewModel>();
         // Branding DEVE ser singleton: AddHttpClient<T> cria instância nova a cada resolve
@@ -112,6 +113,7 @@ public partial class App : Application
         services.AddTransient<FormasPagamentoViewModel>();
         services.AddTransient<MetodosPagamentoViewModel>();
         services.AddTransient<FrentesCaixaViewModel>();
+        services.AddTransient<RelatorioViewModel>();
         services.AddSingleton<WaiterDetailsDialog>();
 
         services.AddTransient<LoginView>();
@@ -153,6 +155,7 @@ public partial class App : Application
         services.AddTransient<FormasPagamentoView>();
         services.AddTransient<MetodosPagamentoView>();
         services.AddTransient<FrentesCaixaView>();
+        services.AddTransient<RelatorioView>();
 
         services.AddSingleton<ShellViewModel>(sp =>
         {
@@ -259,6 +262,17 @@ public partial class App : Application
         "Ingredientes" => Bind(sp.GetRequiredService<IngredientesView>(), sp.GetRequiredService<IngredientesViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "NotasEntrada" => Bind(sp.GetRequiredService<NotasEntradaView>(), sp.GetRequiredService<NotasEntradaViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "OrdemCompra" => Bind(sp.GetRequiredService<OrdemCompraView>(), sp.GetRequiredService<OrdemCompraViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "RelVendasPeriodo" => Relatorio(sp, RelatorioKind.VendasPeriodo),
+        "RelVendasPagamento" => Relatorio(sp, RelatorioKind.VendasPagamento),
+        "RelItensVendidos" => Relatorio(sp, RelatorioKind.ItensVendidos),
+        "RelFluxoCaixa" => Relatorio(sp, RelatorioKind.FluxoCaixa),
+        "RelCupons" => Relatorio(sp, RelatorioKind.Cupons),
+        "FranFaturamento" => Relatorio(sp, RelatorioKind.FranFaturamento),
+        "FranCanais" => Relatorio(sp, RelatorioKind.FranCanais),
+        "RelItensConsumidos" => Relatorio(sp, RelatorioKind.ItensConsumidos),
+        "RelListaCompras" => Relatorio(sp, RelatorioKind.ListaCompras),
+        "RelVendasEntrega" => Relatorio(sp, RelatorioKind.VendasEntrega),
+        "RelPosicaoEstoque" => Relatorio(sp, RelatorioKind.PosicaoEstoque),
         "Variacoes" => Bind(sp.GetRequiredService<OptionGroupsView>(), sp.GetRequiredService<OptionGroupsViewModel>(),
             vm => { vm.Mode = GrillFlow.Core.Models.OptionGroup.VariationType; vm.LoadCommand.Execute(null); }),
         "Opcoes" => Bind(sp.GetRequiredService<OptionGroupsView>(), sp.GetRequiredService<OptionGroupsViewModel>(),
@@ -284,6 +298,10 @@ public partial class App : Application
         "Support" => Bind(sp.GetRequiredService<SupportView>(), sp.GetRequiredService<SupportViewModel>()),
         _ => Bind(sp.GetRequiredService<CommandCenterView>(), sp.GetRequiredService<CommandCenterViewModel>()),
     };
+
+    private static FrameworkElement Relatorio(IServiceProvider sp, RelatorioKind kind) =>
+        Bind(sp.GetRequiredService<RelatorioView>(), sp.GetRequiredService<RelatorioViewModel>(),
+            vm => { vm.Configure(kind); vm.LoadCommand.Execute(null); });
 
     private static FrameworkElement Bind<TView, TVm>(TView view, TVm vm, Action<TVm>? init = null)
         where TView : FrameworkElement

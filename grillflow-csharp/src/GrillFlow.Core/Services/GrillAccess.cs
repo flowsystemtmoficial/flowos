@@ -25,6 +25,11 @@ public static class GrillAccess
         "AcertoEntregadores", "AcertoGarcons", "Contas", "CategoriasFin", "Lancamentos", "Fornecedores", "FrentesCaixa", "FormasPagamento", "MetodosPagamento",
         // Estoque
         "GruposIngrediente", "MovEstoque", "FichaTecnica", "Ingredientes", "NotasEntrada", "OrdemCompra",
+        // Relatórios
+        "RelFluxoCaixa", "RelItensVendidos", "RelPosicaoEstoque", "RelVendasPagamento", "RelVendasPeriodo",
+        "RelCupons", "RelItensConsumidos", "RelListaCompras", "RelVendasEntrega",
+        // Dashboard Franquia
+        "FranFaturamento", "FranCanais",
     ];
 
     public static bool IsStoreAdminModule(string moduleKey) =>

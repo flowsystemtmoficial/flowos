@@ -115,7 +115,22 @@
             <Button Style="{StaticResource HeaderNavButton}"
                     Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                     CommandParameter="{Binding Key}" ToolTip="{Binding Label}">
-              <TextBlock Text="{Binding Icon}" FontSize="17" Foreground="#FFFFB300" />
+              <Grid>
+                <TextBlock Text="{Binding Icon}" FontSize="17" Foreground="#FFFFB300">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IconImage, Converter={StaticResource NullToVis}}" Value="Visible">
+                          <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+                <Image Source="{Binding IconImage}" Width="24" Height="24"
+                       Visibility="{Binding IconImage, Converter={StaticResource NullToVis}}"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+              </Grid>
             </Button>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
@@ -125,9 +140,10 @@
       <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
 
         <!-- Caixa aberto: chip verde com saldo -->
-        <Button Margin="0,0,14,0" Cursor="Hand" Focusable="False"
-                Command="{Binding NavigateCommand}" CommandParameter="Caixa"
-                ToolTip="Ir para o Caixa">
+        <Button x:Name="CaixaChipButton" Margin="0,0,14,0" Cursor="Hand" Focusable="False"
+                Command="{Binding Header.ToggleCaixaMenuCommand}"
+                IsHitTestVisible="{Binding Header.IsCaixaMenuOpen, Converter={StaticResource InvBool}}"
+                ToolTip="Opções do caixa" AutomationProperties.Name="Opções do caixa">
           <Button.Style>
             <Style TargetType="Button">
               <Setter Property="Visibility" Value="Collapsed" />
@@ -146,6 +162,8 @@
                           <TextBlock Text="CAIXA ABERTO" FontSize="10" FontWeight="Bold" Foreground="#FF81C784" />
                           <TextBlock Text="{Binding Header.CaixaBalanceText}" FontSize="13" FontWeight="SemiBold" />
                         </StackPanel>
+                        <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Margin="10,0,0,0"
+                                   VerticalAlignment="Center" Foreground="#FF81C784" />
                       </StackPanel>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -168,6 +186,61 @@
             </Style>
           </Button.Style>
         </Button>
+
+        <!-- Menu do caixa aberto: tempo aberto, retirada, reforço, transferência e fechamento -->
+        <Popup IsOpen="{Binding Header.IsCaixaMenuOpen, Mode=TwoWay}" StaysOpen="False"
+               PlacementTarget="{Binding ElementName=CaixaChipButton}" Placement="Bottom"
+               HorizontalOffset="0" VerticalOffset="6"
+               AllowsTransparency="True" PopupAnimation="Fade">
+          <Border Width="300" Background="#FF14151C" BorderBrush="#66FF4500" BorderThickness="1"
+                  CornerRadius="12" Margin="12" Padding="6">
+            <Border.Effect>
+              <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.5" />
+            </Border.Effect>
+            <StackPanel>
+              <TextBlock Text="{Binding Header.CaixaOpenedSinceText}" FontWeight="SemiBold" FontSize="13"
+                         Margin="12,8,12,2" />
+              <TextBlock Text="{Binding Header.CaixaBalanceText}" FontSize="11" Foreground="#FF9AA0A6"
+                         Margin="12,0,12,8" />
+              <Border Height="1" Background="#22FFFFFF" Margin="4,0,4,4" />
+
+              <Button Style="{StaticResource HeaderMenuButton}" Command="{Binding Header.RetiradaCommand}">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE738;" FontFamily="Segoe MDL2 Assets" FontSize="14" Width="26" />
+                  <TextBlock Text="Retirada de frente de caixa" />
+                </StackPanel>
+              </Button>
+              <Button Style="{StaticResource HeaderMenuButton}" Command="{Binding Header.ReforcoCommand}">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="14" Width="26" />
+                  <TextBlock Text="Reforço de frente de caixa" />
+                </StackPanel>
+              </Button>
+              <Button Style="{StaticResource HeaderMenuButton}" IsEnabled="{Binding Header.CanTransferCaixa}"
+                      Command="{Binding Header.TransferenciaCommand}"
+                      ToolTip="{Binding Header.TransferTooltip}" ToolTipService.ShowOnDisabled="True">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE8AB;" FontFamily="Segoe MDL2 Assets" FontSize="14" Width="26" />
+                  <TextBlock Text="Transferência entre frentes de caixa" />
+                </StackPanel>
+              </Button>
+              <Button Style="{StaticResource HeaderMenuButton}" Command="{Binding Header.FecharCaixaCommand}">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE73A;" FontFamily="Segoe MDL2 Assets" FontSize="14" Width="26" />
+                  <TextBlock Text="Fechar frente de caixa" FontWeight="SemiBold" />
+                </StackPanel>
+              </Button>
+
+              <Border Height="1" Background="#22FFFFFF" Margin="4,4,4,4" />
+              <Button Style="{StaticResource HeaderMenuButton}" Command="{Binding Header.GoToCaixaCommand}">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE8A7;" FontFamily="Segoe MDL2 Assets" FontSize="14" Width="26" />
+                  <TextBlock Text="Abrir tela do Caixa" Foreground="#FF9AA0A6" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+        </Popup>
 
         <!-- Caixa fechado: chamada para abrir -->
         <Button Margin="0,0,14,0" Content="ABRIR CAIXA"

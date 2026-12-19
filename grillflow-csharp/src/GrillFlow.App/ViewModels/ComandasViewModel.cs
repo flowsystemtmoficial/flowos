@@ -16,13 +16,14 @@ public sealed partial class ComandasViewModel : ViewModelBase
     private readonly IDialogService _dialogs;
     private readonly PrintService _print;
     private readonly PrinterSettingsService _printSettings;
+    private readonly BrandingService _branding;
     private readonly System.Globalization.CultureInfo _pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
-    private List<MenuItem> _menuMatches = [];
-    private const int MenuPageSize = 5;
+    private const string AllCategories = "Todos";
 
     public ObservableCollection<Comanda> Comandas { get; } = new();
     public ObservableCollection<MenuItem> Menu { get; } = new();
     public ObservableCollection<MenuItem> FilteredMenu { get; } = new();
+    public ObservableCollection<string> Categories { get; } = new();
     public ObservableCollection<GrillOrder> Orders { get; } = new();
     public ObservableCollection<MesaOrderLine> OrderLines { get; } = new();
 
@@ -30,25 +31,10 @@ public sealed partial class ComandasViewModel : ViewModelBase
     private Comanda? selected;
 
     [ObservableProperty]
-    private MenuItem? selectedMenuItem;
-
-    [ObservableProperty]
     private string menuSearch = "";
 
     [ObservableProperty]
-    private int addQty = 1;
-
-    [ObservableProperty]
-    private int menuPageIndex;
-
-    [ObservableProperty]
-    private string menuPageText = "1 / 1";
-
-    [ObservableProperty]
-    private bool canPrevMenuPage;
-
-    [ObservableProperty]
-    private bool canNextMenuPage;
+    private string selectedCategory = AllCategories;
 
     [ObservableProperty]
     private string openCountText = "0";
@@ -66,9 +52,6 @@ public sealed partial class ComandasViewModel : ViewModelBase
     private string selectedHint = "Abra ou escolha uma comanda à esquerda";
 
     [ObservableProperty]
-    private string addTotalText = "R$ 0,00";
-
-    [ObservableProperty]
     private bool hasComandas;
 
     [ObservableProperty]
@@ -82,8 +65,10 @@ public sealed partial class ComandasViewModel : ViewModelBase
         SyncEngineAdapter sync,
         IDialogService dialogs,
         PrintService print,
-        PrinterSettingsService printSettings)
+        PrinterSettingsService printSettings,
+        BrandingService branding)
     {
+        _branding = branding;
         _api = api;
         _sync = sync;
         _dialogs = dialogs;
@@ -99,11 +84,9 @@ public sealed partial class ComandasViewModel : ViewModelBase
             _ = RunBusyAsync(ReloadOrdersCoreAsync);
     }
 
-    partial void OnSelectedMenuItemChanged(MenuItem? value) => RefreshAddTotal();
-
-    partial void OnAddQtyChanged(int value) => RefreshAddTotal();
-
     partial void OnMenuSearchChanged(string value) => ApplyMenuFilter();
+
+    partial void OnSelectedCategoryChanged(string value) => ApplyMenuFilter();
 
     private void RefreshSelectedUi()
     {
@@ -121,12 +104,6 @@ public sealed partial class ComandasViewModel : ViewModelBase
         var total = linesTotal > 0 ? linesTotal : Selected.Total;
         SelectedTotalText = total.ToString("C", _pt);
         SelectedHint = Selected.DisplayName;
-    }
-
-    private void RefreshAddTotal()
-    {
-        var qty = Math.Max(1, AddQty);
-        AddTotalText = ((SelectedMenuItem?.Preco ?? 0m) * qty).ToString("C", _pt);
     }
 
     private void RefreshKpis()
@@ -152,6 +129,7 @@ public sealed partial class ComandasViewModel : ViewModelBase
                     UnitPrice = item.Preco,
                     LineTotal = item.LineTotal,
                     Status = order.Status,
+                    Note = MenuOptionRules.KitchenNote(item.Opcoes, item.Observacao),
                     SortKey = order.CreatedAt ?? 0,
                 });
             }
@@ -168,69 +146,31 @@ public sealed partial class ComandasViewModel : ViewModelBase
         }
     }
 
+    private void RebuildCategories()
+    {
+        var keep = SelectedCategory;
+        Categories.Clear();
+        Categories.Add(AllCategories);
+        foreach (var c in Menu.Select(m => m.Categoria).Where(c => !string.IsNullOrWhiteSpace(c))
+                     .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
+            Categories.Add(c);
+        SelectedCategory = Categories.Contains(keep) ? keep : AllCategories;
+    }
+
     private void ApplyMenuFilter()
     {
         var q = MenuSearch?.Trim() ?? "";
         IEnumerable<MenuItem> src = Menu;
+        if (!string.IsNullOrWhiteSpace(SelectedCategory) &&
+            !string.Equals(SelectedCategory, AllCategories, StringComparison.OrdinalIgnoreCase))
+            src = src.Where(m => string.Equals(m.Categoria, SelectedCategory, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(q))
-        {
-            src = Menu.Where(m =>
+            src = src.Where(m =>
                 TextSearch.ContainsIgnoreDiacritics(m.Nome, q) ||
                 TextSearch.ContainsIgnoreDiacritics(m.Categoria, q));
-        }
-
-        _menuMatches = src.ToList();
-        MenuPageIndex = 0;
-        ApplyMenuPage();
-    }
-
-    private void ApplyMenuPage()
-    {
-        var totalPages = Math.Max(1, (int)Math.Ceiling(_menuMatches.Count / (double)MenuPageSize));
-        if (MenuPageIndex >= totalPages) MenuPageIndex = totalPages - 1;
-        if (MenuPageIndex < 0) MenuPageIndex = 0;
 
         FilteredMenu.Clear();
-        foreach (var item in _menuMatches.Skip(MenuPageIndex * MenuPageSize).Take(MenuPageSize))
-            FilteredMenu.Add(item);
-
-        MenuPageText = $"{MenuPageIndex + 1} / {totalPages}";
-        CanPrevMenuPage = MenuPageIndex > 0;
-        CanNextMenuPage = MenuPageIndex < totalPages - 1;
-
-        if (SelectedMenuItem == null && FilteredMenu.Count > 0)
-            SelectedMenuItem = FilteredMenu[0];
-        RefreshAddTotal();
-    }
-
-    [RelayCommand]
-    private void PrevMenuPage()
-    {
-        if (!CanPrevMenuPage) return;
-        MenuPageIndex--;
-        ApplyMenuPage();
-    }
-
-    [RelayCommand]
-    private void NextMenuPage()
-    {
-        if (!CanNextMenuPage) return;
-        MenuPageIndex++;
-        ApplyMenuPage();
-    }
-
-    [RelayCommand]
-    private void BumpQty(string? delta)
-    {
-        if (!int.TryParse(delta, out var d)) d = 1;
-        AddQty = Math.Clamp(AddQty + d, 1, 99);
-    }
-
-    [RelayCommand]
-    private void SelectMenuItem(MenuItem? item)
-    {
-        if (item == null) return;
-        SelectedMenuItem = item;
+        foreach (var item in src) FilteredMenu.Add(item);
     }
 
     [RelayCommand]
@@ -259,6 +199,7 @@ public sealed partial class ComandasViewModel : ViewModelBase
 
         Menu.Clear();
         foreach (var m in await _sync.GetMenuItemsAsync()) Menu.Add(m);
+        RebuildCategories();
         ApplyMenuFilter();
 
         await ReloadOrdersCoreAsync();
@@ -305,9 +246,21 @@ public sealed partial class ComandasViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task AddItemAsync()
+    private Task AddItemAsync(MenuItem? menuItem) => AddLineAsync(menuItem, 1, null, null);
+
+    /// <summary>Botão "opções" do card: variações, adicionais, observação e quantidade.</summary>
+    [RelayCommand]
+    private async Task AddItemWithNoteAsync(MenuItem? menuItem)
     {
-        if (Selected == null || SelectedMenuItem == null) return;
+        if (Selected == null || menuItem == null) return;
+        var picked = _dialogs.PickItemOptions(menuItem);
+        if (picked == null) return;
+        await AddLineAsync(menuItem, picked.Qty, picked.Note, picked.Options);
+    }
+
+    private async Task AddLineAsync(MenuItem? menuItem, int qty, string? note, IReadOnlyList<ChosenOption>? options)
+    {
+        if (Selected == null || menuItem == null) return;
         var comandaId = Selected.Id;
         if (string.IsNullOrWhiteSpace(comandaId))
         {
@@ -315,25 +268,34 @@ public sealed partial class ComandasViewModel : ViewModelBase
             return;
         }
 
-        var qty = Math.Max(1, AddQty);
-        var unit = SelectedMenuItem.Preco;
+        qty = Math.Clamp(qty, 1, 99);
+        var cleanNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        var unit = MenuOptionRules.UnitPrice(menuItem.Preco, options);
         if (unit <= 0)
         {
             ErrorMessage = "Item sem preço válido.";
             return;
         }
 
-        var items = new[]
+        var line = new Dictionary<string, object?>
         {
-            new
-            {
-                menuItemId = SelectedMenuItem.Id,
-                nome = SelectedMenuItem.Nome,
-                quantidade = qty,
-                qtd = qty,
-                preco = unit,
-            }
+            ["id"] = menuItem.Id,
+            ["menuItemId"] = menuItem.Id,
+            ["nome"] = menuItem.Nome,
+            ["quantidade"] = qty,
+            ["qtd"] = qty,
+            ["preco"] = unit,
         };
+        if (cleanNote != null) line["observacao"] = cleanNote;
+        if (options is { Count: > 0 })
+            line["opcoes"] = options.Select(o => new Dictionary<string, object?>
+            {
+                ["grupo"] = o.Grupo,
+                ["nome"] = o.Nome,
+                ["preco"] = o.Preco,
+                ["tipo"] = o.Tipo,
+            }).ToList();
+        var items = new[] { line };
         await RunBusyAsync(async () =>
         {
             var result = await _sync.MutateAsync(
@@ -346,9 +308,8 @@ public sealed partial class ComandasViewModel : ViewModelBase
             {
                 _print.PrintKitchenTicket(
                     $"Comanda #{Selected?.ComandaNumber}",
-                    [new KitchenTicketLine(SelectedMenuItem!.Nome, qty)]);
+                    [new KitchenTicketLine(menuItem.Nome, qty, MenuOptionRules.KitchenNote(options, cleanNote))]);
             }
-            AddQty = 1;
             await LoadCoreAsync();
         });
     }
@@ -391,6 +352,17 @@ public sealed partial class ComandasViewModel : ViewModelBase
             isOnCredit = payment.IsOnCredit,
         };
 
+        // Snapshot antes de fechar: depois disso a seleção e as linhas são limpas.
+        var number = Selected.ComandaNumber;
+        var customer = string.IsNullOrWhiteSpace(Selected.CustomerName) ? null : Selected.CustomerName!.Trim();
+        var receiptLines = OrderLines
+            .Select(l => new ConsumptionLine(l.Nome, l.Quantidade, l.UnitPrice, l.LineTotal))
+            .ToList();
+        var subtotal = receiptLines.Sum(l => l.LineTotal);
+        if (subtotal <= 0) subtotal = Selected.Total;
+
+        var closed = false;
+        var queuedOffline = false;
         await RunBusyAsync(async () =>
         {
             var result = await _sync.MutateAsync(
@@ -401,8 +373,58 @@ public sealed partial class ComandasViewModel : ViewModelBase
                 ErrorMessage = result.Message;
             else
                 ErrorMessage = null;
+            closed = true;
+            queuedOffline = result.QueuedOffline;
             Selected = null;
             await LoadCoreAsync();
         });
+
+        if (!closed) return;
+        var fee = payment.ServiceFee;
+        var discount = payment.Discount;
+        AskAndPrintClosedComanda(new ConsumptionReceipt
+        {
+            StoreName = string.IsNullOrWhiteSpace(_branding.AppName) ? "GrillFlow" : _branding.AppName,
+            Label = $"Comanda #{number}",
+            CustomerName = customer,
+            ClosedAt = DateTime.Now,
+            GuestCount = 1,
+            Lines = receiptLines,
+            Subtotal = subtotal,
+            ServiceFee = fee,
+            Discount = discount,
+            Total = Math.Max(0m, subtotal + fee - discount),
+            PaymentMethodName = payment.PaymentMethodName,
+            OfflinePending = queuedOffline,
+        }, number);
+    }
+
+    /// <summary>"Comanda fechada! Deseja imprimir?" — respeita a escolha salva em <c>PrintOrderOnClose</c>.</summary>
+    private void AskAndPrintClosedComanda(ConsumptionReceipt receipt, int number)
+    {
+        var settings = _printSettings.Settings;
+        var print = settings.PrintOrderOnClose;
+        if (print == null)
+        {
+            var choice = _dialogs.AskPrintOrder("Comanda Fechada!", $"Comanda: #{number}");
+            print = choice?.Print ?? false;
+            if (choice is { Remember: true })
+            {
+                settings.PrintOrderOnClose = print;
+                _printSettings.Save(settings);
+            }
+        }
+
+        if (print != true) return;
+
+        try
+        {
+            _print.PrintConsumptionReceipt(receipt);
+        }
+        catch (Exception ex)
+        {
+            GrillFlow.Core.Logging.AppLog.Warn("Comandas", "Falha ao imprimir a comanda fechada", ex);
+            _dialogs.Info($"Comanda fechada, mas não foi impressa ({ex.Message}).", "Impressão");
+        }
     }
 }

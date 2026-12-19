@@ -26,7 +26,7 @@ public sealed class PrintService
     public void PrintConsumptionReceipt(ConsumptionReceipt receipt)
     {
         var body = ConsumptionReceiptFormatter.BuildLines(receipt);
-        var title = $"Consumo — Mesa {receipt.TableNumber:00}";
+        var title = $"Consumo — {receipt.Label ?? $"Mesa {receipt.TableNumber:00}"}";
         var settings = _printerSettings.Settings;
 
         if (settings.Mode == PrinterMode.EscPosTcp)

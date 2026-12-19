@@ -1,0 +1,49 @@
+<UserControl x:Class="GrillFlow.App.Views.RelatorioView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" />
+      <TextBlock Text="{Binding Description}"
+                 FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+      <StackPanel Orientation="Horizontal">
+        <StackPanel Margin="0,0,10,0" Width="120" Visibility="{Binding ShowPeriod, Converter={StaticResource BoolToVis}}">
+          <TextBlock Text="De" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBox Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
+        </StackPanel>
+        <StackPanel Margin="0,0,10,0" Width="120" Visibility="{Binding ShowToDate, Converter={StaticResource BoolToVis}}">
+          <TextBlock Text="Até" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBox Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
+        </StackPanel>
+        <StackPanel Margin="0,0,10,0" Width="220" Visibility="{Binding ShowUnitFilter, Converter={StaticResource BoolToVis}}">
+          <TextBlock Text="Unidade" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <ComboBox ItemsSource="{Binding UnitOptions}" SelectedItem="{Binding SelectedUnit}" DisplayMemberPath="Name" MinHeight="32" Margin="0,2,0,0" />
+        </StackPanel>
+        <Button Content="BUSCAR" Style="{StaticResource GhostButton}" Command="{Binding SearchCommand}" VerticalAlignment="Bottom" Padding="16,6" />
+      </StackPanel>
+      <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+      <TextBlock Text="{Binding SummaryText}" Foreground="{StaticResource TextMutedBrush}" FontSize="12" Margin="0,10,0,6" />
+      <TextBlock Text="{Binding EmptyText}" Foreground="{StaticResource TextMutedBrush}"
+                 Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+    </StackPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Items}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="12" Padding="14,10" Margin="0,0,0,6">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="15" FontWeight="Bold"
+                           VerticalAlignment="Center" MinWidth="130" TextAlignment="Right" Margin="12,0,0,0" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="#FFB4B9C0" Margin="0,3,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

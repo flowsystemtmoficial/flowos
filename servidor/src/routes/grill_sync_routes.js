@@ -87,7 +87,7 @@ export const grillSyncQueries = {
       [orgSlug]
     );
 
-    const caixa = await getOpenCaixa(orgSlug);
+    const caixa = await getOpenCaixa(orgSlug, grillUser.email);
     const menuRes = await grillPool.query(
       'SELECT * FROM grill_menu_items WHERE organization_slug = $1 AND ativo = true ORDER BY nome',
       [orgSlug]

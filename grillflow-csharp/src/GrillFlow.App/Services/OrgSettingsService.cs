@@ -17,10 +17,14 @@ public sealed class OrgSettingsService
     public decimal ServiceFeePercent { get; private set; } = 10;
     public bool ServiceFeeEnabled { get; private set; } = true;
 
+    /// <summary>Esta loja é a franqueadora de outras unidades (libera o grupo Dashboard Franquia).</summary>
+    public bool IsFranchisor { get; private set; }
+
     public event Action? Changed;
 
     public async Task RefreshAsync(CancellationToken ct = default)
     {
+        await RefreshFranchiseAsync(ct).ConfigureAwait(false);
         try
         {
             var cfg = await _api.GetConfigAsync(ct).ConfigureAwait(false);
@@ -36,6 +40,21 @@ public sealed class OrgSettingsService
         {
             // mantém últimos valores conhecidos
         }
+    }
+
+    /// <summary>Quem não é administrador (ou não tem unidades) recebe erro/false: o grupo fica oculto.</summary>
+    private async Task RefreshFranchiseAsync(CancellationToken ct)
+    {
+        var franchisor = false;
+        try
+        {
+            franchisor = (await _api.GetFranchiseAsync(ct).ConfigureAwait(false)).IsFranchisor;
+        }
+        catch
+        {
+            // sem permissão ou offline: não é franqueadora para o menu
+        }
+        IsFranchisor = franchisor;
     }
 
     public void Apply(

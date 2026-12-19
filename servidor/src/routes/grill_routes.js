@@ -12,7 +12,7 @@ import {
   closeTableWithSale,
   closeCaixaWithSummary,
 } from './grill_pdv_routes.js';
-import { ensureGrillPdvSchema, requireOpenCaixa, listTablePaymentRows } from './grill_pdv_schema.js';
+import { ensureGrillPdvSchema, requireOpenCaixa, getOpenCaixa, listTablePaymentRows } from './grill_pdv_schema.js';
 import { normalizeGrillSlug } from '../grill/web_slug.js';
 import { normalizeOptionGroups, parseOptionGroups } from '../grill/menu_options.js';
 import { createGrillAdminHandlers, ensureGrillAdminSchema } from '../grill/platform_admin.js';
@@ -357,6 +357,35 @@ export const grillQueries = {
       enriched.push(order);
     }
     return enriched;
+  },
+
+  // Pedidos de mesa cancelados (histórico). Somente leitura, escopo por organização.
+  'grill:orders:listCancelled': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) return [];
+    const days = Math.min(Math.max(Number(args?.days) || 1, 1), 90);
+    const limit = Math.min(Math.max(Number(args?.limit) || 200, 1), 500);
+    const result = await grillPool.query(
+      `SELECT o.id, o.items, o.created_at, o.updated_at, t.table_number, t.ident, t.waiter_name
+       FROM grill_orders o
+       INNER JOIN grill_tables t ON t.id = o.table_id
+       WHERE t.organization_slug = $1
+         AND o.status = 'cancelado'
+         AND COALESCE(o.updated_at, o.created_at) >= NOW() - ($2 || ' days')::interval
+       ORDER BY COALESCE(o.updated_at, o.created_at) DESC
+       LIMIT $3`,
+      [grillUser.orgSlug, String(days), limit]
+    );
+    return result.rows.map((r) => ({
+      _id: r.id,
+      id: r.id,
+      tableNumber: r.table_number,
+      items: r.items,
+      ident: r.ident || null,
+      waiterName: r.waiter_name || null,
+      createdAt: r.created_at ? new Date(r.created_at).getTime() : null,
+      cancelledAt: (r.updated_at || r.created_at) ? new Date(r.updated_at || r.created_at).getTime() : null,
+    }));
   },
 
   'grill:getMenuItems': async (req, args) => {
@@ -774,12 +803,9 @@ export const grillQueries = {
       )
     `);
 
-    const { rows } = await grillPool.query(
-      'SELECT * FROM grill_caixas WHERE organization_slug = $1 AND status = $2 ORDER BY opened_at DESC LIMIT 1',
-      [grillUser.orgSlug, 'aberto']
-    );
-
-    return rows.length > 0 ? toConvex(rows[0]) : null;
+    // Frente de caixa do operador; sem caixa próprio, o mais recente da loja.
+    const caixa = await getOpenCaixa(grillUser.orgSlug, grillUser.email);
+    return caixa ? toConvex(caixa) : null;
   }
 };
 
@@ -1341,7 +1367,9 @@ export const grillMutations = {
   'grill:abrirCaixa': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
-    const { openedBy, initialBalance } = args;
+    const { initialBalance } = args;
+    // O operador vem do login (o cliente manda openedBy nulo): é ele que identifica a frente de caixa.
+    const openedBy = grillUser.email || args.openedBy || null;
     const openingNotes = String(args.notes ?? '').trim().slice(0, 500) || null;
 
     await grillPool.query(`
@@ -1359,6 +1387,14 @@ export const grillMutations = {
 
     await ensureGrillPdvSchema(); // garante a coluna opening_notes antes do INSERT
 
+    if (openedBy) {
+      const mine = await grillPool.query(
+        `SELECT 1 FROM grill_caixas WHERE organization_slug = $1 AND status = 'aberto' AND LOWER(opened_by) = LOWER($2) LIMIT 1`,
+        [grillUser.orgSlug, openedBy]
+      );
+      if (mine.rowCount > 0) throw new Error('Você já tem uma frente de caixa aberta.');
+    }
+
     const result = await grillPool.query(
       `INSERT INTO grill_caixas (id, organization_slug, status, opened_by, opened_at, initial_balance, current_balance, opening_notes)
        VALUES (uuid_generate_v4(), $1, 'aberto', $2, NOW(), $3, $3, $4)
@@ -1373,7 +1409,8 @@ export const grillMutations = {
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
     await ensureGrillPdvSchema();
     const { id } = args;
-    return closeCaixaWithSummary(grillUser, { id });
+    return closeCaixaWithSummary(grillUser, { id, counted: args.counted, notes: args.notes });
+    // (o fechamento só olha o caixa pelo id: cada frente fecha a sua)
   },
 
   'grill:organizations:updateBranding': async (req, args) => {

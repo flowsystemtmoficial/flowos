@@ -5,11 +5,13 @@ import {
   ensureDefaultPaymentMethods,
   getOrgSettings,
   getOpenCaixa,
+  listOpenCaixas,
   requireOpenCaixa,
   collectTableItems,
   recordSaleAndCaixa,
   listTablePaymentRows,
 } from './grill_pdv_schema.js';
+import { assertTransferAllowed } from '../grill/caixa_transfer.js';
 import {
   assertPaymentFitsBalance,
   computeTableBalance,
@@ -54,11 +56,39 @@ import { marginOf, normalizeRecipe, recipeCost } from '../grill/recipes.js';
 import { normalizeEntry, weightedCost } from '../grill/stock_entries.js';
 import { assertTransition, entryFromOrder, normalizePurchaseOrder } from '../grill/purchase_orders.js';
 import { entryTotal } from '../grill/stock_entries.js';
+import { groupDeliveryByArea, mergeCouponUsage } from '../grill/report_rules.js';
+import { allowedStores, groupByChannel, resolveStoreFilter, summarizeUnits } from '../grill/franchise_rules.js';
 import { randomUUID } from 'node:crypto';
 import { applyCouponToOrder, couponDiscount, normalizeCoupon, normalizeCouponCode } from '../grill/coupon_rules.js';
 
 const COUPON_COLUMNS = `id, code, type, value, min_order, max_uses, used_count, active,
   to_char(valid_from, 'YYYY-MM-DD') AS valid_from, to_char(valid_until, 'YYYY-MM-DD') AS valid_until`;
+
+// Franquia: lojas que o administrador logado pode consultar. Sem unidades ativas, a loja não é franqueadora.
+async function franchiseContext(req) {
+  const grillUser = await getGrillUserFromRequest(req);
+  const orgSlug = requireOrg(grillUser);
+  requireStoreAdmin(grillUser);
+  await ensureGrillPdvSchema();
+  const unitsRes = await grillPool.query(
+    'SELECT unit_org_slug FROM grill_franchise_units WHERE franchisor_org_slug = $1 AND active = true',
+    [orgSlug]
+  );
+  if (unitsRes.rowCount === 0) return { orgSlug, isFranchisor: false, stores: [] };
+  const slugs = [orgSlug, ...unitsRes.rows.map((r) => r.unit_org_slug)];
+  const names = await grillPool.query('SELECT slug, name FROM organizations WHERE slug = ANY($1)', [slugs]);
+  const nameOf = new Map(names.rows.map((r) => [r.slug, r.name]));
+  const stores = allowedStores(
+    orgSlug,
+    nameOf.get(orgSlug) ? `${nameOf.get(orgSlug)} (matriz)` : 'Matriz',
+    unitsRes.rows.map((r) => ({ slug: r.unit_org_slug, name: nameOf.get(r.unit_org_slug) }))
+  );
+  return { orgSlug, isFranchisor: true, stores };
+}
+
+function requireFranchisor(ctx) {
+  if (!ctx.isFranchisor) throw new Error('Esta loja não é uma franquia');
+}
 
 async function findCoupon(orgSlug, rawCode) {
   const code = normalizeCouponCode(rawCode);
@@ -442,6 +472,148 @@ export const grillPdvQueries = {
     return summarizePayments(rows);
   },
 
+  // Delivery entregue por área de entrega no período (a área sai do bairro do endereço). Só administrador.
+  'grill:reports:deliveryAreas': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    const { from, to } = normalizeRange(args?.from, args?.to);
+    const [orders, areas] = await Promise.all([
+      grillPool.query(
+        `SELECT address, delivery_fee, subtotal, total FROM grill_delivery_orders
+         WHERE organization_slug = $1 AND order_type = 'delivery' AND status = 'entregue'
+           AND (created_at - interval '3 hours')::date BETWEEN $2::date AND $3::date
+         LIMIT 20000`,
+        [orgSlug, from, to]
+      ),
+      grillPool.query('SELECT name FROM grill_delivery_areas WHERE organization_slug = $1', [orgSlug]),
+    ]);
+    const rows = groupDeliveryByArea(orders.rows, areas.rows);
+    return {
+      orders: rows.reduce((s, r) => s + r.orders, 0),
+      total: roundMoney(rows.reduce((s, r) => s + r.total, 0)),
+      rows,
+    };
+  },
+
+  // Cupons cadastrados com o uso (pedidos não cancelados) no período. Só administrador.
+  'grill:reports:coupons': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    const { from, to } = normalizeRange(args?.from, args?.to);
+    const [coupons, usage] = await Promise.all([
+      grillPool.query(
+        `SELECT ${COUPON_COLUMNS} FROM grill_coupons WHERE organization_slug = $1 ORDER BY created_at DESC LIMIT 1000`,
+        [orgSlug]
+      ),
+      grillPool.query(
+        `SELECT coupon_code AS code, COUNT(*)::int AS uses, COALESCE(SUM(discount), 0) AS discount
+         FROM grill_delivery_orders
+         WHERE organization_slug = $1 AND coupon_code IS NOT NULL AND status <> 'cancelado'
+           AND (created_at - interval '3 hours')::date BETWEEN $2::date AND $3::date
+         GROUP BY coupon_code`,
+        [orgSlug, from, to]
+      ),
+    ]);
+    return mergeCouponUsage(coupons.rows, usage.rows);
+  },
+
+  // Dashboard Franquia: lojas da franquia e se esta é a franqueadora (o app usa para mostrar o menu).
+  'grill:franchise:units': async (req) => {
+    const ctx = await franchiseContext(req);
+    return { isFranchisor: ctx.isFranchisor, units: ctx.stores.map((s) => ({ slug: s.slug, name: s.name })) };
+  },
+
+  // Faturamento (vendas fechadas) por unidade e por dia. args: { from, to, unit? }.
+  'grill:franchise:revenue': async (req, args) => {
+    const ctx = await franchiseContext(req);
+    requireFranchisor(ctx);
+    const { from, to } = normalizeRange(args?.from, args?.to);
+    const slugs = resolveStoreFilter(args?.unit, ctx.stores);
+    const [byUnit, byDay] = await Promise.all([
+      grillPool.query(
+        `SELECT s.organization_slug AS slug, COUNT(*)::int AS count, COALESCE(SUM(s.total), 0)::float AS total
+         FROM grill_sales s
+         WHERE s.organization_slug = ANY($1) AND s.status = 'closed'
+           AND ${SALE_DAY_SQL} BETWEEN $2::date AND $3::date
+         GROUP BY s.organization_slug`,
+        [slugs, from, to]
+      ),
+      grillPool.query(
+        `SELECT to_char(${SALE_DAY_SQL}, 'YYYY-MM-DD') AS day, COUNT(*)::int AS count, COALESCE(SUM(s.total), 0)::float AS total
+         FROM grill_sales s
+         WHERE s.organization_slug = ANY($1) AND s.status = 'closed'
+           AND ${SALE_DAY_SQL} BETWEEN $2::date AND $3::date
+         GROUP BY 1 ORDER BY 1 DESC`,
+        [slugs, from, to]
+      ),
+    ]);
+    const scoped = ctx.stores.filter((s) => slugs.includes(s.slug));
+    const units = summarizeUnits(scoped, byUnit.rows);
+    const total = roundMoney(units.reduce((s, u) => s + u.total, 0));
+    const count = units.reduce((s, u) => s + u.count, 0);
+    return {
+      total, count, avgTicket: count ? roundMoney(total / count) : 0, units,
+      days: byDay.rows.map((r) => ({ day: r.day, count: r.count, total: roundMoney(r.total) })),
+    };
+  },
+
+  // Faturamento por canal de venda (ou modalidade, quando a venda não tem canal). args: { from, to, unit? }.
+  'grill:franchise:channels': async (req, args) => {
+    const ctx = await franchiseContext(req);
+    requireFranchisor(ctx);
+    const { from, to } = normalizeRange(args?.from, args?.to);
+    const slugs = resolveStoreFilter(args?.unit, ctx.stores);
+    const { rows } = await grillPool.query(
+      `SELECT COALESCE(NULLIF(trim(o.sales_channel_name), ''), '') AS channel, s.modality,
+              COUNT(*)::int AS count, COALESCE(SUM(s.total), 0)::float AS total
+       FROM grill_sales s
+       LEFT JOIN grill_delivery_orders o ON o.sale_id = s.id AND o.organization_slug = s.organization_slug
+       WHERE s.organization_slug = ANY($1) AND s.status = 'closed'
+         AND ${SALE_DAY_SQL} BETWEEN $2::date AND $3::date
+       GROUP BY 1, s.modality`,
+      [slugs, from, to]
+    );
+    const channels = groupByChannel(rows);
+    const total = roundMoney(channels.reduce((s, c) => s + c.total, 0));
+    const count = channels.reduce((s, c) => s + c.count, 0);
+    return { total, count, channels };
+  },
+
+  // Consumo teórico de ingredientes: itens vendidos no período x ficha técnica. Só administrador.
+  'grill:reports:consumedItems': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    const { from, to } = normalizeRange(args?.from, args?.to);
+    const { rows } = await grillPool.query(
+      `SELECT i.id, i.name, i.unit, g.name AS group_name, i.cost,
+              SUM(si.quantity * r.quantity) AS quantity
+       FROM grill_sale_items si
+       JOIN grill_sales s ON s.id = si.sale_id
+       JOIN grill_recipes r ON r.menu_item_id = si.menu_item_id
+       JOIN grill_ingredients i ON i.id = r.ingredient_id
+       LEFT JOIN grill_ingredient_groups g ON g.id = i.group_id
+       WHERE s.organization_slug = $1 AND s.status = 'closed'
+         AND ${SALE_DAY_SQL} BETWEEN $2::date AND $3::date
+       GROUP BY i.id, i.name, i.unit, g.name, i.cost
+       ORDER BY SUM(si.quantity * r.quantity * i.cost) DESC, lower(i.name) LIMIT 1000`,
+      [orgSlug, from, to]
+    );
+    return rows.map((r) => {
+      const quantity = Number(r.quantity) || 0;
+      const cost = Number(r.cost) || 0;
+      return {
+        id: String(r.id), name: r.name, unit: r.unit, groupName: r.group_name || '',
+        quantity, unitCost: cost, totalCost: roundMoney(quantity * cost),
+      };
+    });
+  },
+
   // Frentes de caixa (turnos abertos e fechados) abertos no período. Só administrador.
   'grill:caixa:list': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
@@ -771,13 +943,22 @@ export const grillPdvQueries = {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
     await ensureGrillPdvSchema();
-    const caixa = await getOpenCaixa(orgSlug);
+    const caixa = await getOpenCaixa(orgSlug, grillUser.email);
     if (!caixa) return [];
     const { rows } = await grillPool.query(
       `SELECT * FROM grill_caixa_movements WHERE caixa_id = $1 ORDER BY created_at DESC LIMIT 100`,
       [caixa.id]
     );
     return rows.map(toConvex);
+  },
+
+  'grill:caixa:closingPreview': async (req) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    await ensureGrillPdvSchema();
+    const caixa = await getOpenCaixa(orgSlug, grillUser.email);
+    if (!caixa) throw new Error('Nenhum caixa aberto');
+    return buildCaixaClosingPreview(caixa);
   },
 
   'grill:caixa:history': async (req) => {
@@ -1542,7 +1723,7 @@ export const grillPdvMutations = {
     const { from, to } = normalizeRange(args?.from, args?.to);
     const name = typeof args?.driver === 'string' ? args.driver.trim() : '';
     if (!name) throw new Error('Informe o entregador');
-    const caixa = await getOpenCaixa(orgSlug);
+    const caixa = await getOpenCaixa(orgSlug, grillUser.email);
     if (!caixa) throw new Error('Abra o caixa para registrar o pagamento do acerto');
 
     const driverRes = await grillPool.query(
@@ -1615,7 +1796,7 @@ export const grillPdvMutations = {
     const { from, to } = normalizeRange(args?.from, args?.to);
     const name = typeof args?.waiter === 'string' ? args.waiter.trim() : '';
     if (!name) throw new Error('Informe o garçom');
-    const caixa = await getOpenCaixa(orgSlug);
+    const caixa = await getOpenCaixa(orgSlug, grillUser.email);
     if (!caixa) throw new Error('Abra o caixa para registrar o pagamento do acerto');
     const settlementId = randomUUID();
 
@@ -1858,7 +2039,7 @@ export const grillPdvMutations = {
     const id = String(args?.id ?? '');
     if (!id) throw new Error('Conta inválida');
     const fromCaixa = args?.fromCaixa !== false;
-    const caixa = fromCaixa ? await getOpenCaixa(orgSlug) : null;
+    const caixa = fromCaixa ? await getOpenCaixa(orgSlug, grillUser.email) : null;
     if (fromCaixa && !caixa) throw new Error('Abra o caixa para pagar com o dinheiro do caixa');
 
     const client = await grillPool.connect();
@@ -2414,7 +2595,7 @@ export const grillPdvMutations = {
   'grill:requestBill': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
-    await requireOpenCaixa(orgSlug);
+    await requireOpenCaixa(orgSlug, grillUser.email);
     const { tableNumber } = args;
     await grillPool.query(
       `UPDATE grill_tables SET status = 'fechando', updated_at = NOW()
@@ -2428,7 +2609,7 @@ export const grillPdvMutations = {
   'grill:addTablePayment': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
-    await requireOpenCaixa(orgSlug);
+    await requireOpenCaixa(orgSlug, grillUser.email);
 
     const payment = normalizeTablePayment(args);
     const { items, subtotal, tableId } = await collectTableItems(orgSlug, args.tableNumber);
@@ -2474,7 +2655,7 @@ export const grillPdvMutations = {
   'grill:removeTablePayment': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
-    await requireOpenCaixa(orgSlug);
+    await requireOpenCaixa(orgSlug, grillUser.email);
     if (!args?.paymentId) throw new Error('Informe o pagamento.');
     const res = await grillPool.query(
       `DELETE FROM grill_table_payments WHERE id = $1 AND organization_slug = $2 RETURNING id`,
@@ -2504,7 +2685,7 @@ export const grillPdvMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
     await ensureGrillPdvSchema();
-    await requireOpenCaixa(orgSlug);
+    await requireOpenCaixa(orgSlug, grillUser.email);
     const { customerName, customerId } = args;
 
     const maxRes = await grillPool.query(
@@ -2524,7 +2705,7 @@ export const grillPdvMutations = {
   'grill:comandas:addItems': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
-    await requireOpenCaixa(orgSlug);
+    await requireOpenCaixa(orgSlug, grillUser.email);
     const { comandaId, items } = args;
 
     const comRes = await grillPool.query(
@@ -2548,7 +2729,7 @@ export const grillPdvMutations = {
   'grill:comandas:close': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
-    await requireOpenCaixa(orgSlug);
+    await requireOpenCaixa(orgSlug, grillUser.email);
     const {
       comandaId, paymentMethodId, paymentMethodName, paymentType,
       serviceFee, discount, isOnCredit, customerId,
@@ -2618,7 +2799,7 @@ export const grillPdvMutations = {
   'grill:counterSale:create': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
-    await requireOpenCaixa(orgSlug);
+    await requireOpenCaixa(orgSlug, grillUser.email);
     const {
       items, paymentMethodId, paymentMethodName, paymentType,
       discount, isOnCredit, customerId,
@@ -2661,7 +2842,7 @@ export const grillPdvMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
     const { amount, description } = args;
-    const caixa = await getOpenCaixa(orgSlug);
+    const caixa = await getOpenCaixa(orgSlug, grillUser.email);
     if (!caixa) throw new Error('Nenhum caixa aberto');
 
     await grillPool.query(
@@ -2676,11 +2857,71 @@ export const grillPdvMutations = {
     return true;
   },
 
+  // Frentes de caixa abertas da loja (origem/destino da transferência).
+  'grill:caixa:listOpen': async (req) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    await ensureGrillPdvSchema();
+    const rows = await listOpenCaixas(orgSlug);
+    const me = String(grillUser.email || '').toLowerCase();
+    return rows.map((r) => ({ ...toConvex(r), isMine: String(r.opened_by || '').toLowerCase() === me }));
+  },
+
+  // Move dinheiro do caixa do operador para outra frente aberta, tudo ou nada.
+  'grill:caixa:transfer': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    await ensureGrillPdvSchema();
+    const toId = String(args?.toCaixaId ?? '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(toId)) {
+      throw new Error('Escolha a frente de caixa de destino.');
+    }
+    const description = String(args?.description ?? '').trim().slice(0, 200);
+
+    const client = await grillPool.connect();
+    try {
+      await client.query('BEGIN');
+      // Trava origem e destino na mesma ordem (por id) para não travar duas transferências cruzadas.
+      const own = await getOpenCaixa(orgSlug, grillUser.email);
+      if (!own) throw new Error('Nenhum caixa aberto');
+      const ids = [String(own.id), toId].sort();
+      const locked = await client.query(
+        'SELECT * FROM grill_caixas WHERE id = ANY($1::uuid[]) AND organization_slug = $2 ORDER BY id FOR UPDATE',
+        [ids, orgSlug]
+      );
+      const from = locked.rows.find((r) => String(r.id) === String(own.id));
+      const to = locked.rows.find((r) => String(r.id) === toId);
+      const amount = assertTransferAllowed({ amount: args?.amount, from, to, orgSlug });
+
+      await client.query('UPDATE grill_caixas SET current_balance = current_balance - $1 WHERE id = $2', [amount, from.id]);
+      await client.query('UPDATE grill_caixas SET current_balance = current_balance + $1 WHERE id = $2', [amount, to.id]);
+      const toLabel = to.opened_by || 'outra frente';
+      const fromLabel = from.opened_by || 'outra frente';
+      await client.query(
+        `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, created_by, related_caixa_id)
+         VALUES ($1,$2,'transferencia_saida',$3,$4,$5,$6)`,
+        [orgSlug, from.id, amount, `Transferência para ${toLabel}${description ? `: ${description}` : ''}`, grillUser.email, to.id]
+      );
+      await client.query(
+        `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, created_by, related_caixa_id)
+         VALUES ($1,$2,'transferencia_entrada',$3,$4,$5,$6)`,
+        [orgSlug, to.id, amount, `Transferência de ${fromLabel}${description ? `: ${description}` : ''}`, grillUser.email, from.id]
+      );
+      await client.query('COMMIT');
+      return { amount, fromCaixaId: String(from.id), toCaixaId: String(to.id) };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
+  },
+
   'grill:caixa:suprimento': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
     const { amount, description } = args;
-    const caixa = await getOpenCaixa(orgSlug);
+    const caixa = await getOpenCaixa(orgSlug, grillUser.email);
     if (!caixa) throw new Error('Nenhum caixa aberto');
 
     await grillPool.query(
@@ -2699,7 +2940,7 @@ export const grillPdvMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
     await ensureGrillPdvSchema();
-    await requireOpenCaixa(orgSlug);
+    await requireOpenCaixa(orgSlug, grillUser.email);
     let order = normalizeDeliveryCreate(args);
 
     // Cupom: o servidor decide o desconto (o app só manda o código) e reserva um uso antes de criar o pedido.
@@ -2784,7 +3025,7 @@ export const grillPdvMutations = {
     if (order.status === status) return status === 'entregue' ? { saleId: order.sale_id } : true;
 
     if (status === 'entregue') {
-      await requireOpenCaixa(orgSlug);
+      await requireOpenCaixa(orgSlug, grillUser.email);
       // Forma escolhida na entrega; sem ela, a que foi gravada ao lançar o pedido.
       const { paymentMethodId, paymentMethodName, paymentType } = resolveDeliveryPayment(order, args);
       const parsed = typeof order.items === 'string' ? JSON.parse(order.items) : order.items;
@@ -2836,7 +3077,7 @@ export const grillPdvMutations = {
   'grill:accountsReceivable:pay': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
-    await requireOpenCaixa(orgSlug);
+    await requireOpenCaixa(orgSlug, grillUser.email);
     const { id, amount, paymentMethodName } = args;
 
     const row = await grillPool.query(
@@ -2854,7 +3095,7 @@ export const grillPdvMutations = {
       [paid, status, id]
     );
 
-    const caixa = await getOpenCaixa(orgSlug);
+    const caixa = await getOpenCaixa(orgSlug, grillUser.email);
     if (caixa) {
       await grillPool.query(
         'UPDATE grill_caixas SET current_balance = current_balance + $1 WHERE id = $2',
@@ -3031,7 +3272,7 @@ export const grillPdvMutations = {
 
 export async function closeTableWithSale(grillUser, args) {
   const orgSlug = requireOrg(grillUser);
-  await requireOpenCaixa(orgSlug);
+  await requireOpenCaixa(orgSlug, grillUser.email);
   const {
     tableNumber, paymentMethodId, paymentMethodName, paymentType,
     serviceFee, discount, isOnCredit, customerId, notes,
@@ -3102,9 +3343,51 @@ export async function closeTableWithSale(grillUser, args) {
   return { saleId, total };
 }
 
+// Por forma de pagamento: vendas com várias formas somam cada uma; vendas antigas usam a da venda.
+async function queryCaixaPaymentTotals(caixaId) {
+  return grillPool.query(
+    `SELECT payment_method_name, payment_type, SUM(amount)::float as total
+     FROM (
+       SELECT sp.payment_method_name, sp.payment_type, sp.amount
+       FROM grill_sales s JOIN grill_sale_payments sp ON sp.sale_id = s.id
+       WHERE s.caixa_id = $1 AND s.status = 'closed'
+       UNION ALL
+       SELECT s.payment_method_name, s.payment_type, s.total
+       FROM grill_sales s
+       WHERE s.caixa_id = $1 AND s.status = 'closed'
+         AND NOT EXISTS (SELECT 1 FROM grill_sale_payments sp WHERE sp.sale_id = s.id)
+     ) x GROUP BY payment_method_name, payment_type`,
+    [caixaId]
+  );
+}
+
+// Conferência do fechamento: o que o sistema espera em cada forma de pagamento.
+export async function buildCaixaClosingPreview(caixa) {
+  const paymentsRes = await queryCaixaPaymentTotals(caixa.id);
+  return {
+    caixaId: caixa.id,
+    openedAt: caixa.opened_at ? new Date(caixa.opened_at).getTime() : null,
+    openedBy: caixa.opened_by || null,
+    initialBalance: Number(caixa.initial_balance),
+    // Dinheiro esperado = saldo do caixa (abertura + vendas em dinheiro + reforços - retiradas).
+    cashExpected: Number(caixa.current_balance),
+    byPayment: paymentsRes.rows.map((r) => ({
+      method: r.payment_method_name,
+      type: r.payment_type,
+      total: Number(r.total),
+    })),
+  };
+}
+
 export async function closeCaixaWithSummary(grillUser, args) {
   const orgSlug = requireOrg(grillUser);
   const { id } = args;
+  const closingNotes = String(args.notes ?? '').trim().slice(0, 500) || null;
+  const counted = Array.isArray(args.counted)
+    ? args.counted
+        .map((c) => ({ method: String(c?.method ?? '').slice(0, 80), amount: Number(c?.amount) }))
+        .filter((c) => c.method && Number.isFinite(c.amount))
+    : null;
 
   const caixaRes = await grillPool.query(
     'SELECT * FROM grill_caixas WHERE id = $1 AND organization_slug = $2',
@@ -3146,21 +3429,7 @@ export async function closeCaixaWithSummary(grillUser, args) {
     [id]
   );
 
-  // Por forma de pagamento: vendas com várias formas somam cada uma; vendas antigas usam a da venda.
-  const paymentsRes = await grillPool.query(
-    `SELECT payment_method_name, payment_type, SUM(amount)::float as total
-     FROM (
-       SELECT sp.payment_method_name, sp.payment_type, sp.amount
-       FROM grill_sales s JOIN grill_sale_payments sp ON sp.sale_id = s.id
-       WHERE s.caixa_id = $1 AND s.status = 'closed'
-       UNION ALL
-       SELECT s.payment_method_name, s.payment_type, s.total
-       FROM grill_sales s
-       WHERE s.caixa_id = $1 AND s.status = 'closed'
-         AND NOT EXISTS (SELECT 1 FROM grill_sale_payments sp WHERE sp.sale_id = s.id)
-     ) x GROUP BY payment_method_name, payment_type`,
-    [id]
-  );
+  const paymentsRes = await queryCaixaPaymentTotals(id);
 
   const productsRes = await grillPool.query(
     `SELECT si.product_name, SUM(si.quantity)::int as qty, SUM(si.quantity * si.unit_price)::float as revenue
@@ -3192,9 +3461,10 @@ export async function closeCaixaWithSummary(grillUser, args) {
   };
 
   await grillPool.query(
-    `UPDATE grill_caixas SET status = 'fechado', closed_at = NOW(), closing_summary = $1, closed_by = $2
+    `UPDATE grill_caixas SET status = 'fechado', closed_at = NOW(), closing_summary = $1, closed_by = $2,
+            closing_notes = $4, closing_counted = $5
      WHERE id = $3`,
-    [JSON.stringify(summary), grillUser.email, id]
+    [JSON.stringify(summary), grillUser.email, id, closingNotes, counted ? JSON.stringify(counted) : null]
   );
   return summary;
 }

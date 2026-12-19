@@ -46,12 +46,19 @@ public interface IDialogService
     ItemOptionsResult? PickItemOptions(GrillFlow.Core.Models.MenuItem item, string? note = null);
 
     /// <summary>"Venda registrada! Deseja imprimir?"; ESC conta como não imprimir.</summary>
-    OrderPrintChoice? AskPrintOrder(string title = "Venda Registrada!");
+    OrderPrintChoice? AskPrintOrder(string title = "Venda Registrada!", string? subtitle = null);
     EmployeeEditorResult? EditEmployee(Employee? employee = null);
     Customer? PickCustomer(IReadOnlyList<Customer> customers);
     CustomerDraft? EditCustomer(string? prefillName, string? prefillPhone, CustomerDraft? existing = null);
     CustomerAddress? EditAddress(string? customerName = null);
     CaixaOpeningResult? EditCaixaOpening(string? operatorName, decimal? lastBalance, decimal defaultBalance = 100m);
+
+    /// <summary>Retirada ou reforço da frente de caixa; null se cancelou.</summary>
+    CaixaMovementResult? EditCaixaMovement(
+        CaixaMovementKind kind, string? operatorName, decimal currentBalance, IReadOnlyList<CaixaTransferTarget>? targets = null);
+
+    /// <summary>Conferência por forma de pagamento + observação; null se cancelou.</summary>
+    CaixaClosingResult? EditCaixaClosing(string? operatorName, CaixaClosingPreview preview);
 }
 
 public sealed record PaymentSelection(
@@ -448,9 +455,9 @@ public sealed class DialogService : IDialogService
         return window.ShowDialog() == true ? window.Result : null;
     }
 
-    public OrderPrintChoice? AskPrintOrder(string title = "Venda Registrada!")
+    public OrderPrintChoice? AskPrintOrder(string title = "Venda Registrada!", string? subtitle = null)
     {
-        var window = new OrderPrintPromptWindow(title);
+        var window = new OrderPrintPromptWindow(title, subtitle);
         window.ShowDialog();
         return window.Result;
     }
@@ -476,6 +483,25 @@ public sealed class DialogService : IDialogService
     public CaixaOpeningResult? EditCaixaOpening(string? operatorName, decimal? lastBalance, decimal defaultBalance = 100m)
     {
         var window = new OpenCaixaWindow(operatorName, lastBalance, defaultBalance)
+        {
+            Owner = Application.Current?.MainWindow,
+        };
+        return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public CaixaMovementResult? EditCaixaMovement(
+        CaixaMovementKind kind, string? operatorName, decimal currentBalance, IReadOnlyList<CaixaTransferTarget>? targets = null)
+    {
+        var window = new CaixaMovementWindow(kind, operatorName, currentBalance, targets)
+        {
+            Owner = Application.Current?.MainWindow,
+        };
+        return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public CaixaClosingResult? EditCaixaClosing(string? operatorName, CaixaClosingPreview preview)
+    {
+        var window = new CloseCaixaWindow(operatorName, preview)
         {
             Owner = Application.Current?.MainWindow,
         };

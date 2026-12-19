@@ -424,8 +424,21 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closing_summary JSONB`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closed_by VARCHAR(255)`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS opening_notes TEXT`,
+    `ALTER TABLE grill_caixa_movements ADD COLUMN IF NOT EXISTS related_caixa_id UUID`,
+    `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closing_notes TEXT`,
+    `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closing_counted JSONB`,
     `CREATE INDEX IF NOT EXISTS idx_grill_sales_org_date ON grill_sales(organization_slug, created_at)`,
     `CREATE INDEX IF NOT EXISTS idx_grill_sales_modality ON grill_sales(organization_slug, modality)`,
+    // Franquia: a franqueadora (organização) enxerga as unidades ligadas a ela. Cada unidade tem uma só franqueadora.
+    `CREATE TABLE IF NOT EXISTS grill_franchise_units (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      franchisor_org_slug VARCHAR(100) NOT NULL,
+      unit_org_slug VARCHAR(100) NOT NULL,
+      active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_franchise_unit ON grill_franchise_units(unit_org_slug)`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_franchise_franchisor ON grill_franchise_units(franchisor_org_slug)`,
     `CREATE TABLE IF NOT EXISTS grill_sync_log (
       client_mutation_id UUID PRIMARY KEY,
       organization_slug VARCHAR(100) NOT NULL,
@@ -489,20 +502,33 @@ export async function ensureGrillPdvSchema() {
   schemaReady = true;
 }
 
-export async function getOpenCaixa(orgSlug) {
+// Frente de caixa = um caixa aberto por operador. Com userEmail prefere o caixa aberto por ele;
+// sem caixa próprio (ou sem e-mail) cai no mais recente da loja, como era antes do multi-frente.
+export async function getOpenCaixa(orgSlug, userEmail = null) {
+  const email = userEmail ? String(userEmail).trim().toLowerCase() : null;
   const { rows } = await grillPool.query(
     `SELECT * FROM grill_caixas WHERE organization_slug = $1 AND status = 'aberto'
-     ORDER BY opened_at DESC LIMIT 1`,
-    [orgSlug]
+     ORDER BY (CASE WHEN $2::text IS NOT NULL AND LOWER(opened_by) = $2::text THEN 0 ELSE 1 END),
+              opened_at DESC LIMIT 1`,
+    [orgSlug, email]
   );
   return rows[0] || null;
 }
 
+export async function listOpenCaixas(orgSlug) {
+  const { rows } = await grillPool.query(
+    `SELECT * FROM grill_caixas WHERE organization_slug = $1 AND status = 'aberto'
+     ORDER BY opened_at ASC`,
+    [orgSlug]
+  );
+  return rows;
+}
+
 export const CAIXA_FECHADO_MSG = 'Abra o caixa para iniciar as operações de venda.';
 
-export async function requireOpenCaixa(orgSlug) {
+export async function requireOpenCaixa(orgSlug, userEmail = null) {
   await ensureGrillPdvSchema();
-  const caixa = await getOpenCaixa(orgSlug);
+  const caixa = await getOpenCaixa(orgSlug, userEmail);
   if (!caixa) {
     throw new Error(CAIXA_FECHADO_MSG);
   }
@@ -623,7 +649,7 @@ export async function recordSaleAndCaixa({
   waiterName,
 }) {
   await ensureGrillPdvSchema();
-  const caixa = await requireOpenCaixa(orgSlug);
+  const caixa = await requireOpenCaixa(orgSlug, closedBy);
 
   // `payments` (opcional): venda com uma ou várias formas de pagamento (mesa dividida).
   const pays = Array.isArray(payments) && payments.length > 0 ? payments : null;

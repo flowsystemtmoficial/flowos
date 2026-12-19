@@ -13,6 +13,8 @@ public sealed class ConsumptionReceipt
 {
     public string StoreName { get; init; } = "GrillFlow";
     public int TableNumber { get; init; }
+    /// <summary>Rótulo no lugar de "Mesa NN" (ex.: "Comanda #12").</summary>
+    public string? Label { get; init; }
     public string? CustomerName { get; init; }
     public string? WaiterName { get; init; }
     public DateTime? OpenedAt { get; init; }
@@ -69,7 +71,7 @@ public static class ConsumptionReceiptFormatter
         lines.Add(Center(Truncate(r.StoreName.ToUpperInvariant(), Width)));
         lines.Add(Rule('─'));
         lines.Add(Center("RELATORIO DE CONSUMO"));
-        lines.Add(Center($"Mesa {r.TableNumber:00}"));
+        lines.Add(Center(r.Label ?? $"Mesa {r.TableNumber:00}"));
         lines.Add(Rule('─'));
 
         lines.Add(KeyValue("Abertura", FormatTime(r.OpenedAt) ?? "—"));
@@ -129,7 +131,7 @@ public static class ConsumptionReceiptFormatter
         lines.Add(Center("Obrigado pela visita!"));
         lines.Add(Center("A brasa continua acesa."));
         lines.Add("");
-        lines.Add(Center($"#{r.TableNumber:00} · {r.ClosedAt:HHmmss}"));
+        lines.Add(Center($"{(r.Label ?? $"#{r.TableNumber:00}")} · {r.ClosedAt:HHmmss}"));
 
         return lines;
     }

@@ -19,6 +19,9 @@ public sealed partial class NavItem : ObservableObject
     public required string Label { get; init; }
     public string Icon { get; init; } = "•";
 
+    /// <summary>URI de imagem (pack://) que substitui o glifo quando informada.</summary>
+    public string? IconImage { get; init; }
+
     [ObservableProperty]
     private bool isActive;
 

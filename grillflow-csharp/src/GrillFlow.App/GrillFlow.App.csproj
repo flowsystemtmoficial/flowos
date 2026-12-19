@@ -38,5 +38,6 @@
   </Target>
   <ItemGroup>
     <Resource Include="Assets\capas\grillflow\**\*" />
+    <Resource Include="..\..\icons\*.png" Link="Assets\icons\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

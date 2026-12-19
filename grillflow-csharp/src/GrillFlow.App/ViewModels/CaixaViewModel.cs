@@ -17,6 +17,7 @@ public sealed partial class CaixaViewModel : ViewModelBase
     private readonly IDialogService _dialogs;
     private readonly PrintService _print;
     private readonly CaixaStateService _caixaState;
+    private readonly CaixaOperationsService _ops;
     private readonly System.Globalization.CultureInfo _pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
 
     public ObservableCollection<CaixaMovement> Movements { get; } = new();
@@ -86,8 +87,9 @@ public sealed partial class CaixaViewModel : ViewModelBase
 
     public bool IsCaixaOpen => Current?.IsOpen == true;
 
-    public CaixaViewModel(GrillApiService api, SyncEngineAdapter sync, IDialogService dialogs, PrintService print, CaixaStateService caixaState, AuthService auth)
+    public CaixaViewModel(GrillApiService api, SyncEngineAdapter sync, IDialogService dialogs, PrintService print, CaixaStateService caixaState, AuthService auth, CaixaOperationsService ops)
     {
+        _ops = ops;
         _auth = auth;
         _api = api;
         _sync = sync;
@@ -296,101 +298,29 @@ public sealed partial class CaixaViewModel : ViewModelBase
     [RelayCommand]
     private async Task FecharAsync()
     {
-        if (Current == null || !Current.IsOpen)
-        {
-            ErrorMessage = "Não há caixa aberto para fechar.";
-            return;
-        }
-
-        var caixaId = Current.Id;
-        if (string.IsNullOrWhiteSpace(caixaId))
-        {
-            ErrorMessage = "Caixa sem identificador. Atualize a tela e tente de novo.";
-            return;
-        }
-
-        var openTables = 0;
-        try
-        {
-            var tables = await _sync.GetTablesAsync();
-            openTables = tables.Count(t =>
-            {
-                var key = t.StatusKey;
-                return key is not "livre" and not "agrupada";
-            });
-        }
-        catch
-        {
-            openTables = 0;
-        }
-
-        if (openTables > 0)
-        {
-            ErrorMessage = $"Há {openTables} mesa(s) aberta(s). Finalize ou cancele antes de fechar o caixa.";
-            _dialogs.Info(ErrorMessage);
-            return;
-        }
-
-        if (!_dialogs.Confirm("Fechar o caixa atual?\n\nNovas vendas ficarão bloqueadas até abrir o caixa novamente."))
-            return;
-
-        var opening = Current.OpeningBalance;
-        var balance = Current.CurrentBalance;
-
-        await RunBusyAsync(async () =>
-        {
-            var result = await _sync.MutateAsync(
-                "grill:fecharCaixa",
-                new { id = caixaId },
-                ct => _api.FecharCaixaAsync(caixaId, ct));
-            _print.PrintReceipt("Fechamento de Caixa",
-                new[]
-                {
-                    $"Saldo abertura: {opening:C}",
-                    $"Saldo atual: {balance:C}",
-                    $"Em {DateTime.Now:g}",
-                    result.QueuedOffline ? "(offline — sync pendente)" : "",
-                }.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray());
-            if (result.QueuedOffline)
-                ErrorMessage = result.Message;
-            else
-                ErrorMessage = null;
-            await ReloadCoreAsync();
-        });
+        // O serviço compartilhado com o header mantém o CaixaStateService atualizado.
+        _caixaState.Publish(Current);
+        var message = await _ops.CloseAsync();
+        await RunBusyAsync(ReloadCoreAsync);
+        ErrorMessage = message;
     }
 
     [RelayCommand]
     private async Task SangriaAsync()
     {
-        var text = _dialogs.Prompt("Valor da sangria:");
-        if (!decimal.TryParse(text, out var amount)) return;
-        await RunBusyAsync(async () =>
-        {
-            var result = await _sync.MutateAsync(
-                "grill:caixa:sangria",
-                new { amount, description = "Sangria PDV" },
-                ct => _api.SangriaAsync(amount, "Sangria PDV", ct));
-            if (result.QueuedOffline)
-                ErrorMessage = result.Message;
-            await ReloadCoreAsync();
-        });
+        _caixaState.Publish(Current);
+        var message = await _ops.RetiradaAsync();
+        await RunBusyAsync(ReloadCoreAsync);
+        ErrorMessage = message;
     }
 
     [RelayCommand]
     private async Task SuprimentoAsync()
     {
-        var text = _dialogs.Prompt("Valor do suprimento:");
-        if (!decimal.TryParse(text, out var amount)) return;
-        await RunBusyAsync(async () =>
-        {
-            var result = await _sync.MutateAsync(
-                "grill:caixa:suprimento",
-                new { amount, description = "Suprimento PDV" },
-                ct => _api.SuprimentoAsync(amount, "Suprimento PDV", ct));
-            if (result.QueuedOffline)
-                ErrorMessage = result.Message;
-            await ReloadCoreAsync();
-        });
+        _caixaState.Publish(Current);
+        var message = await _ops.ReforcoAsync();
+        await RunBusyAsync(ReloadCoreAsync);
+        ErrorMessage = message;
     }
 
     [RelayCommand]

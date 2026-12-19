@@ -15,6 +15,17 @@ public sealed class GrillApiService : IGrillSyncApi
         return result ?? [];
     }
 
+    // —— Histórico de mesas (somente leitura) ——
+    public Task<List<MesaSaleSummary>> GetMesaSalesAsync(int days = 1, CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<MesaSaleSummary>>("grill:sales:list",
+            new { days, modality = "mesa", status = "closed", limit = 200 }, ct));
+
+    public async Task<SaleDetail> GetSaleAsync(string saleId, CancellationToken ct = default) =>
+        await _client.QueryAsync<SaleDetail>("grill:sales:get", new { saleId }, ct).ConfigureAwait(false) ?? new SaleDetail();
+
+    public Task<List<CancelledTableOrder>> GetCancelledTableOrdersAsync(int days = 1, CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<CancelledTableOrder>>("grill:orders:listCancelled", new { days }, ct));
+
     // —— Mesas / PDV ——
     public Task<List<GrillTable>> GetTablesAsync(CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<GrillTable>>("grill:getTables", new { }, ct));
@@ -160,6 +171,20 @@ public sealed class GrillApiService : IGrillSyncApi
 
     public Task FecharCaixaAsync(string caixaId, CancellationToken ct = default) =>
         _client.MutationAsync("grill:fecharCaixa", new { id = caixaId }, ct);
+
+    public Task FecharCaixaAsync(string caixaId, IReadOnlyList<CaixaCountedPayment>? counted, string? notes, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:fecharCaixa", new { id = caixaId, counted, notes }, ct);
+
+    /// <summary>Frentes de caixa abertas da loja (inclui a do operador, com IsMine).</summary>
+    public Task<List<CaixaSession>> GetOpenCaixasAsync(CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<CaixaSession>>("grill:caixa:listOpen", new { }, ct));
+
+    public Task TransferCaixaAsync(string toCaixaId, decimal amount, string? description = null, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:caixa:transfer", new { toCaixaId, amount, description }, ct);
+
+    /// <summary>Esperado por forma de pagamento do caixa aberto (conferência do fechamento).</summary>
+    public Task<CaixaClosingPreview?> GetCaixaClosingPreviewAsync(CancellationToken ct = default) =>
+        _client.QueryAsync<CaixaClosingPreview>("grill:caixa:closingPreview", new { }, ct);
 
     public Task SangriaAsync(decimal amount, string? description = null, CancellationToken ct = default) =>
         _client.MutationAsync("grill:caixa:sangria", new { amount, description }, ct);
@@ -559,6 +584,30 @@ public sealed class GrillApiService : IGrillSyncApi
 
     public async Task<PaymentsReport> GetPaymentsReportAsync(string from, string to, CancellationToken ct = default) =>
         await _client.QueryAsync<PaymentsReport>("grill:reports:paymentsPeriod", new { from, to }, ct) ?? new PaymentsReport();
+
+    public Task<List<SalesDayRow>> GetSalesByDayAsync(int days, CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<SalesDayRow>>("grill:reports:sales", new { days }, ct));
+
+    public Task<List<ProductSalesRow>> GetSoldItemsAsync(int days, CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<ProductSalesRow>>("grill:reports:byProduct", new { days }, ct));
+
+    public async Task<DeliveryAreasReport> GetDeliveryAreasReportAsync(string from, string to, CancellationToken ct = default) =>
+        await _client.QueryAsync<DeliveryAreasReport>("grill:reports:deliveryAreas", new { from, to }, ct) ?? new DeliveryAreasReport();
+
+    public Task<List<CouponUsageRow>> GetCouponsReportAsync(string from, string to, CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<CouponUsageRow>>("grill:reports:coupons", new { from, to }, ct));
+
+    public Task<List<ConsumedItemRow>> GetConsumedItemsAsync(string from, string to, CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<ConsumedItemRow>>("grill:reports:consumedItems", new { from, to }, ct));
+
+    public async Task<FranchiseInfo> GetFranchiseAsync(CancellationToken ct = default) =>
+        await _client.QueryAsync<FranchiseInfo>("grill:franchise:units", new { }, ct) ?? new FranchiseInfo();
+
+    public async Task<FranchiseRevenue> GetFranchiseRevenueAsync(string from, string to, string? unit, CancellationToken ct = default) =>
+        await _client.QueryAsync<FranchiseRevenue>("grill:franchise:revenue", new { from, to, unit }, ct) ?? new FranchiseRevenue();
+
+    public async Task<FranchiseChannels> GetFranchiseChannelsAsync(string from, string to, string? unit, CancellationToken ct = default) =>
+        await _client.QueryAsync<FranchiseChannels>("grill:franchise:channels", new { from, to, unit }, ct) ?? new FranchiseChannels();
 
     public Task<List<CaixaShift>> GetCaixaShiftsAsync(string from, string to, CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<CaixaShift>>("grill:caixa:list", new { from, to }, ct));

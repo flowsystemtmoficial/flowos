@@ -23,7 +23,7 @@ public sealed class OrderPrintPromptWindow : Window
 
     public OrderPrintChoice? Result { get; private set; }
 
-    public OrderPrintPromptWindow(string title = "Venda Registrada!")
+    public OrderPrintPromptWindow(string title = "Venda Registrada!", string? subtitle = null)
     {
         Title = title;
         Width = 420;
@@ -93,13 +93,22 @@ public sealed class OrderPrintPromptWindow : Window
         panel.Children.Add(check);
         panel.Children.Add(new TextBlock
         {
-            Text = "Venda Registrada!",
+            Text = title,
             FontSize = 20,
             FontWeight = FontWeights.SemiBold,
             Foreground = Dark,
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 22, 0, 4),
         });
+        if (!string.IsNullOrWhiteSpace(subtitle))
+            panel.Children.Add(new TextBlock
+            {
+                Text = subtitle,
+                FontSize = 18,
+                Foreground = Dark,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 10),
+            });
         panel.Children.Add(new TextBlock
         {
             Text = "Deseja imprimir?",

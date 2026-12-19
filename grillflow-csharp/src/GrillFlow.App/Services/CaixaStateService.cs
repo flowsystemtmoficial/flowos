@@ -31,6 +31,15 @@ public sealed class CaixaStateService
 
     public string BalanceText => (Current?.CurrentBalance ?? 0m).ToString("C", Pt);
 
+    /// <summary>Frentes de caixa abertas da loja (só com rede); vazio offline.</summary>
+    public IReadOnlyList<CaixaSession> OpenCaixas { get; private set; } = [];
+
+    /// <summary>Destinos possíveis para transferência: outras frentes abertas.</summary>
+    public IReadOnlyList<CaixaSession> TransferTargets =>
+        OpenCaixas.Where(c => c.IsOpen && !c.IsMine && c.Id != Current?.Id).ToList();
+
+    public bool CanTransfer => IsOpen && TransferTargets.Count > 0;
+
     public event Action? Changed;
 
     public void Publish(CaixaSession? session)
@@ -43,6 +52,7 @@ public sealed class CaixaStateService
     public void Reset()
     {
         Current = null;
+        OpenCaixas = [];
         IsLoaded = false;
         RaiseChanged();
     }
@@ -51,11 +61,26 @@ public sealed class CaixaStateService
     {
         try
         {
-            Publish(await _api.GetCaixaAsync(ct));
+            var current = await _api.GetCaixaAsync(ct);
+            await LoadOpenCaixasAsync(ct);
+            Publish(current);
         }
         catch (Exception ex) when (NetworkErrors.IsTransient(ex))
         {
             Publish(_sync.GetCachedCaixa());
+        }
+    }
+
+    private async Task LoadOpenCaixasAsync(CancellationToken ct)
+    {
+        try
+        {
+            OpenCaixas = await _api.GetOpenCaixasAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // servidor antigo (sem listOpen) ou offline: sem transferência, o resto segue
+            OpenCaixas = [];
         }
     }
 

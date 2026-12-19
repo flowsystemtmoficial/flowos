@@ -52,6 +52,22 @@ public sealed class GrillTable
     [JsonIgnore]
     public int ItemCount { get; set; }
 
+    /// <summary>Soma dos itens dos pedidos ativos, calculada no cliente (0 = sem pedidos carregados).</summary>
+    [JsonIgnore]
+    public decimal OrdersTotal { get; set; }
+
+    /// <summary>Valor atual da mesa: soma dos pedidos ativos; senão o total vindo da API.</summary>
+    [JsonIgnore]
+    public decimal DisplayTotal => OrdersTotal > 0 ? OrdersTotal : Total;
+
+    /// <summary>Só mostra valor em mesas em consumo/pagamento.</summary>
+    [JsonIgnore]
+    public bool ShowDisplayTotal => StatusKey is "ocupada" or "fechando" && DisplayTotal > 0;
+
+    [JsonIgnore]
+    public string DisplayTotalText =>
+        DisplayTotal.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+
     public bool IsOccupied =>
         string.Equals(Status, "ocupada", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(Status, "aberta", StringComparison.OrdinalIgnoreCase) ||

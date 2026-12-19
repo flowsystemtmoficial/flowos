@@ -213,9 +213,9 @@ public sealed partial class ShellViewModel : ViewModelBase
         foreach (var item in new NavItem[]
                  {
                      new() { Key = "Caixa", Label = "Caixa & Balcão", Icon = "▣", IsActive = CurrentModule == "Caixa" },
-                     new() { Key = "Mesas", Label = "Mesas", Icon = "▦", IsActive = CurrentModule == "Mesas" },
+                     new() { Key = "Mesas", Label = "Mesas", Icon = "▦", IconImage = "pack://application:,,,/Assets/icons/garcom.png", IsActive = CurrentModule == "Mesas" },
                      new() { Key = "Comandas", Label = "Comandas", Icon = "☰", IsActive = CurrentModule == "Comandas" },
-                     new() { Key = "Delivery", Label = "Delivery", Icon = "➤", IsActive = CurrentModule == "Delivery" },
+                     new() { Key = "Delivery", Label = "Delivery", Icon = "➤", IconImage = "pack://application:,,,/Assets/icons/delivery.png", IsActive = CurrentModule == "Delivery" },
                  })
         {
             if (item.Key == "Delivery" && !_orgSettings.DeliveryEnabled) continue;
@@ -292,15 +292,41 @@ public sealed partial class ShellViewModel : ViewModelBase
                     Item("OrdemCompra", "Ordem de compra", "\uE7BF"),
                 ],
             },
+            new NavGroup
+            {
+                Title = "Relatórios", Icon = "\uE9D9",
+                Items =
+                [
+                    Item("RelCupons", "Cupons gerados", "\uE8EF"),
+                    Item("RelFluxoCaixa", "Fluxo de caixa", "\uE825"),
+                    Item("RelItensConsumidos", "Itens consumidos", "\uE8AB"),
+                    Item("RelItensVendidos", "Itens vendidos", "\uE719"),
+                    Item("RelListaCompras", "Lista de compras", "\uE7BF"),
+                    Item("RelPosicaoEstoque", "Posição de estoque", "\uE7BF"),
+                    Item("RelVendasEntrega", "Vendas por área de entrega", "\uE707"),
+                    Item("RelVendasPagamento", "Vendas por forma de pagamento", "\uE8C7"),
+                    Item("RelVendasPeriodo", "Vendas por período", "\uE9D9"),
+                ],
+            },
+            new NavGroup
+            {
+                Title = "Dashboard Franquia", Icon = "\uE9D9",
+                Items =
+                [
+                    Item("FranFaturamento", "Faturamento", "\uE825"),
+                    Item("FranCanais", "Canais", "\uE8D4"),
+                ],
+            },
         };
 
         foreach (var group in groups)
         {
+            if (group.Title == "Dashboard Franquia" && !_orgSettings.IsFranchisor) continue;
             group.Items.RemoveAll(i => !GrillAccess.CanAccessModule(role, i.Key) ||
                                        (i.Key == "Clientes" && !_orgSettings.DeliveryEnabled));
             if (group.Items.Count == 0) continue;
-            // Financeiro e Estoque começam recolhidos (a gaveta fica longa), exceto se a tela atual é de um deles.
-            if (group.Title is "Financeiro" or "Estoque") group.IsExpanded = group.Items.Any(i => i.IsActive);
+            // Financeiro, Estoque e Relatórios começam recolhidos (a gaveta fica longa), exceto se a tela atual é de um deles.
+            if (group.Title is "Financeiro" or "Estoque" or "Relatórios" or "Dashboard Franquia") group.IsExpanded = group.Items.Any(i => i.IsActive);
             DrawerGroups.Add(group);
         }
     }
