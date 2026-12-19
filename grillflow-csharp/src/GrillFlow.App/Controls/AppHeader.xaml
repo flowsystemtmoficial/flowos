@@ -86,20 +86,10 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
 
-      <!-- Hambúrguer: recolhe/expande o menu lateral -->
-      <Button Grid.Column="0"
-              Command="{Binding ToggleSidebarCommand}" ToolTip="Mostrar/ocultar menu (Ctrl+B)"
-              AutomationProperties.Name="Alternar menu lateral">
-        <Button.Style>
-          <Style TargetType="Button" BasedOn="{StaticResource HeaderIconButton}">
-            <Style.Triggers>
-              <!-- Delivery usa a faixa de ícones própria: não há menu largo para recolher -->
-              <DataTrigger Binding="{Binding CurrentModule}" Value="Delivery">
-                <Setter Property="Visibility" Value="Hidden" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </Button.Style>
+      <!-- Hambúrguer: abre a gaveta lateral (Produtos / Opções da loja) em qualquer tela -->
+      <Button Grid.Column="0" Style="{StaticResource HeaderIconButton}"
+              Command="{Binding ToggleDrawerCommand}" ToolTip="Menu (Ctrl+M)"
+              AutomationProperties.Name="Abrir menu lateral">
         <TextBlock Text="&#xE700;" FontFamily="Segoe MDL2 Assets" FontSize="18" />
       </Button>
 

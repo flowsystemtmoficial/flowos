@@ -56,9 +56,42 @@ public partial class MainWindow : Window
         }
     }
 
+    private void DrawerScrim_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is ShellViewModel shell) shell.CloseDrawerCommand.Execute(null);
+    }
+
+    // Desliza o painel da esquerda toda vez que a gaveta abre.
+    private void DrawerOverlay_OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is not true) return;
+        DrawerSlide.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty,
+            new System.Windows.Media.Animation.DoubleAnimation(-300, 0, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new System.Windows.Media.Animation.CubicEase
+                {
+                    EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut,
+                },
+            });
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (DataContext is not ShellViewModel shell || !shell.IsLoggedIn) return;
+
+        if (e.Key == Key.Escape && shell.IsDrawerOpen)
+        {
+            shell.CloseDrawerCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.M && Keyboard.Modifiers == ModifierKeys.Control && shell.ShowHeader)
+        {
+            shell.ToggleDrawerCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
 
         if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.Control && shell.ShowHeader)
         {

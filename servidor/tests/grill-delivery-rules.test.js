@@ -9,6 +9,8 @@ import {
   normalizeDeliveryType,
   resolveDeliveryPayment,
   buildCustomerHistoryFilter,
+  DEFAULT_SALES_CHANNELS,
+  normalizeSalesChannelName,
   saleModalityFor,
   statusesForScope,
 } from '../src/grill/delivery_rules.js';
@@ -95,6 +97,32 @@ test('criar delivery calcula subtotal, taxa e total', () => {
   assert.equal(o.total, 52);
 });
 
+test('acréscimo e desconto entram no total e a observação de entrega é guardada', () => {
+  const o = normalizeDeliveryCreate({
+    customerName: 'Ana',
+    address: 'Rua A',
+    items: [{ nome: 'X-Bacon', preco: 50, qtd: 2 }],
+    deliveryFee: 8,
+    surcharge: 2.5,
+    discount: 10,
+    deliveryNotes: '  Portão azul  ',
+  });
+  assert.equal(o.surcharge, 2.5);
+  assert.equal(o.discount, 10);
+  assert.equal(o.total, 100.5);
+  assert.equal(o.deliveryNotes, 'Portão azul');
+  assert.throws(() => normalizeDeliveryCreate({
+    customerName: 'Ana', address: 'Rua A', items: [{ nome: 'A', preco: 10, qtd: 1 }], discount: 11,
+  }), /desconto/i);
+  assert.throws(() => normalizeDeliveryCreate({
+    customerName: 'Ana', address: 'Rua A', items: [{ nome: 'A', preco: 10, qtd: 1 }], surcharge: -1,
+  }));
+  assert.throws(() => normalizeDeliveryCreate({
+    customerName: 'Ana', address: 'Rua A', items: [{ nome: 'A', preco: 10, qtd: 1 }],
+    discount: 5, changeFor: 4,
+  }), /troco/i);
+});
+
 test('delivery exige cliente e endereço', () => {
   assert.throws(() => normalizeDeliveryCreate({ address: 'Rua A' }), /cliente/i);
   assert.throws(() => normalizeDeliveryCreate({ customerName: 'Ana' }), /endereço/i);
@@ -177,3 +205,24 @@ test('histórico do cliente: exige id ou telefone e limita a quantidade', () => 
   assert.deepEqual(buildCustomerHistoryFilter({ phone: '(88) 99610-5846', limit: 500 }), { customerId: null, digits: '88996105846', limit: 20 });
   assert.equal(buildCustomerHistoryFilter({ customerId: 'c1', limit: 3 }).limit, 3);
 });
+
+test('canais de venda: nome normalizado e padrões sem duplicados', () => {
+  assert.equal(normalizeSalesChannelName('  Uber   Eats '), 'Uber Eats');
+  assert.throws(() => normalizeSalesChannelName('   '), /nome do canal/);
+  assert.throws(() => normalizeSalesChannelName('x'.repeat(61)), /até 60/);
+  const lower = DEFAULT_SALES_CHANNELS.map((n) => n.toLowerCase());
+  assert.equal(new Set(lower).size, lower.length);
+  assert.ok(DEFAULT_SALES_CHANNELS.includes('Via telefone'));
+});
+
+test('criação aceita canal de venda e número do pedido externo, com tamanhos limitados', () => {
+  const base = { orderType: 'balcao', items: [{ nome: 'X', preco: 10, qtd: 1 }] };
+  const order = normalizeDeliveryCreate({ ...base, salesChannelId: 'abc', salesChannelName: ' Rappi ', externalOrderNumber: ' 1234 ' });
+  assert.equal(order.salesChannelId, 'abc');
+  assert.equal(order.salesChannelName, 'Rappi');
+  assert.equal(order.externalOrderNumber, '1234');
+  const none = normalizeDeliveryCreate(base);
+  assert.equal(none.salesChannelName, null);
+  assert.equal(normalizeDeliveryCreate({ ...base, externalOrderNumber: '9'.repeat(100) }).externalOrderNumber.length, 40);
+});
+

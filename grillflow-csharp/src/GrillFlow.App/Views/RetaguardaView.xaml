@@ -75,6 +75,9 @@
           </StackPanel>
           <CheckBox Content="Imprimir comanda automática ao lançar item neste computador"
                     IsChecked="{Binding AutoPrintKitchen}" Foreground="White" Margin="0,0,0,8" />
+          <TextBlock Text="Ao registrar um pedido (Delivery/Balcão/Ficha)" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+          <ComboBox ItemsSource="{Binding PrintOrderModes}" SelectedItem="{Binding PrintOrderMode}"
+                    Width="180" HorizontalAlignment="Left" Margin="0,4,0,8" />
           <TextBlock Text="O app do garçom imprime nesta máquina enquanto o GrillFlow desktop estiver aberto e logado."
                      FontSize="12" Foreground="{StaticResource TextMutedBrush}"
                      TextWrapping="Wrap" Margin="0,0,0,8" />

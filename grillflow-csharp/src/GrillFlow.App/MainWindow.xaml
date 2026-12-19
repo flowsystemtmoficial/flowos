@@ -211,6 +211,9 @@
             <DataTrigger Binding="{Binding CurrentModule}" Value="Delivery">
               <Setter Property="Visibility" Value="Collapsed" />
             </DataTrigger>
+            <DataTrigger Binding="{Binding CurrentModule}" Value="Clientes">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding IsLoggedIn}" Value="False">
               <Setter Property="Visibility" Value="Collapsed" />
             </DataTrigger>
@@ -354,6 +357,110 @@
         </Style>
       </ContentControl.Style>
     </ContentControl>
+  </Grid>
+
+  <!-- Gaveta lateral (hambúrguer): scrim + painel, abaixo da barra de título -->
+  <Grid x:Name="DrawerOverlay" Margin="0,32,0,0" IsVisibleChanged="DrawerOverlay_OnIsVisibleChanged">
+    <Grid.Style>
+      <Style TargetType="Grid">
+        <Setter Property="Visibility" Value="Collapsed" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsDrawerOpen}" Value="True">
+            <Setter Property="Visibility" Value="Visible" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </Grid.Style>
+
+    <Border Background="#99000000" MouseLeftButtonDown="DrawerScrim_OnMouseLeftButtonDown" />
+
+    <Border x:Name="DrawerPanel" Width="300" HorizontalAlignment="Left"
+            BorderThickness="0,0,1,0" BorderBrush="#44FF4500">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+          <GradientStop Color="#FF0F1015" Offset="0" />
+          <GradientStop Color="#FF16110F" Offset="1" />
+        </LinearGradientBrush>
+      </Border.Background>
+      <Border.Effect>
+        <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.5" />
+      </Border.Effect>
+      <Border.RenderTransform>
+        <TranslateTransform x:Name="DrawerSlide" X="-300" />
+      </Border.RenderTransform>
+
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ItemsControl ItemsSource="{Binding DrawerGroups}" Margin="12,14,12,14">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Margin="0,0,0,10">
+                <Button Command="{Binding ToggleExpandedCommand}" Cursor="Hand" Focusable="False"
+                        Background="Transparent" BorderThickness="0" Padding="0">
+                  <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                      <Border x:Name="Hd" Background="#14FFFFFF" CornerRadius="8" Padding="12,10">
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                     Foreground="#FF9AA0A6" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="&#xE710;" />
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                    <Setter Property="Text" Value="&#xE738;" />
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
+                          <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets"
+                                     FontSize="16" Foreground="#FFFFB300" Margin="0,0,10,0"
+                                     VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="14"
+                                     Foreground="#FFF5F5F5" VerticalAlignment="Center" />
+                        </DockPanel>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="Hd" Property="Background" Value="#22FF4500" />
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Button.Template>
+                </Button>
+
+                <ItemsControl ItemsSource="{Binding Items}" Margin="0,4,0,0">
+                  <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                          <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </ItemsControl.Style>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button Style="{StaticResource SideNavButton}" Margin="0,1"
+                              Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                              CommandParameter="{Binding Key}">
+                        <DockPanel Margin="6,0">
+                          <Border DockPanel.Dock="Left" Style="{StaticResource RailBar}" Margin="0,2,10,2" />
+                          <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold"
+                                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                     Foreground="#FFE8EAED" />
+                        </DockPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Border>
   </Grid>
 
   <!-- Barra de título própria: transparente sobre o vídeo no login, escura após entrar -->

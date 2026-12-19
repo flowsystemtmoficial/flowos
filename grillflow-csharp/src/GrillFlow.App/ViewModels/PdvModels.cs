@@ -29,6 +29,20 @@ public sealed partial class NavItem : ObservableObject
     private bool hasBadge;
 }
 
+/// <summary>Grupo da gaveta lateral (ex.: "Produtos", "Opções da loja"), recolhível.</summary>
+public sealed partial class NavGroup : ObservableObject
+{
+    public required string Title { get; init; }
+    public string Icon { get; init; } = "•";
+    public List<NavItem> Items { get; init; } = [];
+
+    [ObservableProperty]
+    private bool isExpanded = true;
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ToggleExpanded() => IsExpanded = !IsExpanded;
+}
+
 public sealed class CategorySlice
 {
     public required string Name { get; init; }

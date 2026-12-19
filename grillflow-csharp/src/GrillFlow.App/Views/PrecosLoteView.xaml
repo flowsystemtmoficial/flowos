@@ -1,0 +1,111 @@
+<UserControl x:Class="GrillFlow.App.Views.PrecosLoteView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <DockPanel Margin="0,0,0,10">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button Content="Limpar alterações" Style="{StaticResource GhostButton}" Margin="0,0,8,0"
+                  Command="{Binding ClearChangesCommand}" />
+          <Button Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}"
+                  IsEnabled="{Binding HasChanges}">
+            <TextBlock>
+              <Run Text="Salvar" /><Run Text=" (" /><Run Text="{Binding ChangedCount, Mode=OneWay}" /><Run Text=")" />
+            </TextBlock>
+          </Button>
+        </StackPanel>
+        <TextBlock Text="Produtos - Alteração de preços" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+      </DockPanel>
+
+      <!-- Filtros -->
+      <Grid Margin="0,0,0,8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="200" />
+        </Grid.ColumnDefinitions>
+        <DockPanel Grid.Column="0" Margin="0,0,8,0">
+          <TextBlock DockPanel.Dock="Left" Text="Busca" VerticalAlignment="Center"
+                     Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,0" />
+          <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                   VerticalContentAlignment="Center" MinHeight="36" />
+        </DockPanel>
+        <ComboBox Grid.Column="1" ItemsSource="{Binding Categories}" SelectedItem="{Binding FilterCategoria}" />
+      </Grid>
+
+      <!-- Reajuste em lote nas linhas visíveis -->
+      <Border Style="{StaticResource GlassCard}" Padding="12,10">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="Reajustar os produtos listados em" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <TextBox Text="{Binding AdjustAmountText, UpdateSourceTrigger=PropertyChanged}"
+                   Width="90" MinHeight="34" VerticalContentAlignment="Center" HorizontalContentAlignment="Right"
+                   ToolTip="Use valor negativo para reduzir (ex.: -5)" />
+          <RadioButton Content="%" IsChecked="{Binding AdjustPercent}" GroupName="AdjustKind"
+                       Foreground="White" VerticalAlignment="Center" Margin="10,0,0,0" />
+          <RadioButton Content="R$" GroupName="AdjustKind" Foreground="White"
+                       VerticalAlignment="Center" Margin="10,0,12,0" />
+          <Button Content="Aplicar na grade" Style="{StaticResource GhostButton}"
+                  Command="{Binding ApplyAdjustmentCommand}" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
+                 TextWrapping="Wrap" Margin="0,8,0,0" />
+
+      <!-- Cabeçalho da grade -->
+      <Grid Margin="12,10,12,4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="180" />
+          <ColumnDefinition Width="120" />
+          <ColumnDefinition Width="140" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" Text="PRODUTO" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" />
+        <TextBlock Grid.Column="1" Text="CATEGORIA" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" />
+        <TextBlock Grid.Column="2" Text="PREÇO ATUAL" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Right" />
+        <TextBlock Grid.Column="3" Text="NOVO PREÇO" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Right" />
+      </Grid>
+    </StackPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Rows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border CornerRadius="10" Padding="12,6" Margin="0,0,0,4" BorderThickness="1">
+              <Border.Style>
+                <Style TargetType="Border">
+                  <Setter Property="Background" Value="#CC121218" />
+                  <Setter Property="BorderBrush" Value="#28FFFFFF" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsChanged}" Value="True">
+                      <Setter Property="BorderBrush" Value="#99FFB300" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsInvalid}" Value="True">
+                      <Setter Property="BorderBrush" Value="#FFE53935" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Border.Style>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="180" />
+                  <ColumnDefinition Width="120" />
+                  <ColumnDefinition Width="140" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding Nome}" FontWeight="SemiBold"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding Categoria}" VerticalAlignment="Center"
+                           Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{Binding PrecoAtualText}" VerticalAlignment="Center"
+                           HorizontalAlignment="Right" />
+                <TextBox Grid.Column="3" Text="{Binding NovoPrecoText, UpdateSourceTrigger=PropertyChanged}"
+                         Width="120" HorizontalAlignment="Right" HorizontalContentAlignment="Right"
+                         VerticalContentAlignment="Center" MinHeight="32" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

@@ -1,4 +1,5 @@
 import { grillPool } from '../db_grill.js';
+import { salePaymentLabel } from '../grill/table_payment_rules.js';
 
 let schemaReady = false;
 
@@ -165,6 +166,235 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS payment_type VARCHAR(50)`,
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS change_for DECIMAL(10,2)`,
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS payment_method_name VARCHAR(100)`,
+    // Canal de venda do pedido (telefone, iFood, Rappi...) e o número do pedido no canal externo.
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS sales_channel_id VARCHAR(64)`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS sales_channel_name VARCHAR(60)`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS external_order_number VARCHAR(40)`,
+    // Acréscimo, desconto e observação de entrega lançados na tela de pagamento.
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS surcharge DECIMAL(10,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS discount DECIMAL(10,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS delivery_notes TEXT`,
+    `CREATE TABLE IF NOT EXISTS grill_sales_channels (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      name VARCHAR(60) NOT NULL,
+      active BOOLEAN NOT NULL DEFAULT true,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_sales_channels_org_name
+       ON grill_sales_channels(organization_slug, lower(name))`,
+    `CREATE TABLE IF NOT EXISTS grill_delivery_areas (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      name VARCHAR(80) NOT NULL,
+      fee DECIMAL(10,2) NOT NULL DEFAULT 0,
+      min_order DECIMAL(10,2) NOT NULL DEFAULT 0,
+      eta_minutes INTEGER,
+      active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_delivery_areas_org_name
+       ON grill_delivery_areas(organization_slug, lower(name))`,
+    `CREATE TABLE IF NOT EXISTS grill_coupons (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      code VARCHAR(30) NOT NULL,
+      type VARCHAR(10) NOT NULL DEFAULT 'percent',
+      value DECIMAL(10,2) NOT NULL,
+      min_order DECIMAL(10,2) NOT NULL DEFAULT 0,
+      valid_from DATE,
+      valid_until DATE,
+      max_uses INTEGER,
+      used_count INTEGER NOT NULL DEFAULT 0,
+      active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_coupons_org_code
+       ON grill_coupons(organization_slug, code)`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS coupon_code VARCHAR(30)`,
+    `ALTER TABLE grill_org_settings ADD COLUMN IF NOT EXISTS store_profile JSONB`,
+    `ALTER TABLE grill_org_settings ADD COLUMN IF NOT EXISTS fiscal_profile JSONB`,
+    // Acerto de entregadores: diária e comissão padrão, comissão por pedido e ligação com o acerto pago.
+    `ALTER TABLE grill_delivery_drivers ADD COLUMN IF NOT EXISTS daily_rate DECIMAL(10,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE grill_delivery_drivers ADD COLUMN IF NOT EXISTS default_commission DECIMAL(10,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS driver_commission DECIMAL(10,2)`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS driver_settlement_id UUID`,
+    `CREATE TABLE IF NOT EXISTS grill_driver_settlements (
+      id UUID PRIMARY KEY,
+      organization_slug VARCHAR(100) NOT NULL,
+      driver_name VARCHAR(200) NOT NULL,
+      period_from DATE NOT NULL,
+      period_to DATE NOT NULL,
+      deliveries_count INTEGER NOT NULL DEFAULT 0,
+      deliveries_total DECIMAL(10,2) NOT NULL DEFAULT 0,
+      dailies_count INTEGER NOT NULL DEFAULT 0,
+      dailies_total DECIMAL(10,2) NOT NULL DEFAULT 0,
+      total DECIMAL(10,2) NOT NULL,
+      caixa_id UUID,
+      created_by VARCHAR(255),
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE TABLE IF NOT EXISTS grill_driver_dailies (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      driver_name VARCHAR(200) NOT NULL,
+      day DATE NOT NULL,
+      amount DECIMAL(10,2) NOT NULL,
+      settlement_id UUID,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_driver_dailies_org_driver_day
+       ON grill_driver_dailies(organization_slug, lower(driver_name), day)`,
+    // Acerto de garçons: garçom da venda (antes só nas observações) e ligação com o acerto pago.
+    `ALTER TABLE grill_sales ADD COLUMN IF NOT EXISTS waiter_name VARCHAR(200)`,
+    `ALTER TABLE grill_sales ADD COLUMN IF NOT EXISTS waiter_settlement_id UUID`,
+    `CREATE TABLE IF NOT EXISTS grill_waiter_settlements (
+      id UUID PRIMARY KEY,
+      organization_slug VARCHAR(100) NOT NULL,
+      waiter_name VARCHAR(200) NOT NULL,
+      period_from DATE NOT NULL,
+      period_to DATE NOT NULL,
+      sales_count INTEGER NOT NULL DEFAULT 0,
+      total DECIMAL(10,2) NOT NULL,
+      caixa_id UUID,
+      created_by VARCHAR(255),
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE TABLE IF NOT EXISTS grill_finance_categories (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      name VARCHAR(60) NOT NULL,
+      type VARCHAR(10) NOT NULL,
+      active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_finance_categories_org_name
+       ON grill_finance_categories(organization_slug, lower(name))`,
+    `CREATE TABLE IF NOT EXISTS grill_suppliers (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      name VARCHAR(100) NOT NULL,
+      document VARCHAR(14),
+      contact VARCHAR(80),
+      phone VARCHAR(11),
+      email VARCHAR(120),
+      notes TEXT,
+      active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_suppliers_org_name
+       ON grill_suppliers(organization_slug, lower(name))`,
+    `CREATE TABLE IF NOT EXISTS grill_accounts_payable (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      supplier_id UUID,
+      supplier_name VARCHAR(100),
+      description VARCHAR(120) NOT NULL,
+      category VARCHAR(60),
+      amount DECIMAL(10,2) NOT NULL,
+      amount_paid DECIMAL(10,2) NOT NULL DEFAULT 0,
+      due_date DATE NOT NULL,
+      paid_at TIMESTAMP,
+      notes TEXT,
+      created_by VARCHAR(255),
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_payable_org_due ON grill_accounts_payable(organization_slug, due_date)`,
+    `CREATE TABLE IF NOT EXISTS grill_ingredient_groups (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      name VARCHAR(60) NOT NULL,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_ingredient_group_name ON grill_ingredient_groups(organization_slug, lower(name))`,
+    `CREATE TABLE IF NOT EXISTS grill_ingredients (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      group_id UUID,
+      name VARCHAR(100) NOT NULL,
+      unit VARCHAR(10) NOT NULL DEFAULT 'un',
+      current_stock DECIMAL(12,3) NOT NULL DEFAULT 0,
+      min_stock DECIMAL(12,3) NOT NULL DEFAULT 0,
+      cost DECIMAL(12,3) NOT NULL DEFAULT 0,
+      active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_ingredient_name ON grill_ingredients(organization_slug, lower(name)) WHERE active = true`,
+    // Movimentações passam a valer também para ingredientes (menu_item_id deixa de ser obrigatório).
+    `ALTER TABLE grill_stock_movements ADD COLUMN IF NOT EXISTS ingredient_id UUID`,
+    `ALTER TABLE grill_stock_movements ALTER COLUMN menu_item_id DROP NOT NULL`,
+    `ALTER TABLE grill_stock_movements ALTER COLUMN quantity TYPE DECIMAL(12,3)`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_stock_mov_ingredient ON grill_stock_movements(ingredient_id)`,
+    `CREATE TABLE IF NOT EXISTS grill_recipes (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      menu_item_id UUID NOT NULL,
+      ingredient_id UUID NOT NULL,
+      quantity DECIMAL(12,3) NOT NULL,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_recipe_item ON grill_recipes(menu_item_id, ingredient_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_recipe_org ON grill_recipes(organization_slug)`,
+    `CREATE TABLE IF NOT EXISTS grill_stock_entries (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      number VARCHAR(30),
+      supplier_id UUID,
+      supplier_name VARCHAR(100),
+      issue_date DATE NOT NULL,
+      total DECIMAL(12,2) NOT NULL DEFAULT 0,
+      notes TEXT,
+      status VARCHAR(20) NOT NULL DEFAULT 'lancada',
+      created_by VARCHAR(255),
+      created_at TIMESTAMP DEFAULT NOW(),
+      cancelled_at TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_stock_entry_org ON grill_stock_entries(organization_slug, issue_date)`,
+    `CREATE TABLE IF NOT EXISTS grill_stock_entry_items (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      entry_id UUID NOT NULL,
+      ingredient_id UUID NOT NULL,
+      quantity DECIMAL(12,3) NOT NULL,
+      unit_cost DECIMAL(12,3) NOT NULL DEFAULT 0
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_stock_entry_items ON grill_stock_entry_items(entry_id)`,
+    `CREATE TABLE IF NOT EXISTS grill_purchase_orders (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      order_number INTEGER NOT NULL,
+      supplier_id UUID,
+      supplier_name VARCHAR(100),
+      status VARCHAR(20) NOT NULL DEFAULT 'rascunho',
+      expected_date DATE,
+      total DECIMAL(12,2) NOT NULL DEFAULT 0,
+      notes TEXT,
+      entry_id UUID,
+      created_by VARCHAR(255),
+      created_at TIMESTAMP DEFAULT NOW(),
+      sent_at TIMESTAMP,
+      received_at TIMESTAMP
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_purchase_order_number ON grill_purchase_orders(organization_slug, order_number)`,
+    `CREATE TABLE IF NOT EXISTS grill_purchase_order_items (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      order_id UUID NOT NULL,
+      ingredient_id UUID NOT NULL,
+      quantity DECIMAL(12,3) NOT NULL,
+      unit_cost DECIMAL(12,3) NOT NULL DEFAULT 0
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_purchase_order_items ON grill_purchase_order_items(order_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_delivery_driver_settlement
+       ON grill_delivery_orders(organization_slug, driver_settlement_id)`,
+    `CREATE TABLE IF NOT EXISTS grill_delivery_drivers (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      name VARCHAR(60) NOT NULL,
+      active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_delivery_drivers_org_name
+       ON grill_delivery_drivers(organization_slug, lower(name))`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_delivery_org_number
        ON grill_delivery_orders(organization_slug, order_number)`,
     `CREATE INDEX IF NOT EXISTS idx_grill_delivery_org_status
@@ -190,6 +420,7 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_menu_items ADD COLUMN IF NOT EXISTS estoque_atual DECIMAL(10,2) DEFAULT 0`,
     `ALTER TABLE grill_menu_items ADD COLUMN IF NOT EXISTS estoque_minimo DECIMAL(10,2) DEFAULT 0`,
     `ALTER TABLE grill_menu_items ADD COLUMN IF NOT EXISTS custo DECIMAL(10,2) DEFAULT 0`,
+    `ALTER TABLE grill_menu_items ADD COLUMN IF NOT EXISTS option_groups JSONB DEFAULT '[]'::jsonb`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closing_summary JSONB`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closed_by VARCHAR(255)`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS opening_notes TEXT`,
@@ -220,6 +451,35 @@ export async function ensureGrillPdvSchema() {
     )`,
     `CREATE INDEX IF NOT EXISTS idx_grill_print_jobs_pending
        ON grill_print_jobs(organization_slug, status, created_at)`,
+    // Pagamento parcial/dividido de mesa (aditivo: código antigo ignora estas tabelas/colunas).
+    `ALTER TABLE grill_tables ADD COLUMN IF NOT EXISTS guest_count INTEGER DEFAULT 0`,
+    `ALTER TABLE grill_tables ADD COLUMN IF NOT EXISTS ident VARCHAR(120)`,
+    `CREATE TABLE IF NOT EXISTS grill_table_payments (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      table_id UUID NOT NULL,
+      table_number INTEGER NOT NULL,
+      payment_method_id UUID,
+      payment_method_name VARCHAR(100),
+      payment_type VARCHAR(50),
+      is_on_credit BOOLEAN DEFAULT false,
+      amount DECIMAL(10,2) NOT NULL,
+      allocations JSONB NOT NULL DEFAULT '[]',
+      created_by VARCHAR(255),
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_table_payments_table ON grill_table_payments(table_id)`,
+    `CREATE TABLE IF NOT EXISTS grill_sale_payments (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      sale_id UUID NOT NULL,
+      payment_method_id UUID,
+      payment_method_name VARCHAR(100),
+      payment_type VARCHAR(50),
+      is_on_credit BOOLEAN DEFAULT false,
+      amount DECIMAL(10,2) NOT NULL,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_sale_payments_sale ON grill_sale_payments(sale_id)`,
   ];
 
   for (const sql of statements) {
@@ -320,6 +580,27 @@ export async function collectTableItems(orgSlug, tableNumber) {
   return { items, subtotal, tableId };
 }
 
+/** Pagamentos parciais já registrados na mesa (camelCase para as regras puras). */
+export async function listTablePaymentRows(tableId) {
+  if (!tableId) return [];
+  await ensureGrillPdvSchema();
+  const { rows } = await grillPool.query(
+    `SELECT id, payment_method_id, payment_method_name, payment_type, is_on_credit, amount, allocations, created_at
+     FROM grill_table_payments WHERE table_id = $1 ORDER BY created_at ASC`,
+    [tableId]
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    paymentMethodId: r.payment_method_id,
+    paymentMethodName: r.payment_method_name,
+    paymentType: r.payment_type,
+    isOnCredit: r.is_on_credit === true,
+    amount: Number(r.amount) || 0,
+    allocations: typeof r.allocations === 'string' ? JSON.parse(r.allocations) : r.allocations || [],
+    createdAt: r.created_at,
+  }));
+}
+
 export async function recordSaleAndCaixa({
   orgSlug,
   modality,
@@ -338,22 +619,34 @@ export async function recordSaleAndCaixa({
   isOnCredit,
   closedBy,
   notes,
+  payments,
+  waiterName,
 }) {
   await ensureGrillPdvSchema();
   const caixa = await requireOpenCaixa(orgSlug);
+
+  // `payments` (opcional): venda com uma ou várias formas de pagamento (mesa dividida).
+  const pays = Array.isArray(payments) && payments.length > 0 ? payments : null;
+  if (pays) {
+    const label = salePaymentLabel(pays);
+    paymentMethodId = label.id;
+    paymentMethodName = label.name;
+    paymentType = label.type;
+    isOnCredit = pays.every((p) => p.isOnCredit);
+  }
 
   const saleRes = await grillPool.query(
     `INSERT INTO grill_sales (
       organization_slug, modality, reference_id, table_number, comanda_number, customer_id,
       subtotal, service_fee, discount, total, payment_method_id, payment_method_name,
-      payment_type, is_on_credit, caixa_id, closed_by, notes, status
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'closed')
+      payment_type, is_on_credit, caixa_id, closed_by, notes, status, waiter_name
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'closed',$18)
     RETURNING id`,
     [
       orgSlug, modality, referenceId || null, tableNumber || null, comandaNumber || null,
       customerId || null, subtotal, serviceFee, discount, total,
       paymentMethodId || null, paymentMethodName || null, paymentType || null,
-      isOnCredit || false, caixa?.id || null, closedBy || null, notes || null,
+      isOnCredit || false, caixa?.id || null, closedBy || null, notes || null, waiterName || null,
     ]
   );
   const saleId = saleRes.rows[0].id;
@@ -377,19 +670,39 @@ export async function recordSaleAndCaixa({
     }
   }
 
-  if (caixa && !isOnCredit) {
+  if (pays) {
+    for (const p of pays) {
+      await grillPool.query(
+        `INSERT INTO grill_sale_payments (sale_id, payment_method_id, payment_method_name, payment_type, is_on_credit, amount)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [saleId, p.paymentMethodId || null, p.paymentMethodName || null, p.paymentType || null, Boolean(p.isOnCredit), p.amount]
+      );
+    }
+  }
+
+  // Dinheiro que entra no caixa: tudo que não é fiado.
+  const cashTotal = pays ? pays.filter((p) => !p.isOnCredit).reduce((s, p) => s + p.amount, 0) : total;
+  if (caixa && (pays ? cashTotal > 0 : !isOnCredit)) {
     await grillPool.query(
       `UPDATE grill_caixas SET current_balance = current_balance + $1 WHERE id = $2`,
-      [total, caixa.id]
+      [cashTotal, caixa.id]
     );
     await grillPool.query(
       `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, sale_id, created_by)
        VALUES ($1,$2,'venda',$3,$4,$5,$6)`,
-      [orgSlug, caixa.id, total, `Venda ${modality}`, saleId, closedBy || null]
+      [orgSlug, caixa.id, cashTotal, `Venda ${modality}`, saleId, closedBy || null]
     );
   }
 
-  if (isOnCredit) {
+  if (pays) {
+    for (const p of pays.filter((x) => x.isOnCredit)) {
+      await grillPool.query(
+        `INSERT INTO grill_accounts_receivable (organization_slug, customer_id, sale_id, amount, status)
+         VALUES ($1,$2,$3,$4,'open')`,
+        [orgSlug, customerId || null, saleId, p.amount]
+      );
+    }
+  } else if (isOnCredit) {
     await grillPool.query(
       `INSERT INTO grill_accounts_receivable (organization_slug, customer_id, sale_id, amount, status)
        VALUES ($1,$2,$3,$4,'open')`,

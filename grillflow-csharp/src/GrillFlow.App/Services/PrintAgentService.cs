@@ -136,7 +136,7 @@ public sealed class PrintAgentService
             .Select(i => new KitchenTicketLine(
                 string.IsNullOrWhiteSpace(i.Nome) ? "Item" : i.Nome,
                 Math.Max(1, i.EffectiveQty),
-                i.Observacao))
+                GrillFlow.Core.Models.MenuOptionRules.KitchenNote(i.Opcoes, i.Observacao)))
             .ToList();
     }
 

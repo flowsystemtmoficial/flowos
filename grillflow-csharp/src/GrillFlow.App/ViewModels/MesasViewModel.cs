@@ -107,6 +107,38 @@ public sealed partial class MesasViewModel : ViewModelBase
     [ObservableProperty]
     private bool isCaixaBlocked = true;
 
+    /// <summary>true = tela da mesa (itens + cardápio) no lugar do mapa.</summary>
+    [ObservableProperty]
+    private bool isTableScreenOpen;
+
+    private bool _tableScreenSawActive;
+
+    // Cabeçalho da tela da mesa
+    [ObservableProperty]
+    private string tableIdent = "";
+
+    [ObservableProperty]
+    private int guestCount;
+
+    [ObservableProperty]
+    private string elapsedText = "";
+
+    [ObservableProperty]
+    private string subtotalText = "";
+
+    [ObservableProperty]
+    private string serviceText = "";
+
+    [ObservableProperty]
+    private string serviceLabel = "";
+
+    [ObservableProperty]
+    private bool hasServiceFee;
+
+    /// <summary>Mesa cujo ident/pessoas estão carregados (o refresh não sobrescreve o que está sendo digitado).</summary>
+    private int? _infoTableNumber;
+    private bool _loadingInfo;
+
     public MesasViewModel(
         GrillApiService api,
         SyncEngineAdapter sync,

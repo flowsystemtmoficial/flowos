@@ -107,6 +107,7 @@ public sealed partial class CardapioViewModel : ViewModelBase
                 preco = result.Preco,
                 imageUrl = result.ImagemUrl,
                 ativo = result.Ativo,
+                optionGroups = result.OptionGroups,
             });
             await LoadAsync();
             _dialogs.Info("Item salvo.");
@@ -141,6 +142,7 @@ public sealed partial class CardapioViewModel : ViewModelBase
                 preco = result.Preco,
                 imageUrl = result.ImagemUrl,
                 ativo = result.Ativo,
+                optionGroups = result.OptionGroups,
             });
             await LoadAsync();
             _dialogs.Info("Item salvo.");

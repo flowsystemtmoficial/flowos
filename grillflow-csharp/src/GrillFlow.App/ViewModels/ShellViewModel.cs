@@ -59,6 +59,18 @@ public sealed partial class ShellViewModel : ViewModelBase
         _prefs.SetSidebarCollapsed(IsSidebarCollapsed);
     }
 
+    /// <summary>Gaveta lateral aberta pelo hambúrguer (Produtos / Opções da loja).</summary>
+    [ObservableProperty]
+    private bool isDrawerOpen;
+
+    public ObservableCollection<NavGroup> DrawerGroups { get; } = new();
+
+    [RelayCommand]
+    private void ToggleDrawer() => IsDrawerOpen = ShowHeader && !IsDrawerOpen;
+
+    [RelayCommand]
+    private void CloseDrawer() => IsDrawerOpen = false;
+
     public ObservableCollection<NavItem> PrimaryNav { get; } = new();
     public ObservableCollection<NavItem> SecondaryNav { get; } = new();
 
@@ -178,6 +190,8 @@ public sealed partial class ShellViewModel : ViewModelBase
     {
         PrimaryNav.Clear();
         SecondaryNav.Clear();
+        DrawerGroups.Clear();
+        IsDrawerOpen = false;
         if (!IsLoggedIn) return;
 
         if (GrillAccess.NeedsPasswordChange(_auth.Session))
@@ -212,6 +226,83 @@ public sealed partial class ShellViewModel : ViewModelBase
         // Sem item de Configurações no menu lateral (acessível pelo menu do perfil).
         HasSecondaryNav = false;
         RefreshSyncBadges();
+        BuildDrawer(role);
+    }
+
+    private void BuildDrawer(string? role)
+    {
+        NavItem Item(string key, string label, string icon) =>
+            new() { Key = key, Label = label, Icon = icon, IsActive = CurrentModule == key };
+
+        var groups = new[]
+        {
+            new NavGroup
+            {
+                Title = "Produtos", Icon = "\uE7BF",
+                Items =
+                [
+                    Item("Categorias", "Categorias", "\uE8FD"),
+                    Item("Variacoes", "Variações & Tamanhos", "\uE9D9"),
+                    Item("Opcoes", "Opções", "\uE713"),
+                    Item("Produtos", "Produtos", "\uE719"),
+                    Item("PrecosLote", "Produtos - Alteração de preços", "\uE8EF"),
+                ],
+            },
+            new NavGroup
+            {
+                Title = "Opções da loja", Icon = "\uE713",
+                Items =
+                [
+                    Item("AreasEntrega", "Áreas de entrega", "\uE707"),
+                    Item("CanaisVenda", "Canais de venda", "\uE8D4"),
+                    Item("Clientes", "Clientes", "\uE716"),
+                    Item("Comandas", "Comandas", "\uE8A5"),
+                    Item("Configuracoes", "Configurações", "\uE713"),
+                    Item("Cupons", "Cupons de desconto", "\uE8EF"),
+                    Item("DadosLoja", "Dados da loja", "\uE80F"),
+                    Item("DadosFiscais", "Dados fiscais", "\uE8A1"),
+                ],
+            },
+            new NavGroup
+            {
+                Title = "Financeiro", Icon = "\uE825",
+                Items =
+                [
+                    Item("AcertoEntregadores", "Acerto de entregadores", "\uE7EE"),
+                    Item("AcertoGarcons", "Acerto de garçons", "\uE77B"),
+                    Item("Contas", "Contas", "\uE8C7"),
+                    Item("CategoriasFin", "Categorias", "\uE8FD"),
+                    Item("Lancamentos", "Lançamentos financeiros", "\uE9D9"),
+                    Item("Fornecedores", "Fornecedores", "\uE716"),
+                    Item("FrentesCaixa", "Frentes de caixas", "\uE825"),
+                    Item("FormasPagamento", "Formas de pagamento", "\uE8C7"),
+                    Item("MetodosPagamento", "Métodos de pagamento", "\uE8EF"),
+                ],
+            },
+            new NavGroup
+            {
+                Title = "Estoque", Icon = "\uE7BF",
+                Items =
+                [
+                    Item("GruposIngrediente", "Grupos de ingrediente", "\uE8FD"),
+                    Item("MovEstoque", "Movimentações de estoque", "\uE8AB"),
+                    Item("FichaTecnica", "Ficha técnica", "\uE8A5"),
+                    Item("Ingredientes", "Ingredientes e Insumos", "\uE719"),
+                    Item("NotasEntrada", "Notas de entrada", "\uE8A1"),
+                    Item("OrdemCompra", "Ordem de compra", "\uE7BF"),
+                ],
+            },
+        };
+
+        foreach (var group in groups)
+        {
+            group.Items.RemoveAll(i => !GrillAccess.CanAccessModule(role, i.Key) ||
+                                       (i.Key == "Clientes" && !_orgSettings.DeliveryEnabled));
+            if (group.Items.Count == 0) continue;
+            // Financeiro e Estoque começam recolhidos (a gaveta fica longa), exceto se a tela atual é de um deles.
+            if (group.Title is "Financeiro" or "Estoque") group.IsExpanded = group.Items.Any(i => i.IsActive);
+            DrawerGroups.Add(group);
+        }
     }
 
     private void RefreshHeader()
@@ -231,6 +322,7 @@ public sealed partial class ShellViewModel : ViewModelBase
     [RelayCommand]
     private void Navigate(string key)
     {
+        IsDrawerOpen = false;
         if (GrillAccess.NeedsPasswordChange(_auth.Session) &&
             !string.Equals(key, "ChangePassword", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(key, "Login", StringComparison.OrdinalIgnoreCase))
@@ -240,7 +332,7 @@ public sealed partial class ShellViewModel : ViewModelBase
             return;
         }
         var role = _auth.Session.User?.Role ?? _auth.Session.Context?.User?.Role;
-        if (string.Equals(key, "Delivery", StringComparison.OrdinalIgnoreCase) && !_orgSettings.DeliveryEnabled)
+        if (key is "Delivery" or "Clientes" && !_orgSettings.DeliveryEnabled)
         {
             ErrorMessage = "Delivery está desativado nas configurações.";
             return;

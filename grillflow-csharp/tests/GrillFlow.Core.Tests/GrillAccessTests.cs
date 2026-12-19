@@ -34,6 +34,28 @@ public class GrillAccessTests
     public void Garcom_CanAccessDelivery() =>
         Assert.True(GrillAccess.CanAccessModule("grill_garcom", "Delivery"));
 
+    [Theory]
+    [InlineData("grill_garcom")]
+    [InlineData("grill_caixa")]
+    [InlineData("grill_cozinheiro")]
+    [InlineData("outro_papel")]
+    public void NonAdmin_CannotAccessStoreAdminModules(string role)
+    {
+        foreach (var key in GrillAccess.StoreAdminModules)
+            Assert.False(GrillAccess.CanAccessModule(role, key), key);
+    }
+
+    [Fact]
+    public void Admin_CanAccessStoreAdminModules()
+    {
+        foreach (var key in GrillAccess.StoreAdminModules)
+            Assert.True(GrillAccess.CanAccessModule("grill_admin", key), key);
+    }
+
+    [Fact]
+    public void Caixa_CanAccessClientes() =>
+        Assert.True(GrillAccess.CanAccessModule("grill_caixa", "Clientes"));
+
     [Fact]
     public void FormatDisplayName_FromEmail() =>
         Assert.Equal("Joao", GrillAccess.FormatDisplayName(null, "joao@bar.com"));
@@ -322,5 +344,22 @@ public class OrderItemsParseTests
         Assert.NotNull(job);
         Assert.True(job!.Payload.Lines.Count >= 1, $"lines={job.Payload.Lines.Count}");
         Assert.Equal("Picanha", job.Payload.Lines[0].Name);
+    }
+}
+
+public sealed class GrillAccessFinanceStockTests
+{
+    [Theory]
+    [InlineData("AcertoEntregadores")]
+    [InlineData("Fornecedores")]
+    [InlineData("OrdemCompra")]
+    [InlineData("MovEstoque")]
+    [InlineData("FrentesCaixa")]
+    public void Finance_and_stock_drawer_modules_are_admin_only(string key)
+    {
+        Assert.True(GrillAccess.IsStoreAdminModule(key));
+        Assert.False(GrillAccess.CanAccessModule(GrillAccess.RoleCaixa, key));
+        Assert.False(GrillAccess.CanAccessModule(GrillAccess.RoleGarcom, key));
+        Assert.True(GrillAccess.CanAccessModule(GrillAccess.RoleAdmin, key));
     }
 }

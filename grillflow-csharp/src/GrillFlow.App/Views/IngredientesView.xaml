@@ -1,0 +1,107 @@
+<UserControl x:Class="GrillFlow.App.Views.IngredientesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <TextBlock Text="Ingredientes e Insumos" FontSize="22" FontWeight="Bold" />
+      <TextBlock Text="O saldo só muda por Entrada, Saída ou Ajuste, e cada movimentação fica registrada. O custo é por unidade de medida."
+                 FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+
+      <Border Style="{StaticResource GlassCard}" Padding="14,12">
+        <StackPanel>
+          <TextBlock Text="{Binding FormTitle}" FontWeight="SemiBold" Margin="0,0,0,8" />
+          <StackPanel Orientation="Horizontal">
+            <StackPanel Width="240" Margin="0,0,8,0">
+              <TextBlock Text="Nome" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <TextBox Text="{Binding NameText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                       VerticalContentAlignment="Center" MaxLength="100" Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Width="150" Margin="0,0,8,0">
+              <TextBlock Text="Unidade" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <ComboBox ItemsSource="{Binding UnitOptions}" SelectedItem="{Binding SelectedUnit}" MinHeight="34" Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Width="170" Margin="0,0,8,0">
+              <TextBlock Text="Grupo" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <ComboBox ItemsSource="{Binding FormGroupOptions}" SelectedItem="{Binding SelectedFormGroup}" MinHeight="34" Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Width="100" Margin="0,0,8,0">
+              <TextBlock Text="Mínimo" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <TextBox Text="{Binding MinText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                       VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Width="110" Margin="0,0,10,0">
+              <TextBlock Text="Custo (R$/un.)" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <TextBox Text="{Binding CostText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                       VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Margin="0,2,0,0" />
+            </StackPanel>
+            <Button Content="{Binding SaveLabel}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" VerticalAlignment="Bottom" />
+            <Button Content="Cancelar" Style="{StaticResource GhostButton}" Margin="8,0,0,0" VerticalAlignment="Bottom"
+                    Command="{Binding CancelEditCommand}"
+                    Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+      <StackPanel Orientation="Horizontal" Margin="0,12,0,6">
+        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="240" MinHeight="32"
+                 VerticalContentAlignment="Center" ToolTip="Buscar por nome" Margin="0,0,10,0" />
+        <ComboBox ItemsSource="{Binding FilterGroupOptions}" SelectedItem="{Binding SelectedFilterGroup}" Width="170" MinHeight="32" Margin="0,0,12,0" />
+        <CheckBox Content="Só estoque baixo" IsChecked="{Binding OnlyLow}" VerticalAlignment="Center" Foreground="White" Margin="0,0,14,0" />
+        <TextBlock Text="{Binding SummaryText}" Foreground="{StaticResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center" />
+      </StackPanel>
+      <TextBlock Text="Nenhum ingrediente encontrado." Foreground="{StaticResource TextMutedBrush}"
+                 Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+    </StackPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Ingredients}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="12" Padding="14,10" Margin="0,0,0,6">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Content="+ Entrada" Style="{StaticResource PrimaryButton}" Padding="10,6" Margin="0,0,6,0"
+                          Command="{Binding DataContext.EntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="− Saída" Style="{StaticResource GhostButton}" Padding="10,6" Margin="0,0,6,0"
+                          Command="{Binding DataContext.ExitCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="Ajustar" Style="{StaticResource GhostButton}" Padding="10,6" Margin="0,0,10,0"
+                          Command="{Binding DataContext.AdjustCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="Editar" Style="{StaticResource GhostButton}" Padding="10,6" Margin="0,0,6,0"
+                          Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="Remover" Style="{StaticResource GhostButton}" Padding="10,6"
+                          Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Margin="12,0,16,0" VerticalAlignment="Center" MinWidth="120">
+                  <TextBlock Text="{Binding StockText}" FontSize="16" FontWeight="Bold" TextAlignment="Right">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="White" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsLow}" Value="True">
+                            <Setter Property="Foreground" Value="#FFEF5350" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <TextBlock Text="{Binding LevelText}" FontSize="11" Foreground="#FFEF5350" TextAlignment="Right" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="#FFB4B9C0" Margin="0,3,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

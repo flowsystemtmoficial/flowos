@@ -107,7 +107,7 @@ public sealed partial class FinanceiroViewModel : ViewModelBase
         if (string.IsNullOrWhiteSpace(desc) || !decimal.TryParse(amountText, out var amount)) return;
         await RunBusyAsync(async () =>
         {
-            await _api.AddTransactionAsync(new { type = "despesa", description = desc, amount });
+            await _api.AddTransactionAsync(new { type = "expense", description = desc, amount });
             await LoadAsync();
         });
     }

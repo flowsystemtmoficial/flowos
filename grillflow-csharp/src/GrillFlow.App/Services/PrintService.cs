@@ -46,6 +46,28 @@ public sealed class PrintService
         PrintViaWindows(title, body, settings.WindowsPrinterName, showDialog: false);
     }
 
+    /// <summary>Comanda de entrega (cliente, endereço, itens, total e entregador).</summary>
+    public void PrintDeliveryTicket(IReadOnlyList<string> body, string number)
+    {
+        var settings = _printerSettings.Settings;
+
+        if (settings.Mode == PrinterMode.EscPosTcp)
+        {
+            try
+            {
+                SendEscPosText(settings.TcpHost, settings.TcpPort, body);
+                return;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Print", $"ESC/POS {settings.TcpHost}:{settings.TcpPort} falhou na comanda de entrega; usando impressora Windows", ex);
+            }
+        }
+
+        if (!TryPrintSilent($"Entrega {number}", body, settings.WindowsPrinterName))
+            throw new InvalidOperationException("Nenhuma impressora disponível para a comanda de entrega.");
+    }
+
     public void PrintKitchenTicket(string header, IEnumerable<KitchenTicketLine> lines, string? waiter = null)
     {
         var settings = _printerSettings.Settings;

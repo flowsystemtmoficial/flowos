@@ -2,14 +2,11 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Grid Margin="4,4,8,8">
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="2.15*" />
-      <ColumnDefinition Width="*" MinWidth="348" />
-    </Grid.ColumnDefinitions>
 
-    <!-- Mapa -->
-    <Border Grid.Column="0" Margin="0,0,10,0" CornerRadius="20" Padding="18,16"
-            BorderBrush="#28FF4500" BorderThickness="1" ClipToBounds="True">
+    <!-- ===================== MAPA ===================== -->
+    <Border CornerRadius="20" Padding="18,16"
+            BorderBrush="#28FF4500" BorderThickness="1" ClipToBounds="True"
+            Visibility="{Binding IsTableScreenOpen, Converter={StaticResource InvBoolToVis}}">
       <Border.Background>
         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
           <GradientStop Color="#FF0A0B0F" Offset="0" />
@@ -18,175 +15,119 @@
         </LinearGradientBrush>
       </Border.Background>
 
-      <Grid>
-        <Ellipse Width="280" Height="200" HorizontalAlignment="Left" VerticalAlignment="Top"
-                 Margin="-100,-80,0,0" Opacity="0.28" IsHitTestVisible="False">
-          <Ellipse.Fill>
-            <RadialGradientBrush>
-              <GradientStop Color="#66FF4500" Offset="0" />
-              <GradientStop Color="#00FF4500" Offset="1" />
-            </RadialGradientBrush>
-          </Ellipse.Fill>
-        </Ellipse>
-
-        <DockPanel>
-          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-            <DockPanel Margin="0,0,0,10">
-              <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="12" Margin="0,0,12,0"
-                      BorderBrush="#44FF6A00" BorderThickness="1">
-                <Border.Background>
-                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#44FF4500" Offset="0" />
-                    <GradientStop Color="#22FFB300" Offset="1" />
-                  </LinearGradientBrush>
-                </Border.Background>
-                <TextBlock Text="▦" FontSize="16" Foreground="#FFFFB300"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-              <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="OPERAÇÃO" FontSize="10" FontWeight="Bold" Foreground="#FFFFB300" Opacity="0.9" />
-                <TextBlock Text="Mapa do Salão" FontSize="22" FontWeight="Bold" Foreground="White"
-                           FontFamily="Segoe UI Semibold" />
-              </StackPanel>
-            </DockPanel>
-
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-              <Button Command="{Binding FilterStatusCommand}" CommandParameter="livre">
-                <Button.Style>
-                  <Style TargetType="Button" BasedOn="{StaticResource LegendFilterButton}">
-                    <Setter Property="BorderBrush" Value="#664CAF50" />
-                    <Setter Property="Background" Value="#181A3A2A" />
-                    <Setter Property="Padding" Value="10,6" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding StatusFilter}" Value="livre">
-                        <Setter Property="Background" Value="#334CAF50" />
-                        <Setter Property="BorderBrush" Value="#FF4CAF50" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Button.Style>
-                <StackPanel Orientation="Horizontal">
-                  <Ellipse Width="8" Height="8" Fill="#FF4CAF50" Margin="0,0,6,0">
-                    <Ellipse.Effect>
-                      <DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.7" Color="#FF4CAF50" />
-                    </Ellipse.Effect>
-                  </Ellipse>
-                  <TextBlock Text="Livre" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button Command="{Binding FilterStatusCommand}" CommandParameter="ocupada">
-                <Button.Style>
-                  <Style TargetType="Button" BasedOn="{StaticResource LegendFilterButton}">
-                    <Setter Property="BorderBrush" Value="#66E53935" />
-                    <Setter Property="Background" Value="#18180C0C" />
-                    <Setter Property="Padding" Value="10,6" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding StatusFilter}" Value="ocupada">
-                        <Setter Property="Background" Value="#33E53935" />
-                        <Setter Property="BorderBrush" Value="#FFE53935" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Button.Style>
-                <StackPanel Orientation="Horizontal">
-                  <Ellipse Width="8" Height="8" Fill="#FFE53935" Margin="0,0,6,0">
-                    <Ellipse.Effect>
-                      <DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.7" Color="#FFE53935" />
-                    </Ellipse.Effect>
-                  </Ellipse>
-                  <TextBlock Text="Ocupada" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button Command="{Binding FilterStatusCommand}" CommandParameter="fechando">
-                <Button.Style>
-                  <Style TargetType="Button" BasedOn="{StaticResource LegendFilterButton}">
-                    <Setter Property="BorderBrush" Value="#66FF4500" />
-                    <Setter Property="Background" Value="#181A0E08" />
-                    <Setter Property="Padding" Value="10,6" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding StatusFilter}" Value="fechando">
-                        <Setter Property="Background" Value="#33FF4500" />
-                        <Setter Property="BorderBrush" Value="#FFFF4500" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Button.Style>
-                <StackPanel Orientation="Horizontal">
-                  <Ellipse Width="8" Height="8" Fill="#FFFF4500" Margin="0,0,6,0">
-                    <Ellipse.Effect>
-                      <DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.7" Color="#FFFF4500" />
-                    </Ellipse.Effect>
-                  </Ellipse>
-                  <TextBlock Text="Pediu Conta" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button Command="{Binding FilterStatusCommand}" CommandParameter="agrupada">
-                <Button.Style>
-                  <Style TargetType="Button" BasedOn="{StaticResource LegendFilterButton}">
-                    <Setter Property="BorderBrush" Value="#556B6B6B" />
-                    <Setter Property="Background" Value="#18121214" />
-                    <Setter Property="Padding" Value="10,6" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding StatusFilter}" Value="agrupada">
-                        <Setter Property="Background" Value="#336B6B6B" />
-                        <Setter Property="BorderBrush" Value="#FF9E9E9E" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Button.Style>
-                <StackPanel Orientation="Horizontal">
-                  <Ellipse Width="8" Height="8" Fill="#FF9E9E9E" Margin="0,0,6,0" />
-                  <TextBlock Text="Agrupada" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+          <DockPanel Margin="0,0,0,10">
+            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="12" Margin="0,0,12,0"
+                    BorderBrush="#44FF6A00" BorderThickness="1">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                  <GradientStop Color="#44FF4500" Offset="0" />
+                  <GradientStop Color="#22FFB300" Offset="1" />
+                </LinearGradientBrush>
+              </Border.Background>
+              <TextBlock Text="▦" FontSize="16" Foreground="#FFFFB300"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="OPERAÇÃO" FontSize="10" FontWeight="Bold" Foreground="#FFFFB300" Opacity="0.9" />
+              <TextBlock Text="Mapa do Salão" FontSize="22" FontWeight="Bold" Foreground="White"
+                         FontFamily="Segoe UI Semibold" />
             </StackPanel>
+          </DockPanel>
 
-            <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
-                       TextWrapping="Wrap" Margin="0,8,0,0"
-                       Visibility="{Binding ErrorMessage, Converter={StaticResource NullToVis}}" />
+          <!-- Legenda / filtros: Disponível, Em consumo, Em pagamento -->
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+            <Button Command="{Binding FilterStatusCommand}" CommandParameter="livre">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource LegendFilterButton}">
+                  <Setter Property="BorderBrush" Value="#664CAF50" />
+                  <Setter Property="Background" Value="#181A3A2A" />
+                  <Setter Property="Padding" Value="10,6" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding StatusFilter}" Value="livre">
+                      <Setter Property="Background" Value="#334CAF50" />
+                      <Setter Property="BorderBrush" Value="#FF4CAF50" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+              <StackPanel Orientation="Horizontal">
+                <Ellipse Width="8" Height="8" Fill="#FF4CAF50" Margin="0,0,6,0">
+                  <Ellipse.Effect>
+                    <DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.7" Color="#FF4CAF50" />
+                  </Ellipse.Effect>
+                </Ellipse>
+                <TextBlock Text="Disponível" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding FilterStatusCommand}" CommandParameter="ocupada">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource LegendFilterButton}">
+                  <Setter Property="BorderBrush" Value="#66E53935" />
+                  <Setter Property="Background" Value="#18180C0C" />
+                  <Setter Property="Padding" Value="10,6" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding StatusFilter}" Value="ocupada">
+                      <Setter Property="Background" Value="#33E53935" />
+                      <Setter Property="BorderBrush" Value="#FFE53935" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+              <StackPanel Orientation="Horizontal">
+                <Ellipse Width="8" Height="8" Fill="#FFE53935" Margin="0,0,6,0">
+                  <Ellipse.Effect>
+                    <DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.7" Color="#FFE53935" />
+                  </Ellipse.Effect>
+                </Ellipse>
+                <TextBlock Text="Em consumo" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding FilterStatusCommand}" CommandParameter="fechando">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource LegendFilterButton}">
+                  <Setter Property="BorderBrush" Value="#66FF4500" />
+                  <Setter Property="Background" Value="#181A0E08" />
+                  <Setter Property="Padding" Value="10,6" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding StatusFilter}" Value="fechando">
+                      <Setter Property="Background" Value="#33FF4500" />
+                      <Setter Property="BorderBrush" Value="#FFFF4500" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+              <StackPanel Orientation="Horizontal">
+                <Ellipse Width="8" Height="8" Fill="#FFFF4500" Margin="0,0,6,0">
+                  <Ellipse.Effect>
+                    <DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.7" Color="#FFFF4500" />
+                  </Ellipse.Effect>
+                </Ellipse>
+                <TextBlock Text="Em pagamento" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
           </StackPanel>
 
-          <ListBox x:Name="MesasList"
-                   ItemsSource="{Binding FilteredTables}"
-                   SelectedItem="{Binding SelectedTable}"
-                   Background="Transparent"
-                   BorderThickness="0"
-                   ScrollViewer.HorizontalScrollBarVisibility="Hidden"
-                   ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                   MouseDoubleClick="MesasList_OnMouseDoubleClick">
-            <ListBox.ItemsPanel>
+          <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
+                     TextWrapping="Wrap" Margin="0,8,0,0"
+                     Visibility="{Binding ErrorMessage, Converter={StaticResource NullToVis}}" />
+        </StackPanel>
+
+        <ScrollViewer Style="{StaticResource DarkScrollViewer}">
+          <ItemsControl ItemsSource="{Binding FilteredTables}">
+            <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
                 <UniformGrid Columns="4" />
               </ItemsPanelTemplate>
-            </ListBox.ItemsPanel>
-            <ListBox.ItemContainerStyle>
-              <Style TargetType="ListBoxItem">
-                <Setter Property="Padding" Value="0" />
-                <Setter Property="Margin" Value="0" />
-                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                <Setter Property="VerticalContentAlignment" Value="Stretch" />
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="Template">
-                  <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                      <ContentPresenter />
-                    </ControlTemplate>
-                  </Setter.Value>
-                </Setter>
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding CanSelect}" Value="False">
-                    <Setter Property="IsEnabled" Value="False" />
-                    <Setter Property="Opacity" Value="0.5" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Background="{Binding StatusKey, Converter={StaticResource MesaStatusBrush}, ConverterParameter=fill}"
-                        BorderBrush="{Binding StatusKey, Converter={StaticResource MesaStatusBrush}, ConverterParameter=border}"
-                        CornerRadius="12" Padding="10,8" Margin="4" MinHeight="72" Cursor="Hand"
-                        BorderThickness="1.5">
+                <Border Background="{Binding DisplayStatusKey, Converter={StaticResource MesaStatusBrush}, ConverterParameter=fill}"
+                        BorderBrush="{Binding DisplayStatusKey, Converter={StaticResource MesaStatusBrush}, ConverterParameter=border}"
+                        CornerRadius="12" Padding="10,8" Margin="4" MinHeight="96" Cursor="Hand"
+                        BorderThickness="1.5"
+                        MouseLeftButtonUp="Mesa_OnMouseLeftButtonUp">
                   <Border.Style>
                     <Style TargetType="Border">
                       <Setter Property="Effect">
@@ -195,14 +136,17 @@
                         </Setter.Value>
                       </Setter>
                       <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                          <Setter Property="BorderThickness" Value="2" />
+                        <DataTrigger Binding="{Binding CanSelect}" Value="False">
+                          <Setter Property="Opacity" Value="0.6" />
+                          <Setter Property="Cursor" Value="Arrow" />
+                        </DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True">
                           <Setter Property="Effect">
                             <Setter.Value>
                               <DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.5" Color="#FFFF4500" />
                             </Setter.Value>
                           </Setter>
-                        </DataTrigger>
+                        </Trigger>
                       </Style.Triggers>
                     </Style>
                   </Border.Style>
@@ -215,12 +159,12 @@
                     <DockPanel>
                       <Border DockPanel.Dock="Right" CornerRadius="8" Padding="6,2"
                               Background="#18000000" BorderThickness="1"
-                              BorderBrush="{Binding StatusKey, Converter={StaticResource MesaStatusBrush}, ConverterParameter=border}">
+                              BorderBrush="{Binding DisplayStatusKey, Converter={StaticResource MesaStatusBrush}, ConverterParameter=border}">
                         <StackPanel Orientation="Horizontal">
                           <Ellipse Width="6" Height="6" Margin="0,0,5,0" VerticalAlignment="Center"
-                                   Fill="{Binding StatusKey, Converter={StaticResource MesaStatusBrush}, ConverterParameter=border}" />
+                                   Fill="{Binding DisplayStatusKey, Converter={StaticResource MesaStatusBrush}, ConverterParameter=border}" />
                           <TextBlock Text="{Binding StatusLabel}" FontSize="10" FontWeight="SemiBold"
-                                     Foreground="{Binding StatusKey, Converter={StaticResource MesaStatusBrush}, ConverterParameter=border}"
+                                     Foreground="{Binding DisplayStatusKey, Converter={StaticResource MesaStatusBrush}, ConverterParameter=border}"
                                      VerticalAlignment="Center" />
                         </StackPanel>
                       </Border>
@@ -235,166 +179,321 @@
                   </Grid>
                 </Border>
               </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </DockPanel>
-      </Grid>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
     </Border>
 
-    <!-- Painel direito -->
-    <Border Grid.Column="1" CornerRadius="20" Padding="16" BorderBrush="#33FF4500" BorderThickness="1"
-            ClipToBounds="True">
-      <Border.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-          <GradientStop Color="#EE0E0F14" Offset="0" />
-          <GradientStop Color="#F0121012" Offset="1" />
-        </LinearGradientBrush>
-      </Border.Background>
-      <Border.Effect>
-        <DropShadowEffect BlurRadius="24" ShadowDepth="0" Opacity="0.3" Color="#FFFF4500" />
-      </Border.Effect>
+    <!-- ===================== TELA DA MESA ===================== -->
+    <Grid Visibility="{Binding ShowTableScreen, Converter={StaticResource BoolToVis}}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="400" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
 
-      <Grid>
-        <!-- Empty state -->
-        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12"
-                    Visibility="{Binding HasSelectedTable, Converter={StaticResource InvBoolToVis}}">
-          <Border Width="72" Height="72" CornerRadius="20" HorizontalAlignment="Center" Margin="0,0,0,14"
-                  BorderBrush="#44FF6A00" BorderThickness="1">
-            <Border.Background>
-              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#44FF4500" Offset="0" />
-                <GradientStop Color="#22FFB300" Offset="1" />
-              </LinearGradientBrush>
-            </Border.Background>
-            <TextBlock Text="▦" FontSize="28" Foreground="#FFFFB300"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-          <TextBlock Text="Selecione uma mesa" FontSize="18" FontWeight="Bold"
-                     Foreground="White" TextAlignment="Center" />
-          <TextBlock Text="Toque no mapa ou dê dois cliques em uma mesa livre para abrir."
-                     FontSize="12" Foreground="#99A8B0" TextWrapping="Wrap"
-                     TextAlignment="Center" Margin="8,8,8,0" MaxWidth="240" />
-        </StackPanel>
+      <!-- Esquerda: cabeçalho, itens não enviados, itens enviados e ações -->
+      <Border Grid.Column="0" Margin="0,0,10,0" CornerRadius="16" Padding="0"
+              BorderBrush="#33FF4500" BorderThickness="1" Background="#F00E0F14" ClipToBounds="True">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
 
-        <!-- Conteúdo da mesa -->
-        <DockPanel Visibility="{Binding HasSelectedTable, Converter={StaticResource BoolToVis}}">
-          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <DockPanel LastChildFill="True" Margin="0,0,0,4">
-              <TextBlock Text="{Binding SelectedTotalText}" DockPanel.Dock="Right"
-                         FontSize="22" FontWeight="Bold"
-                         Foreground="{StaticResource AccentAmberBrush}"
-                         VerticalAlignment="Center" Margin="8,0,0,0"
-                         Visibility="{Binding ShowSelectedTotal, Converter={StaticResource BoolToVis}}" />
-              <TextBlock Text="{Binding SelectedSummary}" FontSize="16" FontWeight="Bold"
-                         TextWrapping="Wrap" VerticalAlignment="Center" Foreground="White" />
-            </DockPanel>
-            <TextBlock Text="{Binding ActionHint}" FontSize="11"
-                       Foreground="#99A8B0" Margin="0,0,0,10" />
-
-            <WrapPanel Margin="0,0,0,2">
-              <Button Content="Abrir" Style="{StaticResource PrimaryButton}"
-                      Command="{Binding OpenTableCommand}" Height="36" MinWidth="80" Margin="0,0,6,6"
-                      Visibility="{Binding CanOpenTable, Converter={StaticResource BoolToVis}}" />
-              <Button Content="Pedir conta" Style="{StaticResource GhostButton}"
-                      Command="{Binding RequestBillCommand}" Height="36" MinWidth="96" Margin="0,0,6,6"
-                      Visibility="{Binding CanRequestBill, Converter={StaticResource BoolToVis}}" />
-              <Button Content="Cancelar" Style="{StaticResource GhostButton}"
-                      Command="{Binding CancelTableCommand}" Height="36" MinWidth="88" Margin="0,0,6,6"
-                      ToolTip="Libera a mesa sem pagamento"
-                      Visibility="{Binding CanCancelTable, Converter={StaticResource BoolToVis}}" />
-              <Button Content="Fechar" Style="{StaticResource GhostButton}"
-                      Command="{Binding CloseTableCommand}" Height="36" MinWidth="80" Margin="0,0,6,6"
-                      Visibility="{Binding CanCloseTable, Converter={StaticResource BoolToVis}}" />
-              <Button Content="Fundir" Style="{StaticResource GhostButton}"
-                      Command="{Binding MergeCommand}" Height="36" MinWidth="80" Margin="0,0,6,6"
-                      Visibility="{Binding CanMergeTables, Converter={StaticResource BoolToVis}}" />
-            </WrapPanel>
-
-            <TextBlock Text="Garçom" FontWeight="SemiBold" Foreground="#FFFFB300" Margin="0,6,0,6" />
-            <ComboBox ItemsSource="{Binding WaiterOptions}"
-                      SelectedItem="{Binding SelectedWaiter}"
-                      Margin="0,0,0,8"
-                      ToolTip="Selecione o garçom da mesa" />
-          </StackPanel>
-
-          <StackPanel DockPanel.Dock="Top"
-                      Visibility="{Binding CanLaunchItems, Converter={StaticResource BoolToVis}}">
-            <TextBlock Text="Lançar item" FontWeight="SemiBold" Foreground="#FFFFB300" Margin="0,0,0,8" />
-            <Grid Margin="0,0,0,8">
+          <!-- Cabeçalho: ident, mesa, tempo, pessoas e total -->
+          <Border Grid.Row="0" Padding="16,14,16,10" BorderBrush="#22FFFFFF" BorderThickness="0,0,0,1">
+            <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
-              <TextBox Grid.Column="0" Style="{StaticResource CompactSearchBox}"
-                       Text="{Binding MenuSearch, UpdateSourceTrigger=PropertyChanged}"
-                       ToolTip="Buscar no cardápio"
-                       VerticalAlignment="Center" Margin="0,0,8,0" />
-              <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="−" Style="{StaticResource QtyStepButton}"
-                        Command="{Binding DecrementQtyCommand}" />
-                <TextBlock Text="{Binding Quantity}" Width="28" TextAlignment="Center"
-                           FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="4,0"
-                           Foreground="White" />
-                <Button Content="+" Style="{StaticResource QtyStepButton}"
-                        Command="{Binding IncrementQtyCommand}" />
+
+              <StackPanel Grid.Column="0">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Left" Text="Ident:" FontSize="16" FontWeight="Bold"
+                             Foreground="White" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <TextBox Text="{Binding TableIdent, UpdateSourceTrigger=PropertyChanged}"
+                           MaxLength="120" Height="28" VerticalContentAlignment="Center"
+                           ToolTip="Identificação da mesa (ex.: nome do grupo)"
+                           LostFocus="Ident_OnLostFocus" KeyDown="Ident_OnKeyDown" />
+                </DockPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                  <TextBlock Text="{Binding SelectedTable.TableNumber, StringFormat=Mesa: {0}}"
+                             FontSize="15" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
+                  <Button Content="⇄" Style="{StaticResource QtyStepButton}" Margin="10,0,0,0"
+                          Command="{Binding MergeCommand}" ToolTip="Fundir mesas"
+                          Visibility="{Binding CanMergeTables, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+                <TextBlock Text="{Binding ElapsedText, StringFormat=Tempo: {0}}" FontSize="12"
+                           Foreground="#99A8B0" Margin="0,4,0,0" />
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                  <TextBlock Text="Qtd de pessoas:" FontSize="12" Foreground="#99A8B0" VerticalAlignment="Center" />
+                  <Button Content="−" Style="{StaticResource QtyStepButton}" Margin="8,0,0,0"
+                          Command="{Binding DecrementGuestsCommand}" />
+                  <TextBlock Text="{Binding GuestCount}" Width="28" TextAlignment="Center" FontWeight="Bold"
+                             Foreground="White" VerticalAlignment="Center" />
+                  <Button Content="+" Style="{StaticResource QtyStepButton}"
+                          Command="{Binding IncrementGuestsCommand}" />
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel Grid.Column="1" HorizontalAlignment="Right" Margin="12,0,0,0">
+                <TextBlock Text="{Binding SelectedTotalText}" FontSize="24" FontWeight="Bold"
+                           Foreground="{StaticResource AccentAmberBrush}" HorizontalAlignment="Right" />
+                <TextBlock Text="{Binding SubtotalText, StringFormat=Itens: {0}}" FontSize="11"
+                           Foreground="#99A8B0" HorizontalAlignment="Right" Margin="0,4,0,0" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                            Visibility="{Binding HasServiceFee, Converter={StaticResource BoolToVis}}">
+                  <TextBlock Text="{Binding ServiceLabel}" FontSize="11" Foreground="#99A8B0" />
+                  <TextBlock Text=": " FontSize="11" Foreground="#99A8B0" />
+                  <TextBlock Text="{Binding ServiceText}" FontSize="11" Foreground="#99A8B0" />
+                </StackPanel>
               </StackPanel>
             </Grid>
-
-            <ComboBox ItemsSource="{Binding Categories}"
-                      SelectedItem="{Binding SelectedCategory}"
-                      Margin="0,0,0,8"
-                      ToolTip="Filtrar por categoria" />
-          </StackPanel>
-
-          <Border DockPanel.Dock="Bottom" Margin="0,8,0,0" MaxHeight="168"
-                  Visibility="{Binding CanLaunchItems, Converter={StaticResource BoolToVis}}">
-            <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Text="Pedidos da mesa" FontWeight="SemiBold"
-                         Foreground="#FFFFB300" Margin="0,0,0,6" />
-              <ScrollViewer Style="{StaticResource DarkScrollViewer}">
-                <ItemsControl ItemsSource="{Binding OrderLines}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Border Background="#1AFFFFFF" BorderBrush="#22FF6A00" BorderThickness="1"
-                              CornerRadius="10" Padding="10,8" Margin="0,0,0,6">
-                        <DockPanel>
-                          <Button DockPanel.Dock="Right" Content="✕"
-                                  Style="{StaticResource QtyStepButton}"
-                                  Width="28" Height="28" FontSize="12"
-                                  ToolTip="Remover 1 unidade"
-                                  Margin="8,0,0,0" VerticalAlignment="Center"
-                                  Command="{Binding DataContext.RemoveOrderLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                  CommandParameter="{Binding}" />
-                          <TextBlock DockPanel.Dock="Right"
-                                     Text="{Binding LineTotal, Converter={StaticResource Currency}}"
-                                     FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}"
-                                     Margin="8,0,0,0" VerticalAlignment="Center" />
-                          <StackPanel>
-                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="White"
-                                       TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding StatusLabel}" FontSize="11"
-                                       Foreground="#99A8B0" Margin="0,2,0,0" />
-                          </StackPanel>
-                        </DockPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
-            </DockPanel>
           </Border>
 
-          <ScrollViewer Style="{StaticResource DarkScrollViewer}"
-                        Visibility="{Binding CanLaunchItems, Converter={StaticResource BoolToVis}}">
+          <!-- Corpo: não enviados + enviados -->
+          <ScrollViewer Grid.Row="1" Style="{StaticResource DarkScrollViewer}" Padding="16,8">
+            <StackPanel>
+              <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
+                         TextWrapping="Wrap" Margin="0,0,0,8"
+                         Visibility="{Binding ErrorMessage, Converter={StaticResource NullToVis}}" />
+
+              <DockPanel Margin="0,4,0,6">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding CartTotalText}" FontWeight="Bold"
+                           Foreground="{StaticResource AccentAmberBrush}"
+                           Visibility="{Binding HasCart, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Text="Itens não enviados" FontWeight="SemiBold" Foreground="#FFFFB300" />
+              </DockPanel>
+
+              <TextBlock Text="Nenhum item novo adicionado" FontSize="12" Foreground="#99A8B0"
+                         HorizontalAlignment="Center" Margin="0,4,0,8"
+                         Visibility="{Binding HasCart, Converter={StaticResource InvBoolToVis}}" />
+
+              <ItemsControl ItemsSource="{Binding CartLines}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Background="#1AFFFFFF" BorderBrush="#33FF6A00" BorderThickness="1"
+                            CornerRadius="10" Padding="8,6" Margin="0,0,0,6">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                          <Button Content="−" Style="{StaticResource QtyStepButton}"
+                                  Command="{Binding DataContext.DecrementCartLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}" />
+                          <TextBlock Text="{Binding Qtd}" Width="26" TextAlignment="Center" FontWeight="Bold"
+                                     Foreground="White" VerticalAlignment="Center" />
+                          <Button Content="+" Style="{StaticResource QtyStepButton}"
+                                  Command="{Binding DataContext.IncrementCartLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Nome}" FontWeight="SemiBold" Foreground="White"
+                                     TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Note}" FontSize="11" Foreground="#FFFFB300"
+                                     TextTrimming="CharacterEllipsis"
+                                     Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{Binding LineTotalText}" FontWeight="Bold"
+                                   Foreground="{StaticResource AccentAmberBrush}" VerticalAlignment="Center"
+                                   Margin="0,0,6,0" />
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                          <Button Content="✎" Style="{StaticResource QtyStepButton}" ToolTip="Observação"
+                                  Command="{Binding DataContext.EditCartNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}" />
+                          <Button Content="✕" Style="{StaticResource QtyStepButton}" ToolTip="Remover item"
+                                  Command="{Binding DataContext.RemoveCartLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <WrapPanel Margin="0,2,0,0" Visibility="{Binding HasCart, Converter={StaticResource BoolToVis}}">
+                <Button Content="Enviar para a cozinha" Style="{StaticResource PrimaryButton}"
+                        Command="{Binding SendCartCommand}" Height="36" MinWidth="170" Margin="0,0,6,0" />
+                <Button Content="Limpar" Style="{StaticResource GhostButton}"
+                        Command="{Binding ClearCartCommand}" Height="36" MinWidth="70" />
+              </WrapPanel>
+
+              <DockPanel Margin="0,18,0,6">
+                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ShowSentItems}"
+                          VerticalAlignment="Center" ToolTip="Mostrar/ocultar itens enviados" />
+                <TextBlock Text="Itens já enviados para a cozinha" FontWeight="SemiBold" Foreground="#FFFFB300" />
+              </DockPanel>
+
+              <ItemsControl ItemsSource="{Binding SentGroups}"
+                            Visibility="{Binding ShowSentItems, Converter={StaticResource BoolToVis}}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Margin="0,0,0,10">
+                      <TextBlock Text="{Binding Header}" FontSize="11" Foreground="#99A8B0" Margin="0,0,0,4" />
+                      <ItemsControl ItemsSource="{Binding Lines}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Border BorderBrush="#18FFFFFF" BorderThickness="0,0,0,1" Padding="0,6">
+                              <Grid>
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="26" />
+                                  <ColumnDefinition Width="*" />
+                                  <ColumnDefinition Width="Auto" />
+                                  <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding Quantidade}" Foreground="#99A8B0"
+                                           VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding Nome}" Foreground="White" TextWrapping="Wrap" />
+                                  <TextBlock Text="{Binding Note, StringFormat=+ {0}}" FontSize="11"
+                                             Foreground="#FFFFB300" TextWrapping="Wrap"
+                                             Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding LineTotal, Converter={StaticResource Currency}}"
+                                           Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center"
+                                           Margin="8,0" />
+                                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                  <Button Content="🖨" Style="{StaticResource QtyStepButton}" ToolTip="Reimprimir na cozinha"
+                                          Command="{Binding DataContext.PrintSentLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                          CommandParameter="{Binding}" />
+                                  <Button Content="✎" Style="{StaticResource QtyStepButton}" ToolTip="Editar observação"
+                                          IsEnabled="{Binding CanEdit}"
+                                          Command="{Binding DataContext.EditSentLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                          CommandParameter="{Binding}" />
+                                  <Button Content="✕" Style="{StaticResource QtyStepButton}" ToolTip="Remover 1 unidade"
+                                          Command="{Binding DataContext.RemoveOrderLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                          CommandParameter="{Binding}" />
+                                </StackPanel>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Rodapé: Voltar, Fechar conta e mais ações -->
+          <Border Grid.Row="2" Padding="12" BorderBrush="#22FFFFFF" BorderThickness="0,1,0,0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Button Grid.Column="0" Content="Voltar" Style="{StaticResource GhostButton}"
+                      Command="{Binding BackToMapCommand}" Height="40" MinWidth="90" Margin="0,0,8,0" />
+              <Button Grid.Column="1" Content="Fechar conta" Style="{StaticResource PrimaryButton}"
+                      Command="{Binding CloseTableCommand}" Height="40"
+                      Visibility="{Binding CanCloseTable, Converter={StaticResource BoolToVis}}" />
+              <Button Grid.Column="2" Content="▾" Style="{StaticResource GhostButton}" Height="40" MinWidth="40"
+                      Margin="8,0,0,0" ToolTip="Mais ações" Click="More_OnClick">
+                <Button.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Pedir conta"
+                              Command="{Binding PlacementTarget.DataContext.RequestBillCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                              IsEnabled="{Binding PlacementTarget.DataContext.CanRequestBill, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                    <MenuItem Header="Cancelar venda"
+                              Command="{Binding PlacementTarget.DataContext.CancelTableCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                              IsEnabled="{Binding PlacementTarget.DataContext.CanCancelTable, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                  </ContextMenu>
+                </Button.ContextMenu>
+              </Button>
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- Direita: busca, categorias e produtos -->
+      <Border Grid.Column="1" CornerRadius="16" Padding="16"
+              BorderBrush="#33FF4500" BorderThickness="1" Background="#F00E0F14">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox Grid.Column="0" Style="{StaticResource CompactSearchBox}"
+                     Text="{Binding MenuSearch, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip="Pesquise produtos pelo código, descrição ou detalhes"
+                     VerticalAlignment="Center" Margin="0,0,12,0" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Content="−" Style="{StaticResource QtyStepButton}"
+                      Command="{Binding DecrementQtyCommand}" />
+              <TextBlock Text="{Binding Quantity}" Width="28" TextAlignment="Center"
+                         FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="4,0"
+                         Foreground="White" />
+              <Button Content="+" Style="{StaticResource QtyStepButton}"
+                      Command="{Binding IncrementQtyCommand}" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Categorias -->
+          <ListBox DockPanel.Dock="Top" Margin="0,0,0,10"
+                   ItemsSource="{Binding Categories}"
+                   SelectedItem="{Binding SelectedCategory}"
+                   Background="Transparent" BorderThickness="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="0,0,6,6" />
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                      <ContentPresenter />
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border CornerRadius="6" Padding="16,9" Cursor="Hand"
+                        BorderThickness="1" BorderBrush="#44FF6A00" Background="#1AFF4500">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                          <Setter Property="Background" Value="#FFFF4500" />
+                          <Setter Property="BorderBrush" Value="#FFFFB300" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <TextBlock Text="{Binding}" FontSize="12" FontWeight="Bold" Foreground="White" />
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <!-- Produtos -->
+          <ScrollViewer Style="{StaticResource DarkScrollViewer}">
             <ItemsControl ItemsSource="{Binding FilteredMenu}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
-                  <UniformGrid Columns="2" />
+                  <WrapPanel />
                 </ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border Background="#FF141218" BorderBrush="#33FF4500" BorderThickness="1"
+                  <Border Width="156" Background="#FF141218" BorderBrush="#33FF4500" BorderThickness="1"
                           CornerRadius="14" Margin="4" Cursor="Hand" Padding="0" ClipToBounds="True">
                     <Border.InputBindings>
                       <MouseBinding MouseAction="LeftClick"
@@ -441,21 +540,543 @@
             </ItemsControl>
           </ScrollViewer>
         </DockPanel>
+      </Border>
+    </Grid>
 
-        <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,16"
-                Background="#F0121218" BorderBrush="#FFFF4500" BorderThickness="1"
-                CornerRadius="12" Padding="16,10"
-                Visibility="{Binding ToastVisible, Converter={StaticResource BoolToVis}}">
-          <Border.Effect>
-            <DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.45" Color="#FFFF4500" />
-          </Border.Effect>
-          <TextBlock Text="{Binding ToastMessage}" FontWeight="SemiBold" Foreground="White" />
+    <!-- ===================== FECHAR CONTA ===================== -->
+    <Grid Visibility="{Binding IsCheckoutOpen, Converter={StaticResource BoolToVis}}">
+
+      <!-- Em andamento: itens, cobrança atual e formas de pagamento -->
+      <Grid Visibility="{Binding IsAccountPaid, Converter={StaticResource InvBoolToVis}}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="400" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="270" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Esquerda: itens da conta -->
+        <Border Grid.Column="0" Margin="0,0,10,0" CornerRadius="16" Padding="0"
+                BorderBrush="#33FF4500" BorderThickness="1" Background="#F00E0F14" ClipToBounds="True">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="16,14,16,8">
+              <StackPanel>
+                <TextBlock FontSize="18" FontWeight="Bold" Foreground="White">
+                  <Run Text="Ident: " /><Run Text="{Binding TableIdent, Mode=OneWay}" />
+                </TextBlock>
+                <TextBlock Text="{Binding SelectedTable.TableNumber, StringFormat=Mesa: {0}}"
+                           FontSize="14" Foreground="White" Margin="0,4,0,0" />
+                <TextBlock Text="{Binding ElapsedText, StringFormat=Tempo: {0}}" FontSize="12" Foreground="#99A8B0" />
+                <TextBlock Text="{Binding GuestCount, StringFormat=Qtd de pessoas: {0}}" FontSize="12" Foreground="#99A8B0" />
+              </StackPanel>
+              <StackPanel HorizontalAlignment="Right">
+                <TextBlock Text="{Binding CheckoutTotalText}" FontSize="24" FontWeight="Bold"
+                           Foreground="{StaticResource AccentAmberBrush}" HorizontalAlignment="Right" />
+                <TextBlock Text="{Binding CheckoutItemsText, StringFormat=Itens: {0}}" FontSize="11"
+                           Foreground="#99A8B0" HorizontalAlignment="Right" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                  <TextBlock Text="{Binding CheckoutServiceLabel}" FontSize="11" Foreground="#99A8B0" />
+                  <TextBlock Text=": " FontSize="11" Foreground="#99A8B0" />
+                  <TextBlock Text="{Binding CheckoutServiceText}" FontSize="11" Foreground="#99A8B0" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1" Margin="16,0,16,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Button Grid.Column="0" Content="{Binding PayAllLabel}" Style="{StaticResource PrimaryButton}"
+                      Command="{Binding PayAllCommand}" Height="40" Margin="0,0,4,0"
+                      Visibility="{Binding HasCheckoutItems, Converter={StaticResource BoolToVis}}" />
+              <Button Grid.Column="1" Content="DIVIDIR TUDO" Style="{StaticResource GhostButton}"
+                      Command="{Binding DivideAllCommand}" Height="40" Margin="4,0,0,0"
+                      Visibility="{Binding HasCheckoutItems, Converter={StaticResource BoolToVis}}" />
+            </Grid>
+
+            <ScrollViewer Grid.Row="2" Style="{StaticResource DarkScrollViewer}" Padding="16,0">
+              <StackPanel>
+                <Grid Margin="0,4,0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="46" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="Qtd." FontSize="11" FontWeight="SemiBold" Foreground="#99A8B0" />
+                  <TextBlock Grid.Column="1" Text="Item" FontSize="11" FontWeight="SemiBold" Foreground="#99A8B0" />
+                  <TextBlock Grid.Column="2" Text="Valor" FontSize="11" FontWeight="SemiBold" Foreground="#99A8B0" />
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding CheckoutItems}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderBrush="#18FFFFFF" BorderThickness="0,0,0,1" Padding="0,8">
+                        <StackPanel>
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="46" />
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{Binding QtyText}" Foreground="#99A8B0" />
+                            <TextBlock Grid.Column="1" Text="{Binding Nome}" Foreground="White" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="2" Text="{Binding AvailableText}" FontWeight="Bold" Foreground="White" />
+                          </Grid>
+                          <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Content="DIVIDIR" Style="{StaticResource GhostButton}" Height="28"
+                                    FontSize="10" Margin="0,0,3,0"
+                                    Command="{Binding DataContext.DivideItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" />
+                            <Button Grid.Column="1" Content="ADICIONAR 1" Style="{StaticResource GhostButton}" Height="28"
+                                    FontSize="10" Margin="3,0"
+                                    Command="{Binding DataContext.AddOneToChargeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" />
+                            <Button Grid.Column="2" Content="ADICIONAR TODOS" Style="{StaticResource PrimaryButton}" Height="28"
+                                    FontSize="10" Margin="3,0,0,0"
+                                    Command="{Binding DataContext.AddAllToChargeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" />
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+
+            <Grid Grid.Row="3" Margin="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Button Grid.Column="0" Content="VOLTAR" Style="{StaticResource GhostButton}" Height="40" MinWidth="90"
+                      Margin="0,0,8,0" Command="{Binding CheckoutBackCommand}" />
+              <Button Grid.Column="1" Content="{Binding PaymentsButtonText}" Style="{StaticResource GhostButton}"
+                      Height="40" Command="{Binding TogglePaymentsModalCommand}" />
+            </Grid>
+          </Grid>
+        </Border>
+
+        <!-- Centro: ajustes e cobrança atual -->
+        <Border Grid.Column="1" Margin="0,0,10,0" CornerRadius="16" Padding="16"
+                BorderBrush="#33FF4500" BorderThickness="1" Background="#F00E0F14">
+          <DockPanel>
+            <Grid DockPanel.Dock="Top">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Button Grid.Column="0" Content="DESCONTO" Style="{StaticResource GhostButton}" Height="36"
+                      Margin="0,0,4,0" Command="{Binding SetDiscountCommand}" />
+              <Button Grid.Column="1" Content="ACRÉSCIMO" Style="{StaticResource GhostButton}" Height="36"
+                      Margin="4,0" Command="{Binding SetSurchargeCommand}" />
+              <Button Grid.Column="2" Content="T. SERVIÇO" Style="{StaticResource GhostButton}" Height="36"
+                      Margin="4,0,0,0" Command="{Binding SetServiceCommand}" />
+            </Grid>
+
+            <TextBlock DockPanel.Dock="Top" Text="{Binding ErrorMessage}"
+                       Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                       Visibility="{Binding ErrorMessage, Converter={StaticResource NullToVis}}" />
+
+            <!-- Resumo da conta -->
+            <Border DockPanel.Dock="Bottom" Margin="0,12,0,0" Padding="14" CornerRadius="12"
+                    Background="#1AFFFFFF" BorderBrush="#22FF6A00" BorderThickness="1">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Text="Itens" Foreground="#99A8B0" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CheckoutItemsText}" Foreground="White" />
+                <TextBlock Grid.Row="1" Text="{Binding CheckoutServiceLabel}" Foreground="#99A8B0" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CheckoutServiceText}" Foreground="White" />
+                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding CheckoutExtrasText}" FontSize="11"
+                           Foreground="#FFFFB300" Margin="0,2,0,0"
+                           Visibility="{Binding HasCheckoutExtras, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Grid.Row="3" Text="Total" FontWeight="Bold" Foreground="White" Margin="0,8,0,0" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CheckoutTotalText}" FontWeight="Bold"
+                           Foreground="White" Margin="0,8,0,0" />
+                <TextBlock Grid.Row="4" Text="Pago / Saldo" Foreground="#99A8B0" Margin="0,4,0,0" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Foreground="{StaticResource AccentAmberBrush}"
+                           FontWeight="Bold" Margin="0,4,0,0">
+                  <Run Text="{Binding CheckoutPaidText, Mode=OneWay}" /><Run Text="  /  " /><Run Text="{Binding CheckoutBalanceText, Mode=OneWay}" />
+                </TextBlock>
+              </Grid>
+            </Border>
+
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Text="{Binding ChargeTotalText}" FontSize="22" FontWeight="Bold"
+                         Foreground="White" HorizontalAlignment="Right" Margin="0,10,0,8" />
+              <TextBlock Text="Nenhum item adicionado" FontSize="15" Foreground="#99A8B0"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Visibility="{Binding HasCharge, Converter={StaticResource InvBoolToVis}}" />
+              <ScrollViewer Style="{StaticResource DarkScrollViewer}"
+                            Visibility="{Binding HasCharge, Converter={StaticResource BoolToVis}}">
+                <ItemsControl ItemsSource="{Binding ChargeRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Background="#1AFFFFFF" CornerRadius="10" Padding="10,8" Margin="0,0,0,6">
+                        <DockPanel>
+                          <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource QtyStepButton}"
+                                  Margin="8,0,0,0" ToolTip="Tirar da cobrança"
+                                  Command="{Binding DataContext.RemoveChargeRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}" />
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding AmountText}" FontWeight="Bold"
+                                     Foreground="{StaticResource AccentAmberBrush}" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Name}" Foreground="White" VerticalAlignment="Center"
+                                     TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </DockPanel>
+        </Border>
+
+        <!-- Direita: forma de pagamento e valor -->
+        <Border Grid.Column="2" CornerRadius="16" Padding="14"
+                BorderBrush="#33FF4500" BorderThickness="1" Background="#F00E0F14">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Bottom">
+              <TextBlock Text="Valor a pagar" FontSize="11" Foreground="#99A8B0" Margin="0,10,0,4" />
+              <TextBox Text="{Binding PayAmountText, UpdateSourceTrigger=PropertyChanged}"
+                       FontSize="20" FontWeight="SemiBold" Height="44" VerticalContentAlignment="Center"
+                       HorizontalContentAlignment="Left" />
+              <Button Content="ADICIONAR" Style="{StaticResource PrimaryButton}" Height="48" Margin="0,10,0,0"
+                      Command="{Binding AddPaymentCommand}" />
+            </StackPanel>
+
+            <ScrollViewer Style="{StaticResource DarkScrollViewer}">
+              <StackPanel>
+                <ItemsControl ItemsSource="{Binding VisibleMethods}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button Style="{StaticResource GhostButton}" Height="38" Margin="0,0,0,6"
+                              Command="{Binding DataContext.SelectPayMethodCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                              CommandParameter="{Binding}">
+                        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                              <Setter Property="Foreground" Value="White" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                  <Setter Property="Foreground" Value="#FFFFB300" />
+                                  <Setter Property="TextDecorations" Value="Underline" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="EXIBIR MAIS / MENOS" Style="{StaticResource GhostButton}" Height="32" FontSize="11"
+                        Command="{Binding ToggleMoreMethodsCommand}" />
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+
+        <!-- Pagamentos realizados (modal) -->
+        <Border Grid.ColumnSpan="3" Background="#B007080C" CornerRadius="16" Panel.ZIndex="5"
+                Visibility="{Binding ShowPaymentsModal, Converter={StaticResource BoolToVis}}">
+          <Border Width="520" MaxHeight="460" VerticalAlignment="Center" HorizontalAlignment="Center"
+                  CornerRadius="14" Padding="20" Background="#FF14151C"
+                  BorderBrush="#66FF4500" BorderThickness="1">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Text="Pagamentos parciais" FontSize="16" FontWeight="Bold"
+                         Foreground="White" HorizontalAlignment="Center" Margin="0,0,0,12" />
+              <Button DockPanel.Dock="Bottom" Content="VOLTAR" Style="{StaticResource GhostButton}" Height="38"
+                      HorizontalAlignment="Left" MinWidth="90" Margin="0,12,0,0"
+                      Command="{Binding TogglePaymentsModalCommand}" />
+              <ScrollViewer Style="{StaticResource DarkScrollViewer}">
+                <ItemsControl ItemsSource="{Binding CheckoutPayments}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderBrush="#18FFFFFF" BorderThickness="0,0,0,1" Padding="0,8">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Grid.Column="0" Text="{Binding Title}" Foreground="#99A8B0" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding MethodName}" Foreground="White" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontWeight="Bold" Foreground="White"
+                                     VerticalAlignment="Center" Margin="8,0" />
+                          <Button Grid.Column="3" Content="✕" Style="{StaticResource QtyStepButton}" ToolTip="Remover pagamento"
+                                  Command="{Binding DataContext.RemovePaymentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </Border>
+
+        <!-- Dividir (modal): Quantidade ou Valor -->
+        <Border Grid.ColumnSpan="3" Background="#B007080C" CornerRadius="16" Panel.ZIndex="6"
+                Visibility="{Binding ShowSplitModal, Converter={StaticResource BoolToVis}}">
+          <Border Width="560" VerticalAlignment="Center" HorizontalAlignment="Center"
+                  CornerRadius="14" Padding="24,20" Background="#FF14151C"
+                  BorderBrush="#66FF4500" BorderThickness="1">
+            <StackPanel>
+              <TextBlock Text="{Binding SplitTitle}" FontSize="16" FontWeight="Bold" Foreground="White"
+                         HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,0,14" />
+
+              <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                  <TextBlock Text="Valor total" FontSize="11" Foreground="#99A8B0" HorizontalAlignment="Center" />
+                  <TextBlock Text="{Binding SplitTotalText}" FontSize="18" FontWeight="Bold" Foreground="White" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                  <TextBlock Text="Valor pago" FontSize="11" Foreground="#99A8B0" HorizontalAlignment="Center" />
+                  <TextBlock Text="{Binding SplitPaidText}" FontSize="18" FontWeight="Bold" Foreground="White" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" HorizontalAlignment="Center">
+                  <TextBlock Text="Saldo" FontSize="11" Foreground="#99A8B0" HorizontalAlignment="Center" />
+                  <TextBlock Text="{Binding SplitBalanceText}" FontSize="18" FontWeight="Bold"
+                             Foreground="{StaticResource AccentAmberBrush}" />
+                </StackPanel>
+              </Grid>
+
+              <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Margin="0,0,4,0" BorderThickness="0,0,0,3">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Setter Property="BorderBrush" Value="Transparent" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding SplitIsQuantity}" Value="True">
+                          <Setter Property="BorderBrush" Value="#FFFFB300" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <Button Content="QUANTIDADE" Style="{StaticResource GhostButton}" Height="42"
+                          Command="{Binding SelectSplitQuantityCommand}" />
+                </Border>
+                <Border Grid.Column="1" Margin="4,0,0,0" BorderThickness="0,0,0,3">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Setter Property="BorderBrush" Value="Transparent" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding SplitIsQuantity}" Value="False">
+                          <Setter Property="BorderBrush" Value="#FFFFB300" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <Button Content="VALOR" Style="{StaticResource GhostButton}" Height="42"
+                          Command="{Binding SelectSplitValueCommand}" />
+                </Border>
+              </Grid>
+
+              <!-- Quantidade: dividir por N pessoas -->
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                          Visibility="{Binding SplitIsQuantity, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="Dividir" Foreground="#99A8B0" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <Button Content="−" Style="{StaticResource QtyStepButton}"
+                        Command="{Binding DecrementSplitPartsCommand}" />
+                <TextBox Text="{Binding SplitPartsText, UpdateSourceTrigger=PropertyChanged}" Width="70" Height="34"
+                         FontSize="16" FontWeight="Bold" HorizontalContentAlignment="Center"
+                         VerticalContentAlignment="Center" Margin="4,0" MaxLength="2" />
+                <Button Content="+" Style="{StaticResource QtyStepButton}"
+                        Command="{Binding IncrementSplitPartsCommand}" />
+                <TextBlock Text="pessoas" Foreground="#99A8B0" VerticalAlignment="Center" Margin="10,0,0,0" />
+              </StackPanel>
+
+              <!-- Valor: quanto esta pessoa vai pagar -->
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                          Visibility="{Binding SplitIsQuantity, Converter={StaticResource InvBoolToVis}}">
+                <TextBlock Text="Valor (R$ ou %)" Foreground="#99A8B0" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBox Text="{Binding SplitValueText, UpdateSourceTrigger=PropertyChanged}" Width="140" Height="34"
+                         FontSize="16" FontWeight="Bold" HorizontalContentAlignment="Center"
+                         VerticalContentAlignment="Center" />
+              </StackPanel>
+
+              <StackPanel HorizontalAlignment="Center" Margin="0,16,0,0">
+                <TextBlock Text="Valor a pagar" FontSize="11" Foreground="#99A8B0" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding SplitResultText}" FontSize="26" FontWeight="Bold" Foreground="White"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding SplitHint}" FontSize="11" Foreground="{StaticResource AccentAmberBrush}"
+                           HorizontalAlignment="Center" Margin="0,4,0,0"
+                           Visibility="{Binding SplitHint, Converter={StaticResource NullToVis}}" />
+              </StackPanel>
+
+              <Grid Margin="0,20,0,0">
+                <Button Content="VOLTAR" Style="{StaticResource GhostButton}" Height="40" MinWidth="110"
+                        HorizontalAlignment="Left" Command="{Binding CancelSplitCommand}" />
+                <Button Content="CONFIRMAR" Style="{StaticResource PrimaryButton}" Height="40" MinWidth="130"
+                        HorizontalAlignment="Right" Command="{Binding ConfirmSplitCommand}"
+                        IsEnabled="{Binding SplitCanConfirm}" />
+              </Grid>
+            </StackPanel>
+          </Border>
         </Border>
       </Grid>
+
+      <!-- Conta paga: pronta para fechar a mesa -->
+      <Grid Visibility="{Binding IsAccountPaid, Converter={StaticResource BoolToVis}}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Margin="0,0,10,0" CornerRadius="16" Padding="0"
+                BorderBrush="#33FF4500" BorderThickness="1" Background="#F00E0F14" ClipToBounds="True">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" Margin="16,14,16,8">
+              <StackPanel>
+                <TextBlock FontSize="18" FontWeight="Bold" Foreground="White">
+                  <Run Text="Ident: " /><Run Text="{Binding TableIdent, Mode=OneWay}" />
+                </TextBlock>
+                <TextBlock Text="{Binding SelectedTable.TableNumber, StringFormat=Mesa: {0}}"
+                           FontSize="14" Foreground="White" Margin="0,4,0,0" />
+                <TextBlock Text="{Binding ElapsedText, StringFormat=Tempo: {0}}" FontSize="12" Foreground="#99A8B0" />
+              </StackPanel>
+              <TextBlock Text="{Binding CheckoutTotalText}" FontSize="24" FontWeight="Bold"
+                         Foreground="{StaticResource AccentAmberBrush}" HorizontalAlignment="Right" />
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" Style="{StaticResource DarkScrollViewer}" Padding="16,0">
+              <StackPanel>
+                <TextBlock Text="Conta paga!" FontSize="28" FontWeight="Bold" Foreground="#FF4CAF50"
+                           HorizontalAlignment="Center" Margin="0,14,0,16" />
+                <ItemsControl ItemsSource="{Binding OrderLines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderBrush="#18FFFFFF" BorderThickness="0,0,0,1" Padding="0,8">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Grid.Column="0" Text="{Binding Quantidade}" Foreground="#99A8B0" />
+                          <TextBlock Grid.Column="1" Text="{Binding Nome}" Foreground="White" TextWrapping="Wrap" />
+                          <TextBlock Grid.Column="2" Text="{Binding LineTotal, Converter={StaticResource Currency}}"
+                                     FontWeight="Bold" Foreground="White" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+
+            <Grid Grid.Row="2" Margin="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Button Grid.Column="0" Content="VOLTAR" Style="{StaticResource GhostButton}" Height="40" MinWidth="90"
+                      Margin="0,0,8,0" Command="{Binding CheckoutBackCommand}" />
+              <Button Grid.Column="1" Content="FECHAR MESA" Style="{StaticResource PrimaryButton}" Height="40"
+                      Command="{Binding FinalizeTableCommand}" />
+              <Button Grid.Column="2" Content="🖨" Style="{StaticResource GhostButton}" Height="40" MinWidth="44"
+                      Margin="8,0,0,0" ToolTip="Imprimir conta" Command="{Binding PrintCheckoutCommand}" />
+            </Grid>
+          </Grid>
+        </Border>
+
+        <Border Grid.Column="1" CornerRadius="16" Padding="16"
+                BorderBrush="#33FF4500" BorderThickness="1" Background="#F00E0F14">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Pagamentos" FontSize="16" FontWeight="Bold" Foreground="White"
+                       HorizontalAlignment="Center" Margin="0,0,0,12" />
+            <TextBlock DockPanel.Dock="Top" Text="{Binding ErrorMessage}"
+                       Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                       Visibility="{Binding ErrorMessage, Converter={StaticResource NullToVis}}" />
+            <Grid DockPanel.Dock="Bottom" Margin="0,12,0,0">
+              <TextBlock Text="Total" FontWeight="Bold" Foreground="White" />
+              <TextBlock Text="{Binding CheckoutPaidText}" FontWeight="Bold" Foreground="White"
+                         HorizontalAlignment="Right" />
+            </Grid>
+            <ScrollViewer Style="{StaticResource DarkScrollViewer}">
+              <ItemsControl ItemsSource="{Binding CheckoutPayments}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderBrush="#18FFFFFF" BorderThickness="0,0,0,1" Padding="0,10">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="110" />
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{Binding Title}" Foreground="#99A8B0" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding MethodName}" Foreground="White" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontWeight="Bold" Foreground="White"
+                                   VerticalAlignment="Center" Margin="8,0" />
+                        <Button Grid.Column="3" Content="✕" Style="{StaticResource QtyStepButton}" ToolTip="Remover pagamento"
+                                Command="{Binding DataContext.RemovePaymentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- Aviso rápido -->
+    <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,16"
+            Background="#F0121218" BorderBrush="#FFFF4500" BorderThickness="1"
+            CornerRadius="12" Padding="16,10" Panel.ZIndex="10"
+            Visibility="{Binding ToastVisible, Converter={StaticResource BoolToVis}}">
+      <Border.Effect>
+        <DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.45" Color="#FFFF4500" />
+      </Border.Effect>
+      <TextBlock Text="{Binding ToastMessage}" FontWeight="SemiBold" Foreground="White" />
     </Border>
 
     <!-- Bloqueio: caixa fechado -->
-    <Border Grid.ColumnSpan="2" Background="#CC07080C" CornerRadius="16"
+    <Border Background="#CC07080C" CornerRadius="16"
             Visibility="{Binding IsCaixaBlocked, Converter={StaticResource BoolToVis}}"
             Panel.ZIndex="20">
       <Border.Effect>

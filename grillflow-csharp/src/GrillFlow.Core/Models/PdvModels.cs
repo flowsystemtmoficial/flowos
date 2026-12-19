@@ -40,6 +40,14 @@ public sealed class GrillTable
     [JsonPropertyName("organizationSlug")]
     public string? OrganizationSlug { get; set; }
 
+    /// <summary>Identificação da mesa (ex.: nome do grupo); vem de grill_tables.ident.</summary>
+    [JsonPropertyName("ident")]
+    public string? Ident { get; set; }
+
+    /// <summary>Quantidade de pessoas na mesa.</summary>
+    [JsonPropertyName("guestCount")]
+    public int GuestCount { get; set; }
+
     /// <summary>Preenchido no cliente a partir dos pedidos ativos.</summary>
     [JsonIgnore]
     public int ItemCount { get; set; }
@@ -66,11 +74,15 @@ public sealed class GrillTable
     [JsonIgnore]
     public string StatusLabel => StatusKey switch
     {
-        "ocupada" => "Ocupada",
-        "fechando" => "Pediu Conta",
-        "agrupada" => "Agrupada",
-        _ => "Livre",
+        "ocupada" => "Em consumo",
+        "fechando" => "Em pagamento",
+        "agrupada" => "Em consumo", // mesa fundida: não tem rótulo próprio
+        _ => "Disponível",
     };
+
+    /// <summary>Chave de exibição: só 3 estados visíveis (livre, ocupada, fechando); agrupada conta como ocupada.</summary>
+    [JsonIgnore]
+    public string DisplayStatusKey => StatusKey == "agrupada" ? "ocupada" : StatusKey;
 
     [JsonIgnore]
     public bool CanSelect => StatusKey != "agrupada";
@@ -267,6 +279,10 @@ public sealed class OrderLineItem
     [JsonPropertyName("observacao")]
     public string? Observacao { get; set; }
 
+    /// <summary>Variações e adicionais escolhidos (snapshot gravado no pedido).</summary>
+    [JsonPropertyName("opcoes")]
+    public List<ChosenOption>? Opcoes { get; set; }
+
     [JsonIgnore]
     public int EffectiveQty
     {
@@ -293,10 +309,14 @@ public sealed class MesaOrderLine
     public decimal LineTotal { get; init; }
     public string Status { get; init; } = "";
     public long SortKey { get; init; }
+    public string? Note { get; init; }
 
     public string Title => $"{Quantidade}× {Nome}";
     public string StatusLabel => string.IsNullOrWhiteSpace(Status) ? "" : Status;
     public bool CanRemove => !string.IsNullOrWhiteSpace(Nome);
+    public bool HasNote => !string.IsNullOrWhiteSpace(Note);
+    /// <summary>Só dá para editar a observação de itens com lineId (lançados pelo app novo).</summary>
+    public bool CanEdit => !string.IsNullOrWhiteSpace(LineId);
 }
 
 public sealed class MenuItem
@@ -340,6 +360,13 @@ public sealed class MenuItem
     [JsonPropertyName("estoqueAtual")]
     [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleNullableDecimalConverter))]
     public decimal? Estoque { get; set; }
+
+    /// <summary>Variações e adicionais do item (cadastro no cardápio). Vazio = só observação.</summary>
+    [JsonPropertyName("optionGroups")]
+    public List<OptionGroup> OptionGroups { get; set; } = [];
+
+    [JsonIgnore]
+    public bool HasOptions => OptionGroups.Count > 0;
 }
 
 public sealed class MenuCategory

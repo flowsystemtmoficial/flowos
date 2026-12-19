@@ -46,6 +46,73 @@
       </Setter>
     </Style>
 
+    <!-- Formas de pagamento: grade de botões azuis (estilo Saipos) -->
+    <Style x:Key="PayListBoxItem" TargetType="ListBoxItem">
+      <Setter Property="Margin" Value="0,0,8,8" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Chrome" CornerRadius="8" MinHeight="44" Background="#FF2196F3"
+                    BorderThickness="2" BorderBrush="Transparent">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="#FF42A5F5" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="#FFFFB300" />
+                <Setter TargetName="Chrome" Property="Background" Value="#FF1565C0" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="PayListBox" TargetType="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+      <Setter Property="ItemContainerStyle" Value="{StaticResource PayListBoxItem}" />
+      <Setter Property="ItemsPanel">
+        <Setter.Value>
+          <ItemsPanelTemplate>
+            <UniformGrid Columns="2" />
+          </ItemsPanelTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Botão de ícone do cabeçalho do pedido (histórico / canais) -->
+    <Style x:Key="OrderIconButton" TargetType="Button">
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Margin" Value="4,0,0,0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="#FFFFB300" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Chrome" CornerRadius="9" Background="#1AFFFFFF" BorderThickness="1" BorderBrush="Transparent">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="#88FF6A00" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="FieldLabel" TargetType="TextBlock">
       <Setter Property="Foreground" Value="#FF9AA0A6" />
       <Setter Property="Margin" Value="0,0,0,4" />
@@ -75,6 +142,26 @@
               <Border DockPanel.Dock="Right" CornerRadius="6" Padding="8,3" Background="#33FF6A00" VerticalAlignment="Center">
                 <TextBlock Text="{Binding KindLabel}" FontSize="11" FontWeight="SemiBold" Foreground="#FFFFB300" />
               </Border>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,8,0" VerticalAlignment="Center">
+                <!-- Histórico do cliente (bullet com a quantidade) -->
+                <Grid Visibility="{Binding CanShowHistory, Converter={StaticResource BoolToVis}}">
+                  <Button Style="{StaticResource OrderIconButton}" ToolTip="Últimos pedidos do cliente"
+                          Command="{Binding ToggleHistoryCommand}">
+                    <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" />
+                  </Button>
+                  <Border Width="18" Height="18" CornerRadius="9" Background="#FFE53935" HorizontalAlignment="Right"
+                          VerticalAlignment="Top" Margin="0,-4,-2,0" IsHitTestVisible="False"
+                          Visibility="{Binding HasHistory, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding HistoryBadgeText}" FontSize="9" FontWeight="Bold" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                </Grid>
+                <!-- Canais de venda -->
+                <Button Style="{StaticResource OrderIconButton}" ToolTip="Canais de venda"
+                        Command="{Binding ToggleChannelsCommand}">
+                  <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" />
+                </Button>
+              </StackPanel>
               <StackPanel>
                 <TextBlock Text="{Binding CustomerName}" FontSize="18" FontWeight="Bold" TextTrimming="CharacterEllipsis"
                            Visibility="{Binding HasCustomer, Converter={StaticResource BoolToVis}}" />
@@ -140,6 +227,8 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                           <TextBlock Text="{Binding Nome}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding OptionsText}" FontSize="11" Foreground="#FFFF9800" TextWrapping="Wrap"
+                                     Visibility="{Binding HasOptions, Converter={StaticResource BoolToVis}}" />
                           <TextBlock Text="{Binding Note}" FontSize="11" Foreground="#FFFFB300" TextWrapping="Wrap"
                                      Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
                           <TextBlock Text="{Binding PriceText}" FontSize="11" Foreground="#FF9AA0A6" />
@@ -178,7 +267,7 @@
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <Button DockPanel.Dock="Left" Style="{StaticResource BlueButton}" Width="34" Height="34"
                     Command="{Binding ToggleHistoryCommand}" ToolTip="Fechar histórico">
-              <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White" />
+              <TextBlock Text="←" FontSize="17" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Button>
             <TextBlock Text="Últimos pedidos do cliente" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"
                        HorizontalAlignment="Center" />
@@ -225,30 +314,101 @@
                         </StackPanel>
                         <TextBlock Grid.Column="1" Text="{Binding TotalText}" FontWeight="SemiBold" VerticalAlignment="Center"
                                    Margin="0,0,10,0" />
-                        <Button Grid.Column="2" Style="{StaticResource QtyStepButton}" ToolTip="Ver itens"
-                                Command="{Binding DataContext.ToggleHistoryEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        <Button Grid.Column="2" Style="{StaticResource QtyStepButton}" ToolTip="Ver itens do pedido"
+                                Command="{Binding DataContext.OpenHistoryEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding}">
                           <TextBlock Text="&#xE8A7;" FontFamily="Segoe MDL2 Assets" FontSize="13" />
                         </Button>
                       </Grid>
-                      <StackPanel Margin="0,8,0,2" Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVis}}">
-                        <ItemsControl ItemsSource="{Binding Lines}">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                              <TextBlock Text="{Binding}" Foreground="#FFD0D4DA" FontSize="12" TextWrapping="Wrap" Margin="0,1" />
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <Button Content="ADICIONAR AO PEDIDO" Style="{StaticResource BlueButton}" Height="34" Margin="0,8,0,0"
-                                Command="{Binding DataContext.RepeatOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                CommandParameter="{Binding}" />
-                      </StackPanel>
                     </StackPanel>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <!-- Canais de venda (sobrepõe a coluna do pedido, como o histórico) -->
+      <Border Grid.Column="0" Panel.ZIndex="10" Background="#FF14151C" BorderBrush="#33FFFFFF" BorderThickness="1"
+              CornerRadius="12" Padding="14"
+              Visibility="{Binding IsChannelsOpen, Converter={StaticResource BoolToVis}}">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Button DockPanel.Dock="Left" Style="{StaticResource BlueButton}" Width="34" Height="34"
+                    Command="{Binding ToggleChannelsCommand}" ToolTip="Fechar">
+              <TextBlock Text="←" FontSize="17" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Button>
+            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Height="34" Padding="10,0"
+                    FontSize="11" Content="GERENCIAR" Command="{Binding ToggleManageChannelsCommand}" />
+            <TextBlock Text="Canais de venda" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"
+                       HorizontalAlignment="Center" />
+          </DockPanel>
+
+          <!-- Rodapé: nº do pedido e SALVAR -->
+          <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <TextBlock Text="{Binding ChannelsMessage}" Foreground="#FFFFB300" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,8"
+                       Visibility="{Binding ChannelsMessage, Converter={StaticResource NullToVis}}" />
+            <TextBlock Text="Nº do pedido (no canal)" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding ExternalNumber, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" Margin="0,0,0,10" />
+            <Button Content="+ NOVO CANAL" Style="{StaticResource GhostButton}" Height="34" Margin="0,0,0,8"
+                    Command="{Binding AddChannelCommand}"
+                    Visibility="{Binding IsManagingChannels, Converter={StaticResource BoolToVis}}" />
+            <Button Content="SALVAR" Style="{StaticResource BlueButton}" Height="40" Command="{Binding SaveChannelsCommand}" />
+          </StackPanel>
+
+          <ListBox ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel, Mode=TwoWay}"
+                   Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem">
+                <Setter Property="Margin" Value="0,0,0,6" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Foreground" Value="#FFF5F5F5" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                      <Border x:Name="Chrome" CornerRadius="8" Padding="12,10" Background="#FF1A1B22"
+                              BorderThickness="1.5" BorderBrush="#33FFFFFF">
+                        <ContentPresenter />
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="Chrome" Property="BorderBrush" Value="#88FF6A00" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                          <Setter TargetName="Chrome" Property="Background" Value="#332196F3" />
+                          <Setter TargetName="Chrome" Property="BorderBrush" Value="#FFFFB300" />
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                              Visibility="{Binding DataContext.IsManagingChannels, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
+                    <Button Style="{StaticResource QtyStepButton}" ToolTip="Renomear"
+                            Command="{Binding DataContext.RenameChannelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}">
+                      <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="12" />
+                    </Button>
+                    <Button Style="{StaticResource QtyStepButton}" ToolTip="Remover" Foreground="#FFFF8A80"
+                            Command="{Binding DataContext.RemoveChannelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}">
+                      <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="12" />
+                    </Button>
+                  </StackPanel>
+                  <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" Foreground="#FF2196F3" FontSize="16"
+                             VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left" />
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
         </DockPanel>
       </Border>
 
@@ -302,7 +462,7 @@
                                 CommandParameter="{Binding}">
                           <TextBlock Text="&#xE7BF;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White" />
                         </Button>
-                        <Button Style="{StaticResource BlueButton}" Height="30" Margin="3,0,0,0" ToolTip="Adicionar com observação"
+                        <Button Style="{StaticResource BlueButton}" Height="30" Margin="3,0,0,0" ToolTip="Variações, adicionais e observação"
                                 Command="{Binding DataContext.AddItemWithNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding}">
                           <TextBlock Text="&#xE8FD;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White" />
@@ -318,104 +478,352 @@
       </DockPanel>
     </Grid>
 
-    <!-- ───── Etapa 2: pagamento e entrega ───── -->
-    <Border Visibility="{Binding IsStepPayment, Converter={StaticResource BoolToVis}}"
-            HorizontalAlignment="Center" Width="760" MaxWidth="900" Margin="0,4"
-            Background="#CC14151C" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="12" Padding="22">
-      <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="Pagamento e entrega" FontSize="20" FontWeight="Bold" Margin="0,0,0,14" />
+    <!-- ───── Etapa 2: pagamento e entrega (layout estilo Saipos) ───── -->
+    <Grid Visibility="{Binding IsStepPayment, Converter={StaticResource BoolToVis}}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="390" MinWidth="320" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
 
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+      <!-- Resumo do pedido -->
+      <Border Background="#CC14151C" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="12" Padding="14">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top">
+            <DockPanel Margin="0,0,0,10">
+              <Border DockPanel.Dock="Right" CornerRadius="6" Padding="8,3" Background="#33FF6A00" VerticalAlignment="Center">
+                <TextBlock Text="{Binding KindLabel}" FontSize="11" FontWeight="SemiBold" Foreground="#FFFFB300" />
+              </Border>
+              <StackPanel>
+                <TextBlock Text="{Binding CustomerName}" FontSize="18" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                           Visibility="{Binding HasCustomer, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Text="{Binding CustomerPhone}" Foreground="#FF9AA0A6" FontSize="12"
+                           Visibility="{Binding CustomerPhone, Converter={StaticResource NullToVis}}" />
+                <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="Bold"
+                           Visibility="{Binding HasCustomer, Converter={StaticResource InvBoolToVis}}" />
+              </StackPanel>
+            </DockPanel>
+            <TextBlock Text="Observação interna" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True"
+                     MinHeight="52" MaxHeight="90" Margin="0,0,0,10" Background="#FFFFCC80" Foreground="#FF3E2F00"
+                     BorderBrush="#FFFFB300" CaretBrush="#FF3E2F00" Padding="8,6" />
+            <Grid Margin="4,0,4,4">
+              <TextBlock Text="QTD" Foreground="#FF9AA0A6" FontSize="11" FontWeight="Bold" />
+              <TextBlock Text="ITEM" Foreground="#FF9AA0A6" FontSize="11" FontWeight="Bold" Margin="40,0,0,0" />
+              <TextBlock Text="VALOR" Foreground="#FF9AA0A6" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" />
+            </Grid>
+          </StackPanel>
+
+          <Button DockPanel.Dock="Bottom" Content="VOLTAR" Style="{StaticResource GhostButton}" Height="44" Margin="0,10,0,0"
+                  Command="{Binding BackCommand}" />
+
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Lines}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Padding="4,8" BorderBrush="#22FFFFFF" BorderThickness="0,0,0,1">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="36" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding Qtd}" VerticalAlignment="Top" />
+                      <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding Nome}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Note}" FontSize="11" Foreground="#FFFFB300" TextWrapping="Wrap"
+                                   Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Text="{Binding LineTotalText}" TextAlignment="Right" Margin="8,0,0,0" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <!-- Pagamento, entrega e formas de pagamento -->
+      <DockPanel Grid.Column="2">
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
           <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}"
                      Visibility="{Binding ErrorMessage, Converter={StaticResource NullToVis}}" />
-          <DockPanel>
-            <StackPanel DockPanel.Dock="Left">
-              <TextBlock Foreground="#FF9AA0A6" FontSize="12">
-                <Run Text="Itens " /><Run Text="{Binding SubtotalText, Mode=OneWay}" />
-                <Run Text="   Entrega " /><Run Text="{Binding DeliveryFeeDisplay, Mode=OneWay}" />
-              </TextBlock>
-              <TextBlock Text="{Binding TotalText}" FontSize="26" FontWeight="Bold" Foreground="#FFFFB300" />
-            </StackPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-              <Button Content="VOLTAR" Style="{StaticResource GhostButton}" Width="120" Height="44" Margin="0,0,8,0"
-                      Command="{Binding BackCommand}" />
-              <Button Content="CRIAR PEDIDO" Style="{StaticResource PrimaryButton}" Width="190" Height="44"
-                      Command="{Binding ConfirmCommand}"
-                      IsEnabled="{Binding IsSubmitting, Converter={StaticResource InvBool}}" />
-            </StackPanel>
-          </DockPanel>
+          <Button Content="CRIAR PEDIDO" Style="{StaticResource PrimaryButton}" Height="48"
+                  Command="{Binding ConfirmCommand}"
+                  IsEnabled="{Binding IsSubmitting, Converter={StaticResource InvBool}}" />
         </StackPanel>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel>
-            <!-- Ficha: escolhe a comanda -->
-            <StackPanel Visibility="{Binding IsFicha, Converter={StaticResource BoolToVis}}" Margin="0,0,0,14">
-              <TextBlock Text="Ficha (comanda aberta)" Style="{StaticResource FieldLabel}" />
-              <ComboBox ItemsSource="{Binding Comandas}" SelectedItem="{Binding SelectedComanda, Mode=TwoWay}">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate>
-                    <TextBlock>
-                      <Run Text="Comanda " /><Run Text="{Binding ComandaNumber, Mode=OneWay}" />
-                      <Run Text=" — " /><Run Text="{Binding DisplayName, Mode=OneWay}" />
-                    </TextBlock>
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </StackPanel>
-
-            <!-- Delivery e balcão: cliente -->
-            <Grid Margin="0,0,0,14" Visibility="{Binding IsFicha, Converter={StaticResource InvBoolToVis}}">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" />
-              </Grid.ColumnDefinitions>
+            <!-- Ficha: escolhe a comanda (o pagamento é feito na comanda) -->
+            <Border Visibility="{Binding IsFicha, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12"
+                    Background="#CC14151C" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="12" Padding="18">
               <StackPanel>
-                <TextBlock Text="Cliente" Style="{StaticResource FieldLabel}" />
-                <TextBox Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Text="Ficha (comanda aberta)" Style="{StaticResource FieldLabel}" />
+                <ComboBox ItemsSource="{Binding Comandas}" SelectedItem="{Binding SelectedComanda, Mode=TwoWay}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock>
+                        <Run Text="Comanda " /><Run Text="{Binding ComandaNumber, Mode=OneWay}" />
+                        <Run Text=" — " /><Run Text="{Binding DisplayName, Mode=OneWay}" />
+                      </TextBlock>
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
               </StackPanel>
-              <StackPanel Grid.Column="2">
-                <TextBlock Text="Telefone" Style="{StaticResource FieldLabel}" />
-                <TextBox Text="{Binding CustomerPhone, UpdateSourceTrigger=PropertyChanged}" />
-              </StackPanel>
+            </Border>
+
+            <!-- Pagamento + observações para entrega -->
+            <Grid Margin="0,0,0,12" Visibility="{Binding NeedsPayment, Converter={StaticResource BoolToVis}}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="3*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="2*" />
+              </Grid.ColumnDefinitions>
+
+              <Border Background="#CC14151C" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="12" Padding="18">
+                <StackPanel>
+                  <TextBlock Text="Pagamento" FontSize="18" FontWeight="Bold" Margin="0,0,0,12" />
+                  <Grid Margin="0,0,0,8">
+                    <TextBlock Text="Quantidade de itens:" Foreground="#FF9AA0A6" />
+                    <TextBlock Text="{Binding ItemsCountText}" HorizontalAlignment="Right" />
+                  </Grid>
+                  <Grid Margin="0,0,0,10">
+                    <TextBlock Text="Total itens:" Foreground="#FF9AA0A6" />
+                    <TextBlock Text="{Binding SubtotalText}" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                  </Grid>
+                  <Grid Margin="0,0,0,8">
+                    <Grid.Style>
+                      <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                          <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                              <Condition Binding="{Binding IsDelivery}" Value="True" />
+                              <Condition Binding="{Binding HasAreas}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible" />
+                          </MultiDataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Grid.Style>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Área:" Foreground="#FF9AA0A6" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Areas}" SelectedItem="{Binding SelectedArea}"
+                              DisplayMemberPath="PickerLabel" />
+                  </Grid>
+                  <Grid Margin="0,0,0,8" Visibility="{Binding IsDelivery, Converter={StaticResource BoolToVis}}">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="150" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Entrega:" Foreground="#FF9AA0A6" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1" Text="{Binding DeliveryFeeText, UpdateSourceTrigger=PropertyChanged}"
+                             TextAlignment="Right" />
+                  </Grid>
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="150" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Acréscimo:" Foreground="#FF9AA0A6" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1" Text="{Binding SurchargeText, UpdateSourceTrigger=PropertyChanged}"
+                             TextAlignment="Right" />
+                  </Grid>
+                  <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="100" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="80" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Desconto (R$ / %):" Foreground="#FF9AA0A6" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1" Text="{Binding DiscountText, UpdateSourceTrigger=PropertyChanged}"
+                             TextAlignment="Right" />
+                    <TextBox Grid.Column="3" Text="{Binding DiscountPercentText, UpdateSourceTrigger=PropertyChanged}"
+                             TextAlignment="Right" />
+                  </Grid>
+                  <!-- Cupom de desconto -->
+                  <StackPanel Margin="0,0,0,12" Visibility="{Binding CanUseCoupon, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                      <Grid.Style>
+                        <Style TargetType="Grid">
+                          <Setter Property="Visibility" Value="Visible" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasCoupon}" Value="True">
+                              <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Grid.Style>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="100" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="80" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="Cupom:" Foreground="#FF9AA0A6" VerticalAlignment="Center" />
+                      <TextBox Grid.Column="1" Text="{Binding CouponCodeText, UpdateSourceTrigger=PropertyChanged}"
+                               CharacterCasing="Upper" MaxLength="30">
+                        <TextBox.InputBindings>
+                          <KeyBinding Key="Return" Command="{Binding ApplyCouponCommand}" />
+                        </TextBox.InputBindings>
+                      </TextBox>
+                      <Button Grid.Column="3" Content="Aplicar" Style="{StaticResource GhostButton}"
+                              Command="{Binding ApplyCouponCommand}" Padding="0,6" />
+                    </Grid>
+                    <Grid Visibility="{Binding HasCoupon, Converter={StaticResource BoolToVis}}">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock VerticalAlignment="Center" Foreground="#FF81C784">
+                        <Run Text="Cupom " /><Run Text="{Binding AppliedCoupon.Code, Mode=OneWay}" FontWeight="Bold" />
+                      </TextBlock>
+                      <TextBlock Grid.Column="1" Text="{Binding CouponDiscountText}" VerticalAlignment="Center"
+                                 FontWeight="SemiBold" Foreground="#FF81C784" Margin="0,0,10,0" />
+                      <Button Grid.Column="2" Content="✕" Style="{StaticResource CardIconButton}" Width="26" Height="26"
+                              Command="{Binding RemoveCouponCommand}" ToolTip="Remover cupom" />
+                    </Grid>
+                    <TextBlock Text="{Binding CouponMessage}" Foreground="{StaticResource AccentAmberBrush}"
+                               FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
+                  </StackPanel>
+                  <Border BorderBrush="#33FFFFFF" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                    <Grid>
+                      <TextBlock Text="VALOR TOTAL" Foreground="#FF9AA0A6" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding TotalText}" FontSize="26" FontWeight="Bold" Foreground="#FFFFB300"
+                                 HorizontalAlignment="Right" />
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <Border Grid.Column="2" Background="#CC14151C" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="12"
+                      Padding="18" Visibility="{Binding IsDelivery, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Text="Observações para entrega" FontSize="14" FontWeight="Bold"
+                             Margin="0,0,0,10" />
+                  <TextBox Text="{Binding DeliveryNotes, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap"
+                           AcceptsReturn="True" VerticalContentAlignment="Top" MinHeight="120" />
+                </DockPanel>
+              </Border>
             </Grid>
 
-            <!-- Delivery: endereço, taxa e entregador -->
-            <StackPanel Visibility="{Binding IsDelivery, Converter={StaticResource BoolToVis}}" Margin="0,0,0,14">
-              <TextBlock Text="Endereço de entrega" Style="{StaticResource FieldLabel}" />
-              <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" MinHeight="54"
-                       Margin="0,0,0,12" />
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="12" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Taxa de entrega (R$)" Style="{StaticResource FieldLabel}" />
-                  <TextBox Text="{Binding DeliveryFeeText, UpdateSourceTrigger=PropertyChanged}" />
-                </StackPanel>
-                <StackPanel Grid.Column="2">
+            <!-- Cliente e endereço (delivery e balcão) -->
+            <Border Margin="0,0,0,12" Background="#CC14151C" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="12"
+                    Padding="18" Visibility="{Binding IsFicha, Converter={StaticResource InvBoolToVis}}">
+              <StackPanel>
+                <Grid Margin="0,0,0,12">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel>
+                    <TextBlock Text="Cliente" Style="{StaticResource FieldLabel}" />
+                    <TextBox Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="Telefone" Style="{StaticResource FieldLabel}" />
+                    <TextBox Text="{Binding CustomerPhone, UpdateSourceTrigger=PropertyChanged}" />
+                  </StackPanel>
+                </Grid>
+                <StackPanel Visibility="{Binding IsDelivery, Converter={StaticResource BoolToVis}}">
+                  <TextBlock Text="Endereço de entrega" Style="{StaticResource FieldLabel}" />
+                  <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" MinHeight="54"
+                           Margin="0,0,0,12" />
                   <TextBlock Text="Entregador" Style="{StaticResource FieldLabel}" />
                   <TextBox Text="{Binding DriverName, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
-              </Grid>
-            </StackPanel>
-
-            <!-- Pagamento (delivery e balcão) -->
-            <StackPanel Visibility="{Binding NeedsPayment, Converter={StaticResource BoolToVis}}">
-              <TextBlock Text="Forma de pagamento" Style="{StaticResource FieldLabel}" />
-              <ListBox Style="{StaticResource ChipListBox}" ItemsSource="{Binding PaymentMethods}"
-                       SelectedItem="{Binding SelectedPayment, Mode=TwoWay}" DisplayMemberPath="Name" />
-              <StackPanel Visibility="{Binding ShowChange, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0" Width="240"
-                          HorizontalAlignment="Left">
-                <TextBlock Text="Troco para (R$) — opcional" Style="{StaticResource FieldLabel}" />
-                <TextBox Text="{Binding ChangeForText, UpdateSourceTrigger=PropertyChanged}" />
               </StackPanel>
-            </StackPanel>
+            </Border>
+
+            <!-- Formas de pagamento -->
+            <Border Background="#CC14151C" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="12" Padding="18"
+                    Visibility="{Binding NeedsPayment, Converter={StaticResource BoolToVis}}">
+              <StackPanel>
+                <TextBlock Text="Formas de pagamento" FontSize="16" FontWeight="Bold" Margin="0,0,0,12" />
+                <ListBox Style="{StaticResource PayListBox}" ItemsSource="{Binding PaymentMethods}"
+                         SelectedItem="{Binding SelectedPayment, Mode=TwoWay}" DisplayMemberPath="Name" />
+                <StackPanel Visibility="{Binding ShowChange, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0"
+                            Width="240" HorizontalAlignment="Left">
+                  <TextBlock Text="Troco para (R$) — opcional" Style="{StaticResource FieldLabel}" />
+                  <TextBox Text="{Binding ChangeForText, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
       </DockPanel>
-    </Border>
+    </Grid>
+    <!-- Modal "Itens do Pedido nº N" (histórico do cliente) -->
+    <Grid Panel.ZIndex="50" Background="#99000000"
+          Visibility="{Binding HistoryDetail, Converter={StaticResource NullToVis}}">
+      <Border Width="660" MaxHeight="520" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="#FF14151C" BorderBrush="#55FFFFFF" BorderThickness="1" CornerRadius="12" Padding="22">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="{Binding HistoryDetail.Title}" FontSize="17" FontWeight="Bold"
+                     Margin="0,0,0,14" />
+          <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Right" Content="FECHAR" Style="{StaticResource GhostButton}" Height="38" Width="100"
+                    Command="{Binding CloseHistoryDetailCommand}" />
+            <Button DockPanel.Dock="Right" Content="REPETIR TODO O PEDIDO" Style="{StaticResource BlueButton}" Height="38"
+                    Padding="18,0" Margin="0,0,10,0"
+                    Command="{Binding RepeatOrderCommand}" CommandParameter="{Binding HistoryDetail}" />
+          </DockPanel>
+          <Grid DockPanel.Dock="Top" Margin="4,0,4,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="60" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="90" />
+              <ColumnDefinition Width="90" />
+              <ColumnDefinition Width="140" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="QTDE." Foreground="#FF9AA0A6" FontSize="11" FontWeight="Bold" />
+            <TextBlock Grid.Column="1" Text="DESCRIÇÃO" Foreground="#FF9AA0A6" FontSize="11" FontWeight="Bold" />
+            <TextBlock Grid.Column="2" Text="UNITÁRIO" Foreground="#FF9AA0A6" FontSize="11" FontWeight="Bold" TextAlignment="Right" />
+            <TextBlock Grid.Column="3" Text="TOTAL" Foreground="#FF9AA0A6" FontSize="11" FontWeight="Bold" TextAlignment="Right" />
+          </Grid>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding HistoryDetail.Items}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Padding="4,8" BorderBrush="#22FFFFFF" BorderThickness="0,1,0,0">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="60" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="90" />
+                        <ColumnDefinition Width="90" />
+                        <ColumnDefinition Width="140" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding Qtd}" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Nome}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding OptionsText}" FontSize="11" Foreground="#FFFF9800" TextWrapping="Wrap"
+                                   Visibility="{Binding HasOptions, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding Note}" FontSize="11" Foreground="#FFFFB300" TextWrapping="Wrap"
+                                   Visibility="{Binding Note, Converter={StaticResource NullToVis}}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Text="{Binding UnitText}" TextAlignment="Right" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="3" Text="{Binding TotalText}" TextAlignment="Right" VerticalAlignment="Center" />
+                      <Button Grid.Column="4" Content="REPETIR ITEM" Style="{StaticResource BlueButton}" Height="30"
+                              Margin="12,0,0,0" FontSize="11"
+                              Command="{Binding DataContext.RepeatItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
   </Grid>
 </UserControl>

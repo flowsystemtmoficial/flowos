@@ -61,13 +61,29 @@ public sealed partial class MesasViewModel
     {
         if (SelectedTable == null || !CanCancelTable) return;
         var tableNo = SelectedTable.TableNumber;
-        if (!_dialogs.Confirm(
-                $"Cancelar mesa {tableNo}?\n\nA mesa volta a Livre e os pedidos abertos são descartados (sem pagamento)."))
+
+        // Pagamentos parciais já recebidos: o servidor só cancela com confirmação explícita.
+        var received = 0m;
+        try
+        {
+            received = (await _api.GetTablePaymentsAsync(tableNo)).Sum(p => p.Amount);
+        }
+        catch
+        {
+            // servidor sem o recurso ou sem rede: segue o cancelamento normal
+        }
+        var discard = received > 0;
+
+        var message = discard
+            ? $"Cancelar mesa {tableNo}?\n\nJá foram registrados {received.ToString("C", Pt)} em pagamentos. " +
+              "Ao cancelar, esses pagamentos são DESCARTADOS (devolva o valor ao cliente) e os pedidos abertos são perdidos."
+            : $"Cancelar mesa {tableNo}?\n\nA mesa volta a Livre e os pedidos abertos são descartados (sem pagamento).";
+        if (!_dialogs.Confirm(message))
             return;
 
         await RunBusyAsync(async () =>
         {
-            var payload = new { tableNumber = tableNo };
+            var payload = new { tableNumber = tableNo, discardPayments = discard };
             var result = await _sync.MutateAsync(
                 "grill:cancelTable",
                 payload,
@@ -75,7 +91,8 @@ public sealed partial class MesasViewModel
                 {
                     try
                     {
-                        await _api.CancelTableAsync(tableNo, ct);
+                        if (discard) await _api.CancelTableDiscardingPaymentsAsync(tableNo, ct);
+                        else await _api.CancelTableAsync(tableNo, ct);
                     }
                     catch
                     {
@@ -91,10 +108,23 @@ public sealed partial class MesasViewModel
         });
     }
 
+    /// <summary>Botão "Fechar conta": valida e abre a tela de fechamento (pagamentos parciais/divisão).</summary>
     [RelayCommand]
     private async Task CloseTableAsync()
     {
-        if (SelectedTable == null) return;
+        if (SelectedTable == null || IsCaixaBlocked) return;
+
+        if (CartLines.Count > 0)
+        {
+            _dialogs.Info("Envie ou descarte os itens não enviados antes de fechar a conta.");
+            return;
+        }
+
+        if (OrderLines.Count == 0)
+        {
+            _dialogs.Info("A mesa não tem itens. Use \"Cancelar venda\" para liberá-la.");
+            return;
+        }
 
         var waiterOnTable = NormalizeWaiterName(SelectedTable.WaiterName)
             ?? NormalizeWaiterName(SelectedWaiter);
@@ -119,75 +149,7 @@ public sealed partial class MesasViewModel
             });
         }
 
-        if (!_dialogs.Confirm($"Fechar mesa {SelectedTable.TableNumber}?")) return;
-
-        var guestsText = _dialogs.Prompt("Quantas pessoas na mesa?", "Divisão da conta", "2");
-        var guestCount = 1;
-        if (int.TryParse(guestsText, out var g) && g > 0)
-            guestCount = Math.Clamp(g, 1, 99);
-
-        var customer = _dialogs.Prompt("Nome do cliente (opcional):", "Cliente", "");
-        var customerName = string.IsNullOrWhiteSpace(customer) ? null : customer.Trim();
-
-        var config = await _api.GetConfigAsync();
-        var payment = _dialogs.PickPayment(config?.PaymentMethods ?? [], $"Pagamento — Mesa {SelectedTable.TableNumber}");
-        if (payment == null) return;
-
-        var tableNo = SelectedTable.TableNumber;
-        var waiter = waiterOnTable;
-        var openedAt = ResolveOpenedAt(SelectedTable);
-        var linesSnapshot = await BuildConsumptionLinesAsync(tableNo);
-        var subtotal = linesSnapshot.Sum(l => l.LineTotal);
-        if (subtotal <= 0 && SelectedTable.Total > 0)
-            subtotal = SelectedTable.Total;
-        var serviceFee = payment.ServiceFee;
-        var discount = payment.Discount;
-        var total = subtotal + serviceFee - discount;
-        if (total < 0) total = 0;
-
-        var paymentPayload = new
-        {
-            tableNumber = tableNo,
-            paymentMethodId = payment.PaymentMethodId,
-            paymentMethodName = payment.PaymentMethodName,
-            paymentType = payment.PaymentType,
-            serviceFee,
-            discount,
-            isOnCredit = payment.IsOnCredit,
-        };
-
-        await RunBusyAsync(async () =>
-        {
-            var result = await _sync.MutateAsync(
-                "grill:closeTable",
-                paymentPayload,
-                ct => _api.CloseTableAsync(tableNo, paymentPayload, ct));
-
-            var storeName = string.IsNullOrWhiteSpace(_branding.AppName) ? "GrillFlow" : _branding.AppName;
-            _print.PrintConsumptionReceipt(new ConsumptionReceipt
-            {
-                StoreName = storeName,
-                TableNumber = tableNo,
-                CustomerName = customerName,
-                WaiterName = waiter,
-                OpenedAt = openedAt,
-                ClosedAt = DateTime.Now,
-                GuestCount = guestCount,
-                Lines = linesSnapshot,
-                Subtotal = subtotal,
-                ServiceFee = serviceFee,
-                Discount = discount,
-                Total = total,
-                PaymentMethodName = payment.PaymentMethodName,
-                OfflinePending = result.QueuedOffline,
-            });
-
-            await RefreshCoreAsync(reloadMenu: false);
-            if (result.QueuedOffline)
-                ShowToast(result.Message ?? "Fechamento salvo offline");
-            else
-                ShowToast($"Mesa {tableNo} fechada — cupom impresso");
-        });
+        await OpenCheckoutAsync();
     }
 
     private async Task<List<ConsumptionLine>> BuildConsumptionLinesAsync(int tableNo)

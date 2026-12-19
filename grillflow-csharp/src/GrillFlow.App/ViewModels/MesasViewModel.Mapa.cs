@@ -34,7 +34,7 @@ public sealed partial class MesasViewModel
         FilteredTables.Clear();
         IEnumerable<GrillTable> src = Tables;
         if (!string.IsNullOrWhiteSpace(StatusFilter))
-            src = Tables.Where(t => t.StatusKey == StatusFilter);
+            src = Tables.Where(t => t.DisplayStatusKey == StatusFilter);
 
         foreach (var t in src)
             FilteredTables.Add(t);
@@ -105,6 +105,7 @@ public sealed partial class MesasViewModel
             _userSelectedTableNumber = value.TableNumber;
 
         HasSelectedTable = value != null;
+        LoadTableInfo(value);
         RefreshOrderPanel();
         UpdateSelectedSummary();
         UpdateActionFlags();
@@ -118,6 +119,10 @@ public sealed partial class MesasViewModel
             SelectedSummary = "Selecione uma mesa";
             SelectedTotalText = "";
             ShowSelectedTotal = false;
+            ElapsedText = "";
+            SubtotalText = "";
+            ServiceText = "";
+            HasServiceFee = false;
             return;
         }
 
@@ -130,8 +135,80 @@ public sealed partial class MesasViewModel
                 total = linesTotal > 0 ? linesTotal : total;
         }
 
+        // Itens + serviço (taxa configurada no restaurante); o desconto/acréscimo vêm na tela de pagamento.
+        var fee = _orgSettings.ServiceFeeEnabled
+            ? Math.Round(total * _orgSettings.ServiceFeePercent / 100m, 2, MidpointRounding.AwayFromZero)
+            : 0m;
+        HasServiceFee = fee > 0;
+        SubtotalText = total.ToString("C", Pt);
+        ServiceLabel = $"Serviço ({_orgSettings.ServiceFeePercent:0.##}%)";
+        ServiceText = fee.ToString("C", Pt);
+
         ShowSelectedTotal = SelectedTable.StatusKey is "ocupada" or "fechando";
-        SelectedTotalText = ShowSelectedTotal ? total.ToString("C") : "";
+        SelectedTotalText = ShowSelectedTotal ? (total + fee).ToString("C", Pt) : "";
+
+        var opened = ResolveOpenedAt(SelectedTable);
+        if (opened is DateTime od)
+        {
+            var el = DateTime.Now - od;
+            if (el < TimeSpan.Zero) el = TimeSpan.Zero;
+            ElapsedText = $"{(int)el.TotalHours}h{el.Minutes}m";
+        }
+        else
+        {
+            ElapsedText = "";
+        }
+    }
+
+    /// <summary>Carrega ident/pessoas só ao trocar de mesa: o refresh de 3 s não apaga o que está sendo digitado.</summary>
+    private void LoadTableInfo(GrillTable? table)
+    {
+        if (table?.TableNumber == _infoTableNumber) return;
+        _infoTableNumber = table?.TableNumber;
+        _loadingInfo = true;
+        try
+        {
+            TableIdent = table?.Ident ?? "";
+            GuestCount = table?.GuestCount ?? 0;
+        }
+        finally
+        {
+            _loadingInfo = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveTableInfoAsync()
+    {
+        if (_loadingInfo || SelectedTable == null) return;
+        var tableNo = SelectedTable.TableNumber;
+        var ident = string.IsNullOrWhiteSpace(TableIdent) ? null : TableIdent.Trim();
+        var guests = Math.Clamp(GuestCount, 0, 99);
+        try
+        {
+            await _sync.MutateAsync(
+                "grill:setTableInfo",
+                new { tableNumber = tableNo, ident, guestCount = guests },
+                ct => _api.SetTableInfoAsync(tableNo, ident, guests, ct));
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task IncrementGuestsAsync()
+    {
+        GuestCount = Math.Min(99, GuestCount + 1);
+        await SaveTableInfoAsync();
+    }
+
+    [RelayCommand]
+    private async Task DecrementGuestsAsync()
+    {
+        GuestCount = Math.Max(0, GuestCount - 1);
+        await SaveTableInfoAsync();
     }
 
     private void UpdateActionFlags()
@@ -157,12 +234,20 @@ public sealed partial class MesasViewModel
         CanLaunchItems = key is "ocupada" or "fechando";
         ActionHint = key switch
         {
-            "livre" => "Mesa livre — abra para lançar pedidos",
-            "ocupada" => "Mesa ocupada — lance itens, cancele ou peça a conta",
-            "fechando" => "Conta pedida — feche ao receber ou cancele a mesa",
-            "agrupada" => "Mesa agrupada",
+            "livre" => "Mesa disponível — abra para lançar pedidos",
+            "ocupada" => "Em consumo — lance itens, cancele ou peça a conta",
+            "fechando" => "Em pagamento — feche ao receber ou cancele a mesa",
+            "agrupada" => "Mesa em consumo (agrupada)",
             _ => "Selecione uma mesa no mapa",
         };
+
+        if (IsTableScreenOpen)
+        {
+            if (key is "ocupada" or "fechando" or "agrupada")
+                _tableScreenSawActive = true;
+            else if (_tableScreenSawActive)
+                CloseTableScreen(); // mesa foi fechada/cancelada: volta ao mapa
+        }
     }
 
     [RelayCommand]
@@ -174,23 +259,58 @@ public sealed partial class MesasViewModel
             StatusFilter = key;
     }
 
+    /// <summary>Clique na mesa do mapa: abre a mesa (se disponível) e entra na tela da mesa.</summary>
     [RelayCommand]
-    private void SelectTable(GrillTable? table)
+    private async Task OpenTableScreenAsync(GrillTable? table)
     {
         if (IsCaixaBlocked) return;
         if (table == null || !table.CanSelect) return;
+        if (SelectedTable?.TableNumber != table.TableNumber)
+        {
+            CartLines.Clear();
+            RefreshCartTotals();
+        }
         _userSelectedTableNumber = table.TableNumber;
         SelectedTable = table;
+        _tableScreenSawActive = table.StatusKey != "livre";
+
+        if (table.StatusKey == "livre")
+        {
+            await OpenTableAsync();
+            // Falhou (erro/sem rede): continua no mapa.
+            if (SelectedTable == null || SelectedTable.TableNumber != table.TableNumber ||
+                SelectedTable.StatusKey == "livre")
+            {
+                _userSelectedTableNumber = null;
+                SetSelectedTablePreservingPin(null);
+                return;
+            }
+            _tableScreenSawActive = true;
+        }
+
+        IsTableScreenOpen = true;
     }
 
     [RelayCommand]
-    private async Task OpenOrSelectAsync(GrillTable? table)
+    private void BackToMap()
     {
-        if (IsCaixaBlocked) return;
-        if (table == null || !table.CanSelect) return;
-        _userSelectedTableNumber = table.TableNumber;
-        SelectedTable = table;
-        if (table.StatusKey == "livre")
-            await OpenTableAsync();
+        if (CartLines.Count > 0 &&
+            !_dialogs.Confirm("Há itens não enviados à cozinha. Descartar e voltar ao mapa?", "Itens não enviados"))
+            return;
+        CloseTableScreen();
+    }
+
+    private void CloseTableScreen()
+    {
+        CartLines.Clear();
+        RefreshCartTotals();
+        ChargeRows.Clear();
+        ShowPaymentsModal = false;
+        ShowSplitModal = false;
+        IsCheckoutOpen = false;
+        IsTableScreenOpen = false;
+        _tableScreenSawActive = false;
+        _userSelectedTableNumber = null;
+        SelectedTable = null;
     }
 }

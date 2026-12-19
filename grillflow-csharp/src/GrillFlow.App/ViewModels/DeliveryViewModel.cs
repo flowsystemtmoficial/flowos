@@ -40,6 +40,8 @@ public sealed partial class DeliveryViewModel : ViewModelBase
     private bool _loadingBoard;
     private readonly AuthService _auth;
     private readonly INavigationService _nav;
+    private readonly PrintService _print;
+    private readonly PrinterSettingsService _printSettings;
 
     public ObservableCollection<DeliveryColumnViewModel> Columns { get; } = new();
 
@@ -80,19 +82,6 @@ public sealed partial class DeliveryViewModel : ViewModelBase
     public bool IsClientesSection => Section == DeliverySection.Clientes;
     public bool IsEntregadoresSection => Section == DeliverySection.Entregadores;
 
-    /// <summary>Badge da faixa: pedidos em andamento (cozinha, aguardando e saída para entrega).</summary>
-    [ObservableProperty]
-    private int activeCount;
-
-    public bool HasActive => ActiveCount > 0;
-    public string ActiveCountText => ActiveCount > 99 ? "99+" : ActiveCount.ToString();
-
-    partial void OnActiveCountChanged(int value)
-    {
-        OnPropertyChanged(nameof(HasActive));
-        OnPropertyChanged(nameof(ActiveCountText));
-    }
-
     public ObservableCollection<DriverSummary> Drivers { get; } = new();
     public bool HasNoDrivers => Drivers.Count == 0;
 
@@ -105,21 +94,6 @@ public sealed partial class DeliveryViewModel : ViewModelBase
         if (!Enum.TryParse<DeliverySection>(name, ignoreCase: true, out var parsed)) return;
         Section = parsed;
         if (parsed == DeliverySection.Clientes) FocusCustomerSearchRequested?.Invoke();
-    }
-
-    /// <summary>Atalho da faixa para outro módulo do PDV (mesma regra de acesso do menu lateral).</summary>
-    [RelayCommand]
-    private void NavigateModule(string? key)
-    {
-        if (string.IsNullOrWhiteSpace(key)) return;
-        var role = _auth.Session.User?.Role ?? _auth.Session.Context?.User?.Role;
-        if (!GrillAccess.CanAccessModule(role, key))
-        {
-            Notice = "Sem permissão para este módulo.";
-            return;
-        }
-
-        _nav.Navigate(key);
     }
 
     private void RebuildDrivers()
@@ -138,8 +112,6 @@ public sealed partial class DeliveryViewModel : ViewModelBase
             Drivers.Add(new DriverSummary(g.Key, g.Count(), total.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")), lines));
         }
 
-        ActiveCount = _board.Count(o => !string.Equals(o.StatusKey, DeliveryStatus.Cancelado)
-            && o.Column is DeliveryColumn.Cozinha or DeliveryColumn.AguardandoEntrega or DeliveryColumn.SaidaParaEntrega);
         OnPropertyChanged(nameof(HasNoDrivers));
     }
 
@@ -180,8 +152,10 @@ public sealed partial class DeliveryViewModel : ViewModelBase
     public bool HasSelection => SelectedCount > 0;
     public bool HasNotice => !string.IsNullOrWhiteSpace(Notice);
 
-    public DeliveryViewModel(GrillApiService api, SyncEngineAdapter sync, IDialogService dialogs, CaixaStateService caixa, AuthService auth, INavigationService nav)
+    public DeliveryViewModel(GrillApiService api, SyncEngineAdapter sync, IDialogService dialogs, CaixaStateService caixa, AuthService auth, INavigationService nav, PrintService print, PrinterSettingsService printSettings)
     {
+        _print = print;
+        _printSettings = printSettings;
         _auth = auth;
         _nav = nav;
         _api = api;
@@ -513,12 +487,31 @@ public sealed partial class DeliveryViewModel : ViewModelBase
             GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Formas de pagamento indisponíveis", ex);
         }
 
+        IReadOnlyList<DeliveryArea> areas = [];
+        try
+        {
+            areas = await _api.GetDeliveryAreasAsync();
+        }
+        catch (Exception ex)
+        {
+            // Sem rede ou servidor antigo: a taxa de entrega fica manual.
+            GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Áreas de entrega indisponíveis", ex);
+        }
+
         var screen = new OrderScreenViewModel(
             new DeliveryEditorContext(
                 kind, menu, comandas, customer, prefillName, prefillPhone, address,
-                config?.PaymentMethods, GetOperatorName()),
-            promptNote: name => _dialogs.Prompt($"Observação para \"{name}\":", "Observação do item"),
-            loadHistory: async (id, phone) => await _api.GetCustomerOrdersAsync(id, phone));
+                config?.PaymentMethods, GetOperatorName(), areas),
+            pickOptions: item => _dialogs.PickItemOptions(item),
+            loadHistory: async (id, phone) => await _api.GetCustomerOrdersAsync(id, phone),
+            validateCoupon: (code, subtotal) => _api.ValidateCouponAsync(code, subtotal),
+            channels: new OrderChannelGateway(
+                Load: async () => await _api.GetSalesChannelsAsync(),
+                Create: name => _api.CreateSalesChannelAsync(name),
+                Rename: (id, name) => _api.RenameSalesChannelAsync(id, name),
+                Remove: id => _api.RemoveSalesChannelAsync(id),
+                Prompt: (message, title, initial) => _dialogs.Prompt(message, title, initial),
+                Confirm: message => _dialogs.Confirm(message, "Remover canal")));
 
         var created = false;
         DeliveryCreateRequest? request = null;
@@ -576,10 +569,74 @@ public sealed partial class DeliveryViewModel : ViewModelBase
                 _ => DeliveryTab.Delivery,
             };
             await LoadAsync();
+            AskAndPrintCreatedOrder(request);
         }
 
         return created;
     }
+
+    /// <summary>"Venda registrada! Deseja imprimir?" — respeita a escolha salva em <c>PrintOrderOnClose</c>.</summary>
+    private void AskAndPrintCreatedOrder(DeliveryCreateRequest request)
+    {
+        var settings = _printSettings.Settings;
+        var print = settings.PrintOrderOnClose;
+        if (print == null)
+        {
+            var choice = _dialogs.AskPrintOrder();
+            print = choice?.Print ?? false;
+            if (choice is { Remember: true })
+            {
+                settings.PrintOrderOnClose = print;
+                _printSettings.Save(settings);
+            }
+        }
+
+        if (print != true) return;
+
+        try
+        {
+            var created = FindCreatedOrder(request) ?? BuildOrderFromRequest(request);
+            var lines = DeliveryTicketFormatter.BuildLines(created, request.DriverName, DateTime.Now);
+            _print.PrintDeliveryTicket(lines, created.DisplayNumber);
+        }
+        catch (Exception ex)
+        {
+            GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Falha ao imprimir o pedido recém-criado", ex);
+            _dialogs.Info($"Pedido registrado, mas não foi impresso ({ex.Message}).", "Impressão");
+        }
+    }
+
+    /// <summary>O pedido recém-criado é o de maior número do mesmo tipo no quadro já recarregado.</summary>
+    private DeliveryOrder? FindCreatedOrder(DeliveryCreateRequest request) =>
+        _board
+            .Where(o => o.Kind == request.Kind && o.OrderNumber is > 0)
+            .OrderByDescending(o => o.OrderNumber)
+            .FirstOrDefault();
+
+    /// <summary>Sem número oficial (pedido na fila offline): imprime com o que o operador lançou.</summary>
+    private static DeliveryOrder BuildOrderFromRequest(DeliveryCreateRequest r) => new()
+    {
+        CustomerName = r.CustomerName ?? "",
+        CustomerPhone = r.CustomerPhone,
+        Address = r.Address,
+        OrderType = r.Kind switch
+        {
+            DeliveryKind.Balcao => "balcao",
+            DeliveryKind.Ficha => "ficha",
+            _ => "delivery",
+        },
+        Subtotal = r.Subtotal,
+        DeliveryFee = r.Kind == DeliveryKind.Delivery ? r.DeliveryFee : 0m,
+        Surcharge = r.Surcharge,
+        Discount = r.Discount,
+        Total = r.Total,
+        DeliveryNotes = r.DeliveryNotes,
+        PaymentMethodName = r.Payment?.PaymentMethodName,
+        ChangeFor = r.ChangeFor,
+        SalesChannelName = r.SalesChannelName,
+        Items = System.Text.Json.JsonSerializer.SerializeToElement(
+            r.Items.Select(i => new { nome = i.Nome, preco = i.Preco, qtd = i.Qtd, observacao = i.Observacao })),
+    };
 
     private string? GetOperatorName() =>
         GrillAccess.FormatDisplayName(
@@ -637,14 +694,48 @@ public sealed partial class DeliveryViewModel : ViewModelBase
         }
 
         string? driver = null;
+        var printTicket = false;
         if (needsDriver)
         {
             var current = cards.Select(c => c.DriverName).FirstOrDefault(d => d.Length > 0) ?? "";
-            driver = _dialogs.Prompt("Nome do entregador (opcional):", "Saída para entrega", current);
-            if (driver == null) return;
+            List<Driver>? drivers = null;
+            try
+            {
+                drivers = await _api.GetDriversAsync();
+            }
+            catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+            {
+                // sem rede: cai no nome digitado, como antes
+            }
+
+            if (drivers == null)
+            {
+                driver = _dialogs.Prompt("Nome do entregador (opcional):", "Saída para entrega", current);
+                if (driver == null) return;
+            }
+            else
+            {
+                var pick = _dialogs.PickDriver(drivers, current);
+                if (pick == null) return;
+                driver = pick.Name;
+                printTicket = pick.Print;
+                if (pick.IsNew)
+                {
+                    try
+                    {
+                        await _api.CreateDriverAsync(pick.Name);
+                    }
+                    catch (Exception ex)
+                    {
+                        // a saída segue com o nome digitado; só não fica cadastrado
+                        GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Não cadastrou o entregador novo", ex);
+                    }
+                }
+            }
         }
 
         var failures = new List<string>();
+        var departed = new List<DeliveryCardViewModel>();
         await RunBusyAsync(async () =>
         {
             foreach (var card in cards)
@@ -660,6 +751,7 @@ public sealed partial class DeliveryViewModel : ViewModelBase
                         DeliveryPayloads.UpdateStatus(id, next, pay, drv),
                         ct => _api.UpdateDeliveryStatusAsync(DeliveryPayloads.UpdateStatus(id, next, pay, drv), ct));
                     if (result.QueuedOffline) Notice = result.Message;
+                    if (next == DeliveryStatus.Saiu) departed.Add(card);
                 }
                 catch (Exception ex)
                 {
@@ -667,6 +759,23 @@ public sealed partial class DeliveryViewModel : ViewModelBase
                 }
             }
         });
+
+        if (printTicket)
+        {
+            foreach (var card in departed)
+            {
+                try
+                {
+                    var lines = DeliveryTicketFormatter.BuildLines(card.Order, driver, DateTime.Now);
+                    _print.PrintDeliveryTicket(lines, card.Number);
+                }
+                catch (Exception ex)
+                {
+                    GrillFlow.Core.Logging.AppLog.Warn("Delivery", $"Falha ao imprimir comanda {card.Number}", ex);
+                    failures.Add($"{card.Number}: saiu para entrega, mas a comanda não foi impressa ({ex.Message})");
+                }
+            }
+        }
 
         if (failures.Count > 0)
             _dialogs.Info("Alguns pedidos não foram atualizados:\n\n" + string.Join("\n", failures), "Delivery");

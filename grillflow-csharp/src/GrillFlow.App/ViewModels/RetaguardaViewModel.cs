@@ -60,6 +60,23 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
     [ObservableProperty]
     private bool autoPrintKitchen = false;
 
+    public const string PrintOrderAsk = "Perguntar";
+    public const string PrintOrderAlways = "Sempre imprimir";
+    public const string PrintOrderNever = "Nunca imprimir";
+
+    public ObservableCollection<string> PrintOrderModes { get; } = new([PrintOrderAsk, PrintOrderAlways, PrintOrderNever]);
+
+    /// <summary>O que fazer ao registrar um pedido (diálogo "Venda Registrada!").</summary>
+    [ObservableProperty]
+    private string printOrderMode = PrintOrderAsk;
+
+    private bool? PrintOrderOnCloseValue => PrintOrderMode switch
+    {
+        PrintOrderAlways => true,
+        PrintOrderNever => false,
+        _ => null,
+    };
+
     public RetaguardaViewModel(
         GrillApiService api,
         IDialogService dialogs,
@@ -103,6 +120,12 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
         TcpHost = ps.TcpHost;
         TcpPort = ps.TcpPort;
         AutoPrintKitchen = ps.AutoPrintKitchen;
+        PrintOrderMode = ps.PrintOrderOnClose switch
+        {
+            true => PrintOrderAlways,
+            false => PrintOrderNever,
+            _ => PrintOrderAsk,
+        };
     });
 
     private void ReplaceTableLayout(IEnumerable<int> numbers)
@@ -232,6 +255,7 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
             TcpHost = string.IsNullOrWhiteSpace(TcpHost) ? "127.0.0.1" : TcpHost.Trim(),
             TcpPort = TcpPort <= 0 ? 9100 : TcpPort,
             AutoPrintKitchen = AutoPrintKitchen,
+            PrintOrderOnClose = PrintOrderOnCloseValue,
         });
         _dialogs.Info($"Layout salvo.\n\n{numbers.Count} mesa(s): {string.Join(", ", numbers)}");
     });
@@ -250,6 +274,7 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
                 TcpHost = string.IsNullOrWhiteSpace(TcpHost) ? "127.0.0.1" : TcpHost.Trim(),
                 TcpPort = TcpPort <= 0 ? 9100 : TcpPort,
                 AutoPrintKitchen = AutoPrintKitchen,
+                PrintOrderOnClose = PrintOrderOnCloseValue,
             });
             _print.TestPrint();
         }

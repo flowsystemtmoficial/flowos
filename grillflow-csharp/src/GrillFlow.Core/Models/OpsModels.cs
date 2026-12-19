@@ -141,6 +141,17 @@ public sealed class DeliveryOrder
     [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleDecimalConverter))]
     public decimal DeliveryFee { get; set; }
 
+    [JsonPropertyName("surcharge")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleDecimalConverter))]
+    public decimal Surcharge { get; set; }
+
+    [JsonPropertyName("discount")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleDecimalConverter))]
+    public decimal Discount { get; set; }
+
+    [JsonPropertyName("deliveryNotes")]
+    public string? DeliveryNotes { get; set; }
+
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
 
@@ -171,6 +182,14 @@ public sealed class DeliveryOrder
     [JsonPropertyName("changeFor")]
     [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleNullableDecimalConverter))]
     public decimal? ChangeFor { get; set; }
+
+    /// <summary>Canal de venda do pedido (Via telefone, iFood...), escolhido na tela de novo pedido.</summary>
+    [JsonPropertyName("salesChannelName")]
+    public string? SalesChannelName { get; set; }
+
+    /// <summary>Número do pedido no canal externo (ex.: código do iFood).</summary>
+    [JsonPropertyName("externalOrderNumber")]
+    public string? ExternalOrderNumber { get; set; }
 
     /// <summary>A forma de pagamento já foi escolhida ao lançar o pedido (não precisa perguntar na entrega).</summary>
     [JsonIgnore]
@@ -205,7 +224,7 @@ public sealed class DeliveryOrder
         OrderNumber is > 0 ? $"#{OrderNumber}" : (Id.Length >= 4 ? $"#{Id[..4].ToUpperInvariant()}" : "#—");
 
     [JsonIgnore]
-    public decimal EffectiveTotal => Total != 0 ? Total : Subtotal + DeliveryFee;
+    public decimal EffectiveTotal => Total != 0 ? Total : Subtotal + DeliveryFee + Surcharge - Discount;
 
     public IReadOnlyList<OrderLineItem> ParsedItems() => GrillOrder.ParseItems(Items);
 
@@ -467,6 +486,42 @@ public sealed class CustomerAddress
     private static string Clean(string? s) => (s ?? "").Trim();
 }
 
+/// <summary>Canal de venda cadastrado pelo restaurante (Via telefone, iFood, Rappi...).</summary>
+public sealed class SalesChannel
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("id")]
+    public string? IdAlias
+    {
+        get => null;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value) && string.IsNullOrWhiteSpace(Id)) Id = value;
+        }
+    }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("active")]
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>Entregador cadastrado pelo restaurante.</summary>
+public sealed class Driver
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("active")]
+    public bool Active { get; set; } = true;
+}
+
 public sealed class PaymentMethod
 {
     [JsonPropertyName("_id")]
@@ -480,6 +535,11 @@ public sealed class PaymentMethod
 
     [JsonPropertyName("active")]
     public bool Active { get; set; } = true;
+
+    [JsonPropertyName("sortOrder")]
+    public int SortOrder { get; set; }
+
+    public string TypeText => PaymentTypes.Label(Type);
 
     public bool IsOnCredit =>
         string.Equals(Type, "credit_account", StringComparison.OrdinalIgnoreCase);

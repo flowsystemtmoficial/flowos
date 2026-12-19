@@ -1,0 +1,124 @@
+<UserControl x:Class="GrillFlow.App.Views.FichaTecnicaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <TextBlock Text="Ficha técnica" FontSize="22" FontWeight="Bold" />
+      <TextBlock Text="Ingredientes e quantidades usadas em uma unidade de cada produto. Ao salvar, o custo calculado vira o custo do produto. A baixa automática do estoque na venda ainda não está ligada."
+                 FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+    </StackPanel>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="340" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Produtos -->
+      <DockPanel Margin="0,0,12,0">
+        <StackPanel DockPanel.Dock="Top">
+          <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32"
+                   VerticalContentAlignment="Center" ToolTip="Buscar produto" />
+          <CheckBox Content="Só sem ficha técnica" IsChecked="{Binding OnlyWithout}" Foreground="White" Margin="0,8,0,0" />
+          <TextBlock Text="{Binding ListSummary}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,6" />
+        </StackPanel>
+        <ListBox ItemsSource="{Binding Products}" SelectedItem="{Binding Selected}" Background="Transparent"
+                 BorderThickness="0" HorizontalContentAlignment="Stretch">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Margin="2,4">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="#FFB4B9C0" TextWrapping="Wrap" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+
+      <!-- Editor -->
+      <Border Grid.Column="1" Style="{StaticResource GlassCard}" Padding="16">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="{Binding EditorTitle}" FontSize="17" FontWeight="Bold" />
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+          </StackPanel>
+
+          <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0"
+                      Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+            <StackPanel Orientation="Horizontal">
+              <StackPanel Margin="0,0,24,0">
+                <TextBlock Text="CUSTO" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBlock Text="{Binding CostText}" FontSize="18" FontWeight="Bold" />
+              </StackPanel>
+              <StackPanel Margin="0,0,24,0">
+                <TextBlock Text="PREÇO DE VENDA" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBlock Text="{Binding PriceText}" FontSize="18" FontWeight="Bold" />
+              </StackPanel>
+              <StackPanel Margin="0,0,24,0">
+                <TextBlock Text="LUCRO" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBlock Text="{Binding ProfitText}" FontSize="18" FontWeight="Bold" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="MARGEM" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBlock Text="{Binding MarginText}" FontSize="18" FontWeight="Bold">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Foreground" Value="#FF81C784" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding MarginNegative}" Value="True">
+                          <Setter Property="Foreground" Value="#FFEF5350" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+              <Button Content="Salvar ficha" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" />
+              <Button Content="Limpar ficha" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Command="{Binding ClearCommand}" />
+              <TextBlock Text="Alterações não salvas" Foreground="{StaticResource AccentAmberBrush}" VerticalAlignment="Center" Margin="12,0,0,0"
+                         Visibility="{Binding IsDirty, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,12,0,8"
+                      Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+            <ComboBox ItemsSource="{Binding IngredientOptions}" SelectedItem="{Binding IngredientToAdd}" DisplayMemberPath="Name"
+                      Width="260" MinHeight="34" Margin="0,0,8,0" />
+            <TextBox Text="{Binding QuantityToAdd, UpdateSourceTrigger=PropertyChanged}" Width="90" MinHeight="34"
+                     VerticalContentAlignment="Center" HorizontalContentAlignment="Right" ToolTip="Quantidade" Margin="0,0,8,0" />
+            <Button Content="+ Adicionar" Style="{StaticResource GhostButton}" Command="{Binding AddLineCommand}" />
+          </StackPanel>
+
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Lines}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,6">
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Content="Remover" Style="{StaticResource GhostButton}" Padding="10,5" Margin="10,0,0,0"
+                              Command="{Binding DataContext.RemoveLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                              CommandParameter="{Binding}" />
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding LineCostText}" FontWeight="Bold" VerticalAlignment="Center"
+                                 MinWidth="90" TextAlignment="Right" />
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBox Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}" Width="80" MinHeight="30"
+                                 VerticalContentAlignment="Center" HorizontalContentAlignment="Right" />
+                        <TextBlock Text="{Binding Unit}" Foreground="#FFB4B9C0" VerticalAlignment="Center" Margin="6,0,0,0" MinWidth="24" />
+                      </StackPanel>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding CostHint}" FontSize="11" Foreground="#FFB4B9C0" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</UserControl>

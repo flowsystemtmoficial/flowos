@@ -2,7 +2,11 @@ using GrillFlow.Core.Models;
 
 namespace GrillFlow.Core.Services;
 
-public sealed record DeliveryLineInput(string? MenuItemId, string Nome, decimal Preco, int Qtd, string? Observacao = null);
+/// <param name="Preco">Preço unitário final (já com variação e adicionais).</param>
+/// <param name="Opcoes">Variações e adicionais escolhidos; o servidor guarda como snapshot.</param>
+public sealed record DeliveryLineInput(
+    string? MenuItemId, string Nome, decimal Preco, int Qtd, string? Observacao = null,
+    IReadOnlyList<ChosenOption>? Opcoes = null);
 
 public sealed record DeliveryCreateRequest(
     DeliveryKind Kind,
@@ -17,7 +21,15 @@ public sealed record DeliveryCreateRequest(
     string? Notes = null,
     DeliveryPaymentInput? Payment = null,
     decimal? ChangeFor = null,
-    bool RequirePayment = false)
+    bool RequirePayment = false,
+    string? SalesChannelId = null,
+    string? SalesChannelName = null,
+    string? ExternalOrderNumber = null,
+    decimal Discount = 0,
+    decimal Surcharge = 0,
+    string? DeliveryNotes = null,
+    string? CouponCode = null,
+    decimal CouponDiscount = 0)
 {
     /// <summary>Mesmas regras do servidor (delivery_rules.js), para avisar o operador antes de enviar.</summary>
     public string? Validate()
@@ -26,6 +38,9 @@ public sealed record DeliveryCreateRequest(
         if (Items.Any(i => i.Qtd <= 0)) return "Quantidade de item inválida.";
         if (Items.Any(i => i.Preco < 0)) return "Preço de item inválido.";
         if (DeliveryFee < 0) return "Taxa de entrega inválida.";
+        if (Surcharge < 0) return "Acréscimo inválido.";
+        if (Discount < 0) return "Desconto inválido.";
+        if (Discount + CouponDiscount > Gross) return "O desconto não pode ser maior que o total do pedido.";
         if (RequirePayment && Kind != DeliveryKind.Ficha && Payment == null) return "Escolha a forma de pagamento.";
         if (ChangeFor is > 0 && ChangeFor < Total) return "O troco deve ser para um valor maior ou igual ao total.";
 
@@ -44,7 +59,11 @@ public sealed record DeliveryCreateRequest(
     }
 
     public decimal Subtotal => Items.Sum(i => i.Preco * i.Qtd);
-    public decimal Total => Subtotal + (Kind == DeliveryKind.Delivery ? DeliveryFee : 0m);
+    /// <summary>Itens + entrega + acréscimo, antes do desconto.</summary>
+    private decimal Gross => Subtotal + (Kind == DeliveryKind.Delivery ? DeliveryFee : 0m) + Surcharge;
+
+    /// <summary>Total com o desconto manual e o do cupom (o servidor recalcula o do cupom ao criar).</summary>
+    public decimal Total => Gross - Discount - CouponDiscount;
 }
 
 public sealed record DeliveryPaymentInput(string PaymentMethodId, string PaymentMethodName, string PaymentType);
@@ -90,6 +109,14 @@ public static class DeliveryPayloads
         Put(args, "driverName", r.DriverName);
         Put(args, "notes", r.Notes);
         if (r.Kind == DeliveryKind.Delivery) args["deliveryFee"] = r.DeliveryFee;
+        Put(args, "salesChannelId", r.SalesChannelId);
+        Put(args, "salesChannelName", r.SalesChannelName);
+        Put(args, "externalOrderNumber", r.ExternalOrderNumber);
+        if (r.Surcharge > 0) args["surcharge"] = r.Surcharge;
+        if (r.Discount > 0) args["discount"] = r.Discount;
+        Put(args, "deliveryNotes", r.DeliveryNotes);
+        // Só o código vai ao servidor: ele calcula o desconto e confere validade, mínimo e limite de usos.
+        Put(args, "couponCode", r.CouponCode);
         if (r.Kind != DeliveryKind.Ficha && r.Payment is { } pay)
         {
             Put(args, "paymentMethodId", pay.PaymentMethodId);
@@ -99,6 +126,13 @@ public static class DeliveryPayloads
         }
         return args;
     }
+
+    public static object SalesChannel(string name) => new Dictionary<string, object?> { ["name"] = name.Trim() };
+
+    public static object SalesChannel(string id, string name) =>
+        new Dictionary<string, object?> { ["id"] = id, ["name"] = name.Trim() };
+
+    public static object SalesChannelId(string id) => new Dictionary<string, object?> { ["id"] = id };
 
     public static object UpdateStatus(
         string orderId, string status, DeliveryPaymentInput? payment = null, string? driverName = null)
@@ -129,6 +163,19 @@ public static class DeliveryPayloads
         };
         Put(item, "id", i.MenuItemId);
         Put(item, "observacao", i.Observacao);
+        if (i.Opcoes is { Count: > 0 })
+        {
+            item["opcoes"] = i.Opcoes
+                .Select(o => new Dictionary<string, object?>
+                {
+                    ["grupo"] = o.Grupo,
+                    ["nome"] = o.Nome,
+                    ["preco"] = o.Preco,
+                    ["tipo"] = o.Tipo,
+                })
+                .ToList();
+        }
+
         return item;
     }
 

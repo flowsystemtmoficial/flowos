@@ -1,0 +1,71 @@
+<UserControl x:Class="GrillFlow.App.Views.FrentesCaixaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <TextBlock Text="Frentes de caixas" FontSize="22" FontWeight="Bold" />
+      <TextBlock Text="Turnos de caixa abertos no período, com quem operou, vendas e saldo. Para abrir ou fechar o caixa use Caixa &amp; Balcão."
+                 FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+      <StackPanel Orientation="Horizontal">
+        <StackPanel Margin="0,0,10,0" Width="120">
+          <TextBlock Text="De" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBox Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
+        </StackPanel>
+        <StackPanel Margin="0,0,10,0" Width="120">
+          <TextBlock Text="Até" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBox Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
+        </StackPanel>
+        <StackPanel Margin="0,0,10,0" Width="130">
+          <TextBlock Text="Status" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" MinHeight="32" Margin="0,2,0,0" />
+        </StackPanel>
+        <Button Content="BUSCAR" Style="{StaticResource GhostButton}" Command="{Binding SearchCommand}" VerticalAlignment="Bottom" Padding="16,6" />
+      </StackPanel>
+      <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+      <TextBlock Text="{Binding SummaryText}" Foreground="{StaticResource TextMutedBrush}" FontSize="12" Margin="0,10,0,6" />
+      <TextBlock Text="Nenhum caixa aberto neste período." Foreground="{StaticResource TextMutedBrush}"
+                 Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+    </StackPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Shifts}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="12" Padding="14,10" Margin="0,0,0,6">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" MinWidth="170">
+                  <TextBlock FontSize="11" Foreground="#FFB4B9C0" TextAlignment="Right">
+                    <Run Text="Saldo " /><Run Text="{Binding BalanceText, Mode=OneWay}" FontWeight="Bold" Foreground="White" />
+                  </TextBlock>
+                  <TextBlock FontSize="11" Foreground="#FFB4B9C0" TextAlignment="Right" Margin="0,2,0,0">
+                    <Run Text="Vendas " /><Run Text="{Binding SalesText, Mode=OneWay}" />
+                  </TextBlock>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding OperatorText}" FontSize="15" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding StatusText}" FontSize="11" FontWeight="Bold" Margin="10,3,0,0">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                          <Setter Property="Foreground" Value="#FFB4B9C0" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                              <Setter Property="Foreground" Value="#FF81C784" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </StackPanel>
+                  <TextBlock FontSize="12" Foreground="#FFB4B9C0" Margin="0,3,0,0">
+                    <Run Text="Abertura " /><Run Text="{Binding OpenedText, Mode=OneWay}" /><Run Text=" · Fechamento " /><Run Text="{Binding ClosedText, Mode=OneWay}" /><Run Text=" · Troco inicial " /><Run Text="{Binding InitialText, Mode=OneWay}" />
+                  </TextBlock>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

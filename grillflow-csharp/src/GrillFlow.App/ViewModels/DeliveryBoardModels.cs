@@ -20,6 +20,11 @@ public sealed partial class DeliveryCardViewModel : ObservableObject
         TotalText = order.EffectiveTotal.ToString("C", Pt);
         PaymentText = string.IsNullOrWhiteSpace(order.PaymentMethodName) ? "" : order.PaymentMethodName!;
         DriverName = order.DriverName ?? "";
+        ChannelText = string.IsNullOrWhiteSpace(order.SalesChannelName)
+            ? ""
+            : string.IsNullOrWhiteSpace(order.ExternalOrderNumber)
+                ? order.SalesChannelName!
+                : $"{order.SalesChannelName} · nº {order.ExternalOrderNumber}";
         ItemsSummary = BuildItemsSummary(order);
         AgeText = BuildAge(order.CreatedAt, now);
 
@@ -38,6 +43,10 @@ public sealed partial class DeliveryCardViewModel : ObservableObject
     public string TotalText { get; }
     public string PaymentText { get; }
     public string DriverName { get; }
+
+    /// <summary>Canal de venda do pedido ("iFood · nº 4521"); vazio em pedidos antigos.</summary>
+    public string ChannelText { get; }
+    public bool HasChannel => ChannelText.Length > 0;
     public string ItemsSummary { get; }
     public string AgeText { get; }
     public string? NextStatus { get; }

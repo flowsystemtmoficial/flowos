@@ -1,0 +1,136 @@
+<UserControl x:Class="GrillFlow.App.Views.ContasView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:GrillFlow.App.Views">
+  <DockPanel Margin="8">
+    <TextBlock DockPanel.Dock="Top" Text="Contas" FontSize="22" FontWeight="Bold" Margin="0,0,0,8" />
+
+    <TabControl Background="Transparent" BorderThickness="0">
+      <!-- A pagar -->
+      <TabItem Header="A pagar">
+        <DockPanel Margin="0,10,0,0">
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Border Style="{StaticResource GlassCard}" Padding="14,12">
+              <StackPanel>
+                <TextBlock Text="{Binding FormTitle}" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="200" />
+                    <ColumnDefinition Width="200" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Descrição" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                    <TextBox Text="{Binding DescriptionText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                             VerticalContentAlignment="Center" MaxLength="120" Margin="0,2,0,0" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Fornecedor" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                    <ComboBox ItemsSource="{Binding SupplierOptions}" SelectedItem="{Binding SelectedSupplier}" MinHeight="34" Margin="0,2,0,0" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="Categoria" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                    <ComboBox ItemsSource="{Binding CategoryOptions}" SelectedItem="{Binding SelectedCategory}" MinHeight="34" Margin="0,2,0,0" />
+                  </StackPanel>
+                </Grid>
+                <Grid Margin="0,8,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="130" />
+                    <ColumnDefinition Width="130" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Valor (R$)" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                    <TextBox Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                             VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Margin="0,2,0,0" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Vencimento" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                    <TextBox Text="{Binding DueText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                             VerticalContentAlignment="Center" ToolTip="dd/mm/aaaa" Margin="0,2,0,0" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="Observações" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                    <TextBox Text="{Binding NotesText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                             VerticalContentAlignment="Center" MaxLength="300" Margin="0,2,0,0" />
+                  </StackPanel>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                  <Button Content="{Binding SaveLabel}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" />
+                  <Button Content="Cancelar edição" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                          Command="{Binding CancelEditCommand}"
+                          Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
+                       TextWrapping="Wrap" Margin="0,8,0,0" />
+
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+              <TextBlock Text="Status:" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" Width="150" MinHeight="32" />
+              <Button Content="BUSCAR" Style="{StaticResource GhostButton}" Command="{Binding SearchCommand}" Margin="8,0,14,0" Padding="14,6" />
+              <TextBlock Text="{Binding TotalsText}" Foreground="{StaticResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+          </StackPanel>
+
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Payables}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="1"
+                          CornerRadius="12" Padding="14,10" Margin="0,0,0,6">
+                    <DockPanel>
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Pagar" Style="{StaticResource PrimaryButton}" Padding="12,6" Margin="0,0,6,0"
+                                IsEnabled="{Binding CanPay}"
+                                Command="{Binding DataContext.PayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}" />
+                        <Button Content="Editar" Style="{StaticResource GhostButton}" Padding="10,6" Margin="0,0,6,0"
+                                IsEnabled="{Binding CanEdit}"
+                                Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}" />
+                        <Button Content="Apagar" Style="{StaticResource GhostButton}" Padding="10,6"
+                                IsEnabled="{Binding CanEdit}"
+                                Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}" />
+                      </StackPanel>
+                      <StackPanel DockPanel.Dock="Right" Margin="12,0,16,0" VerticalAlignment="Center" MinWidth="130">
+                        <TextBlock Text="{Binding RemainingText}" FontSize="16" FontWeight="Bold" TextAlignment="Right">
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                              <Setter Property="Foreground" Value="White" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                                  <Setter Property="Foreground" Value="#FFEF5350" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsPaid}" Value="True">
+                                  <Setter Property="Foreground" Value="#FF81C784" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="#FFB4B9C0" TextAlignment="Right" />
+                      </StackPanel>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Description}" FontSize="15" FontWeight="Bold" />
+                        <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="#FFB4B9C0" Margin="0,3,0,0" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+
+      <!-- A receber (fiado) -->
+      <TabItem Header="A receber">
+        <v:FiadoView DataContext="{Binding Receber}" />
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

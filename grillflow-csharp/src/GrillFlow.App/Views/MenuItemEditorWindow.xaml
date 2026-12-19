@@ -1,9 +1,9 @@
 <Window x:Class="GrillFlow.App.Views.MenuItemEditorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="480" Height="640"
+        Width="520" Height="760"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
         Background="#FF0B0C10"
         Foreground="#FFF5F5F5"
         FontFamily="Segoe UI Variable Display, Segoe UI">
@@ -44,6 +44,13 @@
 
           <CheckBox x:Name="AtivoBox" Content="Ativo no cardápio (aparece nas vendas)"
                     Foreground="White" IsChecked="True" Margin="0,4,0,0" />
+
+          <TextBlock Text="VARIAÇÕES E ADICIONAIS" FontWeight="Bold" FontSize="12" Margin="0,20,0,2" />
+          <TextBlock Foreground="#FF9AA0A6" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
+                     Text="Variação: escolha única (ex.: 300ml, 500ml); o preço da opção substitui o do item. Adicional: várias opções até o máximo; o preço da opção soma (vazio = grátis). Uma opção por linha: Nome ou Nome; preço." />
+          <StackPanel x:Name="GroupsPanel" />
+          <Button Content="＋ ADICIONAR GRUPO" Style="{StaticResource GhostButton}" Height="34" Margin="0,4,0,0"
+                  Click="AddGroup_Click" />
         </StackPanel>
       </ScrollViewer>
     </DockPanel>

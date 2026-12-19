@@ -1,0 +1,121 @@
+<Window x:Class="GrillFlow.App.Views.DriverDetailsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Detalhes do acerto" Width="760" Height="720"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        Background="#FF0B0C10" Foreground="#FFF5F5F5"
+        FontFamily="Segoe UI Variable Display, Segoe UI">
+  <Border Margin="14" Background="#CC121218" BorderBrush="#44FF4500" BorderThickness="1" CornerRadius="12" Padding="20">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+        <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button Content="IMPRIMIR" Style="{StaticResource GhostButton}" Command="{Binding PrintCommand}" Padding="16,8" Margin="0,0,8,0" />
+            <Button Content="REALIZAR ACERTO" Style="{StaticResource PrimaryButton}" Command="{Binding SettleCommand}"
+                    IsEnabled="{Binding CanSettle}" Padding="16,8" Margin="0,0,8,0" />
+            <Button Content="CANCELAR" Style="{StaticResource GhostButton}" Command="{Binding CancelCommand}" IsCancel="True" Padding="16,8" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="A pagar: " Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding PendingText}" FontSize="20" FontWeight="Bold" Foreground="#FFFFB300" />
+          </StackPanel>
+        </DockPanel>
+      </StackPanel>
+
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="Bold" />
+          <TextBlock Text="{Binding PeriodText}" Foreground="{StaticResource TextMutedBrush}" FontSize="12" Margin="0,2,0,12" />
+
+          <!-- Padrões do entregador -->
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,14" IsEnabled="{Binding CanEditDefaults}">
+            <StackPanel Margin="0,0,10,0" Width="150">
+              <TextBlock Text="Comissão por entrega (R$)" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <TextBox Text="{Binding DefaultCommissionText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32"
+                       VerticalContentAlignment="Center" TextAlignment="Right" Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,0,10,0" Width="120">
+              <TextBlock Text="Diária padrão (R$)" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <TextBox Text="{Binding DailyRateText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32"
+                       VerticalContentAlignment="Center" TextAlignment="Right" Margin="0,2,0,0" />
+            </StackPanel>
+            <Button Content="Salvar padrões" Style="{StaticResource GhostButton}" Command="{Binding SaveDefaultsCommand}"
+                    VerticalAlignment="Bottom" Padding="12,6" />
+          </StackPanel>
+
+          <TextBlock Text="Diárias" FontWeight="SemiBold" FontSize="14" />
+          <Border BorderBrush="#33FFFFFF" BorderThickness="0,1,0,0" Margin="0,4,0,6" />
+          <TextBlock Text="Nenhuma diária lançada no período." Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,6"
+                     Visibility="{Binding HasDailies, Converter={StaticResource InvBoolToVis}}" />
+          <ItemsControl ItemsSource="{Binding Dailies}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                  <TextBlock Text="{Binding DayText}" Width="110" VerticalAlignment="Center" />
+                  <TextBox Text="{Binding AmountText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEdit}"
+                           Width="110" MinHeight="30" TextAlignment="Right" VerticalContentAlignment="Center"
+                           ToolTip="Valor 0 remove a diária" />
+                  <TextBlock Text="Pago" Foreground="#FF81C784" Margin="10,0,0,0" VerticalAlignment="Center"
+                             Visibility="{Binding Paid, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Margin="0,6,0,16">
+            <TextBox Text="{Binding NewDailyDayText, UpdateSourceTrigger=PropertyChanged}" Width="110" MinHeight="30"
+                     VerticalContentAlignment="Center" ToolTip="Dia (dd/mm/aaaa)" />
+            <TextBox Text="{Binding NewDailyAmountText, UpdateSourceTrigger=PropertyChanged}" Width="110" MinHeight="30"
+                     Margin="6,0,6,0" TextAlignment="Right" VerticalContentAlignment="Center" ToolTip="Valor da diária" />
+            <Button Content="+ Lançar diária" Style="{StaticResource GhostButton}" Command="{Binding AddDailyCommand}" Padding="12,4" />
+          </StackPanel>
+
+          <TextBlock Text="Entregas" FontWeight="SemiBold" FontSize="14" />
+          <Border BorderBrush="#33FFFFFF" BorderThickness="0,1,0,0" Margin="0,4,0,6" />
+          <Grid Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="70" /><ColumnDefinition Width="100" /><ColumnDefinition Width="*" />
+              <ColumnDefinition Width="110" /><ColumnDefinition Width="80" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="NÚMERO" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+            <TextBlock Grid.Column="1" Text="DATA" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+            <TextBlock Grid.Column="2" Text="BAIRRO" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+            <TextBlock Grid.Column="3" Text="COMISSÃO" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+            <TextBlock Grid.Column="4" Text="STATUS" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          </Grid>
+          <TextBlock Text="Nenhuma entrega no período." Foreground="{StaticResource TextMutedBrush}"
+                     Visibility="{Binding HasDeliveries, Converter={StaticResource InvBoolToVis}}" />
+          <ItemsControl ItemsSource="{Binding Deliveries}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,0,0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="70" /><ColumnDefinition Width="100" /><ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="110" /><ColumnDefinition Width="80" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding NumberText}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding DayText}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding Neighborhood}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBox Grid.Column="3" Text="{Binding CommissionText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEdit}"
+                           MinHeight="30" TextAlignment="Right" VerticalContentAlignment="Center" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="4" Text="{Binding StatusText}" VerticalAlignment="Center" FontWeight="SemiBold">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="#FFEF5350" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Paid}" Value="True">
+                            <Setter Property="Foreground" Value="#FF81C784" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Border>
+</Window>

@@ -12,8 +12,9 @@ import {
   closeTableWithSale,
   closeCaixaWithSummary,
 } from './grill_pdv_routes.js';
-import { ensureGrillPdvSchema, requireOpenCaixa } from './grill_pdv_schema.js';
+import { ensureGrillPdvSchema, requireOpenCaixa, listTablePaymentRows } from './grill_pdv_schema.js';
 import { normalizeGrillSlug } from '../grill/web_slug.js';
+import { normalizeOptionGroups, parseOptionGroups } from '../grill/menu_options.js';
 import { createGrillAdminHandlers, ensureGrillAdminSchema } from '../grill/platform_admin.js';
 import { recordHeartbeat, recordErrors, buildPdvOverview } from './grill_pdv_telemetry.js';
 
@@ -361,6 +362,7 @@ export const grillQueries = {
   'grill:getMenuItems': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) return [];
+    await ensureGrillPdvSchema(); // garante a coluna option_groups antes do SELECT *
     const { categoria } = args || {};
     const includeInactive = args?.includeInactive === true;
     const ativoClause = includeInactive ? '' : ' AND ativo = true';
@@ -373,7 +375,11 @@ export const grillQueries = {
       params = [grillUser.orgSlug];
     }
     const result = await grillPool.query(query, params);
-    return result.rows.map(r => toConvex(r));
+    return result.rows.map(r => {
+      const item = toConvex(r);
+      item.optionGroups = parseOptionGroups(r.option_groups);
+      return item;
+    });
   },
 
   'grill:getMenuCategories': async (req, args) => {
@@ -865,13 +871,21 @@ export const grillMutations = {
     if (tableRes.rows.length === 0) throw new Error('Mesa não encontrada');
     const tableId = tableRes.rows[0].id;
 
+    // Dinheiro já recebido em pagamentos parciais: só descarta se o operador confirmou.
+    const partials = await listTablePaymentRows(tableId);
+    if (partials.length > 0 && args.discardPayments !== true) {
+      throw new Error('Esta mesa tem pagamentos parciais registrados. Confirme o descarte para cancelar.');
+    }
+    await grillPool.query('DELETE FROM grill_table_payments WHERE table_id = $1', [tableId]);
+
     await grillPool.query(
       `UPDATE grill_orders SET status = 'cancelado', updated_at = NOW()
        WHERE table_id = $1 AND status IN ('preparando', 'entregue')`,
       [tableId]
     );
     await grillPool.query(
-      `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL, updated_at = NOW(),
+      `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL,
+         guest_count = 0, ident = NULL, updated_at = NOW(),
        version = COALESCE(version, 0) + 1
        WHERE id = $1`,
       [tableId]
@@ -891,7 +905,16 @@ export const grillMutations = {
     await requireOpenCaixa(grillUser.orgSlug);
 
     const hasPaymentArgs = args.paymentMethodId || args.paymentMethodName || args.paymentType;
-    if (hasPaymentArgs) {
+    // Mesa com pagamentos parciais sempre fecha como venda (mesmo sem forma final: saldo zerado).
+    let hasPartials = false;
+    if (!hasPaymentArgs) {
+      const t = await grillPool.query(
+        'SELECT id FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
+        [grillUser.orgSlug, args.tableNumber]
+      );
+      hasPartials = (await listTablePaymentRows(t.rows[0]?.id)).length > 0;
+    }
+    if (hasPaymentArgs || hasPartials) {
       return closeTableWithSale(grillUser, args);
     }
 
@@ -951,6 +974,9 @@ export const grillMutations = {
     const sourceStatus = String(source.status || '');
     if (sourceStatus === 'livre' || sourceStatus.startsWith('agrupada')) {
       throw new Error('Mesa origem precisa estar ocupada para juntar');
+    }
+    if ((await listTablePaymentRows(source.id)).length > 0) {
+      throw new Error('A mesa origem tem pagamentos parciais. Finalize ou remova os pagamentos antes de fundir.');
     }
 
     const targetRes = await grillPool.query(
@@ -1088,11 +1114,46 @@ export const grillMutations = {
     return true;
   },
 
+  // Edita a observação de um item já enviado à cozinha (ex.: "sem cebola").
+  'grill:setOrderItemNote': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await requireOpenCaixa(grillUser.orgSlug);
+    const { tableNumber, lineId } = args;
+    if (!lineId) throw new Error('Item sem identificador: remova e lance novamente para editar.');
+    const note = typeof args.note === 'string' && args.note.trim() ? args.note.trim().slice(0, 300) : null;
+
+    const tableRes = await grillPool.query(
+      'SELECT id FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
+      [grillUser.orgSlug, tableNumber]
+    );
+    if (tableRes.rows.length === 0) throw new Error('Mesa não encontrada');
+
+    const ordersRes = await grillPool.query(
+      `SELECT id, items FROM grill_orders WHERE table_id = $1 AND status IN ('preparando', 'entregue')`,
+      [tableRes.rows[0].id]
+    );
+    for (const row of ordersRes.rows) {
+      const items = typeof row.items === 'string' ? JSON.parse(row.items) : row.items;
+      const idx = (items || []).findIndex((i) => i.lineId === lineId);
+      if (idx === -1) continue;
+      if (note) items[idx].observacao = note;
+      else delete items[idx].observacao;
+      await grillPool.query(
+        'UPDATE grill_orders SET items = $1, updated_at = NOW() WHERE id = $2',
+        [JSON.stringify(items), row.id]
+      );
+      return true;
+    }
+    throw new Error('Item não encontrado na mesa.');
+  },
+
   'grill:createMenuItem': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
     await ensureGrillPdvSchema();
     const { nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo, ativo } = args;
+    const optionGroups = normalizeOptionGroups(args.optionGroups);
     if (categoria) {
       await grillPool.query(`
         CREATE TABLE IF NOT EXISTS grill_menu_categories (
@@ -1116,10 +1177,10 @@ export const grillMutations = {
       }
     }
     const result = await grillPool.query(
-      `INSERT INTO grill_menu_items (id, organization_slug, nome, descricao, preco, categoria, image_url, ativo, estoque_atual, estoque_minimo, custo, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
+      `INSERT INTO grill_menu_items (id, organization_slug, nome, descricao, preco, categoria, image_url, ativo, estoque_atual, estoque_minimo, custo, option_groups, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, NOW(), NOW())
        RETURNING id`,
-      [grillUser.orgSlug, nome, descricao || null, preco, categoria, imageUrl || null, ativo !== false, estoqueAtual || 0, estoqueMinimo || 0, custo || 0]
+      [grillUser.orgSlug, nome, descricao || null, preco, categoria, imageUrl || null, ativo !== false, estoqueAtual || 0, estoqueMinimo || 0, custo || 0, JSON.stringify(optionGroups)]
     );
     return result.rows[0].id;
   },
@@ -1129,17 +1190,21 @@ export const grillMutations = {
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
     await ensureGrillPdvSchema();
     const { id, nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo, ativo } = args;
+    // Ausente = não mexe (apps antigos não enviam o campo); lista vazia = limpa os grupos.
+    const optionGroups = args.optionGroups === undefined ? null : JSON.stringify(normalizeOptionGroups(args.optionGroups));
     await grillPool.query(
       `UPDATE grill_menu_items SET nome = $1, descricao = $2, preco = $3, categoria = $4, image_url = $5,
        estoque_atual = COALESCE($6, estoque_atual), estoque_minimo = COALESCE($7, estoque_minimo),
        custo = COALESCE($8, custo),
        ativo = COALESCE($9, ativo),
+       option_groups = COALESCE($10::jsonb, option_groups),
        updated_at = NOW()
-       WHERE id = $10 AND organization_slug = $11`,
+       WHERE id = $11 AND organization_slug = $12`,
       [
         nome, descricao || null, preco, categoria, imageUrl || null,
         estoqueAtual, estoqueMinimo, custo,
         typeof ativo === 'boolean' ? ativo : null,
+        optionGroups,
         id, grillUser.orgSlug,
       ]
     );

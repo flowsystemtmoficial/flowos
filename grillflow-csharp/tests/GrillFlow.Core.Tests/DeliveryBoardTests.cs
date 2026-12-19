@@ -247,6 +247,36 @@ public class DeliveryBoardTests
     }
 
     [Fact]
+    public void Desconto_acrescimo_e_obs_de_entrega_entram_no_total_e_no_payload()
+    {
+        var request = new DeliveryCreateRequest(
+            DeliveryKind.Delivery,
+            [new DeliveryLineInput("m1", "X", 50m, 2)],
+            CustomerName: "Ana", Address: "Rua A", DeliveryFee: 8m,
+            Discount: 10m, Surcharge: 2.5m, DeliveryNotes: " Portão azul ");
+
+        Assert.Equal(100.5m, request.Total);
+        Assert.Null(request.Validate());
+
+        var json = JsonSerializer.Serialize(DeliveryPayloads.Create(request), ConvexClient.CreateJsonOptions());
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        Assert.Equal(10m, root.GetProperty("discount").GetDecimal());
+        Assert.Equal(2.5m, root.GetProperty("surcharge").GetDecimal());
+        Assert.Equal("Portão azul", root.GetProperty("deliveryNotes").GetString());
+    }
+
+    [Fact]
+    public void Desconto_maior_que_o_total_ou_valores_negativos_sao_recusados()
+    {
+        var item = new DeliveryLineInput(null, "X", 10m, 1);
+        Assert.NotNull(new DeliveryCreateRequest(DeliveryKind.Balcao, [item], Discount: 11m).Validate());
+        Assert.NotNull(new DeliveryCreateRequest(DeliveryKind.Balcao, [item], Discount: -1m).Validate());
+        Assert.NotNull(new DeliveryCreateRequest(DeliveryKind.Balcao, [item], Surcharge: -1m).Validate());
+        Assert.Null(new DeliveryCreateRequest(DeliveryKind.Balcao, [item], Discount: 10m).Validate());
+    }
+
+    [Fact]
     public void Ficha_nao_manda_pagamento()
     {
         var request = new DeliveryCreateRequest(
@@ -298,5 +328,33 @@ public class DeliveryBoardTests
         Assert.False(doc2.RootElement.TryGetProperty("customerId", out _));
         Assert.False(doc2.RootElement.TryGetProperty("phone", out _));
         Assert.Equal(1, doc2.RootElement.GetProperty("limit").GetInt32());
+    }
+
+    [Fact]
+    public void Canal_de_venda_e_numero_externo_vao_no_payload()
+    {
+        var request = new DeliveryCreateRequest(
+            DeliveryKind.Balcao, [new DeliveryLineInput(null, "X", 10m, 1)],
+            SalesChannelId: "ch1", SalesChannelName: "Rappi", ExternalOrderNumber: " 4521 ");
+        var json = JsonSerializer.Serialize(DeliveryPayloads.Create(request), ConvexClient.CreateJsonOptions());
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal("ch1", doc.RootElement.GetProperty("salesChannelId").GetString());
+        Assert.Equal("Rappi", doc.RootElement.GetProperty("salesChannelName").GetString());
+        Assert.Equal("4521", doc.RootElement.GetProperty("externalOrderNumber").GetString());
+
+        var plain = JsonSerializer.Serialize(
+            DeliveryPayloads.Create(new DeliveryCreateRequest(DeliveryKind.Balcao, [new DeliveryLineInput(null, "X", 10m, 1)])),
+            ConvexClient.CreateJsonOptions());
+        using var doc2 = JsonDocument.Parse(plain);
+        Assert.False(doc2.RootElement.TryGetProperty("salesChannelName", out _));
+    }
+
+    [Fact]
+    public void Canal_de_venda_aceita_id_ou_underscore_id_do_servidor()
+    {
+        var a = JsonSerializer.Deserialize<SalesChannel>("{\"id\":\"u1\",\"name\":\"iFood\"}")!;
+        var b = JsonSerializer.Deserialize<SalesChannel>("{\"_id\":\"u2\",\"name\":\"Rappi\",\"active\":true}")!;
+        Assert.Equal("u1", a.Id);
+        Assert.Equal("u2", b.Id);
     }
 }

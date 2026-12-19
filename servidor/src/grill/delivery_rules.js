@@ -1,7 +1,9 @@
 // Regras puras do quadro de pedidos do GrillFlow (delivery / balcão / ficha).
 // Sem banco aqui: as rotas em routes/grill_pdv_routes.js usam estas funções e os testes cobrem tudo.
 
-export const DELIVERY_STATUSES = ['preparando', 'pronto', 'saiu', 'entregue', 'cancelado'];
+import { normalizeChosenOptions } from './menu_options.js';
+
+export const DELIVERY_STATUSES =['preparando', 'pronto', 'saiu', 'entregue', 'cancelado'];
 export const DELIVERY_TERMINAL_STATUSES = ['entregue', 'cancelado'];
 export const DELIVERY_TYPES = ['delivery', 'balcao', 'ficha'];
 export const DELIVERY_SCOPES = ['ativos', 'entregues', 'cancelados'];
@@ -122,7 +124,9 @@ function normalizeItems(items) {
     const qtd = Number(item?.qtd ?? 1);
     if (!Number.isFinite(preco) || preco < 0) throw new Error('Preço de item inválido');
     if (!Number.isFinite(qtd) || qtd <= 0) throw new Error('Quantidade de item inválida');
-    return { ...item, preco, qtd };
+    const normalized = { ...item, preco, qtd };
+    if (item?.opcoes !== undefined) normalized.opcoes = normalizeChosenOptions(item.opcoes);
+    return normalized;
   });
 }
 
@@ -157,7 +161,11 @@ export function normalizeDeliveryCreate(args = {}) {
 
   const deliveryFee = orderType === 'delivery' ? toMoney(args.deliveryFee, 'Taxa de entrega') : 0;
   const subtotal = Math.round(items.reduce((s, i) => s + i.preco * i.qtd, 0) * 100) / 100;
-  const total = Math.round((subtotal + deliveryFee) * 100) / 100;
+  const surcharge = toMoney(args.surcharge, 'Acréscimo');
+  const discount = toMoney(args.discount, 'Desconto');
+  const gross = Math.round((subtotal + deliveryFee + surcharge) * 100) / 100;
+  if (discount > gross) throw new Error('Desconto maior que o total do pedido');
+  const total = Math.round((gross - discount) * 100) / 100;
 
   // Forma de pagamento escolhida já no lançamento (opcional: apps antigos escolhem na entrega).
   const paymentMethodId = text(args.paymentMethodId);
@@ -176,15 +184,52 @@ export function normalizeDeliveryCreate(args = {}) {
     comandaId,
     items,
     deliveryFee,
+    surcharge,
+    discount,
     subtotal,
     total,
     driverName: text(args.driverName),
     notes: text(args.notes),
+    deliveryNotes: text(args.deliveryNotes),
     paymentMethodId,
     paymentMethodName,
     paymentType,
     changeFor: changeFor || null,
+    salesChannelId: text(args.salesChannelId)?.slice(0, 64) ?? null,
+    salesChannelName: text(args.salesChannelName)?.slice(0, MAX_CHANNEL_NAME) ?? null,
+    externalOrderNumber: text(args.externalOrderNumber)?.slice(0, 40) ?? null,
   };
+}
+
+const MAX_CHANNEL_NAME = 60;
+
+/** Canais de venda criados para toda organização nova (o dono renomeia, remove e cria os dele). */
+export const DEFAULT_SALES_CHANNELS = [
+  'Via telefone',
+  'WhatsApp',
+  'Balcão',
+  'iFood',
+  'Rappi',
+  'Uber Eats',
+  '99Food',
+  'Site',
+  'Central de pedidos',
+];
+
+/** Nome de canal de venda: 1 a 60 caracteres, espaços colapsados. */
+export function normalizeSalesChannelName(raw) {
+  const name = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  if (!name) throw new Error('Informe o nome do canal de venda');
+  if (name.length > MAX_CHANNEL_NAME) throw new Error(`O nome do canal deve ter até ${MAX_CHANNEL_NAME} caracteres`);
+  return name;
+}
+
+/** Nome de entregador: 1 a 60 caracteres, espaços colapsados. */
+export function normalizeDriverName(raw) {
+  const name = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  if (!name) throw new Error('Informe o nome do entregador');
+  if (name.length > 60) throw new Error('O nome do entregador deve ter até 60 caracteres');
+  return name;
 }
 
 /**

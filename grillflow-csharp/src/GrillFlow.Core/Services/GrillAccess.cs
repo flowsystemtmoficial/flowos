@@ -16,6 +16,20 @@ public static class GrillAccess
         "SyncConflicts", "Settings",
     ];
 
+    /// <summary>Telas de catálogo e configuração da loja (gaveta lateral): só administradores.</summary>
+    public static readonly string[] StoreAdminModules =
+    [
+        "Categorias", "Variacoes", "Opcoes", "Produtos", "PrecosLote",
+        "AreasEntrega", "CanaisVenda", "Configuracoes", "Cupons", "DadosLoja", "DadosFiscais",
+        // Financeiro
+        "AcertoEntregadores", "AcertoGarcons", "Contas", "CategoriasFin", "Lancamentos", "Fornecedores", "FrentesCaixa", "FormasPagamento", "MetodosPagamento",
+        // Estoque
+        "GruposIngrediente", "MovEstoque", "FichaTecnica", "Ingredientes", "NotasEntrada", "OrdemCompra",
+    ];
+
+    public static bool IsStoreAdminModule(string moduleKey) =>
+        StoreAdminModules.Contains(moduleKey, StringComparer.OrdinalIgnoreCase);
+
     public static bool IsAdmin(string? role) =>
         role is RoleAdmin or RoleFlowOsAdmin or "admin";
 
@@ -49,11 +63,12 @@ public static class GrillAccess
             return true;
 
         if (IsAdmin(role)) return true;
+        if (IsStoreAdminModule(moduleKey)) return false;
 
         return role switch
         {
-            RoleGarcom => moduleKey is "Mesas" or "Comandas" or "Delivery" or "Settings",
-            RoleCaixa => moduleKey is "Caixa" or "Mesas" or "Comandas" or "Delivery" or "Settings",
+            RoleGarcom => moduleKey is "Mesas" or "Comandas" or "Delivery" or "Clientes" or "Settings",
+            RoleCaixa => moduleKey is "Caixa" or "Mesas" or "Comandas" or "Delivery" or "Clientes" or "Settings",
             RoleCozinheiro => moduleKey is "Mesas" or "Delivery" or "Settings",
             _ => moduleKey is not "SyncConflicts",
         };

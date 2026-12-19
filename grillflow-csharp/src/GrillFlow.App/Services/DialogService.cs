@@ -38,6 +38,15 @@ public interface IDialogService
     void ShowReceiptPreview(string title, IEnumerable<string> lines);
     PaymentSelection? PickPayment(IReadOnlyList<PaymentMethod> methods, string title = "Pagamento");
     MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item = null);
+
+    /// <summary>Lista de entregadores com Selecionar / Sel. e imprimir; null se cancelou.</summary>
+    DriverSelection? PickDriver(IReadOnlyList<Driver> drivers, string? current = null);
+
+    /// <summary>Janela de variações, adicionais, observação e quantidade do item; null se cancelou.</summary>
+    ItemOptionsResult? PickItemOptions(GrillFlow.Core.Models.MenuItem item, string? note = null);
+
+    /// <summary>"Venda registrada! Deseja imprimir?"; ESC conta como não imprimir.</summary>
+    OrderPrintChoice? AskPrintOrder(string title = "Venda Registrada!");
     EmployeeEditorResult? EditEmployee(Employee? employee = null);
     Customer? PickCustomer(IReadOnlyList<Customer> customers);
     CustomerDraft? EditCustomer(string? prefillName, string? prefillPhone, CustomerDraft? existing = null);
@@ -52,6 +61,9 @@ public sealed record PaymentSelection(
     bool IsOnCredit,
     decimal ServiceFee = 0,
     decimal Discount = 0);
+
+/// <summary>Entregador escolhido; <paramref name="IsNew"/> = digitado na hora (ainda não cadastrado).</summary>
+public sealed record DriverSelection(string Name, bool Print, bool IsNew = false);
 
 public sealed class DialogService : IDialogService
 {
@@ -286,6 +298,141 @@ public sealed class DialogService : IDialogService
         return window.ShowDialog() == true ? result : null;
     }
 
+    public DriverSelection? PickDriver(IReadOnlyList<Driver> drivers, string? current = null)
+    {
+        var window = new Window
+        {
+            Title = "Seleção de entregador",
+            Width = 520,
+            Height = 520,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            Owner = Application.Current?.MainWindow,
+            Background = new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x16)),
+        };
+        var muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA0, 0xA6));
+
+        var root = new DockPanel { Margin = new Thickness(16) };
+
+        var cancel = new Button
+        {
+            Style = (Style)Application.Current.FindResource("GhostButton"),
+            Content = "Cancelar",
+            Width = 90,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 12, 0, 0),
+            IsCancel = true,
+        };
+        DockPanel.SetDock(cancel, Dock.Bottom);
+        root.Children.Add(cancel);
+
+        // Digitar um nome que não está na lista (fica cadastrado para as próximas).
+        var newPanel = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+        newPanel.ColumnDefinitions.Add(new ColumnDefinition());
+        newPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        newPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var newBox = new TextBox { MaxLength = 60, Margin = new Thickness(0, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center };
+        var newSelect = new Button { Style = (Style)Application.Current.FindResource("PrimaryButton"), Content = "Selecionar", Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(10, 4, 10, 4) };
+        var newPrint = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Sel. e imprimir", Padding = new Thickness(10, 4, 10, 4) };
+        Grid.SetColumn(newBox, 0);
+        Grid.SetColumn(newSelect, 1);
+        Grid.SetColumn(newPrint, 2);
+        newPanel.Children.Add(newBox);
+        newPanel.Children.Add(newSelect);
+        newPanel.Children.Add(newPrint);
+        var newLabel = new TextBlock { Text = "Outro entregador (novo nome):", Foreground = muted, Margin = new Thickness(0, 12, 0, 0) };
+        var newBlock = new StackPanel();
+        newBlock.Children.Add(newLabel);
+        newBlock.Children.Add(newPanel);
+        DockPanel.SetDock(newBlock, Dock.Bottom);
+        root.Children.Add(newBlock);
+
+        var header = new StackPanel();
+        header.Children.Add(new TextBlock
+        {
+            Text = "Seleção de entregador",
+            Foreground = Brushes.White,
+            FontWeight = FontWeights.SemiBold,
+            FontSize = 16,
+            Margin = new Thickness(0, 0, 0, 8),
+        });
+        var filter = new TextBox { Margin = new Thickness(0, 0, 0, 8) };
+        header.Children.Add(filter);
+        DockPanel.SetDock(header, Dock.Top);
+        root.Children.Add(header);
+
+        var rows = new StackPanel();
+        root.Children.Add(new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = rows,
+        });
+
+        DriverSelection? result = null;
+        void Pick(string name, bool print, bool isNew)
+        {
+            result = new DriverSelection(name, print, isNew);
+            window.DialogResult = true;
+        }
+
+        void Render()
+        {
+            rows.Children.Clear();
+            var term = filter.Text.Trim();
+            var shown = drivers
+                .Where(d => term.Length == 0 || d.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase))
+                .ToList();
+            if (shown.Count == 0)
+            {
+                rows.Children.Add(new TextBlock { Text = "Nenhum entregador encontrado.", Foreground = muted, Margin = new Thickness(0, 8, 0, 0) });
+                return;
+            }
+
+            foreach (var d in shown)
+            {
+                var row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var isCurrent = string.Equals(d.Name, current, StringComparison.CurrentCultureIgnoreCase);
+                var name = new TextBlock
+                {
+                    Text = isCurrent ? d.Name + "  (atual)" : d.Name,
+                    Foreground = Brushes.White,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                var select = new Button { Style = (Style)Application.Current.FindResource("PrimaryButton"), Content = "Selecionar", Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(10, 4, 10, 4) };
+                var selectPrint = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Sel. e imprimir", Padding = new Thickness(10, 4, 10, 4) };
+                var captured = d.Name;
+                select.Click += (_, _) => Pick(captured, false, false);
+                selectPrint.Click += (_, _) => Pick(captured, true, false);
+                Grid.SetColumn(select, 1);
+                Grid.SetColumn(selectPrint, 2);
+                row.Children.Add(name);
+                row.Children.Add(select);
+                row.Children.Add(selectPrint);
+                rows.Children.Add(row);
+            }
+        }
+
+        void PickNew(bool print)
+        {
+            var typed = System.Text.RegularExpressions.Regex.Replace(newBox.Text ?? "", @"\s+", " ").Trim();
+            if (typed.Length == 0) return;
+            var existing = drivers.FirstOrDefault(d => string.Equals(d.Name, typed, StringComparison.CurrentCultureIgnoreCase));
+            Pick(existing?.Name ?? typed, print, existing == null);
+        }
+
+        filter.TextChanged += (_, _) => Render();
+        newSelect.Click += (_, _) => PickNew(false);
+        newPrint.Click += (_, _) => PickNew(true);
+        cancel.Click += (_, _) => { window.DialogResult = false; };
+        Render();
+
+        window.Content = root;
+        return window.ShowDialog() == true ? result : null;
+    }
+
     public MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item = null)
     {
         var window = new MenuItemEditorWindow(item)
@@ -293,6 +440,19 @@ public sealed class DialogService : IDialogService
             Owner = Application.Current?.MainWindow,
         };
         return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public ItemOptionsResult? PickItemOptions(GrillFlow.Core.Models.MenuItem item, string? note = null)
+    {
+        var window = new ItemOptionsWindow(item, note);
+        return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public OrderPrintChoice? AskPrintOrder(string title = "Venda Registrada!")
+    {
+        var window = new OrderPrintPromptWindow(title);
+        window.ShowDialog();
+        return window.Result;
     }
 
     public CustomerDraft? EditCustomer(string? prefillName, string? prefillPhone, CustomerDraft? existing = null)

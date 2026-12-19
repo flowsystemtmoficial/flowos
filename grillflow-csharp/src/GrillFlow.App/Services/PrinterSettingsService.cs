@@ -18,6 +18,9 @@ public sealed class PrinterSettings
     public string TcpHost { get; set; } = "127.0.0.1";
     public int TcpPort { get; set; } = 9100;
     public bool AutoPrintKitchen { get; set; } = false;
+
+    /// <summary>Ao registrar um pedido: null = perguntar, true = imprimir sempre, false = nunca.</summary>
+    public bool? PrintOrderOnClose { get; set; }
 }
 
 public sealed class PrinterSettingsService

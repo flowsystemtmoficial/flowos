@@ -1,0 +1,52 @@
+<UserControl x:Class="GrillFlow.App.Views.GruposIngredienteView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <TextBlock Text="Grupos de ingrediente" FontSize="22" FontWeight="Bold" />
+      <TextBlock Text="Organizam o estoque por tipo (Carnes, Bebidas, Hortifruti…). Um grupo com ingredientes não pode ser apagado."
+                 FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+      <Border Style="{StaticResource GlassCard}" Padding="14,12">
+        <StackPanel>
+          <TextBlock Text="{Binding FormTitle}" FontWeight="SemiBold" Margin="0,0,0,8" />
+          <StackPanel Orientation="Horizontal">
+            <TextBox Text="{Binding NameText, UpdateSourceTrigger=PropertyChanged}" Width="320" MinHeight="34"
+                     VerticalContentAlignment="Center" MaxLength="60" Margin="0,0,10,0" />
+            <Button Content="{Binding SaveLabel}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" />
+            <Button Content="Cancelar edição" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                    Command="{Binding CancelEditCommand}"
+                    Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+      <TextBlock Text="Nenhum grupo cadastrado." Foreground="{StaticResource TextMutedBrush}" Margin="0,10,0,0"
+                 Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+    </StackPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Groups}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="12" Padding="14,10" Margin="0,0,0,6">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Content="Editar" Style="{StaticResource GhostButton}" Padding="10,6" Margin="0,0,6,0"
+                          Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="Apagar" Style="{StaticResource GhostButton}" Padding="10,6"
+                          Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding CountText}" FontSize="12" Foreground="#FFB4B9C0" Margin="0,3,0,0" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

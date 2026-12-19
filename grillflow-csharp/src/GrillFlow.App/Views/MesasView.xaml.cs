@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
@@ -36,13 +37,33 @@ public partial class MesasView : UserControl
             vm.StopLiveRefresh();
     }
 
-    private async void MesasList_OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private async void Ident_OnLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MesasViewModel vm)
+            await vm.SaveTableInfoCommand.ExecuteAsync(null);
+    }
+
+    private void Ident_OnKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        // Tirar o foco dispara o LostFocus, que grava.
+        Keyboard.ClearFocus();
+        e.Handled = true;
+    }
+
+    private void More_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } btn) return;
+        menu.PlacementTarget = btn;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>Um clique na mesa do mapa abre a mesa (e entra na tela da mesa).</summary>
+    private async void Mesa_OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (DataContext is not MesasViewModel vm) return;
-        if (MesasList.SelectedItem is not GrillTable table) return;
-        if (vm.OpenOrSelectCommand is IAsyncRelayCommand asyncCmd)
-            await asyncCmd.ExecuteAsync(table);
-        else
-            vm.OpenOrSelectCommand.Execute(table);
+        if ((sender as FrameworkElement)?.DataContext is not GrillTable table) return;
+        e.Handled = true;
+        await vm.OpenTableScreenCommand.ExecuteAsync(table);
     }
 }

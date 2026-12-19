@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GrillFlow.App.Converters;
 using GrillFlow.App.Services;
+using GrillFlow.App.Views;
 using GrillFlow.Core;
 using GrillFlow.Core.Models;
 using GrillFlow.Core.Services;
@@ -20,7 +21,17 @@ public sealed record DeliveryEditorContext(
     string? PrefillPhone = null,
     CustomerAddress? Address = null,
     IReadOnlyList<PaymentMethod>? PaymentMethods = null,
-    string? OperatorName = null);
+    string? OperatorName = null,
+    IReadOnlyList<DeliveryArea>? Areas = null);
+
+/// <summary>Acesso do pedido aos canais de venda do restaurante (servidor) e aos diálogos de texto.</summary>
+public sealed record OrderChannelGateway(
+    Func<Task<IReadOnlyList<SalesChannel>>> Load,
+    Func<string, Task> Create,
+    Func<string, string, Task> Rename,
+    Func<string, Task> Remove,
+    Func<string, string, string, string?> Prompt,
+    Func<string, bool> Confirm);
 
 public enum OrderStep
 {
@@ -32,17 +43,30 @@ public sealed partial class EditorLineViewModel : ObservableObject
 {
     private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
 
-    public EditorLineViewModel(MenuItem item, string? note = null)
+    public EditorLineViewModel(MenuItem item, string? note = null, IReadOnlyList<ChosenOption>? options = null)
     {
         MenuItemId = string.IsNullOrWhiteSpace(item.Id) ? null : item.Id;
         Nome = item.Nome;
-        Preco = item.Preco;
+        Options = options is { Count: > 0 } ? options : [];
+        // Variação pode trocar o preço-base e adicionais somam: o servidor recebe o preço unitário final.
+        Preco = MenuOptionRules.UnitPrice(item.Preco, Options);
         Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
     }
 
     public string? MenuItemId { get; }
     public string Nome { get; }
     public decimal Preco { get; }
+
+    /// <summary>Variações e adicionais escolhidos nesta linha.</summary>
+    public IReadOnlyList<ChosenOption> Options { get; }
+
+    public bool HasOptions => Options.Count > 0;
+
+    /// <summary>"700ml, Morango, Banana" (mostrado sob o nome, na cozinha e no histórico).</summary>
+    public string OptionsText => MenuOptionRules.Summary(Options);
+
+    /// <summary>Chave da combinação de opções: só funde linhas idênticas.</summary>
+    public string OptionsKey => MenuOptionRules.Key(Options);
 
     /// <summary>Observação do item (ex.: "sem cebola"); vai como <c>observacao</c> na linha do pedido.</summary>
     public string? Note { get; }
@@ -64,17 +88,22 @@ public sealed partial class OrderScreenViewModel : ObservableObject
     private const string AllCategories = "Todos";
 
     private readonly IReadOnlyList<MenuItem> _menu;
-    private readonly Func<string, string?>? _promptNote;
+    private readonly Func<MenuItem, ItemOptionsResult?>? _pickOptions;
     private readonly Func<string?, string?, Task<IReadOnlyList<DeliveryOrder>>>? _loadHistory;
+    private readonly OrderChannelGateway? _channelGateway;
     private readonly string? _customerId;
 
     public OrderScreenViewModel(
         DeliveryEditorContext context,
-        Func<string, string?>? promptNote = null,
-        Func<string?, string?, Task<IReadOnlyList<DeliveryOrder>>>? loadHistory = null)
+        Func<MenuItem, ItemOptionsResult?>? pickOptions = null,
+        Func<string?, string?, Task<IReadOnlyList<DeliveryOrder>>>? loadHistory = null,
+        OrderChannelGateway? channels = null,
+        Func<string, decimal, Task<Coupon>>? validateCoupon = null)
     {
-        _promptNote = promptNote;
+        _pickOptions = pickOptions;
+        _validateCoupon = validateCoupon;
         _loadHistory = loadHistory;
+        _channelGateway = channels;
         _menu = context.Menu.Where(m => m.Ativo).OrderBy(m => m.Nome).ToList();
         foreach (var m in _menu) m.ImagemUrl = BrandingService.NormalizeMediaUrl(m.ImagemUrl);
 
@@ -84,6 +113,8 @@ public sealed partial class OrderScreenViewModel : ObservableObject
             : DefaultPaymentMethods();
         OperatorName = context.OperatorName ?? "";
         selectedKind = context.Kind;
+        foreach (var area in (context.Areas ?? []).Where(a => a.Active).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase))
+            Areas.Add(area);
 
         if (context.Customer is { } c)
         {
@@ -101,6 +132,14 @@ public sealed partial class OrderScreenViewModel : ObservableObject
             customerPhone = context.PrefillPhone ?? "";
         }
 
+        // Cliente com bairro cadastrado numa área de entrega: já entra com a taxa dela.
+        var areaNeighborhood = (context.Address ?? context.Customer?.AllAddresses.FirstOrDefault())?.Neighborhood;
+        if (DeliveryAreaRules.FindByNeighborhood(Areas, areaNeighborhood) is { } preselected)
+        {
+            selectedArea = preselected;
+            deliveryFeeText = preselected.Fee.ToString("0.00", Pt);
+        }
+
         Categories.Add(AllCategories);
         foreach (var category in _menu
                      .Select(m => m.Categoria?.Trim())
@@ -114,6 +153,7 @@ public sealed partial class OrderScreenViewModel : ObservableObject
         ApplyMenuFilter();
         _ = UrlToImageConverter.PrefetchManyAsync(_menu.Select(m => m.ImagemUrl), 128);
         _ = LoadHistoryAsync();
+        _ = LoadChannelsAsync();
     }
 
     /// <summary>Terminou: o pedido montado, ou null se o operador voltou sem criar.</summary>
@@ -139,7 +179,7 @@ public sealed partial class OrderScreenViewModel : ObservableObject
     private OrderStep step = OrderStep.Items;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDelivery), nameof(IsFicha), nameof(IsBalcao), nameof(NeedsPayment), nameof(Title), nameof(TotalText), nameof(KindLabel))]
+    [NotifyPropertyChangedFor(nameof(IsDelivery), nameof(IsFicha), nameof(IsBalcao), nameof(NeedsPayment), nameof(Title), nameof(TotalText), nameof(KindLabel), nameof(CanUseCoupon), nameof(HasCoupon), nameof(CouponDiscountText))]
     private DeliveryKind selectedKind;
 
     [ObservableProperty]
@@ -154,8 +194,42 @@ public sealed partial class OrderScreenViewModel : ObservableObject
     [ObservableProperty]
     private string deliveryFeeText = "0,00";
 
+    /// <summary>Áreas de entrega cadastradas (vazio = taxa digitada à mão).</summary>
+    public ObservableCollection<DeliveryArea> Areas { get; } = new();
+
+    public bool HasAreas => Areas.Count > 0;
+
+    /// <summary>Área escolhida: define a taxa e o pedido mínimo. null = taxa manual.</summary>
+    [ObservableProperty]
+    private DeliveryArea? selectedArea;
+
+    partial void OnSelectedAreaChanged(DeliveryArea? value)
+    {
+        if (value != null) DeliveryFeeText = value.Fee.ToString("0.00", Pt);
+    }
+
+    [RelayCommand]
+    private void ClearArea() => SelectedArea = null;
+
     [ObservableProperty]
     private string driverName = "";
+
+    /// <summary>Acréscimo em R$ (tela de pagamento).</summary>
+    [ObservableProperty]
+    private string surchargeText = "";
+
+    /// <summary>Desconto em R$; mantido em sincronia com <see cref="DiscountPercentText"/>.</summary>
+    [ObservableProperty]
+    private string discountText = "";
+
+    [ObservableProperty]
+    private string discountPercentText = "";
+
+    /// <summary>"Observações para entrega" (para o entregador).</summary>
+    [ObservableProperty]
+    private string deliveryNotes = "";
+
+    private bool _syncingDiscount;
 
     /// <summary>"Observação interna" do pedido (cozinha/entrega).</summary>
     [ObservableProperty]
@@ -211,10 +285,14 @@ public sealed partial class OrderScreenViewModel : ObservableObject
     public string SubtotalText => Subtotal.ToString("C", Pt);
     public string DeliveryFeeDisplay => (IsDelivery ? DeliveryFee : 0m).ToString("C", Pt);
     public string TotalText => Total.ToString("C", Pt);
+    public string ItemsCountText => Lines.Sum(l => l.Qtd).ToString(Pt);
 
     private decimal Subtotal => Lines.Sum(l => l.Preco * l.Qtd);
     private decimal DeliveryFee => TryParseMoney(DeliveryFeeText, out var fee) ? fee : 0m;
-    private decimal Total => Subtotal + (IsDelivery ? DeliveryFee : 0m);
+    private decimal Surcharge => TryParseMoney(SurchargeText, out var s) ? s : 0m;
+    private decimal Discount => TryParseMoney(DiscountText, out var d) ? d : 0m;
+    private decimal Gross => Subtotal + (IsDelivery ? DeliveryFee : 0m) + Surcharge;
+    private decimal Total => Math.Max(0m, Gross - Discount - CouponDiscount);
 
     partial void OnStepChanged(OrderStep value)
     {
@@ -234,6 +312,41 @@ public sealed partial class OrderScreenViewModel : ObservableObject
 
     partial void OnDeliveryFeeTextChanged(string value) => RefreshTotals();
 
+    partial void OnSurchargeTextChanged(string value) => RefreshTotals();
+
+    partial void OnDiscountTextChanged(string value)
+    {
+        if (!_syncingDiscount)
+        {
+            _syncingDiscount = true;
+            try
+            {
+                var sub = Subtotal;
+                DiscountPercentText = TryParseMoney(value, out var d) && d > 0 && sub > 0
+                    ? Math.Round(d / sub * 100m, 2).ToString("0.##", Pt)
+                    : "";
+            }
+            finally { _syncingDiscount = false; }
+        }
+
+        RefreshTotals();
+    }
+
+    partial void OnDiscountPercentTextChanged(string value)
+    {
+        if (_syncingDiscount) return;
+        _syncingDiscount = true;
+        try
+        {
+            DiscountText = TryParseMoney(value, out var pct) && pct > 0
+                ? Math.Round(Subtotal * Math.Min(pct, 100m) / 100m, 2).ToString("0.00", Pt)
+                : "";
+        }
+        finally { _syncingDiscount = false; }
+
+        RefreshTotals();
+    }
+
     partial void OnCustomerNameChanged(string value) => OnPropertyChanged(nameof(HasCustomer));
 
     private void RefreshTotals()
@@ -241,6 +354,8 @@ public sealed partial class OrderScreenViewModel : ObservableObject
         OnPropertyChanged(nameof(SubtotalText));
         OnPropertyChanged(nameof(DeliveryFeeDisplay));
         OnPropertyChanged(nameof(TotalText));
+        OnPropertyChanged(nameof(ItemsCountText));
+        OnPropertyChanged(nameof(CouponDiscountText));
     }
 
     private void ApplyMenuFilter()
@@ -273,35 +388,48 @@ public sealed partial class OrderScreenViewModel : ObservableObject
 
     // ───────────── itens ─────────────
 
+    /// <summary>Carrinho do produto: adiciona direto; se o item tem grupo obrigatório, abre a janela de opções.</summary>
     [RelayCommand]
-    private void AddItem(MenuItem? item) => AddLine(item, null);
+    private void AddItem(MenuItem? item)
+    {
+        if (item == null) return;
+        if (item.OptionGroups.Any(g => g.Opcoes.Count > 0 && g.EffectiveMin > 0))
+        {
+            AddItemWithNote(item);
+            return;
+        }
 
-    /// <summary>Botão de lista do produto: pede a observação do item (ex.: sem cebola) e adiciona.</summary>
+        AddLine(item, null);
+    }
+
+    /// <summary>Botão de lista do produto: variações, adicionais, observação e quantidade do item.</summary>
     [RelayCommand]
     private void AddItemWithNote(MenuItem? item)
     {
         if (item == null) return;
-        var note = _promptNote?.Invoke(item.Nome);
-        if (note == null) return; // cancelou
-        AddLine(item, note);
+        var picked = _pickOptions?.Invoke(item);
+        if (picked == null) return; // cancelou
+        AddLine(item, picked.Note, picked.Qty, picked.Options);
     }
 
-    private void AddLine(MenuItem? item, string? note, int qty = 1)
+    private void AddLine(MenuItem? item, string? note, int qty = 1, IReadOnlyList<ChosenOption>? options = null)
     {
         if (item == null) return;
         ErrorMessage = null;
         var cleanNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        var optionsKey = MenuOptionRules.Key(options);
 
         var existing = Lines.FirstOrDefault(l =>
             l.MenuItemId != null && l.MenuItemId == item.Id &&
-            string.Equals(l.Note, cleanNote, StringComparison.Ordinal));
+            string.Equals(l.Note, cleanNote, StringComparison.Ordinal) &&
+            string.Equals(l.OptionsKey, optionsKey, StringComparison.Ordinal));
         if (existing != null)
         {
             existing.Qtd = Math.Min(99, existing.Qtd + qty);
             return;
         }
 
-        var line = new EditorLineViewModel(item, cleanNote) { Qtd = Math.Clamp(qty, 1, 99) };
+        var line = new EditorLineViewModel(item, cleanNote, options) { Qtd = Math.Clamp(qty, 1, 99) };
         line.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(EditorLineViewModel.Qtd)) RefreshTotals();
@@ -374,13 +502,37 @@ public sealed partial class OrderScreenViewModel : ObservableObject
     private void ToggleHistory()
     {
         IsHistoryOpen = !IsHistoryOpen;
+        if (IsHistoryOpen) IsChannelsOpen = false;
+        HistoryDetail = null;
         if (IsHistoryOpen && HistoryOrders.Count == 0) _ = LoadHistoryAsync();
     }
 
+    /// <summary>Pedido aberto no modal "Itens do Pedido nº N".</summary>
+    [ObservableProperty]
+    private HistoryEntryViewModel? historyDetail;
+
     [RelayCommand]
-    private void ToggleHistoryEntry(HistoryEntryViewModel? entry)
+    private void OpenHistoryEntry(HistoryEntryViewModel? entry) => HistoryDetail = entry;
+
+    [RelayCommand]
+    private void CloseHistoryDetail() => HistoryDetail = null;
+
+    /// <summary>REPETIR ITEM: adiciona uma linha do pedido anterior ao pedido atual.</summary>
+    [RelayCommand]
+    private void RepeatItem(HistoryLineViewModel? line)
     {
-        if (entry != null) entry.IsExpanded = !entry.IsExpanded;
+        if (line == null) return;
+        ErrorMessage = null;
+        var menuItem = _menu.FirstOrDefault(m => !string.IsNullOrWhiteSpace(line.Item.MenuItemId) && m.Id == line.Item.MenuItemId);
+        if (menuItem == null)
+        {
+            ErrorMessage = $"\"{line.Nome}\" não está mais no cardápio.";
+            return;
+        }
+
+        AddLine(menuItem, line.Item.Observacao, line.Item.EffectiveQty, line.Item.Opcoes);
+        HistoryDetail = null;
+        IsHistoryOpen = false;
     }
 
     /// <summary>Adiciona ao pedido atual os itens de um pedido anterior (os que saíram do cardápio são ignorados).</summary>
@@ -399,14 +551,205 @@ public sealed partial class OrderScreenViewModel : ObservableObject
                 continue;
             }
 
-            AddLine(menuItem, line.Observacao, line.EffectiveQty);
+            AddLine(menuItem, line.Observacao, line.EffectiveQty, line.Opcoes);
         }
 
         IsHistoryOpen = false;
+        HistoryDetail = null;
         if (missing > 0)
             ErrorMessage = missing == 1
                 ? "1 item do pedido anterior não está mais no cardápio e não foi adicionado."
                 : $"{missing} itens do pedido anterior não estão mais no cardápio e não foram adicionados.";
+    }
+
+    // ───────────── cupom de desconto ─────────────
+
+    private readonly Func<string, decimal, Task<Coupon>>? _validateCoupon;
+
+    /// <summary>Cupom só em delivery/balcão e quando o servidor oferece a validação.</summary>
+    public bool CanUseCoupon => _validateCoupon != null && !IsFicha;
+
+    [ObservableProperty]
+    private string couponCodeText = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCoupon), nameof(CouponDiscountText))]
+    private Coupon? appliedCoupon;
+
+    [ObservableProperty]
+    private string? couponMessage;
+
+    public bool HasCoupon => AppliedCoupon != null && CanUseCoupon;
+
+    /// <summary>Desconto do cupom sobre os itens (nunca passa do que resta do total).</summary>
+    private decimal CouponDiscount =>
+        AppliedCoupon is null || !CanUseCoupon
+            ? 0m
+            : Math.Min(AppliedCoupon.DiscountFor(Subtotal), Math.Max(0m, Gross - Discount));
+
+    public string CouponDiscountText => (-CouponDiscount).ToString("C", Pt);
+
+    partial void OnAppliedCouponChanged(Coupon? value) => RefreshTotals();
+
+    [RelayCommand]
+    private async Task ApplyCouponAsync()
+    {
+        CouponMessage = null;
+        var code = CouponCodeText.Trim().ToUpperInvariant();
+        if (_validateCoupon == null || code.Length == 0) return;
+        if (Subtotal <= 0)
+        {
+            CouponMessage = "Adicione itens antes de aplicar o cupom.";
+            return;
+        }
+
+        try
+        {
+            AppliedCoupon = await _validateCoupon(code, Subtotal);
+            CouponCodeText = "";
+            CouponMessage = null;
+        }
+        catch (Exception ex)
+        {
+            AppliedCoupon = null;
+            CouponMessage = GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveCoupon()
+    {
+        AppliedCoupon = null;
+        CouponMessage = null;
+    }
+
+    // ───────────── canais de venda ─────────────
+
+    public ObservableCollection<SalesChannel> Channels { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChannelLabel), nameof(HasChannel))]
+    private SalesChannel? selectedChannel;
+
+    /// <summary>Nº do pedido no canal externo (ex.: código do iFood).</summary>
+    [ObservableProperty]
+    private string externalNumber = "";
+
+    [ObservableProperty]
+    private bool isChannelsOpen;
+
+    [ObservableProperty]
+    private bool isManagingChannels;
+
+    [ObservableProperty]
+    private string? channelsMessage;
+
+    public bool HasChannel => SelectedChannel != null;
+    public string ChannelLabel => SelectedChannel?.Name ?? "Canal de venda";
+
+    private static IReadOnlyList<SalesChannel> DefaultChannels() =>
+        new[] { "Via telefone", "WhatsApp", "Balcão", "iFood", "Rappi", "Uber Eats", "99Food", "Site", "Central de pedidos" }
+            .Select(n => new SalesChannel { Id = "", Name = n })
+            .ToList();
+
+    private async Task LoadChannelsAsync(string? keepName = null)
+    {
+        IReadOnlyList<SalesChannel> list;
+        try
+        {
+            list = _channelGateway == null ? DefaultChannels() : await _channelGateway.Load();
+            ChannelsMessage = null;
+        }
+        catch (Exception ex)
+        {
+            // Sem rede ou servidor antigo: oferece os canais padrão (sem id) e avisa que o cadastro precisa de conexão.
+            GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Canais de venda indisponíveis", ex);
+            list = DefaultChannels();
+            ChannelsMessage = "Sem conexão com o servidor: usando os canais padrão. Para cadastrar ou editar canais é preciso estar online.";
+        }
+
+        var wanted = keepName ?? SelectedChannel?.Name;
+        Channels.Clear();
+        foreach (var c in list.Where(c => c.Active)) Channels.Add(c);
+        SelectedChannel =
+            Channels.FirstOrDefault(c => string.Equals(c.Name, wanted, StringComparison.OrdinalIgnoreCase))
+            ?? Channels.FirstOrDefault(c => string.Equals(c.Name, "Via telefone", StringComparison.OrdinalIgnoreCase))
+            ?? Channels.FirstOrDefault();
+    }
+
+    [RelayCommand]
+    private void ToggleChannels()
+    {
+        IsChannelsOpen = !IsChannelsOpen;
+        if (IsChannelsOpen)
+        {
+            IsHistoryOpen = false;
+            HistoryDetail = null;
+        }
+        else
+        {
+            IsManagingChannels = false;
+        }
+    }
+
+    [RelayCommand]
+    private void SelectChannel(SalesChannel? channel)
+    {
+        if (channel != null) SelectedChannel = channel;
+    }
+
+    /// <summary>SALVAR: mantém o canal e o nº do pedido escolhidos e fecha o painel.</summary>
+    [RelayCommand]
+    private void SaveChannels()
+    {
+        IsChannelsOpen = false;
+        IsManagingChannels = false;
+    }
+
+    [RelayCommand]
+    private void ToggleManageChannels() => IsManagingChannels = !IsManagingChannels;
+
+    [RelayCommand]
+    private async Task AddChannelAsync()
+    {
+        if (_channelGateway == null) return;
+        var name = _channelGateway.Prompt("Nome do novo canal de venda:", "Novo canal", "");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        await RunChannelChangeAsync(() => _channelGateway.Create(name.Trim()), name.Trim());
+    }
+
+    [RelayCommand]
+    private async Task RenameChannelAsync(SalesChannel? channel)
+    {
+        if (_channelGateway == null || channel == null || string.IsNullOrWhiteSpace(channel.Id)) return;
+        var name = _channelGateway.Prompt("Novo nome do canal:", "Renomear canal", channel.Name);
+        if (string.IsNullOrWhiteSpace(name) || name.Trim() == channel.Name) return;
+        await RunChannelChangeAsync(() => _channelGateway.Rename(channel.Id, name.Trim()), name.Trim());
+    }
+
+    [RelayCommand]
+    private async Task RemoveChannelAsync(SalesChannel? channel)
+    {
+        if (_channelGateway == null || channel == null || string.IsNullOrWhiteSpace(channel.Id)) return;
+        if (!_channelGateway.Confirm($"Remover o canal \"{channel.Name}\"? Pedidos antigos continuam com o nome dele.")) return;
+        var keep = SelectedChannel?.Id == channel.Id ? null : SelectedChannel?.Name;
+        await RunChannelChangeAsync(() => _channelGateway.Remove(channel.Id), keep);
+    }
+
+    private async Task RunChannelChangeAsync(Func<Task> change, string? keepName)
+    {
+        try
+        {
+            await change();
+            await LoadChannelsAsync(keepName);
+        }
+        catch (Exception ex)
+        {
+            GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Falha ao alterar canal de venda", ex);
+            ChannelsMessage = string.IsNullOrWhiteSpace(ex.Message)
+                ? "Não foi possível alterar o canal agora. Verifique a conexão."
+                : GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(ex.Message);
+        }
     }
 
     // ───────────── etapas ─────────────
@@ -464,6 +807,31 @@ public sealed partial class OrderScreenViewModel : ObservableObject
             return null;
         }
 
+        // Itens podem ter mudado depois de aplicar o cupom: confere de novo (o servidor também confere).
+        if (HasCoupon && AppliedCoupon!.Error(Subtotal) is { } couponError)
+        {
+            ErrorMessage = couponError;
+            return null;
+        }
+
+        if (IsDelivery && DeliveryAreaRules.MinOrderError(SelectedArea, Subtotal) is { } minOrderError)
+        {
+            ErrorMessage = minOrderError;
+            return null;
+        }
+
+        if (!TryParseMoney(SurchargeText, out _))
+        {
+            ErrorMessage = "Acréscimo inválido.";
+            return null;
+        }
+
+        if (!TryParseMoney(DiscountText, out _))
+        {
+            ErrorMessage = "Desconto inválido.";
+            return null;
+        }
+
         decimal? changeFor = null;
         if (NeedsPayment && ShowChange && !string.IsNullOrWhiteSpace(ChangeForText))
         {
@@ -482,7 +850,7 @@ public sealed partial class OrderScreenViewModel : ObservableObject
 
         var request = new DeliveryCreateRequest(
             SelectedKind,
-            Lines.Select(l => new DeliveryLineInput(l.MenuItemId, l.Nome, l.Preco, l.Qtd, l.Note)).ToList(),
+            Lines.Select(l => new DeliveryLineInput(l.MenuItemId, l.Nome, l.Preco, l.Qtd, l.Note, l.Options)).ToList(),
             CustomerId: IsFicha ? null : _customerId,
             CustomerName: IsFicha ? SelectedComanda?.DisplayName : CustomerName,
             CustomerPhone: IsFicha ? null : CustomerPhone,
@@ -493,7 +861,15 @@ public sealed partial class OrderScreenViewModel : ObservableObject
             Notes: Notes,
             Payment: payment,
             ChangeFor: changeFor,
-            RequirePayment: true);
+            RequirePayment: true,
+            SalesChannelId: string.IsNullOrWhiteSpace(SelectedChannel?.Id) ? null : SelectedChannel!.Id,
+            SalesChannelName: SelectedChannel?.Name,
+            ExternalOrderNumber: ExternalNumber,
+            Discount: IsFicha ? 0m : Discount,
+            Surcharge: IsFicha ? 0m : Surcharge,
+            DeliveryNotes: IsDelivery ? DeliveryNotes : null,
+            CouponCode: HasCoupon ? AppliedCoupon!.Code : null,
+            CouponDiscount: CouponDiscount);
 
         ErrorMessage = request.Validate();
         return ErrorMessage == null ? request : null;
@@ -524,9 +900,9 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
             ? DateTimeOffset.FromUnixTimeMilliseconds(ms).ToLocalTime().ToString("dd/MM/yyyy HH:mm", Pt)
             : "—";
         TotalText = order.EffectiveTotal.ToString("C", Pt);
-        Lines = order.ParsedItems()
-            .Select(i => $"{i.EffectiveQty}× {i.Nome}" + (string.IsNullOrWhiteSpace(i.Observacao) ? "" : $" ({i.Observacao})"))
-            .ToList();
+        Items = order.ParsedItems().Select(i => new HistoryLineViewModel(i)).ToList();
+        var number = order.DisplayNumber.TrimStart('#');
+        Title = number is "" or "—" ? "Itens do Pedido" : $"Itens do Pedido nº {number}";
         KindLabel = DeliveryStatus.KindLabel(order.Kind);
     }
 
@@ -534,8 +910,35 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
     public string DateText { get; }
     public string TotalText { get; }
     public string KindLabel { get; }
-    public IReadOnlyList<string> Lines { get; }
+    public IReadOnlyList<HistoryLineViewModel> Items { get; }
+    public string Title { get; }
+}
 
-    [ObservableProperty]
-    private bool isExpanded;
+/// <summary>Linha da tabela do modal "Itens do Pedido": QTDE, DESCRIÇÃO, UNITÁRIO, TOTAL.</summary>
+public sealed class HistoryLineViewModel
+{
+    private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
+
+    public HistoryLineViewModel(OrderLineItem item)
+    {
+        Item = item;
+        Nome = item.Nome;
+        Note = string.IsNullOrWhiteSpace(item.Observacao) ? null : item.Observacao.Trim();
+        OptionsText = MenuOptionRules.Summary(item.Opcoes);
+        Qtd = item.EffectiveQty;
+        UnitText = item.Preco.ToString("C", Pt);
+        TotalText = item.LineTotal.ToString("C", Pt);
+    }
+
+    public OrderLineItem Item { get; }
+    public string Nome { get; }
+    public string? Note { get; }
+
+    /// <summary>Variações e adicionais da linha ("700ml, Morango"); vazio se não houve.</summary>
+    public string OptionsText { get; }
+
+    public bool HasOptions => OptionsText.Length > 0;
+    public int Qtd { get; }
+    public string UnitText { get; }
+    public string TotalText { get; }
 }
