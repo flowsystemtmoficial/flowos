@@ -99,13 +99,21 @@ public sealed class GrillApiService : IGrillSyncApi
     public Task<CaixaSession?> GetCaixaAsync(CancellationToken ct = default) =>
         _client.QueryAsync<CaixaSession>("grill:getCaixa", new { }, ct);
 
-    public Task AbrirCaixaAsync(decimal openingBalance, string? openedBy = null, CancellationToken ct = default) =>
+    public Task AbrirCaixaAsync(decimal openingBalance, string? openedBy = null, string? notes = null, CancellationToken ct = default) =>
         _client.MutationAsync("grill:abrirCaixa", new
         {
             openedBy,
             initialBalance = openingBalance,
             openingBalance,
+            notes,
         }, ct);
+
+    /// <summary>Saldo final do último caixa fechado (null se não houver histórico).</summary>
+    public async Task<decimal?> GetLastClosingBalanceAsync(CancellationToken ct = default)
+    {
+        var history = await GetCaixaHistoryAsync(ct);
+        return history.Count == 0 ? null : history[0].CurrentBalance;
+    }
 
     public Task FecharCaixaAsync(string caixaId, CancellationToken ct = default) =>
         _client.MutationAsync("grill:fecharCaixa", new { id = caixaId }, ct);
@@ -235,8 +243,9 @@ public sealed class GrillApiService : IGrillSyncApi
     public Task<List<Customer>> GetCustomersAsync(CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<Customer>>("grill:customers:list", new { }, ct));
 
-    public Task CreateCustomerAsync(object customer, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:customers:create", customer, ct);
+    /// <summary>Cria o cliente e devolve o id gerado pelo servidor.</summary>
+    public async Task<string?> CreateCustomerAsync(object customer, CancellationToken ct = default) =>
+        await _client.MutationAsync<string>("grill:customers:create", customer, ct);
 
     public Task UpdateCustomerAsync(object customer, CancellationToken ct = default) =>
         _client.MutationAsync("grill:customers:update", customer, ct);

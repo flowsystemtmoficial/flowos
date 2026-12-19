@@ -10,7 +10,7 @@
         FontFamily="Segoe UI Variable Display, Segoe UI">
   <Border Margin="16" Background="#CC121218" BorderBrush="#44FF4500" BorderThickness="1" CornerRadius="12" Padding="20">
     <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Text="Novo cliente" FontSize="20" FontWeight="Bold" Margin="0,0,0,14" />
+      <TextBlock x:Name="TitleText" DockPanel.Dock="Top" Text="Novo cliente" FontSize="20" FontWeight="Bold" Margin="0,0,0,14" />
 
       <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
         <TextBlock x:Name="ErrorText" Foreground="#FFFFB300" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -37,6 +37,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
 
           <StackPanel Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,12">
@@ -57,31 +58,36 @@
             <TextBox x:Name="DocumentBox" />
           </StackPanel>
 
-          <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,0,0,12">
+          <StackPanel x:Name="StreetPanel" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,0,0,12">
             <TextBlock Text="Endereço *" Foreground="#FF9AA0A6" Margin="0,0,0,4" />
             <TextBox x:Name="StreetBox" />
           </StackPanel>
-          <StackPanel Grid.Row="2" Grid.Column="4" Margin="0,0,0,12">
+          <StackPanel x:Name="NumberPanel" Grid.Row="2" Grid.Column="4" Margin="0,0,0,12">
             <TextBlock Text="Número *" Foreground="#FF9AA0A6" Margin="0,0,0,4" />
             <TextBox x:Name="NumberBox" />
           </StackPanel>
 
-          <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,0,0,12">
+          <StackPanel x:Name="ComplementPanel" Grid.Row="3" Grid.Column="0" Margin="0,0,0,12">
             <TextBlock Text="Complemento" Foreground="#FF9AA0A6" Margin="0,0,0,4" />
             <TextBox x:Name="ComplementBox" />
           </StackPanel>
-          <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,12">
+          <StackPanel x:Name="NeighborhoodPanel" Grid.Row="3" Grid.Column="2" Margin="0,0,0,12">
             <TextBlock Text="Bairro *" Foreground="#FF9AA0A6" Margin="0,0,0,4" />
             <TextBox x:Name="NeighborhoodBox" />
           </StackPanel>
-          <StackPanel Grid.Row="3" Grid.Column="4" Margin="0,0,0,12">
+          <StackPanel x:Name="CityPanel" Grid.Row="3" Grid.Column="4" Margin="0,0,0,12">
             <TextBlock Text="Cidade *" Foreground="#FF9AA0A6" Margin="0,0,0,4" />
             <TextBox x:Name="CityBox" />
           </StackPanel>
 
-          <StackPanel Grid.Row="4" Grid.ColumnSpan="5">
+          <StackPanel x:Name="ReferencePanel" Grid.Row="4" Grid.ColumnSpan="5" Margin="0,0,0,12">
             <TextBlock Text="Referência" Foreground="#FF9AA0A6" Margin="0,0,0,4" />
             <TextBox x:Name="ReferenceBox" />
+          </StackPanel>
+
+          <StackPanel Grid.Row="5" Grid.ColumnSpan="5">
+            <TextBlock Text="Observação (aparece no pedido, ex.: Muito molho!)" Foreground="#FF9AA0A6" Margin="0,0,0,4" />
+            <TextBox x:Name="NotesBox" MaxLength="500" />
           </StackPanel>
         </Grid>
       </ScrollViewer>

@@ -132,14 +132,14 @@ class _Cliente {
       nome: r.displayName,
       sub: r.slug,
       cor: kGrillCor,
-      ativo: r.payment != 'expirado',
+      ativo: r.payment != 'expirado' && !r.suspended,
       saude: saude,
       pagamento: pagLabel,
       pagamentoCor: pagCor,
       mensal: r.isPaying ? r.monthlyFee : 0,
       paga: r.isPaying && r.monthlyFee > 0,
       atrasado: r.isLate,
-      plano: (r.plan ?? '').trim().isEmpty ? 'GrillFlow' : r.plan!.trim(),
+      plano: grillPlanLabel(r.plan),
       meta: [
         (Icons.point_of_sale_rounded, '${r.sales30d} vendas · ${_brl(r.revenue30d)} em 30 dias'),
         (Icons.restaurant_menu_rounded, '${r.activeMenuItems} itens no cardápio'),
@@ -166,7 +166,10 @@ class ClientesUnificadosView extends ConsumerStatefulWidget {
   /// Abre o detalhe (Gerenciar) de um cliente ImobGrowth.
   final void Function(String tenantId) onManageImob;
 
-  const ClientesUnificadosView({super.key, required this.onManageImob});
+  /// Abre o detalhe (Gerenciar) de um restaurante do Growth Restaurante, pelo slug.
+  final void Function(String slug) onManageGrill;
+
+  const ClientesUnificadosView({super.key, required this.onManageImob, required this.onManageGrill});
 
   @override
   ConsumerState<ClientesUnificadosView> createState() => _ClientesUnificadosViewState();
@@ -234,6 +237,19 @@ class _ClientesUnificadosViewState extends ConsumerState<ClientesUnificadosView>
       if (mounted) _snack(context, next == 'active' ? '${t.name} reativado.' : '${t.name} suspenso (site e app bloqueados).');
     } catch (e) {
       if (mounted) _snack(context, 'Erro: $e', error: true);
+    }
+  }
+
+  Future<void> _alternarGrill(GrillRestaurant r) async {
+    final suspender = !r.suspended;
+    try {
+      await ref
+          .read(convexClientProvider)
+          .mutation('grill:adminUpdateRestaurant', {'slug': r.slug, 'status': suspender ? 'suspended' : 'active'});
+      ref.invalidate(grillOperationProvider);
+      if (mounted) _snack(context, suspender ? '${r.displayName} suspenso (app bloqueado).' : '${r.displayName} reativado.');
+    } catch (e) {
+      if (mounted) _snack(context, 'Erro: ${'$e'.replaceFirst('Exception: ', '')}', error: true);
     }
   }
 
@@ -369,8 +385,8 @@ class _ClientesUnificadosViewState extends ConsumerState<ClientesUnificadosView>
             for (final c in lista)
               _ClienteCard(
                 cliente: c,
-                onGerenciar: c.isImob ? () => widget.onManageImob(c.tenant!.id) : null,
-                onAlternar: c.isImob ? () => _alternarImob(c.tenant!) : null,
+                onGerenciar: c.isImob ? () => widget.onManageImob(c.tenant!.id) : () => widget.onManageGrill(c.slug),
+                onAlternar: c.isImob ? () => _alternarImob(c.tenant!) : () => _alternarGrill(c.restaurante!),
                 onResetarSenha: c.isImob && c.tenant!.loginEmail == null ? null : () => _resetarSenha(c),
               ),
           ],
@@ -431,6 +447,8 @@ class _ClienteCard extends StatelessWidget {
     final infraCor = c.isImob ? kImobCor : kGrillCor;
     final (sCor, sTxt) = _saudeInfo(c.saude);
     final site = c.isImob ? ImobUrls.site(c.tenant!) : null;
+    // Restaurante só aparece como "suspenso" se o admin suspendeu (teste expirado não é suspensão).
+    final podeSuspender = c.isImob ? c.ativo : !c.restaurante!.suspended;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
@@ -517,8 +535,8 @@ class _ClienteCard extends StatelessWidget {
                     _Acao(icone: Icons.lock_reset_rounded, rotulo: 'Resetar senha', cor: infraCor, onTap: onResetarSenha!),
                   if (onAlternar != null)
                     _Acao(
-                      icone: c.ativo ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded,
-                      rotulo: c.ativo ? 'Suspender' : 'Reativar',
+                      icone: podeSuspender ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded,
+                      rotulo: podeSuspender ? 'Suspender' : 'Reativar',
                       cor: infraCor,
                       onTap: onAlternar!,
                     ),

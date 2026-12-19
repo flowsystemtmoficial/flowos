@@ -7,6 +7,7 @@ import {
   normalizeDeliveryScope,
   normalizeDeliveryStatus,
   normalizeDeliveryType,
+  resolveDeliveryPayment,
   saleModalityFor,
   statusesForScope,
 } from '../src/grill/delivery_rules.js';
@@ -139,4 +140,31 @@ test('payload do app Flutter (sem orderType, itens e taxa) continua válido', ()
   });
   assert.equal(o.orderType, 'delivery');
   assert.equal(o.total, 40);
+});
+
+test('forma de pagamento e troco escolhidos no lançamento são normalizados', () => {
+  const base = { customerName: 'Ana', address: 'Rua A', items: [{ nome: 'X', preco: 40, qtd: 1 }], deliveryFee: 5 };
+  const o = normalizeDeliveryCreate({ ...base, paymentMethodId: ' pm1 ', paymentMethodName: 'Dinheiro', paymentType: 'cash', changeFor: 50 });
+  assert.equal(o.paymentMethodId, 'pm1');
+  assert.equal(o.paymentMethodName, 'Dinheiro');
+  assert.equal(o.paymentType, 'cash');
+  assert.equal(o.changeFor, 50);
+  const semPagamento = normalizeDeliveryCreate(base);
+  assert.equal(semPagamento.paymentMethodId, null);
+  assert.equal(semPagamento.changeFor, null);
+});
+
+test('troco menor que o total ou inválido é recusado', () => {
+  const base = { customerName: 'Ana', address: 'Rua A', items: [{ nome: 'X', preco: 40, qtd: 1 }], deliveryFee: 5 };
+  assert.throws(() => normalizeDeliveryCreate({ ...base, changeFor: 44 }), /troco/i);
+  assert.throws(() => normalizeDeliveryCreate({ ...base, changeFor: -1 }));
+  assert.equal(normalizeDeliveryCreate({ ...base, changeFor: 45 }).changeFor, 45);
+  assert.equal(normalizeDeliveryCreate({ ...base, changeFor: '' }).changeFor, null);
+});
+
+test('resolveDeliveryPayment: a chamada vence, senão vale o gravado no pedido', () => {
+  const order = { payment_method_id: 'pm1', payment_method_name: 'Pix', payment_type: 'pix' };
+  assert.deepEqual(resolveDeliveryPayment(order, {}), { paymentMethodId: 'pm1', paymentMethodName: 'Pix', paymentType: 'pix' });
+  assert.equal(resolveDeliveryPayment(order, { paymentMethodName: 'Dinheiro', paymentType: 'cash' }).paymentMethodName, 'Dinheiro');
+  assert.deepEqual(resolveDeliveryPayment({}, {}), { paymentMethodId: null, paymentMethodName: null, paymentType: null });
 });

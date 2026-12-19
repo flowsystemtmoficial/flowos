@@ -39,9 +39,10 @@ public interface IDialogService
     PaymentSelection? PickPayment(IReadOnlyList<PaymentMethod> methods, string title = "Pagamento");
     MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item = null);
     EmployeeEditorResult? EditEmployee(Employee? employee = null);
-    DeliveryCreateRequest? EditDeliveryOrder(DeliveryEditorContext context);
     Customer? PickCustomer(IReadOnlyList<Customer> customers);
-    CustomerDraft? EditCustomer(string? prefillName, string? prefillPhone);
+    CustomerDraft? EditCustomer(string? prefillName, string? prefillPhone, CustomerDraft? existing = null);
+    CustomerAddress? EditAddress(string? customerName = null);
+    CaixaOpeningResult? EditCaixaOpening(string? operatorName, decimal? lastBalance, decimal defaultBalance = 100m);
 }
 
 public sealed record PaymentSelection(
@@ -294,18 +295,27 @@ public sealed class DialogService : IDialogService
         return window.ShowDialog() == true ? window.Result : null;
     }
 
-    public DeliveryCreateRequest? EditDeliveryOrder(DeliveryEditorContext context)
+    public CustomerDraft? EditCustomer(string? prefillName, string? prefillPhone, CustomerDraft? existing = null)
     {
-        var window = new DeliveryOrderEditorWindow(context)
+        var window = new CustomerEditorWindow(existing, prefillName, prefillPhone)
         {
             Owner = Application.Current?.MainWindow,
         };
         return window.ShowDialog() == true ? window.Result : null;
     }
 
-    public CustomerDraft? EditCustomer(string? prefillName, string? prefillPhone)
+    public CustomerAddress? EditAddress(string? customerName = null)
     {
-        var window = new CustomerEditorWindow(prefillName, prefillPhone)
+        var window = new AddressEditorWindow(customerName)
+        {
+            Owner = Application.Current?.MainWindow,
+        };
+        return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public CaixaOpeningResult? EditCaixaOpening(string? operatorName, decimal? lastBalance, decimal defaultBalance = 100m)
+    {
+        var window = new OpenCaixaWindow(operatorName, lastBalance, defaultBalance)
         {
             Owner = Application.Current?.MainWindow,
         };

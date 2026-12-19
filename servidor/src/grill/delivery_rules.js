@@ -141,6 +141,15 @@ export function normalizeDeliveryCreate(args = {}) {
 
   const deliveryFee = orderType === 'delivery' ? toMoney(args.deliveryFee, 'Taxa de entrega') : 0;
   const subtotal = Math.round(items.reduce((s, i) => s + i.preco * i.qtd, 0) * 100) / 100;
+  const total = Math.round((subtotal + deliveryFee) * 100) / 100;
+
+  // Forma de pagamento escolhida já no lançamento (opcional: apps antigos escolhem na entrega).
+  const paymentMethodId = text(args.paymentMethodId);
+  const paymentMethodName = text(args.paymentMethodName);
+  const paymentType = text(args.paymentType);
+  const rawChange = args.changeFor;
+  const changeFor = rawChange == null || rawChange === '' ? null : toMoney(rawChange, 'Troco');
+  if (changeFor && changeFor < total) throw new Error('O troco deve ser para um valor maior ou igual ao total');
 
   return {
     orderType,
@@ -152,8 +161,30 @@ export function normalizeDeliveryCreate(args = {}) {
     items,
     deliveryFee,
     subtotal,
-    total: Math.round((subtotal + deliveryFee) * 100) / 100,
+    total,
     driverName: text(args.driverName),
     notes: text(args.notes),
+    paymentMethodId,
+    paymentMethodName,
+    paymentType,
+    changeFor: changeFor || null,
+  };
+}
+
+/**
+ * Forma de pagamento usada ao entregar: o que veio na chamada tem prioridade; sem nada, vale o que
+ * foi escolhido no lançamento do pedido (colunas payment_*). Tudo vazio = o app precisa perguntar.
+ */
+export function resolveDeliveryPayment(order = {}, args = {}) {
+  const fromArgs = {
+    paymentMethodId: text(args.paymentMethodId),
+    paymentMethodName: text(args.paymentMethodName),
+    paymentType: text(args.paymentType),
+  };
+  if (fromArgs.paymentMethodId || fromArgs.paymentMethodName || fromArgs.paymentType) return fromArgs;
+  return {
+    paymentMethodId: text(order.payment_method_id),
+    paymentMethodName: text(order.payment_method_name),
+    paymentType: text(order.payment_type),
   };
 }

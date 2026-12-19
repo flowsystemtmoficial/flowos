@@ -1,8 +1,63 @@
 <UserControl x:Class="GrillFlow.App.Views.DeliveryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:GrillFlow.App.Views"
              x:Name="Root">
   <UserControl.Resources>
+    <!-- Faixa lateral de ícones do Delivery -->
+    <Style x:Key="RailBtn" TargetType="Button">
+      <Setter Property="Width" Value="48" />
+      <Setter Property="Height" Value="48" />
+      <Setter Property="Margin" Value="0,5" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="#FFFFB300" />
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="Chrome" CornerRadius="12" Background="#1AFFFFFF" BorderThickness="1" BorderBrush="Transparent">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <Border x:Name="Bar" Width="3" Height="26" CornerRadius="2" HorizontalAlignment="Left"
+                      Margin="-9,0,0,0" Background="Transparent" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="#88FF6A00" />
+              </Trigger>
+              <Trigger Property="Tag" Value="active">
+                <Setter TargetName="Chrome" Property="Background" Value="#33FFB300" />
+                <Setter TargetName="Bar" Property="Background" Value="#FFFFB300" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.4" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="RailBtnPedidos" TargetType="Button" BasedOn="{StaticResource RailBtn}">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsPedidosSection}" Value="True"><Setter Property="Tag" Value="active" /></DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="RailBtnClientes" TargetType="Button" BasedOn="{StaticResource RailBtn}">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsClientesSection}" Value="True"><Setter Property="Tag" Value="active" /></DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="RailBtnEntregadores" TargetType="Button" BasedOn="{StaticResource RailBtn}">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsEntregadoresSection}" Value="True"><Setter Property="Tag" Value="active" /></DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="RailModuleBtn" TargetType="Button" BasedOn="{StaticResource RailBtn}">
+      <Setter Property="Foreground" Value="#FFD0D4DA" />
+      <Setter Property="Height" Value="42" />
+      <Setter Property="Width" Value="42" />
+    </Style>
     <!-- Aba-filtro (Delivery / Balcão / Ficha / Cancelados) -->
     <Style x:Key="DeliveryTabButton" TargetType="Button">
       <Setter Property="Foreground" Value="#FFF5F5F5" />
@@ -45,72 +100,80 @@
       <Setter Property="Padding" Value="6,0" />
     </Style>
 
-    <Style x:Key="CardActionButton" TargetType="Button">
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="FontSize" Value="11" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Focusable" Value="False" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Chrome" CornerRadius="8" Padding="12,7" Background="#FFFF4500">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Chrome" Property="Background" Value="#FFFFB300" />
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <Style x:Key="CardIconButton" TargetType="Button" BasedOn="{StaticResource CardActionButton}">
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Chrome" CornerRadius="8" Width="30" Height="30" Background="#22FFFFFF">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Chrome" Property="Background" Value="#55E53935" />
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <Style x:Key="BlueButton" TargetType="Button">
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="FontWeight" Value="Bold" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Focusable" Value="False" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Chrome" CornerRadius="8" Padding="16,0" Background="#FF2196F3">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Chrome" Property="Background" Value="#FF42A5F5" />
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Chrome" Property="Opacity" Value="0.5" />
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
   </UserControl.Resources>
 
+  <Grid>
+  <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="Auto" />
+    <ColumnDefinition Width="*" />
+  </Grid.ColumnDefinitions>
+
+  <!-- Faixa lateral de ícones (trava durante o lançamento de um pedido) -->
+  <Border Grid.Column="0" Width="68" BorderThickness="0,0,1,0" BorderBrush="#28FF4500"
+          IsEnabled="{Binding IsOrdering, Converter={StaticResource InvBool}}">
+    <Border.Background>
+      <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FF08090D" Offset="0" />
+        <GradientStop Color="#FF121016" Offset="0.5" />
+        <GradientStop Color="#FF1A100C" Offset="1" />
+      </LinearGradientBrush>
+    </Border.Background>
+    <ScrollViewer VerticalScrollBarVisibility="Hidden">
+      <StackPanel HorizontalAlignment="Center" Margin="0,12">
+        <Grid>
+          <Button Style="{StaticResource RailBtnPedidos}" ToolTip="Pedidos / Entregas"
+                  Command="{Binding SelectSectionCommand}" CommandParameter="Pedidos">
+            <TextBlock Text="&#xE8FD;" FontFamily="Segoe MDL2 Assets" />
+          </Button>
+          <Border Width="18" Height="18" CornerRadius="9" Background="#FFE53935" HorizontalAlignment="Right"
+                  VerticalAlignment="Top" Margin="0,0,-4,0" IsHitTestVisible="False"
+                  Visibility="{Binding HasActive, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding ActiveCountText}" FontSize="9" FontWeight="Bold" Foreground="White"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </Grid>
+        <Button Style="{StaticResource RailBtnClientes}" ToolTip="Clientes"
+                Command="{Binding SelectSectionCommand}" CommandParameter="Clientes">
+          <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" />
+        </Button>
+        <Button Style="{StaticResource RailBtnEntregadores}" ToolTip="Entregadores"
+                Command="{Binding SelectSectionCommand}" CommandParameter="Entregadores">
+          <TextBlock Text="&#xE806;" FontFamily="Segoe MDL2 Assets" />
+        </Button>
+
+        <Border Height="1" Margin="6,14" Background="#44FF6A00" />
+
+        <Button Style="{StaticResource RailModuleBtn}" ToolTip="Início PDV"
+                Command="{Binding NavigateModuleCommand}" CommandParameter="CommandCenter">
+          <TextBlock Text="⌂" />
+        </Button>
+        <Button Style="{StaticResource RailModuleBtn}" ToolTip="Caixa &amp; Balcão"
+                Command="{Binding NavigateModuleCommand}" CommandParameter="Caixa">
+          <TextBlock Text="▣" />
+        </Button>
+        <Button Style="{StaticResource RailModuleBtn}" ToolTip="Mesas"
+                Command="{Binding NavigateModuleCommand}" CommandParameter="Mesas">
+          <TextBlock Text="▦" />
+        </Button>
+        <Button Style="{StaticResource RailModuleBtn}" ToolTip="Comandas"
+                Command="{Binding NavigateModuleCommand}" CommandParameter="Comandas">
+          <TextBlock Text="☰" />
+        </Button>
+      </StackPanel>
+    </ScrollViewer>
+  </Border>
+
+  <Grid Grid.Column="1">
+  <!-- Quadro de pedidos / clientes (escondido durante o novo pedido e na seção Entregadores) -->
   <Grid Margin="4,4,8,8">
+    <Grid.Style>
+      <Style TargetType="Grid">
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsOrdering}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+          <DataTrigger Binding="{Binding IsEntregadoresSection}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </Grid.Style>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
@@ -139,6 +202,10 @@
             <KeyBinding Key="Return" Command="{Binding SearchCustomerCommand}" />
           </TextBox.InputBindings>
         </TextBox>
+        <Button Content="✕" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
+                Width="26" Height="26" Style="{StaticResource CardIconButton}" ToolTip="Limpar busca"
+                Command="{Binding ClearSearchCommand}"
+                Visibility="{Binding CustomerQuery, Converter={StaticResource NullToVis}}" />
         <TextBlock Text="Informe o telefone ou nome do cliente e tecle ENTER..."
                    Foreground="#FFFF6A6A" FontSize="13" Margin="14,0,0,0" VerticalAlignment="Center"
                    IsHitTestVisible="False">
@@ -157,7 +224,8 @@
     </DockPanel>
 
     <!-- Abas -->
-    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10"
+                Visibility="{Binding ShowBoard, Converter={StaticResource BoolToVis}}">
       <Button Content="DELIVERY" Tag="#FFE91E63" Uid="➤"
               Command="{Binding SelectTabCommand}" CommandParameter="Delivery">
         <Button.Style>
@@ -225,7 +293,7 @@
     </StackPanel>
 
     <!-- Busca no quadro -->
-    <Grid Grid.Row="2" Margin="0,0,0,8">
+    <Grid Grid.Row="2" Margin="0,0,0,8" Visibility="{Binding ShowBoard, Converter={StaticResource BoolToVis}}">
       <TextBox x:Name="BoardSearchBox" Style="{StaticResource CompactSearchBox}" Height="32"
                Text="{Binding BoardSearch, UpdateSourceTrigger=PropertyChanged}" />
       <TextBlock Text="Pesquise por número do pedido, cliente, endereço ou telefone"
@@ -258,7 +326,8 @@
     </StackPanel>
 
     <!-- Quadro -->
-    <ItemsControl Grid.Row="4" ItemsSource="{Binding Columns}">
+    <ItemsControl Grid.Row="4" ItemsSource="{Binding Columns}"
+                  Visibility="{Binding ShowBoard, Converter={StaticResource BoolToVis}}">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
           <UniformGrid Rows="1" />
@@ -359,5 +428,110 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+
+    <!-- Resultado da busca de cliente (substitui o quadro) -->
+    <ScrollViewer Grid.Row="3" Grid.RowSpan="2" VerticalScrollBarVisibility="Auto"
+                  Visibility="{Binding IsSearching, Converter={StaticResource BoolToVis}}">
+      <ItemsControl ItemsSource="{Binding CustomerResults}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Margin="0,0,0,10" Padding="16" CornerRadius="12" Background="#CC14151C"
+                    BorderBrush="#33FFFFFF" BorderThickness="1">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="260" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel>
+                  <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                  <Button Content="✎ Editar" Style="{StaticResource GhostButton}" HorizontalAlignment="Left"
+                          Height="28" MinWidth="80" Margin="0,6,0,6" FontSize="12"
+                          Command="{Binding DataContext.EditCustomerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Border Background="#FFFFE082" CornerRadius="4" Padding="8,3" HorizontalAlignment="Left"
+                          Visibility="{Binding HasNotes, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding Notes}" Foreground="#FF3E2F00" FontSize="12" FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
+                  </Border>
+                  <TextBlock Text="{Binding Phone}" Foreground="#FF9AA0A6" Margin="0,8,0,0" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="Sem endereço cadastrado — use NOVO ENDEREÇO." Foreground="#FF9AA0A6" Margin="0,0,0,8"
+                             Visibility="{Binding HasAddresses, Converter={StaticResource InvBoolToVis}}" />
+                  <ItemsControl ItemsSource="{Binding Addresses}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <DockPanel Margin="0,0,0,6">
+                          <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource CardIconButton}"
+                                  Margin="6,0,0,0" ToolTip="Remover endereço"
+                                  Command="{Binding DataContext.RemoveAddressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}" />
+                          <Button Style="{StaticResource BlueButton}" MinHeight="34" HorizontalContentAlignment="Left"
+                                  Command="{Binding DataContext.OrderForAddressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}">
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="12,6" FontWeight="SemiBold" />
+                          </Button>
+                        </DockPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+
+                  <UniformGrid Rows="1" Margin="0,4,0,0">
+                    <Button Content="＋ NOVO ENDEREÇO" Style="{StaticResource BlueButton}" Height="34" Margin="0,0,6,0"
+                            Command="{Binding DataContext.AddAddressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}" />
+                    <Button Content="BALCÃO" Style="{StaticResource BlueButton}" Height="34" Margin="6,0,0,0"
+                            Command="{Binding DataContext.CounterSaleForCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}" />
+                  </UniformGrid>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+
+  <!-- Seção Entregadores -->
+  <ScrollViewer Margin="12,8,8,8" VerticalScrollBarVisibility="Auto"
+                Visibility="{Binding IsEntregadoresSection, Converter={StaticResource BoolToVis}}">
+    <StackPanel>
+      <TextBlock Text="Entregadores" FontSize="20" FontWeight="Bold" Foreground="#FFF5F5F5" Margin="0,0,0,12" />
+      <TextBlock Text="Nenhum pedido aguardando saída ou na rua." Foreground="#FF9AA0A6"
+                 Visibility="{Binding HasNoDrivers, Converter={StaticResource BoolToVis}}" />
+      <ItemsControl ItemsSource="{Binding Drivers}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Margin="0,0,0,10" Padding="16" CornerRadius="12" Background="#CC14151C"
+                    BorderBrush="#33FFFFFF" BorderThickness="1">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,6">
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding TotalText}" FontWeight="Bold" Foreground="#FFFFB300" />
+                  <TextBlock FontSize="16" FontWeight="Bold" Foreground="#FFF5F5F5">
+                    <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="  ·  " Foreground="#FF9AA0A6" /><Run Text="{Binding Count, Mode=OneWay}" Foreground="#FF9AA0A6" /><Run Text=" pedido(s)" Foreground="#FF9AA0A6" />
+                  </TextBlock>
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding Lines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding}" Foreground="#FFD0D4DA" TextWrapping="Wrap" Margin="0,2" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+
+  <!-- Tela de novo pedido -->
+  <local:OrderScreenView Margin="4,4,8,8" DataContext="{Binding Order}"
+                         Visibility="{Binding DataContext.IsOrdering, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
+  </Grid>
   </Grid>
 </UserControl>

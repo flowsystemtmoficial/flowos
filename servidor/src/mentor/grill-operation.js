@@ -26,9 +26,34 @@ export const monthlyFeeFor = planEnum => {
     return GRILL_PLAN_AMOUNT[key] || 0;
 };
 
+/**
+ * Aplica os ajustes manuais do admin (Gerenciar restaurante) sobre o que foi derivado das faturas/plano:
+ * situação de pagamento forçada e mensalidade negociada. Sem ajuste, vale o cálculo automático.
+ */
+export const applyBillingOverrides = ({ pagamento, mensalidade }, org = {}) => {
+    const override = org.payment_override || null;
+    const custom = org.billing_monthly_fee;
+    return {
+        pagamento: override || pagamento,
+        mensalidade: custom !== null && custom !== undefined && Number.isFinite(Number(custom)) ? Number(custom) : mensalidade,
+    };
+};
+
+// Lê as organizações com as colunas de gestão; se elas ainda não existem (deploy em andamento), cai no básico.
+const loadOrgs = async grillflow => {
+    if (!grillflow) return [];
+    const rich = await grillflow
+        .query(`SELECT id,name,slug,app_name,created_at::text AS created_at,status,payment_override,billing_monthly_fee::float8 AS billing_monthly_fee
+                FROM organizations ORDER BY created_at DESC LIMIT 200`)
+        .then(r => r.rows || [])
+        .catch(() => null);
+    if (rich) return rich;
+    return qSafe(grillflow, 'SELECT id,name,slug,app_name,created_at::text AS created_at FROM organizations ORDER BY created_at DESC LIMIT 200');
+};
+
 export const buildGrillOperation = async ({ grillflow, guardian }) => {
     const [orgs, sales, menu, customers, receivables, owners] = await Promise.all([
-        qSafe(grillflow, 'SELECT id,name,slug,app_name,created_at::text AS created_at FROM organizations ORDER BY created_at DESC LIMIT 200'),
+        loadOrgs(grillflow),
         qSafe(grillflow, `SELECT organization_slug AS slug,COUNT(*)::int AS vendas_30d,COALESCE(SUM(total),0)::float8 AS receita_30d,
             MAX(created_at)::text AS ultima_venda
             FROM grill_sales WHERE status='closed' AND created_at>=NOW()-INTERVAL '30 days' GROUP BY organization_slug`),
@@ -49,7 +74,10 @@ export const buildGrillOperation = async ({ grillflow, guardian }) => {
     const restaurantes = orgs.map(o => {
         const owner = ownerBy.get(o.slug);
         const s = salesBy.get(o.slug);
-        const pagamento = classifyPayment({ jaPagou: !!owner?.ja_pagou, paidUntil: owner?.paid_until });
+        const { pagamento, mensalidade } = applyBillingOverrides({
+            pagamento: classifyPayment({ jaPagou: !!owner?.ja_pagou, paidUntil: owner?.paid_until }),
+            mensalidade: monthlyFeeFor(owner?.grill_os_plan),
+        }, o);
         const vendas30d = s?.vendas_30d || 0;
         const receita30d = round2(s?.receita_30d);
         return {
@@ -58,7 +86,8 @@ export const buildGrillOperation = async ({ grillflow, guardian }) => {
             appName: o.app_name || null,
             criadoEm: o.created_at,
             plano: owner?.grill_os_plan || null,
-            mensalidade: monthlyFeeFor(owner?.grill_os_plan),
+            mensalidade,
+            suspenso: o.status === 'suspended',
             acessoAte: owner?.paid_until || null,
             pagamento,
             vendas30d,
@@ -71,7 +100,7 @@ export const buildGrillOperation = async ({ grillflow, guardian }) => {
         };
     });
 
-    const pagantes = restaurantes.filter(r => r.pagamento === 'em_dia');
+    const pagantes = restaurantes.filter(r => r.pagamento === 'em_dia' && !r.suspenso);
     return {
         resumo: {
             restaurantesTotal: restaurantes.length,

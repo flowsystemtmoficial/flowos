@@ -1,0 +1,35 @@
+<Window x:Class="GrillFlow.App.Views.OpenCaixaWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Abrir caixa"
+        Width="480" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="#FF0B0C10"
+        Foreground="#FFF5F5F5"
+        FontFamily="Segoe UI Variable Display, Segoe UI">
+  <Border Margin="16" Background="#CC121218" BorderBrush="#44FF4500" BorderThickness="1" CornerRadius="12" Padding="20">
+    <StackPanel>
+      <TextBlock x:Name="TitleText" Text="Abertura de caixa" FontSize="20" FontWeight="Bold" Margin="0,0,0,14"
+                 TextWrapping="Wrap" />
+
+      <TextBlock Text="Valor em dinheiro (R$)" Foreground="#FF9AA0A6" Margin="0,0,0,4" />
+      <TextBox x:Name="BalanceBox" />
+      <TextBlock x:Name="LastBalanceLink" Margin="0,6,0,12" Cursor="Hand" Foreground="#FFFFB300"
+                 TextDecorations="Underline" Visibility="Collapsed" MouseLeftButtonUp="LastBalance_Click" />
+
+      <TextBlock Text="Observações" Foreground="#FF9AA0A6" Margin="0,0,0,4" />
+      <TextBox x:Name="NotesBox" Height="72" AcceptsReturn="True" TextWrapping="Wrap"
+               VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" MaxLength="500" />
+
+      <TextBlock x:Name="ErrorText" Foreground="#FFFFB300" TextWrapping="Wrap" Margin="0,10,0,0" />
+
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+        <Button Content="Salvar" Style="{StaticResource PrimaryButton}" Width="110" Height="40"
+                Margin="0,0,8,0" IsDefault="True" Click="Save_Click" />
+        <Button Content="Cancelar" Style="{StaticResource GhostButton}" Width="100" Height="40"
+                IsCancel="True" Click="Cancel_Click" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

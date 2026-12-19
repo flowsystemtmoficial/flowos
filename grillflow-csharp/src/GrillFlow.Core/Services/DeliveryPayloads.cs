@@ -14,7 +14,10 @@ public sealed record DeliveryCreateRequest(
     string? ComandaId = null,
     decimal DeliveryFee = 0,
     string? DriverName = null,
-    string? Notes = null)
+    string? Notes = null,
+    DeliveryPaymentInput? Payment = null,
+    decimal? ChangeFor = null,
+    bool RequirePayment = false)
 {
     /// <summary>Mesmas regras do servidor (delivery_rules.js), para avisar o operador antes de enviar.</summary>
     public string? Validate()
@@ -23,6 +26,8 @@ public sealed record DeliveryCreateRequest(
         if (Items.Any(i => i.Qtd <= 0)) return "Quantidade de item inválida.";
         if (Items.Any(i => i.Preco < 0)) return "Preço de item inválido.";
         if (DeliveryFee < 0) return "Taxa de entrega inválida.";
+        if (RequirePayment && Kind != DeliveryKind.Ficha && Payment == null) return "Escolha a forma de pagamento.";
+        if (ChangeFor is > 0 && ChangeFor < Total) return "O troco deve ser para um valor maior ou igual ao total.";
 
         switch (Kind)
         {
@@ -75,6 +80,13 @@ public static class DeliveryPayloads
         Put(args, "driverName", r.DriverName);
         Put(args, "notes", r.Notes);
         if (r.Kind == DeliveryKind.Delivery) args["deliveryFee"] = r.DeliveryFee;
+        if (r.Kind != DeliveryKind.Ficha && r.Payment is { } pay)
+        {
+            Put(args, "paymentMethodId", pay.PaymentMethodId);
+            Put(args, "paymentMethodName", pay.PaymentMethodName);
+            Put(args, "paymentType", pay.PaymentType);
+            if (r.ChangeFor is > 0) args["changeFor"] = r.ChangeFor;
+        }
         return args;
     }
 

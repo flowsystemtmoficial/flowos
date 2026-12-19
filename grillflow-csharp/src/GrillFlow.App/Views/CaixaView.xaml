@@ -175,9 +175,6 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
               <StackPanel Orientation="Horizontal" Margin="0,0,12,0"
                           Visibility="{Binding IsCaixaOpen, Converter={StaticResource InvBoolToVis}}">
-                <TextBox Width="96" Text="{Binding OpeningBalance, UpdateSourceTrigger=PropertyChanged}"
-                         Style="{StaticResource CompactSearchBox}" Margin="0,0,8,0"
-                         ToolTip="Valor de abertura" />
                 <Button Content="Abrir caixa" Style="{StaticResource PrimaryButton}"
                         Command="{Binding AbrirCommand}" Padding="16,8" Margin="0" />
               </StackPanel>

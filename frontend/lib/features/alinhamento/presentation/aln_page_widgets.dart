@@ -2250,7 +2250,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                       builder: (context) {
                                         final currentPath = alnCurrentUri(context).path;
                                         final isClientes = currentPath.startsWith('/alinhamento/operacao/clientes') ||
-                                            currentPath.startsWith('/alinhamento/operacao/infra-ia/imobgrowth/clientes');
+                                            currentPath.startsWith('/alinhamento/operacao/infra-ia/imobgrowth/clientes') ||
+                                            currentPath.startsWith('/alinhamento/operacao/infra-ia/growth-restaurante/clientes');
                                         return _AlnSubNavItem(
                                           label: 'Clientes',
                                           icon: Icons.people_alt_rounded,

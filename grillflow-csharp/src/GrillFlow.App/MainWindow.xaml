@@ -207,6 +207,10 @@
                 </BeginStoryboard>
               </DataTrigger.ExitActions>
             </DataTrigger>
+            <!-- Delivery tem a própria faixa de ícones -->
+            <DataTrigger Binding="{Binding CurrentModule}" Value="Delivery">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding IsLoggedIn}" Value="False">
               <Setter Property="Visibility" Value="Collapsed" />
             </DataTrigger>

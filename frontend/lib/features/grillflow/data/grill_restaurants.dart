@@ -24,6 +24,9 @@ class GrillRestaurant {
   final int openCreditCount;
   final double openCreditTotal;
 
+  /// Suspenso pelo admin da plataforma (app bloqueado).
+  final bool suspended;
+
   const GrillRestaurant({
     required this.slug,
     required this.name,
@@ -41,6 +44,7 @@ class GrillRestaurant {
     this.activeCustomers = 0,
     this.openCreditCount = 0,
     this.openCreditTotal = 0,
+    this.suspended = false,
   });
 
   bool get isPaying => payment == 'em_dia';
@@ -71,8 +75,121 @@ class GrillRestaurant {
       activeCustomers: _num(j['clientesAtivos']).toInt(),
       openCreditCount: credit is Map ? _num(credit['qtd']).toInt() : 0,
       openCreditTotal: credit is Map ? _num(credit['total']) : 0,
+      suspended: j['suspenso'] == true,
     );
   }
+}
+
+/// Nome amigável do plano gravado em `auth_users.grill_os_plan`.
+String grillPlanLabel(String? planEnum) => switch (planEnum) {
+      'GrillOsPlan.pdvOnly' => 'PDV Básico',
+      'GrillOsPlan.allAccess' => 'All Access',
+      final String p when p.trim().isNotEmpty => p.trim(),
+      _ => 'GrillFlow',
+    };
+
+class GrillPlanOption {
+  final String key;
+  final String value;
+  final double price;
+  const GrillPlanOption({required this.key, required this.value, required this.price});
+
+  String get label => grillPlanLabel(value);
+}
+
+/// Cliente do Growth Restaurante em detalhe (`grill:adminGetRestaurant`): base da tela Gerenciar.
+class GrillRestaurantDetail {
+  final GrillRestaurant summary;
+  final bool suspended;
+  final String logoUrl;
+  final String loginVideoUrl;
+  final String primaryColor;
+  final String secondaryColor;
+  final String whatsapp;
+  final String city;
+  final String? loginEmail;
+  final String planEnum;
+  final String? accessUntil;
+  final double tablePrice;
+
+  /// null = usa o valor de tabela do plano.
+  final double? monthlyFee;
+  final double? setupFee;
+  final int? billingDay;
+  final String billingNotes;
+
+  /// null = automático (calculado pelas faturas e pela validade do acesso).
+  final String? paymentOverride;
+  final List<GrillPlanOption> planOptions;
+
+  const GrillRestaurantDetail({
+    required this.summary,
+    this.suspended = false,
+    this.logoUrl = '',
+    this.loginVideoUrl = '',
+    this.primaryColor = '#FF4500',
+    this.secondaryColor = '#FFB300',
+    this.whatsapp = '',
+    this.city = '',
+    this.loginEmail,
+    this.planEnum = 'GrillOsPlan.pdvOnly',
+    this.accessUntil,
+    this.tablePrice = 0,
+    this.monthlyFee,
+    this.setupFee,
+    this.billingDay,
+    this.billingNotes = '',
+    this.paymentOverride,
+    this.planOptions = const [],
+  });
+
+  factory GrillRestaurantDetail.fromJson(Map<String, dynamic> j) {
+    final b = Map<String, dynamic>.from((j['billing'] as Map?) ?? const {});
+    double? opt(Object? v) => v == null ? null : _num(v);
+    return GrillRestaurantDetail(
+      summary: GrillRestaurant.fromJson(j),
+      suspended: '${j['status'] ?? 'active'}' == 'suspended',
+      logoUrl: '${j['logoUrl'] ?? ''}',
+      loginVideoUrl: '${j['loginVideoUrl'] ?? ''}',
+      primaryColor: '${j['primaryColor'] ?? '#FF4500'}',
+      secondaryColor: '${j['secondaryColor'] ?? '#FFB300'}',
+      whatsapp: '${j['whatsapp'] ?? ''}',
+      city: '${j['city'] ?? ''}',
+      loginEmail: j['loginEmail']?.toString(),
+      planEnum: '${j['planEnum'] ?? 'GrillOsPlan.pdvOnly'}',
+      accessUntil: j['acessoAte']?.toString(),
+      tablePrice: _num(j['tablePrice']),
+      monthlyFee: opt(b['monthlyFee']),
+      setupFee: opt(b['setupFee']),
+      billingDay: b['billingDay'] == null ? null : _num(b['billingDay']).toInt(),
+      billingNotes: '${b['notes'] ?? ''}',
+      paymentOverride: b['paymentOverride']?.toString(),
+      planOptions: [
+        for (final p in (j['planOptions'] as List? ?? const []))
+          GrillPlanOption(
+            key: '${(p as Map)['key']}',
+            value: '${p['value']}',
+            price: _num(p['price']),
+          ),
+      ],
+    );
+  }
+}
+
+/// Detalhe de um restaurante para a tela Gerenciar (só admin da plataforma).
+final grillRestaurantDetailProvider = FutureProvider.autoDispose.family<GrillRestaurantDetail, String>((ref, slug) async {
+  final res = await ref.watch(convexClientProvider).query('grill:adminGetRestaurant', {'slug': slug});
+  return GrillRestaurantDetail.fromJson(Map<String, dynamic>.from(res as Map));
+});
+
+/// Grava só os campos enviados em [fields] e devolve o restaurante atualizado.
+Future<GrillRestaurantDetail> grillAdminUpdateRestaurant(
+  WidgetRef ref,
+  String slug,
+  Map<String, dynamic> fields,
+) async {
+  final res = await ref.read(convexClientProvider).mutation('grill:adminUpdateRestaurant', {'slug': slug, ...fields});
+  return GrillRestaurantDetail.fromJson(Map<String, dynamic>.from(res as Map));
 }
 
 class GrillOperationSummary {

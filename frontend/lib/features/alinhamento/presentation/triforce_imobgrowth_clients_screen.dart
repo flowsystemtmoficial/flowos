@@ -1686,7 +1686,7 @@ class _DomainSteps extends StatelessWidget {
   const _DomainSteps({required this.domain});
   final String domain;
 
-  static const _ip = '76.76.21.21';
+  static const _ip = '216.198.79.1';
   static const _cname = 'cname.vercel-dns.com';
 
   String get _clean => domain
@@ -1710,7 +1710,9 @@ class _DomainSteps extends StatelessWidget {
             _CopyChip(label: 'www.$d', value: 'www.$d'),
           ])),
       _step(3, 'Aponte o DNS',
-          'No Registro.br (ou onde o domínio foi comprado), crie estes 2 registros:',
+          'No Registro.br (ou onde o domínio foi comprado), crie estes 2 registros. '
+          'Se a Vercel mostrar um valor de CNAME diferente para o www (ex.: xxxx.vercel-dns-017.com), '
+          'use o valor que ela mostrar. O DNS não aceita CNAME e outro registro no mesmo nome: apague o antigo antes.',
           extra: Column(children: const [
             _DnsRow(type: 'A', name: '@', value: _ip),
             SizedBox(height: 6),

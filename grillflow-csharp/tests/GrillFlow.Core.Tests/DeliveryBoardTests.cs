@@ -227,4 +227,60 @@ public class DeliveryBoardTests
         Assert.NotNull(new DeliveryCreateRequest(DeliveryKind.Balcao, [new DeliveryLineInput(null, "X", 1m, 0)]).Validate());
         Assert.NotNull(new DeliveryCreateRequest(DeliveryKind.Balcao, [new DeliveryLineInput(null, "X", -1m, 1)]).Validate());
     }
+
+    [Fact]
+    public void Pagamento_e_troco_vao_no_payload_do_pedido()
+    {
+        var request = new DeliveryCreateRequest(
+            DeliveryKind.Delivery,
+            [new DeliveryLineInput("m1", "X", 40m, 1)],
+            CustomerName: "Ana", Address: "Rua A", DeliveryFee: 5m,
+            Payment: new DeliveryPaymentInput("pm1", "Dinheiro", "cash"), ChangeFor: 50m);
+
+        var json = JsonSerializer.Serialize(DeliveryPayloads.Create(request), ConvexClient.CreateJsonOptions());
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        Assert.Equal("pm1", root.GetProperty("paymentMethodId").GetString());
+        Assert.Equal("Dinheiro", root.GetProperty("paymentMethodName").GetString());
+        Assert.Equal("cash", root.GetProperty("paymentType").GetString());
+        Assert.Equal(50m, root.GetProperty("changeFor").GetDecimal());
+    }
+
+    [Fact]
+    public void Ficha_nao_manda_pagamento()
+    {
+        var request = new DeliveryCreateRequest(
+            DeliveryKind.Ficha, [new DeliveryLineInput(null, "X", 4m, 1)], ComandaId: "c1",
+            Payment: new DeliveryPaymentInput("pm1", "Pix", "pix"));
+        var json = JsonSerializer.Serialize(DeliveryPayloads.Create(request), ConvexClient.CreateJsonOptions());
+        using var doc = JsonDocument.Parse(json);
+        Assert.False(doc.RootElement.TryGetProperty("paymentMethodId", out _));
+    }
+
+    [Fact]
+    public void Pagamento_obrigatorio_so_quando_pedido_pela_tela_nova()
+    {
+        var item = new DeliveryLineInput(null, "X", 40m, 1);
+        Assert.Null(new DeliveryCreateRequest(DeliveryKind.Balcao, [item]).Validate());
+        Assert.NotNull(new DeliveryCreateRequest(DeliveryKind.Balcao, [item], RequirePayment: true).Validate());
+        Assert.Null(new DeliveryCreateRequest(DeliveryKind.Ficha, [item], ComandaId: "c1", RequirePayment: true).Validate());
+        Assert.Null(new DeliveryCreateRequest(DeliveryKind.Balcao, [item], Payment: new DeliveryPaymentInput("p", "Pix", "pix"), RequirePayment: true).Validate());
+    }
+
+    [Fact]
+    public void Troco_menor_que_o_total_e_recusado()
+    {
+        var pay = new DeliveryPaymentInput("p", "Dinheiro", "cash");
+        var item = new DeliveryLineInput(null, "X", 40m, 1);
+        Assert.NotNull(new DeliveryCreateRequest(DeliveryKind.Balcao, [item], Payment: pay, ChangeFor: 30m).Validate());
+        Assert.Null(new DeliveryCreateRequest(DeliveryKind.Balcao, [item], Payment: pay, ChangeFor: 50m).Validate());
+    }
+
+    [Fact]
+    public void Pedido_com_forma_gravada_nao_precisa_perguntar_na_entrega()
+    {
+        Assert.False(new DeliveryOrder().HasChosenPayment);
+        Assert.True(new DeliveryOrder { PaymentMethodName = "Pix" }.HasChosenPayment);
+        Assert.True(new DeliveryOrder { PaymentType = "cash" }.HasChosenPayment);
+    }
 }

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'aln_page_widgets.dart';
 import 'clientes_unificados_view.dart';
+import 'triforce_growth_restaurante_client_detail_screen.dart' show growthRestauranteClientePath;
 
 const kClientesLeadsRoute = '/alinhamento/operacao/clientes';
 
@@ -24,6 +25,7 @@ class TriforceClientesLeadsScreen extends StatelessWidget {
       body: ClientesUnificadosView(
         key: const ValueKey('clientes-todas'),
         onManageImob: (id) => context.go('/alinhamento/operacao/infra-ia/imobgrowth/clientes/$id'),
+        onManageGrill: (slug) => context.go(growthRestauranteClientePath(slug)),
       ),
     );
   }

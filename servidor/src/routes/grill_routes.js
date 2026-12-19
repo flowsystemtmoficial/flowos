@@ -14,6 +14,7 @@ import {
 } from './grill_pdv_routes.js';
 import { ensureGrillPdvSchema, requireOpenCaixa } from './grill_pdv_schema.js';
 import { normalizeGrillSlug } from '../grill/web_slug.js';
+import { createGrillAdminHandlers, ensureGrillAdminSchema } from '../grill/platform_admin.js';
 import { recordHeartbeat, recordErrors, buildPdvOverview } from './grill_pdv_telemetry.js';
 
 // ─── Helpers de billing para GrillFlow ────────────────────────────────────────
@@ -199,7 +200,15 @@ grillPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS version_code
   console.error('[GrillFlow Server] Erro ao garantir coluna version_code em organizations:', err.message);
 });
 
+// Colunas de gestão do Growth Restaurante (status, cobrança, contato). Aditivo e idempotente.
+ensureGrillAdminSchema(grillPool).catch(err => {
+  console.error('[GrillFlow Server] Erro ao garantir colunas de gestão em organizations:', err.message);
+});
+
+const grillAdmin = createGrillAdminHandlers({ grillPool, pool, requireAdmin: requireGrillPlatformAdmin });
+
 export const grillQueries = {
+  ...grillAdmin.queries,
   'grill:getUserContext': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser) {
@@ -231,11 +240,18 @@ export const grillQueries = {
       };
     }
 
+    await ensureGrillAdminSchema(grillPool);
     const orgRes = await grillPool.query(
-      'SELECT id, name, slug FROM organizations WHERE slug = $1 LIMIT 1',
+      'SELECT id, name, slug, status FROM organizations WHERE slug = $1 LIMIT 1',
       [grillUser.orgSlug]
     );
     const org = orgRes.rows[0] || null;
+    // Restaurante suspenso pelo admin da plataforma (Triforce › Clientes): app bloqueado.
+    if (org?.status === 'suspended' && !GRILL_PLATFORM_ADMIN_ROLES.has(grillUser.role)) {
+      const err = new Error('Conta suspensa. Fale com o suporte para reativar o acesso.');
+      err.statusCode = 403;
+      throw err;
+    }
     return {
       user: buildGrillUserProfile(grillUser, authRow, planFields),
       orgSlug: grillUser.orgSlug,
@@ -762,6 +778,7 @@ export const grillQueries = {
 };
 
 export const grillMutations = {
+  ...grillAdmin.mutations,
   // Telemetria do PDV desktop: versão instalada (heartbeat) e erros/avisos do AppLog. Org vem do JWT.
   'grill:pdvHeartbeat': async (req, args = {}) => {
     const grillUser = await getGrillUserFromRequest(req);
@@ -1260,6 +1277,7 @@ export const grillMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
     const { openedBy, initialBalance } = args;
+    const openingNotes = String(args.notes ?? '').trim().slice(0, 500) || null;
 
     await grillPool.query(`
       CREATE TABLE IF NOT EXISTS grill_caixas (
@@ -1274,11 +1292,13 @@ export const grillMutations = {
       )
     `);
 
+    await ensureGrillPdvSchema(); // garante a coluna opening_notes antes do INSERT
+
     const result = await grillPool.query(
-      `INSERT INTO grill_caixas (id, organization_slug, status, opened_by, opened_at, initial_balance, current_balance)
-       VALUES (uuid_generate_v4(), $1, 'aberto', $2, NOW(), $3, $3)
+      `INSERT INTO grill_caixas (id, organization_slug, status, opened_by, opened_at, initial_balance, current_balance, opening_notes)
+       VALUES (uuid_generate_v4(), $1, 'aberto', $2, NOW(), $3, $3, $4)
        RETURNING *`,
-      [grillUser.orgSlug, openedBy, Number(initialBalance) || 0]
+      [grillUser.orgSlug, openedBy, Number(initialBalance) || 0, openingNotes]
     );
     return toConvex(result.rows[0]);
   },

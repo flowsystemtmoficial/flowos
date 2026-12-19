@@ -17,6 +17,16 @@ public enum DeliveryTab
     Cancelados,
 }
 
+public enum DeliverySection
+{
+    Pedidos,
+    Clientes,
+    Entregadores,
+}
+
+/// <summary>Entregador com os pedidos que ainda estão na rua (ou aguardando saída).</summary>
+public sealed record DriverSummary(string Name, int Count, string TotalText, IReadOnlyList<string> Lines);
+
 /// <summary>Quadro de pedidos em colunas (Cozinha → Aguardando → Saída → Entregue).</summary>
 public sealed partial class DeliveryViewModel : ViewModelBase
 {
@@ -28,6 +38,8 @@ public sealed partial class DeliveryViewModel : ViewModelBase
     private List<DeliveryOrder> _board = [];      // ativos + entregues do dia
     private List<DeliveryOrder> _cancelled = [];  // cancelados do dia
     private bool _loadingBoard;
+    private readonly AuthService _auth;
+    private readonly INavigationService _nav;
 
     public ObservableCollection<DeliveryColumnViewModel> Columns { get; } = new();
 
@@ -43,7 +55,113 @@ public sealed partial class DeliveryViewModel : ViewModelBase
     [ObservableProperty]
     private bool noCustomerFound;
 
-    partial void OnCustomerQueryChanged(string value) => NoCustomerFound = false;
+    /// <summary>Clientes achados na última busca (cartões que substituem o quadro).</summary>
+    public ObservableCollection<CustomerCardViewModel> CustomerResults { get; } = new();
+
+    [ObservableProperty]
+    private bool isSearching;
+
+    /// <summary>Tela de lançamento de pedido (ocupa a área do Delivery enquanto está aberta).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOrdering))]
+    private OrderScreenViewModel? order;
+
+    public bool IsOrdering => Order != null;
+
+    /// <summary>O quadro só aparece quando não há resultado de busca nem aviso de "cliente não encontrado".</summary>
+    public bool ShowBoard => Section == DeliverySection.Pedidos && !IsSearching && !NoCustomerFound;
+
+    /// <summary>Seção da faixa lateral: quadro de pedidos, busca de clientes ou entregadores.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPedidosSection), nameof(IsClientesSection), nameof(IsEntregadoresSection), nameof(ShowBoard))]
+    private DeliverySection section = DeliverySection.Pedidos;
+
+    public bool IsPedidosSection => Section == DeliverySection.Pedidos;
+    public bool IsClientesSection => Section == DeliverySection.Clientes;
+    public bool IsEntregadoresSection => Section == DeliverySection.Entregadores;
+
+    /// <summary>Badge da faixa: pedidos em andamento (cozinha, aguardando e saída para entrega).</summary>
+    [ObservableProperty]
+    private int activeCount;
+
+    public bool HasActive => ActiveCount > 0;
+    public string ActiveCountText => ActiveCount > 99 ? "99+" : ActiveCount.ToString();
+
+    partial void OnActiveCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasActive));
+        OnPropertyChanged(nameof(ActiveCountText));
+    }
+
+    public ObservableCollection<DriverSummary> Drivers { get; } = new();
+    public bool HasNoDrivers => Drivers.Count == 0;
+
+    /// <summary>Evento para a view levar o foco ao campo de busca de cliente.</summary>
+    public event Action? FocusCustomerSearchRequested;
+
+    [RelayCommand]
+    private void SelectSection(string? name)
+    {
+        if (!Enum.TryParse<DeliverySection>(name, ignoreCase: true, out var parsed)) return;
+        Section = parsed;
+        if (parsed == DeliverySection.Clientes) FocusCustomerSearchRequested?.Invoke();
+    }
+
+    /// <summary>Atalho da faixa para outro módulo do PDV (mesma regra de acesso do menu lateral).</summary>
+    [RelayCommand]
+    private void NavigateModule(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return;
+        var role = _auth.Session.User?.Role ?? _auth.Session.Context?.User?.Role;
+        if (!GrillAccess.CanAccessModule(role, key))
+        {
+            Notice = "Sem permissão para este módulo.";
+            return;
+        }
+
+        _nav.Navigate(key);
+    }
+
+    private void RebuildDrivers()
+    {
+        var onRoad = _board
+            .Where(o => o.Kind == DeliveryKind.Delivery && o.Column is DeliveryColumn.AguardandoEntrega or DeliveryColumn.SaidaParaEntrega)
+            .GroupBy(o => string.IsNullOrWhiteSpace(o.DriverName) ? "Sem entregador" : o.DriverName!.Trim())
+            .OrderBy(g => g.Key == "Sem entregador" ? 1 : 0).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase);
+
+        Drivers.Clear();
+        foreach (var g in onRoad)
+        {
+            var total = g.Sum(o => o.EffectiveTotal);
+            var lines = g.Select(o => $"{o.DisplayNumber} · {(string.IsNullOrWhiteSpace(o.CustomerName) ? "Sem nome" : o.CustomerName)}" +
+                                      (string.IsNullOrWhiteSpace(o.Address) ? "" : $" — {o.Address}")).ToList();
+            Drivers.Add(new DriverSummary(g.Key, g.Count(), total.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")), lines));
+        }
+
+        ActiveCount = _board.Count(o => !string.Equals(o.StatusKey, DeliveryStatus.Cancelado)
+            && o.Column is DeliveryColumn.Cozinha or DeliveryColumn.AguardandoEntrega or DeliveryColumn.SaidaParaEntrega);
+        OnPropertyChanged(nameof(HasNoDrivers));
+    }
+
+    partial void OnIsSearchingChanged(bool value) => OnPropertyChanged(nameof(ShowBoard));
+
+    partial void OnNoCustomerFoundChanged(bool value) => OnPropertyChanged(nameof(ShowBoard));
+
+    partial void OnCustomerQueryChanged(string value)
+    {
+        NoCustomerFound = false;
+        if (string.IsNullOrWhiteSpace(value)) CloseSearch();
+    }
+
+    private void CloseSearch()
+    {
+        IsSearching = false;
+        CustomerResults.Clear();
+    }
+
+    /// <summary>X do campo de busca: limpa o texto e volta ao quadro.</summary>
+    [RelayCommand]
+    private void ClearSearch() => CustomerQuery = "";
 
     /// <summary>Filtra o quadro por número, cliente, endereço ou telefone.</summary>
     [ObservableProperty]
@@ -62,8 +180,10 @@ public sealed partial class DeliveryViewModel : ViewModelBase
     public bool HasSelection => SelectedCount > 0;
     public bool HasNotice => !string.IsNullOrWhiteSpace(Notice);
 
-    public DeliveryViewModel(GrillApiService api, SyncEngineAdapter sync, IDialogService dialogs, CaixaStateService caixa)
+    public DeliveryViewModel(GrillApiService api, SyncEngineAdapter sync, IDialogService dialogs, CaixaStateService caixa, AuthService auth, INavigationService nav)
     {
+        _auth = auth;
+        _nav = nav;
         _api = api;
         _sync = sync;
         _dialogs = dialogs;
@@ -180,6 +300,7 @@ public sealed partial class DeliveryViewModel : ViewModelBase
             }
         }
 
+        RebuildDrivers();
         RefreshSelectedCount();
     }
 
@@ -242,11 +363,9 @@ public sealed partial class DeliveryViewModel : ViewModelBase
             return;
         }
 
-        var customer = found.Count == 1 ? found[0] : _dialogs.PickCustomer(found);
-        if (customer == null) return;
-
-        if (await OpenEditorAsync(DeliveryKind.Delivery, customer))
-            CustomerQuery = "";
+        CustomerResults.Clear();
+        foreach (var customer in found) CustomerResults.Add(new CustomerCardViewModel(customer));
+        IsSearching = true;
     }
 
     /// <summary>Botão NOVO CLIENTE (ou ENTER após a busca vazia): cadastra e segue para o pedido.</summary>
@@ -262,20 +381,9 @@ public sealed partial class DeliveryViewModel : ViewModelBase
         Customer? created = null;
         await RunBusyAsync(async () =>
         {
-            await _api.CreateCustomerAsync(draft.ToPayload());
-
-            // O servidor devolve só o id interno; recarrega pelo telefone para pedir com o id certo.
-            try
-            {
-                created = (await _api.SearchCustomersAsync(draft.Phone))
-                    .FirstOrDefault(c => c.Name.Equals(draft.Name, StringComparison.OrdinalIgnoreCase));
-            }
-            catch (Exception ex)
-            {
-                GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Cliente criado, mas a releitura falhou", ex);
-            }
-
-            created ??= new Customer { Name = draft.Name, Phone = draft.Phone, Address = draft.ComposeAddress() };
+            var id = await _api.CreateCustomerAsync(draft.ToPayload());
+            created = new Customer { Id = id ?? "", Name = draft.Name, Phone = draft.Phone };
+            new CustomerCardViewModel(created).Apply(draft);
         });
 
         // Falha ao cadastrar: RunBusyAsync já mostrou o erro e o campo de busca fica como estava.
@@ -283,8 +391,80 @@ public sealed partial class DeliveryViewModel : ViewModelBase
 
         NoCustomerFound = false;
         Notice = "Cliente cadastrado.";
-        if (await OpenEditorAsync(DeliveryKind.Delivery, created))
+        if (await OpenEditorAsync(DeliveryKind.Delivery, created, address: created.AllAddresses.FirstOrDefault()))
             CustomerQuery = "";
+    }
+
+    // ───────────── ações do cartão de cliente ─────────────
+
+    /// <summary>Clicar num endereço do cartão: abre o pedido de delivery já com ele.</summary>
+    [RelayCommand]
+    private async Task OrderForAddressAsync(AddressOptionViewModel? option)
+    {
+        if (option == null) return;
+        if (await OpenEditorAsync(DeliveryKind.Delivery, option.Card.Customer, address: option.Address))
+            CustomerQuery = "";
+    }
+
+    [RelayCommand]
+    private async Task CounterSaleForAsync(CustomerCardViewModel? card)
+    {
+        if (card == null) return;
+        if (await OpenEditorAsync(DeliveryKind.Balcao, card.Customer))
+            CustomerQuery = "";
+    }
+
+    [RelayCommand]
+    private async Task EditCustomerAsync(CustomerCardViewModel? card)
+    {
+        if (card == null) return;
+        var draft = _dialogs.EditCustomer(null, null, CustomerDraft.FromCustomer(card.Customer));
+        if (draft != null) await SaveCustomerAsync(card, draft, "Cliente atualizado.");
+    }
+
+    [RelayCommand]
+    private async Task AddAddressAsync(CustomerCardViewModel? card)
+    {
+        if (card == null) return;
+        var address = _dialogs.EditAddress(card.Name);
+        if (address == null) return;
+        await SaveCustomerAsync(card, CustomerDraft.FromCustomer(card.Customer).WithAddress(address), "Endereço adicionado.");
+    }
+
+    [RelayCommand]
+    private async Task RemoveAddressAsync(AddressOptionViewModel? option)
+    {
+        if (option == null) return;
+        if (!_dialogs.Confirm($"Remover o endereço?\n\n{option.Text}", "Remover endereço")) return;
+
+        var draft = CustomerDraft.FromCustomer(option.Card.Customer);
+        var index = option.Card.Addresses.IndexOf(option);
+        if (index < 0) return;
+        await SaveCustomerAsync(option.Card, draft.WithoutAddress(index), "Endereço removido.");
+    }
+
+    /// <summary>Grava o cliente no servidor (precisa de internet) e só então atualiza o cartão.</summary>
+    private async Task SaveCustomerAsync(CustomerCardViewModel card, CustomerDraft draft, string successNotice)
+    {
+        var error = draft.Validate(requireAddress: false);
+        if (error != null)
+        {
+            ErrorMessage = error;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(card.Customer.Id))
+        {
+            ErrorMessage = "Cliente sem identificação no servidor; busque de novo para editar.";
+            return;
+        }
+
+        await RunBusyAsync(async () =>
+        {
+            await _api.UpdateCustomerAsync(draft.ToPayload(card.Customer.Id));
+            card.Apply(draft);
+            Notice = successNotice;
+        });
     }
 
     [RelayCommand]
@@ -304,7 +484,8 @@ public sealed partial class DeliveryViewModel : ViewModelBase
 
     /// <summary>Abre o editor e envia o pedido. Devolve true se um pedido foi criado.</summary>
     private async Task<bool> OpenEditorAsync(
-        DeliveryKind kind, Customer? customer = null, string? prefillName = null, string? prefillPhone = null)
+        DeliveryKind kind, Customer? customer = null, string? prefillName = null, string? prefillPhone = null,
+        CustomerAddress? address = null)
     {
         if (!await EnsureCaixaOpenAsync("criar pedidos")) return false;
 
@@ -321,23 +502,70 @@ public sealed partial class DeliveryViewModel : ViewModelBase
             comandas = _sync.GetCachedComandas();
         }
 
-        var request = _dialogs.EditDeliveryOrder(
-            new DeliveryEditorContext(kind, menu, comandas, customer, prefillName, prefillPhone));
-        if (request == null) return false;
+        PdvConfig? config = null;
+        try
+        {
+            config = await _api.GetConfigAsync();
+        }
+        catch (Exception ex)
+        {
+            // Sem rede (ou config indisponível): a tela oferece as formas de pagamento padrão.
+            GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Formas de pagamento indisponíveis", ex);
+        }
+
+        var screen = new OrderScreenViewModel(
+            new DeliveryEditorContext(
+                kind, menu, comandas, customer, prefillName, prefillPhone, address,
+                config?.PaymentMethods, GetOperatorName()),
+            promptNote: name => _dialogs.Prompt($"Observação para \"{name}\":", "Observação do item"));
 
         var created = false;
-        await RunBusyAsync(async () =>
+        DeliveryCreateRequest? request = null;
+        Order = screen;
+        try
         {
-            var payload = DeliveryPayloads.Create(request);
-            var result = await _sync.MutateAsync(
-                "grill:delivery:create",
-                payload,
-                ct => _api.CreateDeliveryAsync(payload, ct));
-            if (result.QueuedOffline) Notice = result.Message;
-            created = true;
-        });
+            // A tela fica aberta até criar o pedido ou o operador voltar; se o envio falhar, o erro
+            // aparece nela e os itens continuam lá.
+            while (true)
+            {
+                var done = new TaskCompletionSource<DeliveryCreateRequest?>();
+                void OnCompleted(DeliveryCreateRequest? r) => done.TrySetResult(r);
+                screen.Completed += OnCompleted;
+                var submitted = await done.Task;
+                screen.Completed -= OnCompleted;
 
-        if (created)
+                if (submitted == null) return false;
+
+                screen.IsSubmitting = true;
+                try
+                {
+                    var payload = DeliveryPayloads.Create(submitted);
+                    var result = await _sync.MutateAsync(
+                        "grill:delivery:create",
+                        payload,
+                        ct => _api.CreateDeliveryAsync(payload, ct));
+                    if (result.QueuedOffline) Notice = result.Message;
+                    request = submitted;
+                    created = true;
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Falha ao criar pedido", ex);
+                    screen.ErrorMessage = GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(ex.Message);
+                }
+                finally
+                {
+                    screen.IsSubmitting = false;
+                }
+            }
+        }
+        finally
+        {
+            Order = null;
+        }
+
+        if (created && request != null)
         {
             // Mostra o pedido novo na aba do tipo certo.
             SelectedTab = request.Kind switch
@@ -351,6 +579,11 @@ public sealed partial class DeliveryViewModel : ViewModelBase
 
         return created;
     }
+
+    private string? GetOperatorName() =>
+        GrillAccess.FormatDisplayName(
+            _auth.Session.Context?.User?.Username ?? _auth.Session.User?.Email,
+            _auth.Session.User?.Email ?? _auth.Session.Context?.User?.Email);
 
     // ───────────── avançar / cancelar ─────────────
 
@@ -375,7 +608,8 @@ public sealed partial class DeliveryViewModel : ViewModelBase
 
     private async Task AdvanceCardsAsync(IReadOnlyList<DeliveryCardViewModel> cards)
     {
-        var needsPayment = cards.Any(c => DeliveryStatus.RequiresPayment(c.NextStatus));
+        // Pedido com forma de pagamento já escolhida no lançamento não pergunta de novo (o servidor usa a gravada).
+        var needsPayment = cards.Any(c => DeliveryStatus.RequiresPayment(c.NextStatus) && !c.Order.HasChosenPayment);
         var needsDriver = cards.Any(c => c.NextStatus == DeliveryStatus.Saiu);
 
         DeliveryPaymentInput? payment = null;
@@ -394,7 +628,8 @@ public sealed partial class DeliveryViewModel : ViewModelBase
                 // sem rede: PickPayment oferece as formas padrão
             }
 
-            var title = cards.Count == 1 ? $"Pagamento — Pedido {cards[0].Number}" : $"Pagamento — {cards.Count} pedidos";
+            var unpaid = cards.Where(c => !c.Order.HasChosenPayment).ToList();
+            var title = unpaid.Count == 1 ? $"Pagamento — Pedido {unpaid[0].Number}" : $"Pagamento — {unpaid.Count} pedidos";
             var pick = _dialogs.PickPayment(config?.PaymentMethods ?? [], title);
             if (pick == null) return;
             payment = new DeliveryPaymentInput(pick.PaymentMethodId, pick.PaymentMethodName, pick.PaymentType);
@@ -415,7 +650,7 @@ public sealed partial class DeliveryViewModel : ViewModelBase
             {
                 var next = card.NextStatus!;
                 var id = card.Id;
-                var pay = DeliveryStatus.RequiresPayment(next) ? payment : null;
+                var pay = DeliveryStatus.RequiresPayment(next) && !card.Order.HasChosenPayment ? payment : null;
                 var drv = next == DeliveryStatus.Saiu ? driver : null;
                 try
                 {

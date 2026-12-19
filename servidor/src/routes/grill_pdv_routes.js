@@ -16,9 +16,11 @@ import {
   normalizeDeliveryScope,
   normalizeDeliveryStatus,
   normalizeDeliveryType,
+  resolveDeliveryPayment,
   saleModalityFor,
   statusesForScope,
 } from '../grill/delivery_rules.js';
+import { legacyAddressList, normalizeCustomerInput } from '../grill/customer_rules.js';
 
 function requireOrg(grillUser) {
   if (!grillUser?.orgSlug) throw new Error('Não autenticado ou organização não associada.');
@@ -89,7 +91,7 @@ export const grillPdvQueries = {
        ORDER BY name LIMIT 10`,
       params
     );
-    return rows.map(toConvex);
+    return rows.map((row) => toConvex({ ...row, addresses: legacyAddressList(row) }));
   },
 
   'grill:comandas:list': async (req) => {
@@ -508,11 +510,12 @@ export const grillPdvMutations = {
   'grill:customers:create': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
-    const { name, phone, email, address, notes } = args;
+    await ensureGrillPdvSchema();
+    const c = normalizeCustomerInput(args);
     const res = await grillPool.query(
-      `INSERT INTO grill_customers (organization_slug, name, phone, email, address, notes)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [orgSlug, name, phone || null, email || null, address || null, notes || null]
+      `INSERT INTO grill_customers (organization_slug, name, phone, email, address, notes, addresses, document)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8) RETURNING id`,
+      [orgSlug, c.name, c.phone, c.email, c.address, c.notes, JSON.stringify(c.addresses), c.document]
     );
     return res.rows[0].id;
   },
@@ -520,12 +523,17 @@ export const grillPdvMutations = {
   'grill:customers:update': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
-    const { id, name, phone, email, address, notes } = args;
-    await grillPool.query(
-      `UPDATE grill_customers SET name=$1, phone=$2, email=$3, address=$4, notes=$5, updated_at=NOW()
-       WHERE id=$6 AND organization_slug=$7`,
-      [name, phone || null, email || null, address || null, notes || null, id, orgSlug]
+    await ensureGrillPdvSchema();
+    const id = args?.id;
+    if (!id) throw new Error('Cliente não informado.');
+    const c = normalizeCustomerInput(args);
+    const res = await grillPool.query(
+      `UPDATE grill_customers
+       SET name=$1, phone=$2, email=$3, address=$4, notes=$5, addresses=$6::jsonb, document=$7, updated_at=NOW()
+       WHERE id=$8 AND organization_slug=$9`,
+      [c.name, c.phone, c.email, c.address, c.notes, JSON.stringify(c.addresses), c.document, id, orgSlug]
     );
+    if (res.rowCount === 0) throw new Error('Cliente não encontrado.');
     return id;
   },
 
@@ -762,15 +770,16 @@ export const grillPdvMutations = {
           `INSERT INTO grill_delivery_orders (
             organization_slug, customer_id, customer_name, customer_phone, address,
             items, delivery_fee, subtotal, total, driver_name, notes, status,
-            order_type, comanda_id, order_number
+            order_type, comanda_id, payment_method_id, payment_method_name, payment_type, change_for, order_number
           ) VALUES (
-            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'preparando',$12,$13,
-            (SELECT COALESCE(MAX(order_number), 0) + 1 FROM grill_delivery_orders WHERE organization_slug = $1)
+            $1::varchar,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'preparando',$12,$13,$14,$15,$16,$17,
+            (SELECT COALESCE(MAX(order_number), 0) + 1 FROM grill_delivery_orders WHERE organization_slug = $1::varchar)
           ) RETURNING id, order_number`,
           [
             orgSlug, order.customerId, order.customerName, order.customerPhone, order.address,
             JSON.stringify(order.items), order.deliveryFee, order.subtotal, order.total,
             order.driverName, order.notes, order.orderType, order.comandaId,
+            order.paymentMethodId, order.paymentMethodName, order.paymentType, order.changeFor,
           ]
         );
         return res.rows[0].id;
@@ -786,7 +795,6 @@ export const grillPdvMutations = {
     const orgSlug = requireOrg(grillUser);
     // `id` é aceito como alias: o PDV desktop antigo mandava { id, status } e a mudança era ignorada.
     const orderId = args.orderId ?? args.id;
-    const { paymentMethodId, paymentMethodName, paymentType } = args;
     const status = normalizeDeliveryStatus(args.status);
     const driverName = typeof args.driverName === 'string' && args.driverName.trim()
       ? args.driverName.trim()
@@ -808,6 +816,8 @@ export const grillPdvMutations = {
 
     if (status === 'entregue') {
       await requireOpenCaixa(orgSlug);
+      // Forma escolhida na entrega; sem ela, a que foi gravada ao lançar o pedido.
+      const { paymentMethodId, paymentMethodName, paymentType } = resolveDeliveryPayment(order, args);
       const parsed = typeof order.items === 'string' ? JSON.parse(order.items) : order.items;
       const items = (parsed || []).map((item) => ({
         menuItemId: item.id || null,

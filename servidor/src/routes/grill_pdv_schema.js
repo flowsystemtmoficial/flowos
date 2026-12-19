@@ -154,10 +154,16 @@ export async function ensureGrillPdvSchema() {
       created_at TIMESTAMP DEFAULT NOW(),
       updated_at TIMESTAMP DEFAULT NOW()
     )`,
+    // Cliente com vários endereços (lista JSON) e documento. Só adiciona colunas, com default.
+    `ALTER TABLE grill_customers ADD COLUMN IF NOT EXISTS addresses JSONB NOT NULL DEFAULT '[]'::jsonb`,
+    `ALTER TABLE grill_customers ADD COLUMN IF NOT EXISTS document VARCHAR(30)`,
     // Quadro de pedidos (delivery / balcão / ficha). Só adiciona colunas: código antigo continua funcionando.
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS order_type VARCHAR(20) NOT NULL DEFAULT 'delivery'`,
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS comanda_id UUID`,
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS order_number INTEGER`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS payment_method_id VARCHAR(64)`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS payment_type VARCHAR(50)`,
+    `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS change_for DECIMAL(10,2)`,
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS payment_method_name VARCHAR(100)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_delivery_org_number
        ON grill_delivery_orders(organization_slug, order_number)`,
@@ -186,6 +192,7 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_menu_items ADD COLUMN IF NOT EXISTS custo DECIMAL(10,2) DEFAULT 0`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closing_summary JSONB`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closed_by VARCHAR(255)`,
+    `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS opening_notes TEXT`,
     `CREATE INDEX IF NOT EXISTS idx_grill_sales_org_date ON grill_sales(organization_slug, created_at)`,
     `CREATE INDEX IF NOT EXISTS idx_grill_sales_modality ON grill_sales(organization_slug, modality)`,
     `CREATE TABLE IF NOT EXISTS grill_sync_log (

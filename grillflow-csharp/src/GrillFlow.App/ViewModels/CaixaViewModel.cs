@@ -11,6 +11,7 @@ namespace GrillFlow.App.ViewModels;
 
 public sealed partial class CaixaViewModel : ViewModelBase
 {
+    private readonly AuthService _auth;
     private readonly GrillApiService _api;
     private readonly SyncEngineAdapter _sync;
     private readonly IDialogService _dialogs;
@@ -85,8 +86,9 @@ public sealed partial class CaixaViewModel : ViewModelBase
 
     public bool IsCaixaOpen => Current?.IsOpen == true;
 
-    public CaixaViewModel(GrillApiService api, SyncEngineAdapter sync, IDialogService dialogs, PrintService print, CaixaStateService caixaState)
+    public CaixaViewModel(GrillApiService api, SyncEngineAdapter sync, IDialogService dialogs, PrintService print, CaixaStateService caixaState, AuthService auth)
     {
+        _auth = auth;
         _api = api;
         _sync = sync;
         _dialogs = dialogs;
@@ -251,13 +253,26 @@ public sealed partial class CaixaViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task AbrirAsync() => await RunBusyAsync(async () =>
+    private async Task AbrirAsync()
     {
-        var balance = OpeningBalance;
+        var lastBalance = await _caixaState.GetLastClosingBalanceAsync();
+        var operatorName = GrillAccess.FormatDisplayName(
+            _auth.Session.Context?.User?.Username ?? _auth.Session.User?.Email,
+            _auth.Session.User?.Email ?? _auth.Session.Context?.User?.Email);
+        var opening = _dialogs.EditCaixaOpening(operatorName, lastBalance, OpeningBalance);
+        if (opening == null) return;
+        OpeningBalance = opening.Balance;
+        await AbrirCoreAsync(opening);
+    }
+
+    private async Task AbrirCoreAsync(CaixaOpeningResult opening) => await RunBusyAsync(async () =>
+    {
+        var balance = opening.Balance;
+        var notes = opening.Notes;
         var result = await _sync.MutateAsync(
             "grill:abrirCaixa",
-            new { openingBalance = balance, initialBalance = balance },
-            ct => _api.AbrirCaixaAsync(balance, ct: ct));
+            new { openingBalance = balance, initialBalance = balance, notes },
+            ct => _api.AbrirCaixaAsync(balance, notes: notes, ct: ct));
         if (result.QueuedOffline)
         {
             // Offline: marca aberto localmente para a UI reagir na hora
@@ -266,6 +281,7 @@ public sealed partial class CaixaViewModel : ViewModelBase
                 Id = Guid.NewGuid().ToString("N"),
                 Status = "aberto",
                 OpeningBalance = balance,
+                OpeningNotes = notes,
                 CurrentBalance = balance,
                 OpenedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             };

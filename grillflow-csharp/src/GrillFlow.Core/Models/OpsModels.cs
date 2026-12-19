@@ -37,6 +37,9 @@ public sealed class CaixaSession
     [JsonPropertyName("openedBy")]
     public string? OpenedBy { get; set; }
 
+    [JsonPropertyName("openingNotes")]
+    public string? OpeningNotes { get; set; }
+
     public bool IsOpen => string.Equals(Status, "aberto", StringComparison.OrdinalIgnoreCase);
 }
 
@@ -157,6 +160,24 @@ public sealed class DeliveryOrder
 
     [JsonPropertyName("paymentMethodName")]
     public string? PaymentMethodName { get; set; }
+
+    [JsonPropertyName("paymentMethodId")]
+    public string? PaymentMethodId { get; set; }
+
+    [JsonPropertyName("paymentType")]
+    public string? PaymentType { get; set; }
+
+    /// <summary>Troco pedido pelo cliente ("troco para R$ 50"), se pagar em dinheiro.</summary>
+    [JsonPropertyName("changeFor")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleNullableDecimalConverter))]
+    public decimal? ChangeFor { get; set; }
+
+    /// <summary>A forma de pagamento já foi escolhida ao lançar o pedido (não precisa perguntar na entrega).</summary>
+    [JsonIgnore]
+    public bool HasChosenPayment =>
+        !string.IsNullOrWhiteSpace(PaymentMethodId)
+        || !string.IsNullOrWhiteSpace(PaymentType)
+        || !string.IsNullOrWhiteSpace(PaymentMethodName);
 
     /// <summary>Bruto do servidor (array, texto JSON ou ausente); use <see cref="ParsedItems"/>.</summary>
     [JsonPropertyName("items")]
@@ -375,6 +396,75 @@ public sealed class Customer
 
     [JsonPropertyName("address")]
     public string? Address { get; set; }
+
+    /// <summary>Observação fixa do cliente (ex.: "Muito molho!"), exibida no cartão e levada ao pedido.</summary>
+    [JsonPropertyName("notes")]
+    public string? Notes { get; set; }
+
+    [JsonPropertyName("document")]
+    public string? Document { get; set; }
+
+    [JsonPropertyName("addresses")]
+    public List<CustomerAddress>? Addresses { get; set; }
+
+    /// <summary>Endereços do cliente; cliente antigo (só texto em <see cref="Address"/>) vira um endereço único.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<CustomerAddress> AllAddresses
+    {
+        get
+        {
+            if (Addresses is { Count: > 0 }) return Addresses;
+            return string.IsNullOrWhiteSpace(Address)
+                ? []
+                : [new CustomerAddress { Street = Address.Trim() }];
+        }
+    }
+}
+
+/// <summary>Um endereço de entrega do cliente (campos do cadastro; o pedido leva só o texto de <see cref="Display"/>).</summary>
+public sealed class CustomerAddress
+{
+    [JsonPropertyName("street")]
+    public string Street { get; set; } = "";
+
+    [JsonPropertyName("number")]
+    public string? Number { get; set; }
+
+    [JsonPropertyName("complement")]
+    public string? Complement { get; set; }
+
+    [JsonPropertyName("neighborhood")]
+    public string? Neighborhood { get; set; }
+
+    [JsonPropertyName("city")]
+    public string? City { get; set; }
+
+    [JsonPropertyName("reference")]
+    public string? Reference { get; set; }
+
+    /// <summary>"Rua das Flores, 120 - apto 3 - Centro - Canoas" (igual ao texto que o servidor monta).</summary>
+    [JsonIgnore]
+    public string Display
+    {
+        get
+        {
+            var first = string.Join(", ", new[] { Street, Number }.Select(Clean).Where(s => s.Length > 0));
+            return string.Join(" - ",
+                new[] { first, Clean(Complement), Clean(Neighborhood), Clean(City) }.Where(s => s.Length > 0));
+        }
+    }
+
+    /// <summary>Mensagem do primeiro problema, ou null se o endereço está completo.</summary>
+    public string? Validate()
+    {
+        if (string.IsNullOrWhiteSpace(Street)) return "Informe o endereço.";
+        if (string.IsNullOrWhiteSpace(Number)) return "Informe o número do endereço (ou S/N).";
+        if (string.IsNullOrWhiteSpace(Neighborhood)) return "Informe o bairro.";
+        if (string.IsNullOrWhiteSpace(City)) return "Informe a cidade.";
+        return null;
+    }
+
+    private static string Clean(string? s) => (s ?? "").Trim();
 }
 
 public sealed class PaymentMethod

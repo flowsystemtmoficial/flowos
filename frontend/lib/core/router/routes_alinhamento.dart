@@ -51,6 +51,7 @@ import '../../features/alinhamento/presentation/triforce_corretorlink_screen.dar
 import '../../features/alinhamento/presentation/triforce_imobgrowth_app_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_sites_screen.dart';
 import '../../features/alinhamento/presentation/triforce_clientes_leads_screen.dart';
+import '../../features/alinhamento/presentation/triforce_growth_restaurante_client_detail_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_clients_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_support_screen.dart';
 import '../../features/alinhamento/presentation/infra_workspace_config.dart';
@@ -1227,6 +1228,12 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     name: 'alinhamento_operacao_imobgrowth_cliente_detalhe',
     builder: (context, state) =>
         TriforceImobGrowthClientDetailScreen(tenantId: state.pathParameters['id'] ?? ''),
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/infra-ia/growth-restaurante/clientes/:slug',
+    name: 'alinhamento_operacao_growth_restaurante_cliente_detalhe',
+    builder: (context, state) =>
+        TriforceGrowthRestauranteClientDetailScreen(slug: state.pathParameters['slug'] ?? ''),
   ),
   GoRoute(
     path: '/alinhamento/operacao/plataformas/conexoes',

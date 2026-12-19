@@ -59,13 +59,27 @@ public sealed class CaixaStateService
         }
     }
 
-    /// <summary>Abre o caixa (ou enfileira offline) e devolve a mensagem a exibir, se houver.</summary>
-    public async Task<string?> OpenAsync(decimal openingBalance, CancellationToken ct = default)
+    /// <summary>Saldo final do último caixa fechado; null offline ou sem histórico.</summary>
+    public async Task<decimal?> GetLastClosingBalanceAsync(CancellationToken ct = default)
     {
+        try
+        {
+            return await _api.GetLastClosingBalanceAsync(ct);
+        }
+        catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Abre o caixa (ou enfileira offline) e devolve a mensagem a exibir, se houver.</summary>
+    public async Task<string?> OpenAsync(decimal openingBalance, string? notes = null, CancellationToken ct = default)
+    {
+        notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         var result = await _sync.MutateAsync(
             "grill:abrirCaixa",
-            new { openingBalance, initialBalance = openingBalance },
-            c => _api.AbrirCaixaAsync(openingBalance, ct: c),
+            new { openingBalance, initialBalance = openingBalance, notes },
+            c => _api.AbrirCaixaAsync(openingBalance, notes: notes, ct: c),
             ct);
 
         if (result.QueuedOffline)
@@ -75,6 +89,7 @@ public sealed class CaixaStateService
                 Id = Guid.NewGuid().ToString("N"),
                 Status = "aberto",
                 OpeningBalance = openingBalance,
+                OpeningNotes = notes,
                 CurrentBalance = openingBalance,
                 OpenedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             });

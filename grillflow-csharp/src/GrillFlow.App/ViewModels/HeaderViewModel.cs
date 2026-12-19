@@ -144,18 +144,13 @@ public sealed partial class HeaderViewModel : ViewModelBase
             return;
         }
 
-        var raw = _dialogs.Prompt("Saldo inicial do caixa (R$):", "Abrir caixa", "100,00");
-        if (raw == null) return;
-
-        if (!decimal.TryParse(raw.Trim().Replace("R$", "").Trim(), NumberStyles.Number, Pt, out var balance) || balance < 0)
-        {
-            _dialogs.Info("Informe um valor válido, por exemplo 100,00.");
-            return;
-        }
+        var lastBalance = await _caixa.GetLastClosingBalanceAsync();
+        var opening = _dialogs.EditCaixaOpening(GetOperatorName(), lastBalance);
+        if (opening == null) return;
 
         await RunBusyAsync(async () =>
         {
-            var message = await _caixa.OpenAsync(balance);
+            var message = await _caixa.OpenAsync(opening.Balance, opening.Notes);
             if (!string.IsNullOrWhiteSpace(message))
                 _center.Push("caixa-offline", NotificationKind.Info, "Caixa aberto offline", message);
 
@@ -167,6 +162,11 @@ public sealed partial class HeaderViewModel : ViewModelBase
         if (!string.IsNullOrWhiteSpace(ErrorMessage))
             _dialogs.Info(ErrorMessage!, "Não foi possível abrir o caixa");
     }
+
+    private string? GetOperatorName() =>
+        GrillAccess.FormatDisplayName(
+            _auth.Session.Context?.User?.Username ?? _auth.Session.User?.Email,
+            _auth.Session.User?.Email ?? _auth.Session.Context?.User?.Email);
 
     [RelayCommand]
     private void ToggleNotifications() => IsNotificationsOpen = !IsNotificationsOpen;
