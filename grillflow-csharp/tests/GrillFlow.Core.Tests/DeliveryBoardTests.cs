@@ -283,4 +283,20 @@ public class DeliveryBoardTests
         Assert.True(new DeliveryOrder { PaymentMethodName = "Pix" }.HasChosenPayment);
         Assert.True(new DeliveryOrder { PaymentType = "cash" }.HasChosenPayment);
     }
+
+    [Fact]
+    public void Historico_do_cliente_manda_id_telefone_e_limite_dentro_do_teto()
+    {
+        var json = JsonSerializer.Serialize(DeliveryPayloads.CustomerHistory(" c1 ", "(88) 99610-5846", 500), ConvexClient.CreateJsonOptions());
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal("c1", doc.RootElement.GetProperty("customerId").GetString());
+        Assert.Equal("(88) 99610-5846", doc.RootElement.GetProperty("phone").GetString());
+        Assert.Equal(20, doc.RootElement.GetProperty("limit").GetInt32());
+
+        var semId = JsonSerializer.Serialize(DeliveryPayloads.CustomerHistory(null, "  ", 0), ConvexClient.CreateJsonOptions());
+        using var doc2 = JsonDocument.Parse(semId);
+        Assert.False(doc2.RootElement.TryGetProperty("customerId", out _));
+        Assert.False(doc2.RootElement.TryGetProperty("phone", out _));
+        Assert.Equal(1, doc2.RootElement.GetProperty("limit").GetInt32());
+    }
 }

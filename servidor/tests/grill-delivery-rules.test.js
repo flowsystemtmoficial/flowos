@@ -8,6 +8,7 @@ import {
   normalizeDeliveryStatus,
   normalizeDeliveryType,
   resolveDeliveryPayment,
+  buildCustomerHistoryFilter,
   saleModalityFor,
   statusesForScope,
 } from '../src/grill/delivery_rules.js';
@@ -167,4 +168,12 @@ test('resolveDeliveryPayment: a chamada vence, senão vale o gravado no pedido',
   assert.deepEqual(resolveDeliveryPayment(order, {}), { paymentMethodId: 'pm1', paymentMethodName: 'Pix', paymentType: 'pix' });
   assert.equal(resolveDeliveryPayment(order, { paymentMethodName: 'Dinheiro', paymentType: 'cash' }).paymentMethodName, 'Dinheiro');
   assert.deepEqual(resolveDeliveryPayment({}, {}), { paymentMethodId: null, paymentMethodName: null, paymentType: null });
+});
+
+test('histórico do cliente: exige id ou telefone e limita a quantidade', () => {
+  assert.equal(buildCustomerHistoryFilter({}), null);
+  assert.equal(buildCustomerHistoryFilter({ phone: '123' }), null);
+  assert.deepEqual(buildCustomerHistoryFilter({ customerId: ' c1 ' }), { customerId: 'c1', digits: null, limit: 10 });
+  assert.deepEqual(buildCustomerHistoryFilter({ phone: '(88) 99610-5846', limit: 500 }), { customerId: null, digits: '88996105846', limit: 20 });
+  assert.equal(buildCustomerHistoryFilter({ customerId: 'c1', limit: 3 }).limit, 3);
 });

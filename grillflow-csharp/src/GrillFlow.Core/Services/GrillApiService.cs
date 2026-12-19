@@ -161,6 +161,12 @@ public sealed class GrillApiService : IGrillSyncApi
         ListAsync(_client.QueryAsync<List<DeliveryOrder>>(
             "grill:delivery:list", DeliveryPayloads.List(scope, type, search), ct));
 
+    /// <summary>Últimos pedidos (não cancelados) de um cliente, por cadastro ou telefone.</summary>
+    public Task<List<DeliveryOrder>> GetCustomerOrdersAsync(
+        string? customerId, string? phone, int limit = 10, CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<DeliveryOrder>>(
+            "grill:delivery:byCustomer", DeliveryPayloads.CustomerHistory(customerId, phone, limit), ct));
+
     /// <param name="order">Monte com <see cref="DeliveryPayloads.Create"/>.</param>
     public Task CreateDeliveryAsync(object order, CancellationToken ct = default) =>
         _client.MutationAsync("grill:delivery:create", order, ct);

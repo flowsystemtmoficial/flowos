@@ -65,6 +65,16 @@ public static class DeliveryPayloads
         return args;
     }
 
+    /// <summary>Argumentos de <c>grill:delivery:byCustomer</c> (últimos pedidos do cliente).</summary>
+    public static object CustomerHistory(string? customerId, string? phone, int limit = 10)
+    {
+        var args = new Dictionary<string, object?>();
+        if (!string.IsNullOrWhiteSpace(customerId)) args["customerId"] = customerId.Trim();
+        if (!string.IsNullOrWhiteSpace(phone)) args["phone"] = phone.Trim();
+        args["limit"] = Math.Clamp(limit, 1, 20);
+        return args;
+    }
+
     public static object Create(DeliveryCreateRequest r)
     {
         var args = new Dictionary<string, object?>

@@ -53,6 +53,11 @@
         <DataTrigger Binding="{Binding IsEntregadoresSection}" Value="True"><Setter Property="Tag" Value="active" /></DataTrigger>
       </Style.Triggers>
     </Style>
+    <Style x:Key="RailBtnHistory" TargetType="Button" BasedOn="{StaticResource RailBtn}">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsHistoryOpen}" Value="True"><Setter Property="Tag" Value="active" /></DataTrigger>
+      </Style.Triggers>
+    </Style>
     <Style x:Key="RailModuleBtn" TargetType="Button" BasedOn="{StaticResource RailBtn}">
       <Setter Property="Foreground" Value="#FFD0D4DA" />
       <Setter Property="Height" Value="42" />
@@ -109,8 +114,7 @@
   </Grid.ColumnDefinitions>
 
   <!-- Faixa lateral de ícones (trava durante o lançamento de um pedido) -->
-  <Border Grid.Column="0" Width="68" BorderThickness="0,0,1,0" BorderBrush="#28FF4500"
-          IsEnabled="{Binding IsOrdering, Converter={StaticResource InvBool}}">
+  <Border Grid.Column="0" Width="68" BorderThickness="0,0,1,0" BorderBrush="#28FF4500">
     <Border.Background>
       <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#FF08090D" Offset="0" />
@@ -120,6 +124,7 @@
     </Border.Background>
     <ScrollViewer VerticalScrollBarVisibility="Hidden">
       <StackPanel HorizontalAlignment="Center" Margin="0,12">
+        <StackPanel IsEnabled="{Binding IsOrdering, Converter={StaticResource InvBool}}">
         <Grid>
           <Button Style="{StaticResource RailBtnPedidos}" ToolTip="Pedidos / Entregas"
                   Command="{Binding SelectSectionCommand}" CommandParameter="Pedidos">
@@ -140,7 +145,23 @@
                 Command="{Binding SelectSectionCommand}" CommandParameter="Entregadores">
           <TextBlock Text="&#xE806;" FontFamily="Segoe MDL2 Assets" />
         </Button>
+        </StackPanel>
 
+        <!-- Histórico do cliente: só durante o lançamento de pedido, com bullet da quantidade -->
+        <Grid DataContext="{Binding Order}" Visibility="{Binding CanShowHistory, Converter={StaticResource BoolToVis}}">
+          <Button Style="{StaticResource RailBtnHistory}" ToolTip="Últimos pedidos do cliente"
+                  Command="{Binding ToggleHistoryCommand}">
+            <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" />
+          </Button>
+          <Border Width="18" Height="18" CornerRadius="9" Background="#FFE53935" HorizontalAlignment="Right"
+                  VerticalAlignment="Top" Margin="0,0,-4,0" IsHitTestVisible="False"
+                  Visibility="{Binding HasHistory, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding HistoryBadgeText}" FontSize="9" FontWeight="Bold" Foreground="White"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </Grid>
+
+        <StackPanel IsEnabled="{Binding IsOrdering, Converter={StaticResource InvBool}}">
         <Border Height="1" Margin="6,14" Background="#44FF6A00" />
 
         <Button Style="{StaticResource RailModuleBtn}" ToolTip="Início PDV"
@@ -159,6 +180,7 @@
                 Command="{Binding NavigateModuleCommand}" CommandParameter="Comandas">
           <TextBlock Text="☰" />
         </Button>
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
   </Border>

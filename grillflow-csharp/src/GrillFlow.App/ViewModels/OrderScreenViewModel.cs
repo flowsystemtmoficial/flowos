@@ -65,11 +65,16 @@ public sealed partial class OrderScreenViewModel : ObservableObject
 
     private readonly IReadOnlyList<MenuItem> _menu;
     private readonly Func<string, string?>? _promptNote;
+    private readonly Func<string?, string?, Task<IReadOnlyList<DeliveryOrder>>>? _loadHistory;
     private readonly string? _customerId;
 
-    public OrderScreenViewModel(DeliveryEditorContext context, Func<string, string?>? promptNote = null)
+    public OrderScreenViewModel(
+        DeliveryEditorContext context,
+        Func<string, string?>? promptNote = null,
+        Func<string?, string?, Task<IReadOnlyList<DeliveryOrder>>>? loadHistory = null)
     {
         _promptNote = promptNote;
+        _loadHistory = loadHistory;
         _menu = context.Menu.Where(m => m.Ativo).OrderBy(m => m.Nome).ToList();
         foreach (var m in _menu) m.ImagemUrl = BrandingService.NormalizeMediaUrl(m.ImagemUrl);
 
@@ -108,6 +113,7 @@ public sealed partial class OrderScreenViewModel : ObservableObject
         Lines.CollectionChanged += (_, _) => RefreshTotals();
         ApplyMenuFilter();
         _ = UrlToImageConverter.PrefetchManyAsync(_menu.Select(m => m.ImagemUrl), 128);
+        _ = LoadHistoryAsync();
     }
 
     /// <summary>Terminou: o pedido montado, ou null se o operador voltou sem criar.</summary>
@@ -280,7 +286,7 @@ public sealed partial class OrderScreenViewModel : ObservableObject
         AddLine(item, note);
     }
 
-    private void AddLine(MenuItem? item, string? note)
+    private void AddLine(MenuItem? item, string? note, int qty = 1)
     {
         if (item == null) return;
         ErrorMessage = null;
@@ -291,11 +297,11 @@ public sealed partial class OrderScreenViewModel : ObservableObject
             string.Equals(l.Note, cleanNote, StringComparison.Ordinal));
         if (existing != null)
         {
-            existing.Qtd = Math.Min(99, existing.Qtd + 1);
+            existing.Qtd = Math.Min(99, existing.Qtd + qty);
             return;
         }
 
-        var line = new EditorLineViewModel(item, cleanNote);
+        var line = new EditorLineViewModel(item, cleanNote) { Qtd = Math.Clamp(qty, 1, 99) };
         line.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(EditorLineViewModel.Qtd)) RefreshTotals();
@@ -322,6 +328,85 @@ public sealed partial class OrderScreenViewModel : ObservableObject
     private void RemoveLine(EditorLineViewModel? line)
     {
         if (line != null) Lines.Remove(line);
+    }
+
+    // ───────────── histórico do cliente ─────────────
+
+    public ObservableCollection<HistoryEntryViewModel> HistoryOrders { get; } = new();
+
+    /// <summary>Bullet do botão Histórico: quantos pedidos anteriores o cliente tem (até 20).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasHistory), nameof(HistoryBadgeText))]
+    private int historyTotal;
+
+    [ObservableProperty]
+    private bool isHistoryOpen;
+
+    [ObservableProperty]
+    private bool historyUnavailable;
+
+    public bool HasHistory => HistoryTotal > 0;
+    public string HistoryBadgeText => HistoryTotal >= 20 ? "20+" : HistoryTotal.ToString();
+
+    /// <summary>Só há histórico para delivery/balcão com cliente identificado (cadastro ou telefone).</summary>
+    public bool CanShowHistory => !IsFicha && (_customerId != null || CustomerPhone.Count(char.IsDigit) >= 8);
+
+    private async Task LoadHistoryAsync()
+    {
+        if (_loadHistory == null || !CanShowHistory) return;
+        try
+        {
+            var orders = await _loadHistory(_customerId, CustomerPhone);
+            HistoryOrders.Clear();
+            foreach (var o in orders) HistoryOrders.Add(new HistoryEntryViewModel(o));
+            HistoryTotal = HistoryOrders.Count;
+            HistoryUnavailable = false;
+        }
+        catch (Exception ex)
+        {
+            // Servidor sem a consulta (ainda não publicada) ou sem rede: o painel avisa e o pedido segue normal.
+            GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Histórico do cliente indisponível", ex);
+            HistoryUnavailable = true;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleHistory()
+    {
+        IsHistoryOpen = !IsHistoryOpen;
+        if (IsHistoryOpen && HistoryOrders.Count == 0) _ = LoadHistoryAsync();
+    }
+
+    [RelayCommand]
+    private void ToggleHistoryEntry(HistoryEntryViewModel? entry)
+    {
+        if (entry != null) entry.IsExpanded = !entry.IsExpanded;
+    }
+
+    /// <summary>Adiciona ao pedido atual os itens de um pedido anterior (os que saíram do cardápio são ignorados).</summary>
+    [RelayCommand]
+    private void RepeatOrder(HistoryEntryViewModel? entry)
+    {
+        if (entry == null) return;
+        ErrorMessage = null;
+        var missing = 0;
+        foreach (var line in entry.Order.ParsedItems())
+        {
+            var menuItem = _menu.FirstOrDefault(m => !string.IsNullOrWhiteSpace(line.MenuItemId) && m.Id == line.MenuItemId);
+            if (menuItem == null)
+            {
+                missing++;
+                continue;
+            }
+
+            AddLine(menuItem, line.Observacao, line.EffectiveQty);
+        }
+
+        IsHistoryOpen = false;
+        if (missing > 0)
+            ErrorMessage = missing == 1
+                ? "1 item do pedido anterior não está mais no cardápio e não foi adicionado."
+                : $"{missing} itens do pedido anterior não estão mais no cardápio e não foram adicionados.";
     }
 
     // ───────────── etapas ─────────────
@@ -425,4 +510,32 @@ public sealed partial class OrderScreenViewModel : ObservableObject
 
         return decimal.TryParse(raw, NumberStyles.Number, Pt, out value) && value >= 0;
     }
+}
+
+/// <summary>Linha do painel "Últimos pedidos do cliente".</summary>
+public sealed partial class HistoryEntryViewModel : ObservableObject
+{
+    private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
+
+    public HistoryEntryViewModel(DeliveryOrder order)
+    {
+        Order = order;
+        DateText = order.CreatedAt is long ms and > 0
+            ? DateTimeOffset.FromUnixTimeMilliseconds(ms).ToLocalTime().ToString("dd/MM/yyyy HH:mm", Pt)
+            : "—";
+        TotalText = order.EffectiveTotal.ToString("C", Pt);
+        Lines = order.ParsedItems()
+            .Select(i => $"{i.EffectiveQty}× {i.Nome}" + (string.IsNullOrWhiteSpace(i.Observacao) ? "" : $" ({i.Observacao})"))
+            .ToList();
+        KindLabel = DeliveryStatus.KindLabel(order.Kind);
+    }
+
+    public DeliveryOrder Order { get; }
+    public string DateText { get; }
+    public string TotalText { get; }
+    public string KindLabel { get; }
+    public IReadOnlyList<string> Lines { get; }
+
+    [ObservableProperty]
+    private bool isExpanded;
 }

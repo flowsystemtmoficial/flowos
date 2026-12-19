@@ -92,6 +92,22 @@ export function buildDeliverySearch(raw) {
   };
 }
 
+const HISTORY_DEFAULT_LIMIT = 10;
+const HISTORY_MAX_LIMIT = 20;
+
+/**
+ * Filtro do histórico de pedidos de um cliente. Casa por id do cadastro ou pelos dígitos do telefone
+ * (pedidos antigos podem ter sido lançados sem cadastro). Retorna null quando não há como identificar o cliente.
+ */
+export function buildCustomerHistoryFilter(args) {
+  const customerId = typeof args?.customerId === 'string' ? args.customerId.trim().slice(0, 64) : '';
+  const digits = typeof args?.phone === 'string' ? args.phone.replace(/\D/g, '') : '';
+  if (!customerId && digits.length < 8) return null;
+  const n = Math.trunc(Number(args?.limit));
+  const limit = Number.isFinite(n) && n > 0 ? Math.min(n, HISTORY_MAX_LIMIT) : HISTORY_DEFAULT_LIMIT;
+  return { customerId: customerId || null, digits: digits.length >= 8 ? digits : null, limit };
+}
+
 function toMoney(value, label) {
   const n = Number(value ?? 0);
   if (!Number.isFinite(n) || n < 0) throw new Error(`${label} inválido`);

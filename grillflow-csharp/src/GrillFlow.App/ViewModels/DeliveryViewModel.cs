@@ -517,7 +517,8 @@ public sealed partial class DeliveryViewModel : ViewModelBase
             new DeliveryEditorContext(
                 kind, menu, comandas, customer, prefillName, prefillPhone, address,
                 config?.PaymentMethods, GetOperatorName()),
-            promptNote: name => _dialogs.Prompt($"Observação para \"{name}\":", "Observação do item"));
+            promptNote: name => _dialogs.Prompt($"Observação para \"{name}\":", "Observação do item"),
+            loadHistory: async (id, phone) => await _api.GetCustomerOrdersAsync(id, phone));
 
         var created = false;
         DeliveryCreateRequest? request = null;

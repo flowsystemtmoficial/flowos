@@ -17,6 +17,7 @@ import {
   normalizeDeliveryStatus,
   normalizeDeliveryType,
   resolveDeliveryPayment,
+  buildCustomerHistoryFilter,
   saleModalityFor,
   statusesForScope,
 } from '../grill/delivery_rules.js';
@@ -188,6 +189,36 @@ export const grillPdvQueries = {
 
     const { rows } = await grillPool.query(
       `SELECT * FROM grill_delivery_orders WHERE ${where} ORDER BY created_at DESC LIMIT 300`,
+      params
+    );
+    return rows.map((r) => ({
+      ...toConvex(r),
+      items: typeof r.items === 'string' ? JSON.parse(r.items) : r.items,
+    }));
+  },
+
+  'grill:delivery:byCustomer': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    await ensureGrillPdvSchema();
+    const filter = buildCustomerHistoryFilter(args);
+    if (!filter) return [];
+
+    const params = [orgSlug];
+    const parts = [];
+    if (filter.customerId) {
+      params.push(filter.customerId);
+      parts.push(`customer_id = $${params.length}::varchar`);
+    }
+    if (filter.digits) {
+      params.push(filter.digits);
+      parts.push(`regexp_replace(COALESCE(customer_phone, ''), '\\D', '', 'g') = $${params.length}`);
+    }
+    params.push(filter.limit);
+    const { rows } = await grillPool.query(
+      `SELECT * FROM grill_delivery_orders
+       WHERE organization_slug = $1 AND status <> 'cancelado' AND (${parts.join(' OR ')})
+       ORDER BY created_at DESC LIMIT $${params.length}`,
       params
     );
     return rows.map((r) => ({
