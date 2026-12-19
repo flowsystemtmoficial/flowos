@@ -19,6 +19,8 @@ public sealed class StockEntry
     [JsonIgnore] public bool CanCancel => !IsCancelled;
     [JsonIgnore] public string DateText => DriverSettlementRules.DayToBr(IssueDate);
     [JsonIgnore] public string TotalText => DriverSettlementRules.Money(Total);
+    [JsonIgnore] public string NumberText => string.IsNullOrWhiteSpace(Number) ? "—" : Number!;
+    [JsonIgnore] public string SupplierText => string.IsNullOrWhiteSpace(SupplierName) ? "—" : SupplierName!;
     [JsonIgnore] public string Title => string.IsNullOrWhiteSpace(Number) ? "Nota sem número" : $"Nota {Number}";
     [JsonIgnore] public string StatusText => IsCancelled ? "Cancelada" : "Lançada";
 

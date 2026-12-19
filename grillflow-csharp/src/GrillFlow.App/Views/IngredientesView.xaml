@@ -24,6 +24,10 @@
               <TextBlock Text="Grupo" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
               <ComboBox ItemsSource="{Binding FormGroupOptions}" SelectedItem="{Binding SelectedFormGroup}" MinHeight="34" Margin="0,2,0,0" />
             </StackPanel>
+            <StackPanel Width="170" Margin="0,0,8,0">
+              <TextBlock Text="Fornecedor" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <ComboBox ItemsSource="{Binding SupplierOptions}" SelectedItem="{Binding SelectedSupplier}" MinHeight="34" Margin="0,2,0,0" />
+            </StackPanel>
             <StackPanel Width="100" Margin="0,0,8,0">
               <TextBlock Text="Mínimo" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
               <TextBox Text="{Binding MinText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"

@@ -9,8 +9,62 @@ public sealed class IngredientGroup
     [JsonPropertyName("id")] public string? IdAlias { set { if (!string.IsNullOrEmpty(value)) Id = value; } }
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("ingredientCount")] public int IngredientCount { get; set; }
+    [JsonPropertyName("parentId")] public string? ParentId { get; set; }
+    [JsonPropertyName("composesCmv")] public bool ComposesCmv { get; set; } = true;
 
     [JsonIgnore] public string CountText => IngredientCount == 1 ? "1 ingrediente" : $"{IngredientCount} ingredientes";
+}
+
+/// <summary>Grupo na lista em árvore: <see cref="Depth"/> 0 = raiz; <see cref="Path"/> = "Carnes › Gado".</summary>
+public sealed record IngredientGroupRow(IngredientGroup Group, int Depth, string Path)
+{
+    public string Name => Group.Name;
+    public double IndentWidth => Depth * 24;
+}
+
+public static class IngredientGroupTree
+{
+    /// <summary>Achata a árvore em ordem (pai, depois filhos, A–Z). Pai ausente vira raiz; ciclos são ignorados.</summary>
+    public static List<IngredientGroupRow> Flatten(IEnumerable<IngredientGroup> groups)
+    {
+        var all = groups.ToList();
+        var ids = all.Select(g => g.Id).ToHashSet();
+        var byParent = all
+            .GroupBy(g => string.IsNullOrEmpty(g.ParentId) || !ids.Contains(g.ParentId!) ? "" : g.ParentId!)
+            .ToDictionary(x => x.Key, x => x.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList());
+        var rows = new List<IngredientGroupRow>();
+        var seen = new HashSet<string>();
+
+        void Walk(string parentKey, int depth, string prefix)
+        {
+            if (!byParent.TryGetValue(parentKey, out var kids)) return;
+            foreach (var g in kids)
+            {
+                if (!seen.Add(g.Id)) continue;
+                var path = prefix.Length == 0 ? g.Name : $"{prefix} › {g.Name}";
+                rows.Add(new IngredientGroupRow(g, depth, path));
+                Walk(g.Id, depth + 1, path);
+            }
+        }
+
+        Walk("", 0, "");
+        return rows;
+    }
+
+    /// <summary>Ids do grupo e de todos os descendentes (não podem ser o novo pai dele).</summary>
+    public static HashSet<string> SelfAndDescendants(IEnumerable<IngredientGroup> groups, string id)
+    {
+        var all = groups.ToList();
+        var result = new HashSet<string> { id };
+        var grew = true;
+        while (grew)
+        {
+            grew = false;
+            foreach (var g in all)
+                if (!string.IsNullOrEmpty(g.ParentId) && result.Contains(g.ParentId!) && result.Add(g.Id)) grew = true;
+        }
+        return result;
+    }
 }
 
 public static class IngredientRules
@@ -47,6 +101,8 @@ public sealed class Ingredient
     [JsonPropertyName("unit")] public string Unit { get; set; } = "un";
     [JsonPropertyName("groupId")] public string? GroupId { get; set; }
     [JsonPropertyName("groupName")] public string? GroupName { get; set; }
+    [JsonPropertyName("supplierId")] public string? SupplierId { get; set; }
+    [JsonPropertyName("supplierName")] public string? SupplierName { get; set; }
     [JsonPropertyName("currentStock")] public decimal CurrentStock { get; set; }
     [JsonPropertyName("minStock")] public decimal MinStock { get; set; }
     [JsonPropertyName("cost")] public decimal Cost { get; set; }
@@ -61,6 +117,7 @@ public sealed class Ingredient
     public string Summary => string.Join(" · ", new[]
     {
         string.IsNullOrWhiteSpace(GroupName) ? "Sem grupo" : GroupName,
+        string.IsNullOrWhiteSpace(SupplierName) ? null : SupplierName,
         MinStock > 0 ? $"mínimo {IngredientRules.Qty(MinStock)} {Unit}" : null,
         CostText,
     }.Where(s => !string.IsNullOrWhiteSpace(s)));

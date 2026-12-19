@@ -17,9 +17,17 @@ public sealed partial class CategoriasFinViewModel : ViewModelBase
     {
         _api = api;
         _dialogs = dialogs;
+        selectedDreGroup = DreGroups[0];
     }
 
     public ObservableCollection<FinanceCategory> Categories { get; } = new();
+
+    /// <summary>Grupos do DRE que a categoria pode ter (o primeiro, vazio, é o padrão).</summary>
+    public IReadOnlyList<FilterOption> DreGroups { get; } =
+        DreRules.Groups.Select(g => new FilterOption(g.Value, g.Label)).ToList();
+
+    [ObservableProperty]
+    private FilterOption? selectedDreGroup;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditing), nameof(FormTitle), nameof(SaveLabel))]
@@ -51,6 +59,7 @@ public sealed partial class CategoriasFinViewModel : ViewModelBase
         Editing = null;
         NameText = "";
         IsExpense = true;
+        SelectedDreGroup = DreGroups[0];
     }
 
     [RelayCommand]
@@ -61,6 +70,7 @@ public sealed partial class CategoriasFinViewModel : ViewModelBase
         Editing = category;
         NameText = category.Name;
         IsExpense = category.IsExpense;
+        SelectedDreGroup = DreGroups.FirstOrDefault(g => g.Value == (category.DreGroup ?? "")) ?? DreGroups[0];
     }
 
     [RelayCommand]
@@ -77,11 +87,12 @@ public sealed partial class CategoriasFinViewModel : ViewModelBase
         if (name.Length == 0) { ErrorMessage = "Informe o nome da categoria."; return; }
         var type = IsExpense ? FinanceCategory.ExpenseType : FinanceCategory.IncomeType;
         var editingId = Editing?.Id;
+        var dreGroup = SelectedDreGroup?.Value ?? "";
 
         await RunBusyAsync(async () =>
         {
-            if (editingId is null) await _api.CreateFinanceCategoryAsync(name, type);
-            else await _api.UpdateFinanceCategoryAsync(editingId, name, type);
+            if (editingId is null) await _api.CreateFinanceCategoryAsync(name, type, dreGroup);
+            else await _api.UpdateFinanceCategoryAsync(editingId, name, type, dreGroup);
             await ReloadAsync();
         });
         if (ErrorMessage is null) ResetForm();

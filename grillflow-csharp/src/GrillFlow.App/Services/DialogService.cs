@@ -39,6 +39,18 @@ public interface IDialogService
     PaymentSelection? PickPayment(IReadOnlyList<PaymentMethod> methods, string title = "Pagamento");
     MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item = null);
 
+    /// <summary>Diálogo de grupo de ingrediente (descrição, subgrupo de, compõe CMV); null se cancelou.</summary>
+    IngredientGroupEditorResult? EditIngredientGroup(IngredientGroup? existing, string? parentId, IReadOnlyList<IngredientGroupRow> options);
+
+    /// <summary>Cadastro manual de nota de entrada (ou NF-e importada, já preenchida); null se cancelou.</summary>
+    StockEntryEditorResult? EditStockEntry(IReadOnlyList<Supplier> suppliers, IReadOnlyList<Ingredient> ingredients, NfeData? import = null);
+
+    /// <summary>Modal de ordem de compra (nova ou rascunho existente); null se cancelou.</summary>
+    PurchaseOrderEditorResult? EditPurchaseOrder(IReadOnlyList<Supplier> suppliers, IReadOnlyList<Ingredient> ingredients, PurchaseOrder? order = null, PurchaseOrderDetail? existing = null);
+
+    /// <summary>Escolhe o arquivo .xml da NF-e; null se cancelou.</summary>
+    string? PickNfeFile();
+
     /// <summary>Lista de entregadores com Selecionar / Sel. e imprimir; null se cancelou.</summary>
     DriverSelection? PickDriver(IReadOnlyList<Driver> drivers, string? current = null);
 
@@ -447,6 +459,43 @@ public sealed class DialogService : IDialogService
             Owner = Application.Current?.MainWindow,
         };
         return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public IngredientGroupEditorResult? EditIngredientGroup(IngredientGroup? existing, string? parentId, IReadOnlyList<IngredientGroupRow> options)
+    {
+        var window = new IngredientGroupEditorWindow(existing, parentId, options)
+        {
+            Owner = Application.Current?.MainWindow,
+        };
+        return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public StockEntryEditorResult? EditStockEntry(IReadOnlyList<Supplier> suppliers, IReadOnlyList<Ingredient> ingredients, NfeData? import = null)
+    {
+        var window = new StockEntryEditorWindow(suppliers, ingredients, import)
+        {
+            Owner = Application.Current?.MainWindow,
+        };
+        return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public PurchaseOrderEditorResult? EditPurchaseOrder(IReadOnlyList<Supplier> suppliers, IReadOnlyList<Ingredient> ingredients, PurchaseOrder? order = null, PurchaseOrderDetail? existing = null)
+    {
+        var window = new PurchaseOrderEditorWindow(suppliers, ingredients, order, existing)
+        {
+            Owner = Application.Current?.MainWindow,
+        };
+        return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public string? PickNfeFile()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Importação de NF-e",
+            Filter = "NF-e (*.xml)|*.xml",
+        };
+        return dialog.ShowDialog(Application.Current?.MainWindow) == true ? dialog.FileName : null;
     }
 
     public ItemOptionsResult? PickItemOptions(GrillFlow.Core.Models.MenuItem item, string? note = null)

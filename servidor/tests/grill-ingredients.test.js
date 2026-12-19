@@ -1,16 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeIngredient, normalizeIngredientGroup, normalizeQty, stockDelta, stockLevel } from '../src/grill/ingredients.js';
+import { estimatedStock } from '../src/grill/recipes.js';
+import { assertValidParent, normalizeIngredient, normalizeIngredientGroup, normalizeQty, stockDelta, stockLevel } from '../src/grill/ingredients.js';
+
+test('árvore de grupos: pai, CMV e ciclos', () => {
+  assert.deepEqual(normalizeIngredientGroup({ name: 'Gado', parentId: 'a', composesCmv: false }),
+    { name: 'Gado', parentId: 'a', composesCmv: false });
+  const groups = [{ id: 'a', parentId: null }, { id: 'b', parentId: 'a' }, { id: 'c', parentId: 'b' }];
+  assert.doesNotThrow(() => assertValidParent(groups, 'c', 'a'));
+  assert.doesNotThrow(() => assertValidParent(groups, 'x', null));
+  assert.throws(() => assertValidParent(groups, 'a', 'a'), /dele mesmo/);
+  assert.throws(() => assertValidParent(groups, 'a', 'c'), /descendente/);
+  assert.throws(() => assertValidParent(groups, 'x', 'zzz'), /pai/);
+});
 
 test('grupo e ingrediente normalizados', () => {
-  assert.deepEqual(normalizeIngredientGroup({ name: '  Carnes  e  aves ' }), { name: 'Carnes e aves' });
+  assert.deepEqual(normalizeIngredientGroup({ name: '  Carnes  e  aves ' }), { name: 'Carnes e aves', parentId: null, composesCmv: true });
   assert.throws(() => normalizeIngredientGroup({ name: ' ' }), /nome/);
   assert.deepEqual(normalizeIngredient({ name: ' Picanha ', unit: 'KG', groupId: 'g1', minStock: '2,5', cost: 45.9 }),
-    { name: 'Picanha', unit: 'kg', groupId: 'g1', minStock: 2.5, cost: 45.9 });
-  assert.deepEqual(normalizeIngredient({ name: 'Sal' }), { name: 'Sal', unit: 'un', groupId: null, minStock: 0, cost: 0 });
+    { name: 'Picanha', unit: 'kg', groupId: 'g1', supplierId: null, minStock: 2.5, cost: 45.9 });
+  assert.deepEqual(normalizeIngredient({ name: 'Sal' }), { name: 'Sal', unit: 'un', groupId: null, supplierId: null, minStock: 0, cost: 0 });
   assert.throws(() => normalizeIngredient({ name: 'X', unit: 'galão' }), /Unidade/);
   assert.throws(() => normalizeIngredient({ name: 'X', minStock: -1 }), /mínimo/);
   assert.throws(() => normalizeIngredient({ name: '' }), /nome/);
+});
+
+test('fornecedor do ingrediente é opcional', () => {
+  assert.equal(normalizeIngredient({ name: 'Sal', supplierId: 's1' }).supplierId, 's1');
+  assert.equal(normalizeIngredient({ name: 'Sal', supplierId: '' }).supplierId, null);
+});
+
+test('estoque estimado da ficha', () => {
+  assert.deepEqual(estimatedStock(0, null), { stockControlled: false, stock: 0 });
+  assert.deepEqual(estimatedStock(2, 12.9999), { stockControlled: true, stock: 12.999 });
+  assert.deepEqual(estimatedStock(1, -54.55), { stockControlled: true, stock: -54.55 });
 });
 
 test('quantidade com 3 casas', () => {

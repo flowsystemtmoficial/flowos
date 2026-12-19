@@ -268,6 +268,7 @@ export async function ensureGrillPdvSchema() {
       active BOOLEAN NOT NULL DEFAULT true,
       created_at TIMESTAMP DEFAULT NOW()
     )`,
+    `ALTER TABLE grill_finance_categories ADD COLUMN IF NOT EXISTS dre_group VARCHAR(20)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_finance_categories_org_name
        ON grill_finance_categories(organization_slug, lower(name))`,
     `CREATE TABLE IF NOT EXISTS grill_suppliers (
@@ -306,7 +307,11 @@ export async function ensureGrillPdvSchema() {
       name VARCHAR(60) NOT NULL,
       created_at TIMESTAMP DEFAULT NOW()
     )`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_ingredient_group_name ON grill_ingredient_groups(organization_slug, lower(name))`,
+    // Árvore de grupos: subgrupo (parent_id) e se o grupo compõe o CMV. Mudanças aditivas.
+    `ALTER TABLE grill_ingredient_groups ADD COLUMN IF NOT EXISTS parent_id UUID`,
+    `ALTER TABLE grill_ingredient_groups ADD COLUMN IF NOT EXISTS composes_cmv BOOLEAN NOT NULL DEFAULT true`,
+    `DROP INDEX IF EXISTS uq_grill_ingredient_group_name`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_ingredient_group_name_parent ON grill_ingredient_groups(organization_slug, COALESCE(parent_id, '00000000-0000-0000-0000-000000000000'::uuid), lower(name))`,
     `CREATE TABLE IF NOT EXISTS grill_ingredients (
       id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
       organization_slug VARCHAR(100) NOT NULL,
@@ -320,6 +325,8 @@ export async function ensureGrillPdvSchema() {
       created_at TIMESTAMP DEFAULT NOW()
     )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_ingredient_name ON grill_ingredients(organization_slug, lower(name)) WHERE active = true`,
+    // Fornecedor principal do ingrediente (opcional). Mudança aditiva.
+    `ALTER TABLE grill_ingredients ADD COLUMN IF NOT EXISTS supplier_id UUID`,
     // Movimentações passam a valer também para ingredientes (menu_item_id deixa de ser obrigatório).
     `ALTER TABLE grill_stock_movements ADD COLUMN IF NOT EXISTS ingredient_id UUID`,
     `ALTER TABLE grill_stock_movements ALTER COLUMN menu_item_id DROP NOT NULL`,

@@ -1,4 +1,5 @@
 import { grillPool } from '../db_grill.js';
+import { unauthorizedError } from '../grill/auth_error.js';
 import { toConvex, getGrillUserFromRequest } from './convex_emu_core.js';
 import { parseLoggedResult } from './grill_sync_log_result.js';
 import {
@@ -9,7 +10,7 @@ import {
 } from './grill_pdv_schema.js';
 
 function requireOrg(grillUser) {
-  if (!grillUser?.orgSlug) throw new Error('Não autenticado ou organização não associada.');
+  if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado ou organização não associada.');
   return grillUser.orgSlug;
 }
 

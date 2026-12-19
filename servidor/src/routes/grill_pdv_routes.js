@@ -1,4 +1,5 @@
 import { grillPool } from '../db_grill.js';
+import { unauthorizedError } from '../grill/auth_error.js';
 import { toConvex, getGrillUserFromRequest } from './convex_emu_core.js';
 import {
   ensureGrillPdvSchema,
@@ -50,15 +51,16 @@ import { matchesPayableFilter, normalizePayable, payableStatus, remaining, valid
 import { brazilToday } from '../grill/coupon_rules.js';
 import { categoryTypeFor, ledgerTotals, normalizeLedgerEntry, normalizeLedgerFilter } from '../grill/ledger.js';
 import { normalizeOrder, normalizePaymentMethod, summarizePayments } from '../grill/payment_methods.js';
-import { normalizeIngredient, normalizeIngredientGroup, stockDelta, stockLevel } from '../grill/ingredients.js';
+import { assertValidParent, normalizeIngredient, normalizeIngredientGroup, stockDelta, stockLevel } from '../grill/ingredients.js';
 import { movementCounts, normalizeMovementFilter } from '../grill/stock_movements.js';
-import { marginOf, normalizeRecipe, recipeCost } from '../grill/recipes.js';
+import { estimatedStock, marginOf, normalizeRecipe, recipeCost } from '../grill/recipes.js';
 import { normalizeEntry, weightedCost } from '../grill/stock_entries.js';
 import { assertTransition, entryFromOrder, normalizePurchaseOrder } from '../grill/purchase_orders.js';
 import { entryTotal } from '../grill/stock_entries.js';
 import { couponSalesStatusSql, groupDeliveryByArea, mergeCouponUsage } from '../grill/report_rules.js';
 import { normalizeOrigins, normalizeTurn, originOf, summarizeSalesPeriod, turnOfHour } from '../grill/sales_period.js';
 import { buildCashFlow, normalizeAccount, normalizeYear } from '../grill/cash_flow.js';
+import { buildDre, monthsFrom, normalizeMonthsCount, normalizeStartMonth } from '../grill/dre.js';
 import { normalizeChosenOptions } from '../grill/menu_options.js';
 import { summarizeSoldItems } from '../grill/sold_items.js';
 import { allowedStores, groupByChannel, resolveStoreFilter, summarizeUnits } from '../grill/franchise_rules.js';
@@ -108,8 +110,15 @@ function requireStoreAdmin(grillUser) {
 }
 
 function requireOrg(grillUser) {
-  if (!grillUser?.orgSlug) throw new Error('Não autenticado ou organização não associada.');
+  if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado ou organização não associada.');
   return grillUser.orgSlug;
+}
+
+/** Grupos de ingrediente da organização como [{ id, parentId }] (valida pai e ciclos). */
+async function loadIngredientGroupTree(orgSlug) {
+  const { rows } = await grillPool.query(
+    'SELECT id::text AS id, parent_id::text AS "parentId" FROM grill_ingredient_groups WHERE organization_slug = $1', [orgSlug]);
+  return rows;
 }
 
 
@@ -175,6 +184,13 @@ async function resolvePayableSupplier(db, orgSlug, supplierId) {
   );
   if (rows.length === 0) throw new Error('Fornecedor não encontrado');
   return { id: rows[0].id, name: rows[0].name };
+}
+
+async function assertIngredientSupplier(orgSlug, supplierId) {
+  if (!supplierId) return;
+  const r = await grillPool.query(
+    'SELECT 1 FROM grill_suppliers WHERE id::text = $1 AND organization_slug = $2 AND active = true', [supplierId, orgSlug]);
+  if (r.rowCount === 0) throw new Error('Fornecedor não encontrado');
 }
 
 async function assertIngredientGroup(orgSlug, groupId) {
@@ -363,9 +379,9 @@ export const grillPdvQueries = {
     if (any.rowCount === 0) {
       for (const c of DEFAULT_FINANCE_CATEGORIES) {
         await grillPool.query(
-          `INSERT INTO grill_finance_categories (organization_slug, name, type) VALUES ($1, $2, $3)
+          `INSERT INTO grill_finance_categories (organization_slug, name, type, dre_group) VALUES ($1, $2, $3, $4)
            ON CONFLICT DO NOTHING`,
-          [orgSlug, c.name, c.type]
+          [orgSlug, c.name, c.type, c.dreGroup ?? null]
         );
       }
     }
@@ -593,6 +609,100 @@ export const grillPdvQueries = {
       payablesPaid: money(payablesPaid, (r) => ({ ym: r.ym, name: r.name })),
       settlements: money(settlements, (r) => ({ ym: r.ym, name: r.name })),
       payablesDue: money(payablesDue, (r) => ({ ym: r.ym, name: r.name })),
+    });
+  },
+
+  // DRE mensal (tela "DRE" do GrillFlow desktop), regime de competência. Só leitura, só administrador.
+  // args: { startMonth?: 'YYYY-MM' (padrão: 2 meses atrás), months?: 1–12 (padrão 3) }. Agrega por mês no SQL; o quadro sai de buildDre.
+  'grill:reports:dre': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    const count = normalizeMonthsCount(args?.months);
+    const today = brazilToday();
+    const [ty, tm] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+    const back = new Date(Date.UTC(ty, tm - 1 - (count - 1), 1));
+    const defaultStart = `${back.getUTCFullYear()}-${String(back.getUTCMonth() + 1).padStart(2, '0')}`;
+    const months = monthsFrom(normalizeStartMonth(args?.startMonth, defaultStart), count);
+    const from = `${months[0]}-01`;
+    const until = `${monthsFrom(months[0], count + 1)[count]}-01`; // exclusivo
+    const q = async (sql, params) => {
+      try {
+        return (await grillPool.query(sql, params)).rows;
+      } catch (e) {
+        if (e?.code !== '42P01') throw e; // tabela ainda não existe: sem dados
+        return [];
+      }
+    };
+    const money = (rows, map) => rows.map((r) => ({ ...map(r), amount: Number(r.amount) || 0 }));
+    const params = [orgSlug, from, until];
+
+    const sales = await q(
+      `SELECT to_char(${SALE_DAY_SQL}, 'YYYY-MM') AS ym, SUM(s.total)::float AS amount
+       FROM grill_sales s
+       WHERE s.organization_slug = $1 AND s.status = 'closed' AND ${SALE_DAY_SQL} >= $2::date AND ${SALE_DAY_SQL} < $3::date
+       GROUP BY 1`,
+      params
+    );
+    const cmv = await q(
+      `SELECT to_char(${SALE_DAY_SQL}, 'YYYY-MM') AS ym, COALESCE(g.name, 'Sem grupo') AS name,
+              SUM(si.quantity * r.quantity * i.cost)::float AS amount
+       FROM grill_sale_items si
+       JOIN grill_sales s ON s.id = si.sale_id
+       JOIN grill_recipes r ON r.menu_item_id = si.menu_item_id
+       JOIN grill_ingredients i ON i.id = r.ingredient_id
+       LEFT JOIN grill_ingredient_groups g ON g.id = i.group_id
+       WHERE s.organization_slug = $1 AND s.status = 'closed' AND ${SALE_DAY_SQL} >= $2::date AND ${SALE_DAY_SQL} < $3::date
+       GROUP BY 1, 2`,
+      params
+    );
+    const ledger = await q(
+      `SELECT to_char((date - interval '3 hours')::date, 'YYYY-MM') AS ym, type, category, SUM(amount)::float AS amount
+       FROM grill_transactions
+       WHERE organization_slug = $1 AND (date - interval '3 hours')::date >= $2::date AND (date - interval '3 hours')::date < $3::date
+       GROUP BY 1, 2, 3`,
+      params
+    );
+    const payables = await q(
+      `SELECT to_char(due_date, 'YYYY-MM') AS ym, COALESCE(category, '') AS category,
+              COALESCE(NULLIF(supplier_name, ''), NULLIF(category, ''), 'Contas a pagar') AS name, SUM(amount)::float AS amount
+       FROM grill_accounts_payable
+       WHERE organization_slug = $1 AND due_date >= $2::date AND due_date < $3::date
+       GROUP BY 1, 2, 3`,
+      params
+    );
+    const settlements = [
+      ...(await q(
+        `SELECT to_char((created_at - interval '3 hours')::date, 'YYYY-MM') AS ym, 'Entregadores' AS name, SUM(total)::float AS amount
+         FROM grill_driver_settlements
+         WHERE organization_slug = $1 AND (created_at - interval '3 hours')::date >= $2::date AND (created_at - interval '3 hours')::date < $3::date
+         GROUP BY 1`,
+        params
+      )),
+      ...(await q(
+        `SELECT to_char((created_at - interval '3 hours')::date, 'YYYY-MM') AS ym, 'Garçons' AS name, SUM(total)::float AS amount
+         FROM grill_waiter_settlements
+         WHERE organization_slug = $1 AND (created_at - interval '3 hours')::date >= $2::date AND (created_at - interval '3 hours')::date < $3::date
+         GROUP BY 1`,
+        params
+      )),
+    ];
+    const categories = await q(
+      'SELECT name, dre_group FROM grill_finance_categories WHERE organization_slug = $1 AND dre_group IS NOT NULL',
+      [orgSlug]
+    );
+    const groups = {};
+    for (const c of categories) groups[String(c.name).trim().toLowerCase()] = c.dre_group;
+
+    return buildDre({
+      months,
+      sales: money(sales, (r) => ({ ym: r.ym })),
+      cmv: money(cmv, (r) => ({ ym: r.ym, name: r.name })),
+      ledger: money(ledger, (r) => ({ ym: r.ym, type: r.type, category: r.category })),
+      payables: money(payables, (r) => ({ ym: r.ym, category: r.category, name: r.name })),
+      settlements: money(settlements, (r) => ({ ym: r.ym, name: r.name })),
+      groups,
     });
   },
 
@@ -865,7 +975,7 @@ export const grillPdvQueries = {
     requireStoreAdmin(grillUser);
     await ensureGrillPdvSchema();
     const { rows } = await grillPool.query(
-      `SELECT g.id, g.name,
+      `SELECT g.id, g.name, g.parent_id, g.composes_cmv,
               (SELECT COUNT(*) FROM grill_ingredients i WHERE i.group_id = g.id AND i.active = true)::int AS ingredient_count
        FROM grill_ingredient_groups g WHERE g.organization_slug = $1 ORDER BY lower(g.name)`,
       [orgSlug]
@@ -879,8 +989,10 @@ export const grillPdvQueries = {
     requireStoreAdmin(grillUser);
     await ensureGrillPdvSchema();
     const { rows } = await grillPool.query(
-      `SELECT i.id, i.name, i.unit, i.group_id, g.name AS group_name, i.current_stock, i.min_stock, i.cost
+      `SELECT i.id, i.name, i.unit, i.group_id, g.name AS group_name, i.current_stock, i.min_stock, i.cost,
+              i.supplier_id, s.name AS supplier_name
        FROM grill_ingredients i LEFT JOIN grill_ingredient_groups g ON g.id = i.group_id
+       LEFT JOIN grill_suppliers s ON s.id = i.supplier_id
        WHERE i.organization_slug = $1 AND i.active = true ORDER BY lower(i.name) LIMIT 2000`,
       [orgSlug]
     );
@@ -888,6 +1000,7 @@ export const grillPdvQueries = {
       id: String(r.id), name: r.name, unit: r.unit, groupId: r.group_id ? String(r.group_id) : null,
       groupName: r.group_name || '', currentStock: Number(r.current_stock) || 0, minStock: Number(r.min_stock) || 0,
       cost: Number(r.cost) || 0, level: stockLevel(r),
+      supplierId: r.supplier_id ? String(r.supplier_id) : null, supplierName: r.supplier_name || '',
     }));
   },
 
@@ -932,10 +1045,13 @@ export const grillPdvQueries = {
     const { rows } = await grillPool.query(
       `SELECT mi.id, mi.nome, mi.categoria, mi.preco,
               COUNT(r.id)::int AS ingredient_count,
-              COALESCE(SUM(r.quantity * i.cost), 0) AS cost
+              COALESCE(SUM(r.quantity * i.cost), 0) AS cost,
+              MIN(CASE WHEN r.quantity > 0 THEN i.current_stock / r.quantity END) AS portions,
+              ARRAY_REMOVE(ARRAY_AGG(DISTINCT s.name), NULL) AS suppliers
        FROM grill_menu_items mi
        LEFT JOIN grill_recipes r ON r.menu_item_id = mi.id
        LEFT JOIN grill_ingredients i ON i.id = r.ingredient_id AND i.active = true
+       LEFT JOIN grill_suppliers s ON s.id = i.supplier_id
        WHERE mi.organization_slug = $1 AND COALESCE(mi.ativo, true) = true
        GROUP BY mi.id, mi.nome, mi.categoria, mi.preco
        ORDER BY lower(mi.nome) LIMIT 2000`,
@@ -946,6 +1062,8 @@ export const grillPdvQueries = {
       return {
         menuItemId: String(r.id), name: r.nome, category: r.categoria || '', price: Number(r.preco) || 0,
         ingredientCount: r.ingredient_count, cost, ...marginOf(r.preco, cost),
+        suppliers: [...(r.suppliers || [])].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+        ...estimatedStock(r.ingredient_count, r.portions),
       };
     });
   },
@@ -1020,7 +1138,7 @@ export const grillPdvQueries = {
     const { from, to } = normalizeRange(args?.from, args?.to);
     const status = typeof args?.status === 'string' && args.status.trim() ? args.status.trim().toLowerCase() : null;
     const { rows } = await grillPool.query(
-      `SELECT o.id, o.order_number, o.supplier_name, o.status, o.total, o.notes,
+      `SELECT o.id, o.order_number, o.supplier_name, o.status, o.total, o.notes, o.created_by,
               to_char(o.expected_date, 'YYYY-MM-DD') AS expected_date,
               (EXTRACT(EPOCH FROM o.created_at) * 1000)::bigint AS created_at,
               (SELECT COUNT(*) FROM grill_purchase_order_items i WHERE i.order_id = o.id)::int AS item_count
@@ -1034,6 +1152,7 @@ export const grillPdvQueries = {
       id: String(r.id), number: r.order_number, supplierName: r.supplier_name || '', status: r.status,
       total: Number(r.total) || 0, notes: r.notes || '', expectedDate: r.expected_date || '',
       createdAt: r.created_at == null ? null : Number(r.created_at), itemCount: r.item_count,
+      createdBy: r.created_by || '',
     }));
   },
 
@@ -2060,14 +2179,15 @@ export const grillPdvMutations = {
     const orgSlug = requireOrg(grillUser);
     requireStoreAdmin(grillUser);
     await ensureGrillPdvSchema();
-    const { name, type } = normalizeFinanceCategory(args);
+    const { name, type, dreGroup } = normalizeFinanceCategory(args);
     // Nome igual a uma categoria removida a reativa (com o tipo informado).
     const { rows } = await grillPool.query(
-      `INSERT INTO grill_finance_categories (organization_slug, name, type) VALUES ($1, $2, $3)
-       ON CONFLICT (organization_slug, lower(name)) DO UPDATE SET active = true, type = EXCLUDED.type, name = EXCLUDED.name
+      `INSERT INTO grill_finance_categories (organization_slug, name, type, dre_group) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (organization_slug, lower(name)) DO UPDATE SET active = true, type = EXCLUDED.type, name = EXCLUDED.name,
+         dre_group = EXCLUDED.dre_group
        WHERE grill_finance_categories.active = false
        RETURNING id`,
-      [orgSlug, name, type]
+      [orgSlug, name, type, dreGroup]
     );
     if (rows.length === 0) throw new Error('Já existe uma categoria com esse nome');
     return rows[0].id;
@@ -2081,7 +2201,7 @@ export const grillPdvMutations = {
     await ensureGrillPdvSchema();
     const id = String(args?.id ?? '');
     if (!id) throw new Error('Categoria inválida');
-    const { name, type } = normalizeFinanceCategory(args);
+    const { name, type, dreGroup } = normalizeFinanceCategory(args);
     const client = await grillPool.connect();
     try {
       await client.query('BEGIN');
@@ -2097,8 +2217,8 @@ export const grillPdvMutations = {
       );
       if (dup.rowCount > 0) throw new Error('Já existe uma categoria com esse nome');
       await client.query(
-        'UPDATE grill_finance_categories SET name = $3, type = $4 WHERE id::text = $1 AND organization_slug = $2',
-        [id, orgSlug, name, type]
+        'UPDATE grill_finance_categories SET name = $3, type = $4, dre_group = $5 WHERE id::text = $1 AND organization_slug = $2',
+        [id, orgSlug, name, type, dreGroup]
       );
       if (cur.rows[0].name !== name) {
         // grill_transactions nasce fora do bootstrap: se a tabela não existir, só pula a propagação.
@@ -2386,8 +2506,10 @@ export const grillPdvMutations = {
     await ensureGrillPdvSchema();
     const g = normalizeIngredientGroup(args);
     try {
+      await assertValidParent(await loadIngredientGroupTree(orgSlug), null, g.parentId);
       const { rows } = await grillPool.query(
-        'INSERT INTO grill_ingredient_groups (organization_slug, name) VALUES ($1,$2) RETURNING id', [orgSlug, g.name]);
+        'INSERT INTO grill_ingredient_groups (organization_slug, name, parent_id, composes_cmv) VALUES ($1,$2,$3,$4) RETURNING id',
+        [orgSlug, g.name, g.parentId, g.composesCmv]);
       return rows[0].id;
     } catch (e) {
       if (e?.code === '23505') throw new Error('Já existe um grupo com este nome');
@@ -2402,9 +2524,10 @@ export const grillPdvMutations = {
     await ensureGrillPdvSchema();
     const g = normalizeIngredientGroup(args);
     try {
+      await assertValidParent(await loadIngredientGroupTree(orgSlug), String(args?.id ?? ''), g.parentId);
       const res = await grillPool.query(
-        'UPDATE grill_ingredient_groups SET name = $3 WHERE id::text = $1 AND organization_slug = $2',
-        [String(args?.id ?? ''), orgSlug, g.name]);
+        'UPDATE grill_ingredient_groups SET name = $3, parent_id = $4, composes_cmv = $5 WHERE id::text = $1 AND organization_slug = $2',
+        [String(args?.id ?? ''), orgSlug, g.name, g.parentId, g.composesCmv]);
       if (res.rowCount === 0) throw new Error('Grupo não encontrado');
     } catch (e) {
       if (e?.code === '23505') throw new Error('Já existe um grupo com este nome');
@@ -2419,6 +2542,9 @@ export const grillPdvMutations = {
     requireStoreAdmin(grillUser);
     await ensureGrillPdvSchema();
     const id = String(args?.id ?? '');
+    const kids = await grillPool.query(
+      'SELECT 1 FROM grill_ingredient_groups WHERE parent_id::text = $1 AND organization_slug = $2 LIMIT 1', [id, orgSlug]);
+    if (kids.rowCount > 0) throw new Error('O grupo tem subgrupos. Apague ou mova os subgrupos antes');
     const used = await grillPool.query(
       'SELECT 1 FROM grill_ingredients WHERE group_id::text = $1 AND organization_slug = $2 AND active = true LIMIT 1', [id, orgSlug]);
     if (used.rowCount > 0) throw new Error('O grupo tem ingredientes. Mude-os de grupo antes de apagar');
@@ -2434,11 +2560,12 @@ export const grillPdvMutations = {
     await ensureGrillPdvSchema();
     const i = normalizeIngredient(args);
     await assertIngredientGroup(orgSlug, i.groupId);
+    await assertIngredientSupplier(orgSlug, i.supplierId);
     try {
       const { rows } = await grillPool.query(
-        `INSERT INTO grill_ingredients (organization_slug, group_id, name, unit, min_stock, cost)
-         VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-        [orgSlug, i.groupId, i.name, i.unit, i.minStock, i.cost]);
+        `INSERT INTO grill_ingredients (organization_slug, group_id, name, unit, min_stock, cost, supplier_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+        [orgSlug, i.groupId, i.name, i.unit, i.minStock, i.cost, i.supplierId]);
       return rows[0].id;
     } catch (e) {
       if (e?.code === '23505') throw new Error('Já existe um ingrediente com este nome');
@@ -2454,11 +2581,12 @@ export const grillPdvMutations = {
     await ensureGrillPdvSchema();
     const i = normalizeIngredient(args);
     await assertIngredientGroup(orgSlug, i.groupId);
+    await assertIngredientSupplier(orgSlug, i.supplierId);
     try {
       const res = await grillPool.query(
-        `UPDATE grill_ingredients SET group_id = $3, name = $4, unit = $5, min_stock = $6, cost = $7
+        `UPDATE grill_ingredients SET group_id = $3, name = $4, unit = $5, min_stock = $6, cost = $7, supplier_id = $8
          WHERE id::text = $1 AND organization_slug = $2 AND active = true`,
-        [String(args?.id ?? ''), orgSlug, i.groupId, i.name, i.unit, i.minStock, i.cost]);
+        [String(args?.id ?? ''), orgSlug, i.groupId, i.name, i.unit, i.minStock, i.cost, i.supplierId]);
       if (res.rowCount === 0) throw new Error('Ingrediente não encontrado');
     } catch (e) {
       if (e?.code === '23505') throw new Error('Já existe um ingrediente com este nome');

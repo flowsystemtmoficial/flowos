@@ -35,3 +35,15 @@ export function marginOf(price, cost) {
   const profit = roundMoney(p - c);
   return { profit, marginPercent: p > 0 ? Math.round((profit / p) * 1000) / 10 : 0 };
 }
+
+/**
+ * Estoque estimado do produto em porções: o menor (estoque ÷ quantidade) entre os ingredientes da ficha.
+ * Sem ficha o estoque não é controlado.
+ */
+export function estimatedStock(ingredientCount, minPortions) {
+  if (!(Number(ingredientCount) > 0) || minPortions === null || minPortions === undefined) {
+    return { stockControlled: false, stock: 0 };
+  }
+  const n = Number(minPortions);
+  return { stockControlled: true, stock: Number.isFinite(n) ? Math.floor(n * 1000) / 1000 : 0 };
+}

@@ -2,124 +2,120 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <DockPanel Margin="8">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <StackPanel>
+    <!-- Cabeçalho: botão "+" (Manual / Importar) e título -->
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+      <Button x:Name="AddButton" Width="40" Height="40" FontSize="22" FontWeight="Bold" Foreground="White" Background="#FFE53935"
+              ToolTip="Nova nota de entrada" Click="AddButton_Click" VerticalAlignment="Center">
+        <Button.Template>
+          <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}" CornerRadius="20">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </ControlTemplate>
+        </Button.Template>
+        <Button.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Manual" Command="{Binding NewManualCommand}" />
+            <MenuItem Header="Importar" Command="{Binding ImportCommand}" />
+          </ContextMenu>
+        </Button.ContextMenu>
+        <Button.Content>+</Button.Content>
+      </Button>
+      <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
         <TextBlock Text="Notas de entrada" FontSize="22" FontWeight="Bold" />
-        <TextBlock Text="Lance a compra de insumos: o estoque aumenta e o custo do ingrediente passa a ser a média ponderada entre o que havia e o que entrou."
-                   FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
-
-        <Border Style="{StaticResource GlassCard}" Padding="14,12">
-          <StackPanel>
-            <TextBlock Text="Nova nota" FontWeight="SemiBold" Margin="0,0,0,8" />
-            <StackPanel Orientation="Horizontal">
-              <StackPanel Width="130" Margin="0,0,8,0">
-                <TextBlock Text="Número" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-                <TextBox Text="{Binding NumberText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" VerticalContentAlignment="Center" MaxLength="30" Margin="0,2,0,0" />
-              </StackPanel>
-              <StackPanel Width="220" Margin="0,0,8,0">
-                <TextBlock Text="Fornecedor" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-                <ComboBox ItemsSource="{Binding SupplierOptions}" SelectedItem="{Binding SelectedSupplier}" MinHeight="34" Margin="0,2,0,0" />
-              </StackPanel>
-              <StackPanel Width="110" Margin="0,0,8,0">
-                <TextBlock Text="Data da nota" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-                <TextBox Text="{Binding IssueText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" VerticalContentAlignment="Center" Margin="0,2,0,0" />
-              </StackPanel>
-              <StackPanel Width="260">
-                <TextBlock Text="Observações" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-                <TextBox Text="{Binding NotesText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" VerticalContentAlignment="Center" MaxLength="300" Margin="0,2,0,0" />
-              </StackPanel>
-            </StackPanel>
-
-            <StackPanel Orientation="Horizontal" Margin="0,12,0,8">
-              <ComboBox ItemsSource="{Binding IngredientOptions}" SelectedItem="{Binding IngredientToAdd}" DisplayMemberPath="Name"
-                        Width="240" MinHeight="34" Margin="0,0,8,0" />
-              <TextBox Text="{Binding QuantityToAdd, UpdateSourceTrigger=PropertyChanged}" Width="90" MinHeight="34"
-                       VerticalContentAlignment="Center" HorizontalContentAlignment="Right" ToolTip="Quantidade" Margin="0,0,8,0" />
-              <TextBox Text="{Binding CostToAdd, UpdateSourceTrigger=PropertyChanged}" Width="110" MinHeight="34"
-                       VerticalContentAlignment="Center" HorizontalContentAlignment="Right" ToolTip="Custo unitário (R$)" Margin="0,0,8,0" />
-              <Button Content="+ Item" Style="{StaticResource GhostButton}" Command="{Binding AddLineCommand}" />
-            </StackPanel>
-
-            <ItemsControl ItemsSource="{Binding Lines}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Border Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,7" Margin="0,0,0,5">
-                    <DockPanel>
-                      <Button DockPanel.Dock="Right" Content="Remover" Style="{StaticResource GhostButton}" Padding="10,4" Margin="10,0,0,0"
-                              Command="{Binding DataContext.RemoveLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                              CommandParameter="{Binding}" />
-                      <TextBlock DockPanel.Dock="Right" Text="{Binding TotalText}" FontWeight="Bold" VerticalAlignment="Center" MinWidth="90" TextAlignment="Right" />
-                      <TextBlock DockPanel.Dock="Right" Text="{Binding Text}" Foreground="#FFB4B9C0" VerticalAlignment="Center" Margin="0,0,14,0" />
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    </DockPanel>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-
-            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-              <Button Content="Lançar nota" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" />
-              <TextBlock Text="Total da nota:" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="16,0,6,0" />
-              <TextBlock Text="{Binding EntryTotalText}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
-            </StackPanel>
-          </StackPanel>
-        </Border>
-
-        <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-
-        <TextBlock Text="Notas lançadas" FontWeight="SemiBold" Margin="0,16,0,6" />
-        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-          <StackPanel Margin="0,0,10,0" Width="110">
-            <TextBlock Text="De" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-            <TextBox Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
-          </StackPanel>
-          <StackPanel Margin="0,0,10,0" Width="110">
-            <TextBlock Text="Até" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-            <TextBox Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
-          </StackPanel>
-          <Button Content="BUSCAR" Style="{StaticResource GhostButton}" Command="{Binding SearchCommand}" VerticalAlignment="Bottom" Padding="16,6" />
-        </StackPanel>
-        <TextBlock Text="Nenhuma nota neste período." Foreground="{StaticResource TextMutedBrush}"
-                   Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
-
-        <ItemsControl ItemsSource="{Binding Entries}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Border BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="12" Padding="14,10" Margin="0,0,0,6">
-                <Border.Style>
-                  <Style TargetType="Border">
-                    <Setter Property="Background" Value="#CC121218" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding IsCancelled}" Value="True">
-                        <Setter Property="Opacity" Value="0.55" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Border.Style>
-                <DockPanel>
-                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Ver itens" Style="{StaticResource GhostButton}" Padding="10,6" Margin="0,0,6,0"
-                            Command="{Binding DataContext.ViewItemsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                            CommandParameter="{Binding}" />
-                    <Button Content="Cancelar" Style="{StaticResource GhostButton}" Padding="10,6"
-                            IsEnabled="{Binding CanCancel}"
-                            Command="{Binding DataContext.CancelEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                            CommandParameter="{Binding}" />
-                  </StackPanel>
-                  <StackPanel DockPanel.Dock="Right" Margin="12,0,16,0" VerticalAlignment="Center" MinWidth="110">
-                    <TextBlock Text="{Binding TotalText}" FontSize="16" FontWeight="Bold" TextAlignment="Right" />
-                    <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="#FFB4B9C0" TextAlignment="Right" />
-                  </StackPanel>
-                  <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="#FFB4B9C0" Margin="0,3,0,0" TextWrapping="Wrap" />
-                  </StackPanel>
-                </DockPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <TextBlock Text="A compra de insumos aumenta o estoque e o custo do ingrediente passa a ser a média ponderada."
+                   FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
       </StackPanel>
+    </StackPanel>
+
+    <!-- Filtros -->
+    <Border DockPanel.Dock="Top" Style="{StaticResource GlassCard}" Padding="14,10" Margin="0,0,0,8">
+      <StackPanel Orientation="Horizontal">
+        <StackPanel Width="110" Margin="0,0,10,0">
+          <TextBlock Text="De" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBox Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
+        </StackPanel>
+        <StackPanel Width="110" Margin="0,0,10,0">
+          <TextBlock Text="Até" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBox Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
+        </StackPanel>
+        <StackPanel Width="120" Margin="0,0,10,0">
+          <TextBlock Text="Número" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBox Text="{Binding NumberFilter, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
+        </StackPanel>
+        <StackPanel Width="240" Margin="0,0,10,0">
+          <TextBlock Text="Fornecedor" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <ComboBox ItemsSource="{Binding SupplierFilterOptions}" SelectedItem="{Binding SelectedSupplierFilter}" MinHeight="32" Margin="0,2,0,0" />
+        </StackPanel>
+        <Button Content="BUSCAR" Style="{StaticResource PrimaryButton}" Command="{Binding SearchCommand}" VerticalAlignment="Bottom" Padding="18,6" />
+      </StackPanel>
+    </Border>
+
+    <TextBlock DockPanel.Dock="Top" Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+    <!-- Cabeçalho da tabela -->
+    <Grid DockPanel.Dock="Top" Margin="14,4,14,6">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="90" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="120" />
+        <ColumnDefinition Width="100" />
+        <ColumnDefinition Width="100" />
+        <ColumnDefinition Width="190" />
+      </Grid.ColumnDefinitions>
+      <TextBlock Grid.Column="0" Text="NÚMERO" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" />
+      <TextBlock Grid.Column="1" Text="FORNECEDOR" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" />
+      <TextBlock Grid.Column="2" Text="VALOR TOTAL" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" TextAlignment="Right" />
+      <TextBlock Grid.Column="3" Text="EMISSÃO" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="16,0,0,0" />
+      <TextBlock Grid.Column="4" Text="STATUS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" />
+    </Grid>
+
+    <TextBlock DockPanel.Dock="Top" Text="Nenhum registro encontrado" HorizontalAlignment="Center" Margin="0,16,0,0"
+               Foreground="{StaticResource TextMutedBrush}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Entries}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="10" Padding="14,8" Margin="0,0,0,5">
+              <Border.Style>
+                <Style TargetType="Border">
+                  <Setter Property="Background" Value="#CC121218" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCancelled}" Value="True">
+                      <Setter Property="Opacity" Value="0.55" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Border.Style>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="90" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="120" />
+                  <ColumnDefinition Width="100" />
+                  <ColumnDefinition Width="100" />
+                  <ColumnDefinition Width="190" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding NumberText}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding SupplierText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{Binding TotalText}" FontWeight="Bold" VerticalAlignment="Center" TextAlignment="Right" />
+                <TextBlock Grid.Column="3" Text="{Binding DateText}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                <TextBlock Grid.Column="4" Text="{Binding StatusText}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Right">
+                  <Button Content="Ver itens" Style="{StaticResource GhostButton}" Padding="10,5" Margin="0,0,6,0"
+                          Command="{Binding DataContext.ViewItemsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="Cancelar" Style="{StaticResource GhostButton}" Padding="10,5"
+                          IsEnabled="{Binding CanCancel}"
+                          Command="{Binding DataContext.CancelEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
     </ScrollViewer>
   </DockPanel>
 </UserControl>

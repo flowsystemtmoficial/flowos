@@ -298,6 +298,7 @@ public sealed partial class ShellViewModel : ViewModelBase
                 Items =
                 [
                     Item("RelCupons", "Cupons gerados", "\uE8EF"),
+                    Item("RelDre", "DRE", "\uE9D9"),
                     Item("RelFluxoCaixa", "Fluxo de caixa", "\uE825"),
                     Item("RelItensConsumidos", "Itens consumidos", "\uE8AB"),
                     Item("RelItensVendidos", "Itens vendidos", "\uE719"),

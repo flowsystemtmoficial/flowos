@@ -24,7 +24,27 @@ function text(value, field, label) {
 export function normalizeIngredientGroup(args) {
   const name = text(args?.name, 'group', 'Nome');
   if (!name) throw new Error('Informe o nome do grupo');
-  return { name };
+  const parentId = args?.parentId ? String(args.parentId) : null;
+  const composesCmv = args?.composesCmv === undefined || args?.composesCmv === null ? true : args.composesCmv === true;
+  return { name, parentId, composesCmv };
+}
+
+/**
+ * Impede ciclos na árvore: o novo pai não pode ser o próprio grupo nem um descendente dele.
+ * `groups` = [{ id, parentId }] da organização.
+ */
+export function assertValidParent(groups, id, parentId) {
+  if (!parentId) return;
+  if (id && String(id) === String(parentId)) throw new Error('Um grupo não pode ser subgrupo dele mesmo');
+  const byId = new Map(groups.map((g) => [String(g.id), g.parentId ? String(g.parentId) : null]));
+  if (!byId.has(String(parentId))) throw new Error('Grupo pai não encontrado');
+  let cur = String(parentId);
+  const seen = new Set();
+  while (cur && !seen.has(cur)) {
+    if (id && cur === String(id)) throw new Error('Um grupo não pode ser subgrupo de um descendente dele');
+    seen.add(cur);
+    cur = byId.get(cur) ?? null;
+  }
 }
 
 export function normalizeIngredient(args) {
@@ -37,6 +57,7 @@ export function normalizeIngredient(args) {
     name,
     unit,
     groupId: args?.groupId ? String(args.groupId) : null,
+    supplierId: args?.supplierId ? String(args.supplierId) : null,
     minStock: args?.minStock === undefined || args?.minStock === '' ? 0 : normalizeQty(args.minStock, 'Estoque mínimo'),
     cost,
   };

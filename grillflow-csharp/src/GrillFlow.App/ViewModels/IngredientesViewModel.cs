@@ -13,12 +13,14 @@ public sealed partial class IngredientesViewModel : ViewModelBase
 {
     private const string NoGroup = "(sem grupo)";
     private const string AllGroups = "Todos";
+    private const string NoSupplier = "(nenhum)";
     private static readonly CultureInfo PtBr = new("pt-BR");
 
     private readonly GrillApiService _api;
     private readonly IDialogService _dialogs;
-    private List<IngredientGroup> _groups = [];
+    private List<IngredientGroupRow> _groups = [];
     private List<Ingredient> _all = [];
+    private List<Supplier> _suppliers = [];
 
     public IngredientesViewModel(GrillApiService api, IDialogService dialogs)
     {
@@ -26,12 +28,14 @@ public sealed partial class IngredientesViewModel : ViewModelBase
         _dialogs = dialogs;
         FormGroupOptions.Add(NoGroup);
         FilterGroupOptions.Add(AllGroups);
+        SupplierOptions.Add(NoSupplier);
         selectedUnit = IngredientRules.UnitLabel("un");
     }
 
     public ObservableCollection<Ingredient> Ingredients { get; } = new();
     public ObservableCollection<string> FormGroupOptions { get; } = new();
     public ObservableCollection<string> FilterGroupOptions { get; } = new();
+    public ObservableCollection<string> SupplierOptions { get; } = new();
     public IReadOnlyList<string> UnitOptions { get; } = IngredientRules.Units.Select(u => u.Label).ToList();
 
     [ObservableProperty]
@@ -41,6 +45,7 @@ public sealed partial class IngredientesViewModel : ViewModelBase
     [ObservableProperty] private string nameText = "";
     [ObservableProperty] private string selectedUnit;
     [ObservableProperty] private string selectedFormGroup = NoGroup;
+    [ObservableProperty] private string selectedSupplier = NoSupplier;
     [ObservableProperty] private string minText = "";
     [ObservableProperty] private string costText = "";
 
@@ -63,15 +68,19 @@ public sealed partial class IngredientesViewModel : ViewModelBase
 
     private async Task ReloadAsync()
     {
-        _groups = await _api.GetIngredientGroupsAsync();
+        _groups = IngredientGroupTree.Flatten(await _api.GetIngredientGroupsAsync());
         _all = await _api.GetIngredientsAsync();
+        _suppliers = (await _api.GetSuppliersAsync()).OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        SupplierOptions.Clear();
+        SupplierOptions.Add(NoSupplier);
+        foreach (var s in _suppliers) SupplierOptions.Add(s.Name);
 
         var keepFilter = SelectedFilterGroup;
         FormGroupOptions.Clear();
         FormGroupOptions.Add(NoGroup);
         FilterGroupOptions.Clear();
         FilterGroupOptions.Add(AllGroups);
-        foreach (var g in _groups) { FormGroupOptions.Add(g.Name); FilterGroupOptions.Add(g.Name); }
+        foreach (var g in _groups) { FormGroupOptions.Add(g.Path); FilterGroupOptions.Add(g.Path); }
         SelectedFilterGroup = FilterGroupOptions.Contains(keepFilter) ? keepFilter : AllGroups;
         ApplyFilter();
     }
@@ -81,7 +90,11 @@ public sealed partial class IngredientesViewModel : ViewModelBase
         IEnumerable<Ingredient> q = _all;
         var term = SearchText.Trim();
         if (term.Length > 0) q = q.Where(i => i.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase));
-        if (SelectedFilterGroup != AllGroups) q = q.Where(i => i.GroupName == SelectedFilterGroup);
+        if (SelectedFilterGroup != AllGroups)
+        {
+            var filterId = _groups.FirstOrDefault(g => g.Path == SelectedFilterGroup)?.Group.Id;
+            q = q.Where(i => i.GroupId == filterId);
+        }
         if (OnlyLow) q = q.Where(i => i.IsLow);
         var list = q.ToList();
         Ingredients.Clear();
@@ -97,6 +110,7 @@ public sealed partial class IngredientesViewModel : ViewModelBase
         NameText = MinText = CostText = "";
         SelectedUnit = IngredientRules.UnitLabel("un");
         SelectedFormGroup = NoGroup;
+        SelectedSupplier = NoSupplier;
     }
 
     [RelayCommand]
@@ -107,8 +121,8 @@ public sealed partial class IngredientesViewModel : ViewModelBase
         Editing = ingredient;
         NameText = ingredient.Name;
         SelectedUnit = IngredientRules.UnitLabel(ingredient.Unit);
-        SelectedFormGroup = !string.IsNullOrWhiteSpace(ingredient.GroupName) && FormGroupOptions.Contains(ingredient.GroupName)
-            ? ingredient.GroupName : NoGroup;
+        SelectedFormGroup = _groups.FirstOrDefault(g => g.Group.Id == ingredient.GroupId)?.Path ?? NoGroup;
+        SelectedSupplier = _suppliers.FirstOrDefault(s => s.Id == ingredient.SupplierId)?.Name ?? NoSupplier;
         MinText = ingredient.MinStock > 0 ? IngredientRules.Qty(ingredient.MinStock) : "";
         CostText = ingredient.Cost > 0 ? ingredient.Cost.ToString("0.00", PtBr) : "";
     }
@@ -131,16 +145,17 @@ public sealed partial class IngredientesViewModel : ViewModelBase
         if (!string.IsNullOrWhiteSpace(CostText) && !IngredientRules.TryParseQty(CostText, out cost))
         { ErrorMessage = "Custo inválido."; return; }
 
-        var groupId = SelectedFormGroup == NoGroup ? null : _groups.FirstOrDefault(g => g.Name == SelectedFormGroup)?.Id;
+        var groupId = SelectedFormGroup == NoGroup ? null : _groups.FirstOrDefault(g => g.Path == SelectedFormGroup)?.Group.Id;
+        var supplierId = SelectedSupplier == NoSupplier ? null : _suppliers.FirstOrDefault(s => s.Name == SelectedSupplier)?.Id;
         var unit = IngredientRules.UnitCode(SelectedUnit);
         var current = Editing;
 
         await RunBusyAsync(async () =>
         {
             if (current is null)
-                await _api.CreateIngredientAsync(new { name, unit, groupId, minStock = min, cost });
+                await _api.CreateIngredientAsync(new { name, unit, groupId, supplierId, minStock = min, cost });
             else
-                await _api.UpdateIngredientAsync(new { id = current.Id, name, unit, groupId, minStock = min, cost });
+                await _api.UpdateIngredientAsync(new { id = current.Id, name, unit, groupId, supplierId, minStock = min, cost });
             await ReloadAsync();
         });
         if (ErrorMessage is null) ResetForm();

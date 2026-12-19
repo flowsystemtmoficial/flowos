@@ -26,7 +26,7 @@ public static class GrillAccess
         // Estoque
         "GruposIngrediente", "MovEstoque", "FichaTecnica", "Ingredientes", "NotasEntrada", "OrdemCompra",
         // Relatórios
-        "RelFluxoCaixa", "RelItensVendidos", "RelPosicaoEstoque", "RelVendasPagamento", "RelVendasPeriodo",
+        "RelDre", "RelFluxoCaixa", "RelItensVendidos", "RelPosicaoEstoque", "RelVendasPagamento", "RelVendasPeriodo",
         "RelCupons", "RelItensConsumidos", "RelListaCompras", "RelVendasEntrega",
         // Dashboard Franquia
         "FranFaturamento", "FranCanais",

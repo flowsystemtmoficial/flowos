@@ -13,6 +13,11 @@ public sealed class FinanceCategory
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("type")] public string Type { get; set; } = ExpenseType;
     [JsonPropertyName("active")] public bool Active { get; set; } = true;
+    /// <summary>Grupo no DRE (ver <see cref="DreRules.Groups"/>); vazio = padrão.</summary>
+    [JsonPropertyName("dreGroup")] public string? DreGroup { get; set; }
+
+    [JsonIgnore] public string DreGroupLabel => DreRules.GroupLabel(DreGroup);
+    [JsonIgnore] public bool HasDreGroup => !string.IsNullOrEmpty(DreGroup);
 
     [JsonIgnore] public bool IsExpense => Type != IncomeType;
     [JsonIgnore] public string TypeLabel => IsExpense ? "Despesa" : "Receita";

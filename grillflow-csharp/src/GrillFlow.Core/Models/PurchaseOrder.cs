@@ -15,6 +15,16 @@ public sealed class PurchaseOrder
     [JsonPropertyName("createdAt")] public long? CreatedAt { get; set; }
     [JsonPropertyName("itemCount")] public int ItemCount { get; set; }
 
+    [JsonPropertyName("createdBy")] public string? CreatedBy { get; set; }
+
+    [JsonIgnore] public string NumberText => Number.ToString();
+    [JsonIgnore] public string CreatedByText => CreatedBy ?? "";
+    [JsonIgnore] public string ExpectedText => DriverSettlementRules.DayToBr(ExpectedDate);
+    [JsonIgnore]
+    public string DateText => CreatedAt is { } ms
+        ? DateTimeOffset.FromUnixTimeMilliseconds(ms).ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy", new System.Globalization.CultureInfo("pt-BR"))
+        : "";
+
     [JsonIgnore] public bool CanEdit => Status == "rascunho";
     [JsonIgnore] public bool CanSend => Status == "rascunho";
     [JsonIgnore] public bool CanReceive => Status == "enviada";

@@ -118,6 +118,7 @@ public partial class App : Application
         services.AddTransient<ItensVendidosViewModel>();
         services.AddTransient<VendasEntregaViewModel>();
         services.AddTransient<FluxoCaixaViewModel>();
+        services.AddTransient<DreViewModel>();
         services.AddTransient<CuponsGeradosViewModel>();
         services.AddSingleton<WaiterDetailsDialog>();
 
@@ -165,6 +166,7 @@ public partial class App : Application
         services.AddTransient<ItensVendidosView>();
         services.AddTransient<VendasEntregaView>();
         services.AddTransient<FluxoCaixaView>();
+        services.AddTransient<DreView>();
         services.AddTransient<CuponsGeradosView>();
 
         services.AddSingleton<ShellViewModel>(sp =>
@@ -275,6 +277,7 @@ public partial class App : Application
         "RelVendasPeriodo" => Bind(sp.GetRequiredService<VendasPeriodoView>(), sp.GetRequiredService<VendasPeriodoViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "RelVendasPagamento" => Bind(sp.GetRequiredService<MetodosPagamentoView>(), sp.GetRequiredService<MetodosPagamentoViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "RelItensVendidos" => Bind(sp.GetRequiredService<ItensVendidosView>(), sp.GetRequiredService<ItensVendidosViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "RelDre" => Bind(sp.GetRequiredService<DreView>(), sp.GetRequiredService<DreViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "RelFluxoCaixa" => Bind(sp.GetRequiredService<FluxoCaixaView>(), sp.GetRequiredService<FluxoCaixaViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "RelCupons" => Bind(sp.GetRequiredService<CuponsGeradosView>(), sp.GetRequiredService<CuponsGeradosViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "FranFaturamento" => Relatorio(sp, RelatorioKind.FranFaturamento),

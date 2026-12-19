@@ -288,11 +288,12 @@ public sealed class GrillApiService : IGrillSyncApi
     public Task<List<FinanceCategory>> GetFinanceCategoriesAsync(CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<FinanceCategory>>("grill:financeCategories:list", new { }, ct));
 
-    public Task CreateFinanceCategoryAsync(string name, string type, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:financeCategories:create", new { name, type }, ct);
+    /// <param name="dreGroup">Grupo no DRE; vazio = padrão.</param>
+    public Task CreateFinanceCategoryAsync(string name, string type, string dreGroup = "", CancellationToken ct = default) =>
+        _client.MutationAsync("grill:financeCategories:create", new { name, type, dreGroup }, ct);
 
-    public Task UpdateFinanceCategoryAsync(string id, string name, string type, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:financeCategories:update", new { id, name, type }, ct);
+    public Task UpdateFinanceCategoryAsync(string id, string name, string type, string dreGroup = "", CancellationToken ct = default) =>
+        _client.MutationAsync("grill:financeCategories:update", new { id, name, type, dreGroup }, ct);
 
     public Task RemoveFinanceCategoryAsync(string id, CancellationToken ct = default) =>
         _client.MutationAsync("grill:financeCategories:remove", new { id }, ct);
@@ -344,11 +345,11 @@ public sealed class GrillApiService : IGrillSyncApi
     public Task<List<IngredientGroup>> GetIngredientGroupsAsync(CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<IngredientGroup>>("grill:ingredientGroups:list", new { }, ct));
 
-    public Task CreateIngredientGroupAsync(string name, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:ingredientGroups:create", new { name }, ct);
+    public Task CreateIngredientGroupAsync(string name, string? parentId = null, bool composesCmv = true, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:ingredientGroups:create", new { name, parentId, composesCmv }, ct);
 
-    public Task UpdateIngredientGroupAsync(string id, string name, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:ingredientGroups:update", new { id, name }, ct);
+    public Task UpdateIngredientGroupAsync(string id, string name, string? parentId = null, bool composesCmv = true, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:ingredientGroups:update", new { id, name, parentId, composesCmv }, ct);
 
     public Task RemoveIngredientGroupAsync(string id, CancellationToken ct = default) =>
         _client.MutationAsync("grill:ingredientGroups:remove", new { id }, ct);
@@ -595,6 +596,11 @@ public sealed class GrillApiService : IGrillSyncApi
     /// <param name="account">todas, caixa ou banco.</param>
     public async Task<CashFlowReport> GetCashFlowAsync(int year, string account, bool includeForecast, CancellationToken ct = default) =>
         await _client.QueryAsync<CashFlowReport>("grill:reports:cashFlow", new { year, account, includeForecast }, ct) ?? new CashFlowReport();
+
+    /// <param name="startMonth">Primeiro mês do período, "AAAA-MM".</param>
+    /// <param name="months">Quantidade de meses (1 a 12).</param>
+    public async Task<DreReport> GetDreAsync(string startMonth, int months, CancellationToken ct = default) =>
+        await _client.QueryAsync<DreReport>("grill:reports:dre", new { startMonth, months }, ct) ?? new DreReport();
 
     public Task<List<SalesDayRow>> GetSalesByDayAsync(int days, CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<SalesDayRow>>("grill:reports:sales", new { days }, ct));

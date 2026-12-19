@@ -8,14 +8,17 @@ using GrillFlow.Core.Services;
 
 namespace GrillFlow.App.ViewModels;
 
-/// <summary>Ordens de compra: rascunho, envio ao fornecedor e recebimento (gera a nota de entrada).</summary>
+/// <summary>Ordens de compra: lista com filtros; o "+" abre o modal. Envio ao fornecedor e recebimento (gera a nota de entrada).</summary>
 public sealed partial class OrdemCompraViewModel : ViewModelBase
 {
+    private const string AllSuppliers = "Todos";
     private static readonly CultureInfo PtBr = new("pt-BR");
 
     private readonly GrillApiService _api;
     private readonly IDialogService _dialogs;
-    private Dictionary<string, Supplier> _suppliers = new(StringComparer.OrdinalIgnoreCase);
+    private List<Supplier> _suppliers = new();
+    private List<Ingredient> _ingredients = new();
+    private List<PurchaseOrder> _all = new();
 
     public OrdemCompraViewModel(GrillApiService api, IDialogService dialogs)
     {
@@ -24,48 +27,36 @@ public sealed partial class OrdemCompraViewModel : ViewModelBase
         var today = DateTime.Today;
         fromText = today.AddDays(-29).ToString("dd/MM/yyyy", PtBr);
         toText = today.ToString("dd/MM/yyyy", PtBr);
-        Lines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(OrderTotalText));
+        SupplierFilterOptions.Add(AllSuppliers);
     }
 
     public ObservableCollection<PurchaseOrder> Orders { get; } = new();
-    public ObservableCollection<EntryLineVm> Lines { get; } = new();
-    public ObservableCollection<Ingredient> IngredientOptions { get; } = new();
-    public ObservableCollection<string> SupplierOptions { get; } = new();
-    public IReadOnlyList<string> StatusOptions { get; } = ["Todas", "Rascunho", "Enviada", "Recebida", "Cancelada"];
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditing), nameof(FormTitle), nameof(SaveLabel))]
-    private PurchaseOrder? editing;
-
-    [ObservableProperty] private string? selectedSupplier;
-    [ObservableProperty] private string expectedText = "";
-    [ObservableProperty] private string notesText = "";
-    [ObservableProperty] private Ingredient? ingredientToAdd;
-    [ObservableProperty] private string quantityToAdd = "";
-    [ObservableProperty] private string costToAdd = "";
+    public ObservableCollection<string> SupplierFilterOptions { get; } = new();
+    public IReadOnlyList<string> StatusOptions { get; } = ["Todos", "Rascunho", "Enviada", "Recebida", "Cancelada"];
 
     [ObservableProperty] private string fromText;
     [ObservableProperty] private string toText;
-    [ObservableProperty] private string selectedStatus = "Todas";
+    [ObservableProperty] private string selectedStatus = "Todos";
+    [ObservableProperty] private string selectedSupplierFilter = AllSuppliers;
 
-    public bool IsEditing => Editing != null;
-    public string FormTitle => IsEditing ? $"Editando a ordem #{Editing!.Number}" : "Nova ordem de compra";
-    public string SaveLabel => IsEditing ? "Salvar rascunho" : "Criar rascunho";
-    public string OrderTotalText => DriverSettlementRules.Money(Lines.Sum(l => l.Total));
     public bool IsEmpty => Orders.Count == 0;
 
     [RelayCommand]
     private async Task LoadAsync() => await RunBusyAsync(async () =>
     {
-        var suppliers = await _api.GetSuppliersAsync();
-        _suppliers = suppliers.GroupBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        SupplierOptions.Clear();
-        foreach (var s in suppliers) SupplierOptions.Add(s.Name);
-        IngredientOptions.Clear();
-        foreach (var i in await _api.GetIngredientsAsync()) IngredientOptions.Add(i);
+        await LoadLookupsAsync();
+        SupplierFilterOptions.Clear();
+        SupplierFilterOptions.Add(AllSuppliers);
+        foreach (var s in _suppliers) SupplierFilterOptions.Add(s.Name);
+        SelectedSupplierFilter = AllSuppliers;
         await ReloadAsync();
     });
+
+    private async Task LoadLookupsAsync()
+    {
+        _suppliers = (await _api.GetSuppliersAsync()).GroupBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+        _ingredients = (await _api.GetIngredientsAsync()).ToList();
+    }
 
     [RelayCommand]
     private async Task SearchAsync() => await RunBusyAsync(ReloadAsync);
@@ -77,92 +68,51 @@ public sealed partial class OrdemCompraViewModel : ViewModelBase
             ErrorMessage = error;
             return;
         }
-        var status = SelectedStatus == "Todas" ? null : SelectedStatus.ToLowerInvariant();
-        var list = await _api.GetPurchaseOrdersAsync(from, to, status);
+        var status = SelectedStatus == "Todos" ? null : SelectedStatus.ToLowerInvariant();
+        _all = (await _api.GetPurchaseOrdersAsync(from, to, status)).ToList();
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        var supplier = SelectedSupplierFilter is { } s && s != AllSuppliers ? s : null;
+        var shown = _all.Where(o => supplier is null || string.Equals(o.SupplierName, supplier, StringComparison.CurrentCultureIgnoreCase));
         Orders.Clear();
-        foreach (var o in list) Orders.Add(o);
+        foreach (var o in shown) Orders.Add(o);
         OnPropertyChanged(nameof(IsEmpty));
     }
 
-    private void ResetForm()
-    {
-        Editing = null;
-        SelectedSupplier = null;
-        ExpectedText = NotesText = QuantityToAdd = CostToAdd = "";
-        IngredientToAdd = null;
-        Lines.Clear();
-    }
-
     [RelayCommand]
-    private void CancelEdit()
-    {
-        ErrorMessage = null;
-        ResetForm();
-    }
-
-    [RelayCommand]
-    private void AddLine()
-    {
-        if (IngredientToAdd is null) { ErrorMessage = "Escolha o ingrediente."; return; }
-        if (!IngredientRules.TryParseQty(QuantityToAdd, out var qty) || qty <= 0) { ErrorMessage = "Informe a quantidade."; return; }
-        decimal cost = 0;
-        if (!string.IsNullOrWhiteSpace(CostToAdd) && !IngredientRules.TryParseQty(CostToAdd, out cost))
-        { ErrorMessage = "Custo unitário inválido."; return; }
-        if (Lines.Any(l => l.Ingredient.Id == IngredientToAdd.Id)) { ErrorMessage = "Este ingrediente já está na ordem."; return; }
-        ErrorMessage = null;
-        Lines.Add(new EntryLineVm(IngredientToAdd, qty, cost));
-        IngredientToAdd = null;
-        QuantityToAdd = CostToAdd = "";
-    }
-
-    [RelayCommand]
-    private void RemoveLine(EntryLineVm? line)
-    {
-        if (line != null) Lines.Remove(line);
-    }
+    private async Task NewAsync() => await OpenEditorAsync(null);
 
     [RelayCommand]
     private async Task EditAsync(PurchaseOrder? order)
     {
         if (order is null || !order.CanEdit) return;
-        await RunBusyAsync(async () =>
-        {
-            var d = await _api.GetPurchaseOrderAsync(order.Id);
-            ResetForm();
-            Editing = order;
-            SelectedSupplier = SupplierOptions.FirstOrDefault(s => string.Equals(s, d.SupplierName, StringComparison.OrdinalIgnoreCase));
-            ExpectedText = string.IsNullOrWhiteSpace(d.ExpectedDate) ? "" : DriverSettlementRules.DayToBr(d.ExpectedDate);
-            NotesText = d.Notes ?? "";
-            foreach (var it in d.Items)
-            {
-                var ing = IngredientOptions.FirstOrDefault(i => i.Id == it.IngredientId);
-                if (ing != null) Lines.Add(new EntryLineVm(ing, it.Quantity, it.UnitCost));
-            }
-        });
+        await OpenEditorAsync(order);
     }
 
-    [RelayCommand]
-    private async Task SaveAsync()
+    private async Task OpenEditorAsync(PurchaseOrder? order)
     {
-        if (SelectedSupplier is null || !_suppliers.TryGetValue(SelectedSupplier, out var supplier))
-        { ErrorMessage = "Escolha o fornecedor."; return; }
-        if (Lines.Count == 0) { ErrorMessage = "Inclua ao menos um item na ordem."; return; }
-        string? expected = null;
-        if (!string.IsNullOrWhiteSpace(ExpectedText))
-        {
-            if (!DriverSettlementRules.TryBrToIso(ExpectedText, out var iso)) { ErrorMessage = "Previsão de entrega inválida (use dd/mm/aaaa)."; return; }
-            expected = iso;
-        }
-        var items = Lines.Select(l => (object)new { ingredientId = l.Ingredient.Id, quantity = l.Quantity, unitCost = l.UnitCost }).ToList();
-        var id = Editing?.Id;
-        var notes = NotesText.Trim();
-
+        ErrorMessage = null;
+        PurchaseOrderDetail? detail = null;
         await RunBusyAsync(async () =>
         {
-            await _api.SavePurchaseOrderAsync(new { id, supplierId = supplier.Id, expectedDate = expected, notes, items });
+            await LoadLookupsAsync();
+            if (order != null) detail = await _api.GetPurchaseOrderAsync(order.Id);
+        });
+        if (ErrorMessage is not null) return;
+
+        var result = _dialogs.EditPurchaseOrder(_suppliers, _ingredients, order, detail);
+        if (result is null) return;
+
+        var items = result.Items.Select(l => (object)new { ingredientId = l.IngredientId, quantity = l.Quantity, unitCost = l.UnitCost }).ToList();
+        var id = order?.Id;
+        await RunBusyAsync(async () =>
+        {
+            await _api.SavePurchaseOrderAsync(new { id, supplierId = result.SupplierId, expectedDate = result.ExpectedDateIso, notes = result.Notes, items });
             await ReloadAsync();
         });
-        if (ErrorMessage is null) ResetForm();
     }
 
     [RelayCommand]
@@ -201,7 +151,6 @@ public sealed partial class OrdemCompraViewModel : ViewModelBase
             await _api.CancelPurchaseOrderAsync(order.Id);
             await ReloadAsync();
         });
-        if (Editing?.Id == order.Id) ResetForm();
     }
 
     [RelayCommand]

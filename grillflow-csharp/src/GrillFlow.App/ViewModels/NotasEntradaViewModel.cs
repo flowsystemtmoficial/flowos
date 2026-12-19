@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GrillFlow.App.Services;
@@ -8,7 +9,7 @@ using GrillFlow.Core.Services;
 
 namespace GrillFlow.App.ViewModels;
 
-/// <summary>Item digitado na nota (ingrediente, quantidade e custo unitário da compra).</summary>
+/// <summary>Item digitado numa nota/ordem (ingrediente, quantidade e custo unitário da compra). Usado também em Ordem de compra.</summary>
 public sealed partial class EntryLineVm : ObservableObject
 {
     public EntryLineVm(Ingredient ingredient, decimal quantity, decimal unitCost)
@@ -28,64 +29,55 @@ public sealed partial class EntryLineVm : ObservableObject
     public string TotalText => DriverSettlementRules.Money(Total);
 }
 
-/// <summary>Notas de entrada: lança a compra de insumos, dá entrada no estoque e atualiza o custo médio.</summary>
+/// <summary>Notas de entrada: lista com filtros; o "+" abre o cadastro manual ou a importação de NF-e (XML).</summary>
 public sealed partial class NotasEntradaViewModel : ViewModelBase
 {
-    private const string NoSupplier = "(sem fornecedor)";
+    private const string AllSuppliers = "(todos)";
     private static readonly CultureInfo PtBr = new("pt-BR");
 
     private readonly GrillApiService _api;
     private readonly IDialogService _dialogs;
-    private Dictionary<string, Supplier> _suppliers = new(StringComparer.OrdinalIgnoreCase);
+    private List<Supplier> _suppliers = new();
+    private List<Ingredient> _ingredients = new();
+    private List<StockEntry> _all = new();
 
     public NotasEntradaViewModel(GrillApiService api, IDialogService dialogs)
     {
         _api = api;
         _dialogs = dialogs;
         var today = DateTime.Today;
-        issueText = today.ToString("dd/MM/yyyy", PtBr);
+        toText = today.ToString("dd/MM/yyyy", PtBr);
         fromText = today.AddDays(-29).ToString("dd/MM/yyyy", PtBr);
-        toText = issueText;
-        SupplierOptions.Add(NoSupplier);
-        Lines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(EntryTotalText));
+        SupplierFilterOptions.Add(AllSuppliers);
     }
 
+    /// <summary>Notas exibidas (já filtradas por número e fornecedor).</summary>
     public ObservableCollection<StockEntry> Entries { get; } = new();
-    public ObservableCollection<EntryLineVm> Lines { get; } = new();
-    public ObservableCollection<Ingredient> IngredientOptions { get; } = new();
-    public ObservableCollection<string> SupplierOptions { get; } = new();
+    public ObservableCollection<string> SupplierFilterOptions { get; } = new();
 
-    // Nova nota
-    [ObservableProperty] private string numberText = "";
-    [ObservableProperty] private string selectedSupplier = NoSupplier;
-    [ObservableProperty] private string issueText;
-    [ObservableProperty] private string notesText = "";
-    [ObservableProperty] private Ingredient? ingredientToAdd;
-    [ObservableProperty] private string quantityToAdd = "";
-    [ObservableProperty] private string costToAdd = "";
-
-    // Filtro da lista
     [ObservableProperty] private string fromText;
     [ObservableProperty] private string toText;
+    [ObservableProperty] private string numberFilter = "";
+    [ObservableProperty] private string selectedSupplierFilter = AllSuppliers;
 
-    public string EntryTotalText => DriverSettlementRules.Money(Lines.Sum(l => l.Total));
-    public bool HasLines => Lines.Count > 0;
     public bool IsEmpty => Entries.Count == 0;
 
     [RelayCommand]
     private async Task LoadAsync() => await RunBusyAsync(async () =>
     {
-        var suppliers = await _api.GetSuppliersAsync();
-        _suppliers = suppliers.GroupBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        SupplierOptions.Clear();
-        SupplierOptions.Add(NoSupplier);
-        foreach (var s in suppliers) SupplierOptions.Add(s.Name);
-
-        IngredientOptions.Clear();
-        foreach (var i in await _api.GetIngredientsAsync()) IngredientOptions.Add(i);
+        await LoadLookupsAsync();
+        SupplierFilterOptions.Clear();
+        SupplierFilterOptions.Add(AllSuppliers);
+        foreach (var s in _suppliers) SupplierFilterOptions.Add(s.Name);
+        SelectedSupplierFilter = AllSuppliers;
         await ReloadAsync();
     });
+
+    private async Task LoadLookupsAsync()
+    {
+        _suppliers = (await _api.GetSuppliersAsync()).ToList();
+        _ingredients = (await _api.GetIngredientsAsync()).ToList();
+    }
 
     [RelayCommand]
     private async Task SearchAsync() => await RunBusyAsync(ReloadAsync);
@@ -97,63 +89,68 @@ public sealed partial class NotasEntradaViewModel : ViewModelBase
             ErrorMessage = error;
             return;
         }
-        var list = await _api.GetStockEntriesAsync(from, to);
+        _all = (await _api.GetStockEntriesAsync(from, to)).ToList();
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        var number = NumberFilter.Trim();
+        var supplier = SelectedSupplierFilter is { } s && s != AllSuppliers ? s : null;
+        var shown = _all.Where(e =>
+            (number.Length == 0 || (e.Number ?? "").Contains(number, StringComparison.CurrentCultureIgnoreCase)) &&
+            (supplier is null || string.Equals(e.SupplierName, supplier, StringComparison.CurrentCultureIgnoreCase)));
         Entries.Clear();
-        foreach (var e in list) Entries.Add(e);
+        foreach (var e in shown) Entries.Add(e);
         OnPropertyChanged(nameof(IsEmpty));
     }
 
     [RelayCommand]
-    private void AddLine()
+    private async Task NewManualAsync() => await OpenEditorAsync(null);
+
+    [RelayCommand]
+    private async Task ImportAsync()
     {
-        if (IngredientToAdd is null) { ErrorMessage = "Escolha o ingrediente."; return; }
-        if (!IngredientRules.TryParseQty(QuantityToAdd, out var qty) || qty <= 0) { ErrorMessage = "Informe a quantidade."; return; }
-        decimal cost = 0;
-        if (!string.IsNullOrWhiteSpace(CostToAdd) && !IngredientRules.TryParseQty(CostToAdd, out cost))
-        { ErrorMessage = "Custo unitário inválido."; return; }
-        if (Lines.Any(l => l.Ingredient.Id == IngredientToAdd.Id)) { ErrorMessage = "Este ingrediente já está na nota."; return; }
+        var path = _dialogs.PickNfeFile();
+        if (path is null) return;
+        NfeData nfe;
+        try
+        {
+            nfe = NfeXmlReader.Parse(await File.ReadAllTextAsync(path));
+        }
+        catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
+        {
+            ErrorMessage = ex.Message;
+            return;
+        }
+        await OpenEditorAsync(nfe);
+    }
+
+    private async Task OpenEditorAsync(NfeData? import)
+    {
         ErrorMessage = null;
-        Lines.Add(new EntryLineVm(IngredientToAdd, qty, cost));
-        IngredientToAdd = null;
-        QuantityToAdd = CostToAdd = "";
-        OnPropertyChanged(nameof(HasLines));
-    }
+        await RunBusyAsync(LoadLookupsAsync);
+        if (ErrorMessage is not null) return;
 
-    [RelayCommand]
-    private void RemoveLine(EntryLineVm? line)
-    {
-        if (line is null) return;
-        Lines.Remove(line);
-        OnPropertyChanged(nameof(HasLines));
-    }
+        var result = _dialogs.EditStockEntry(_suppliers, _ingredients, import);
+        if (result is null) return;
 
-    [RelayCommand]
-    private async Task SaveAsync()
-    {
-        if (Lines.Count == 0) { ErrorMessage = "Inclua ao menos um item na nota."; return; }
-        if (!DriverSettlementRules.TryBrToIso(IssueText, out var issueDate)) { ErrorMessage = "Data da nota inválida (use dd/mm/aaaa)."; return; }
-
-        var supplierId = SelectedSupplier != NoSupplier && _suppliers.TryGetValue(SelectedSupplier, out var s) ? s.Id : null;
-        var items = Lines.Select(l => (object)new { ingredientId = l.Ingredient.Id, quantity = l.Quantity, unitCost = l.UnitCost }).ToList();
-        var number = NumberText.Trim();
-        var notes = NotesText.Trim();
-        var total = EntryTotalText;
-
+        var items = result.Items.Select(l => (object)new { ingredientId = l.IngredientId, quantity = l.Quantity, unitCost = l.UnitCost }).ToList();
+        var total = DriverSettlementRules.Money(result.Items.Sum(l => l.Quantity * l.UnitCost));
         await RunBusyAsync(async () =>
         {
-            await _api.CreateStockEntryAsync(new { number, supplierId, issueDate, notes, items });
-            IngredientOptions.Clear();
-            foreach (var i in await _api.GetIngredientsAsync()) IngredientOptions.Add(i);
+            await _api.CreateStockEntryAsync(new
+            {
+                number = result.Number,
+                supplierId = result.SupplierId,
+                issueDate = result.IssueDate,
+                notes = result.Notes,
+                items,
+            });
             await ReloadAsync();
         });
         if (ErrorMessage is null)
-        {
-            Lines.Clear();
-            NumberText = NotesText = "";
-            SelectedSupplier = NoSupplier;
-            OnPropertyChanged(nameof(HasLines));
             _dialogs.Info($"Nota lançada ({total}). O estoque e o custo médio foram atualizados.", "Notas de entrada");
-        }
     }
 
     [RelayCommand]

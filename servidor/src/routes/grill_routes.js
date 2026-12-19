@@ -1,4 +1,5 @@
 import { grillPool } from '../db_grill.js';
+import { unauthorizedError } from '../grill/auth_error.js';
 import { pool } from '../db.js';
 import { toConvex, getGrillUserFromRequest, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
 import { createPixPayment } from '../mercadopago.js';
@@ -213,7 +214,7 @@ export const grillQueries = {
   'grill:getUserContext': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser) {
-      throw new Error('Não autenticado');
+      throw unauthorizedError('Não autenticado');
     }
 
     const authRow = await fetchGrillAuthRow(grillUser.email);
@@ -264,7 +265,7 @@ export const grillQueries = {
 
   'grill_billing:getSubscription': async (req, args) => {
     const email = await getUserEmailFromRequest(req);
-    if (!email) throw new Error('Não autenticado.');
+    if (!email) throw unauthorizedError('Não autenticado.');
 
     const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
     if (clientRes.rows.length === 0) {
@@ -317,7 +318,7 @@ export const grillQueries = {
 
   'grill_billing:getInvoices': async (req, args) => {
     const email = await getUserEmailFromRequest(req);
-    if (!email) throw new Error('Não autenticado.');
+    if (!email) throw unauthorizedError('Não autenticado.');
     const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
     if (clientRes.rows.length === 0) return [];
     const clientId = clientRes.rows[0].id;
@@ -579,7 +580,7 @@ export const grillQueries = {
 
   'grill:getEmployeeDetail': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
 
     const { id } = args;
     if (!id) throw new Error('ID do funcionário é obrigatório.');
@@ -788,7 +789,7 @@ export const grillQueries = {
 
   'grill:getCaixa': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
 
     await grillPool.query(`
       CREATE TABLE IF NOT EXISTS grill_caixas (
@@ -851,7 +852,7 @@ export const grillMutations = {
 
   'grill:openTable': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await requireOpenCaixa(grillUser.orgSlug);
     const { tableNumber, waiterName } = args;
     const result = await grillPool.query(
@@ -867,7 +868,7 @@ export const grillMutations = {
 
   'grill:setTableWaiter': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     const { tableNumber, waiterName } = args;
     const name = typeof waiterName === 'string' && waiterName.trim() ? waiterName.trim() : null;
     const result = await grillPool.query(
@@ -883,7 +884,7 @@ export const grillMutations = {
 
   'grill:cancelTable': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await ensureGrillPdvSchema();
     await requireOpenCaixa(grillUser.orgSlug);
 
@@ -926,7 +927,7 @@ export const grillMutations = {
 
   'grill:closeTable': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await ensureGrillPdvSchema();
     await requireOpenCaixa(grillUser.orgSlug);
 
@@ -975,7 +976,7 @@ export const grillMutations = {
 
   'grill:mergeTables': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await requireOpenCaixa(grillUser.orgSlug);
     // Aceita aliases do app Flutter e do desktop C#
     const sourceTableNumber = Number(
@@ -1040,7 +1041,7 @@ export const grillMutations = {
 
   'grill:placeOrder': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await requireOpenCaixa(grillUser.orgSlug);
     const { tableNumber, items } = args;
     const tableRes = await grillPool.query(
@@ -1087,7 +1088,7 @@ export const grillMutations = {
 
   'grill:removeOrderItem': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await requireOpenCaixa(grillUser.orgSlug);
     const { tableNumber, itemName, itemPrice, lineId } = args;
     
@@ -1143,7 +1144,7 @@ export const grillMutations = {
   // Edita a observação de um item já enviado à cozinha (ex.: "sem cebola").
   'grill:setOrderItemNote': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await requireOpenCaixa(grillUser.orgSlug);
     const { tableNumber, lineId } = args;
     if (!lineId) throw new Error('Item sem identificador: remova e lance novamente para editar.');
@@ -1176,7 +1177,7 @@ export const grillMutations = {
 
   'grill:createMenuItem': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await ensureGrillPdvSchema();
     const { nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo, ativo } = args;
     const optionGroups = normalizeOptionGroups(args.optionGroups);
@@ -1213,7 +1214,7 @@ export const grillMutations = {
 
   'grill:updateMenuItem': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await ensureGrillPdvSchema();
     const { id, nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo, ativo } = args;
     // Ausente = não mexe (apps antigos não enviam o campo); lista vazia = limpa os grupos.
@@ -1239,7 +1240,7 @@ export const grillMutations = {
 
   'grill:toggleMenuItemStatus': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await ensureGrillPdvSchema();
     const { id } = args;
     if (!id) throw new Error('id é obrigatório.');
@@ -1255,7 +1256,7 @@ export const grillMutations = {
 
   'grill:removeMenuItem': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await grillPool.query(
       'DELETE FROM grill_menu_items WHERE id = $1 AND organization_slug = $2',
       [args.id, grillUser.orgSlug]
@@ -1265,7 +1266,7 @@ export const grillMutations = {
 
   'grill:createEmployee': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     const { nome, cargo, avatarUrl, corCargo } = args;
     const result = await grillPool.query(
       `INSERT INTO grill_employees (id, organization_slug, nome, cargo, ativo, avatar_url, cor_cargo, created_at, updated_at)
@@ -1278,7 +1279,7 @@ export const grillMutations = {
 
   'grill:editEmployee': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     const { id, nome, cargo, avatarUrl, corCargo } = args;
     await grillPool.query(
       `UPDATE grill_employees SET nome = $1, cargo = $2, avatar_url = $3, cor_cargo = $4, updated_at = NOW()
@@ -1290,7 +1291,7 @@ export const grillMutations = {
 
   'grill:removeEmployee': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await grillPool.query(
       'DELETE FROM grill_employees WHERE id = $1 AND organization_slug = $2',
       [args.id, grillUser.orgSlug]
@@ -1300,7 +1301,7 @@ export const grillMutations = {
 
   'grill:toggleEmployeeStatus': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await grillPool.query(
       `UPDATE grill_employees SET ativo = NOT ativo, updated_at = NOW()
        WHERE id = $1 AND organization_slug = $2`,
@@ -1353,7 +1354,7 @@ export const grillMutations = {
 
   'grill:addTransaction': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     const { type, amount, description, category } = args;
     const result = await grillPool.query(
       `INSERT INTO grill_transactions (id, organization_slug, type, amount, description, category, date)
@@ -1366,7 +1367,7 @@ export const grillMutations = {
 
   'grill:abrirCaixa': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     const { initialBalance } = args;
     // O operador vem do login (o cliente manda openedBy nulo): é ele que identifica a frente de caixa.
     const openedBy = grillUser.email || args.openedBy || null;
@@ -1406,7 +1407,7 @@ export const grillMutations = {
 
   'grill:fecharCaixa': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await ensureGrillPdvSchema();
     const { id } = args;
     return closeCaixaWithSummary(grillUser, { id, counted: args.counted, notes: args.notes });
@@ -1478,7 +1479,7 @@ export const grillMutations = {
 
   'grill_billing:createPayment': async (req, args) => {
     const email = await getUserEmailFromRequest(req);
-    if (!email) throw new Error('Não autenticado.');
+    if (!email) throw unauthorizedError('Não autenticado.');
 
     const { plan, existingInvoiceId } = args;
     if (!plan && !existingInvoiceId) throw new Error('Plano ou fatura existente é obrigatório.');
@@ -1578,7 +1579,7 @@ export const grillMutations = {
 
   'grill:printJobs:enqueue': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await ensureGrillPdvSchema();
     const jobType = (args.jobType || args.type || '').toString().trim().toLowerCase();
     if (jobType !== 'kitchen' && jobType !== 'receipt') {
@@ -1596,7 +1597,7 @@ export const grillMutations = {
 
   'grill:printJobs:claim': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await ensureGrillPdvSchema();
     const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 20);
     const result = await grillPool.query(
@@ -1621,7 +1622,7 @@ export const grillMutations = {
 
   'grill:printJobs:ack': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
-    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     const id = args.id;
     if (!id) throw new Error('id é obrigatório.');
     const ok = args.status !== 'failed';
@@ -1639,7 +1640,7 @@ export const grillActions = {
   'adminAuth:createEmployeeAccount': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) {
-      throw new Error('Não autenticado ou organização não associada.');
+      throw unauthorizedError('Não autenticado ou organização não associada.');
     }
 
     const { name, username, password, cargo, avatarUrl, corCargo, employeeId } = args;
@@ -1741,7 +1742,7 @@ export const grillActions = {
   'adminAuth:changeEmployeePassword': async (req, args) => {
     const authHeader = req.headers['authorization'];
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw new Error('Não autenticado.');
+      throw unauthorizedError('Não autenticado.');
     }
     const token = authHeader.substring(7);
     let userId;

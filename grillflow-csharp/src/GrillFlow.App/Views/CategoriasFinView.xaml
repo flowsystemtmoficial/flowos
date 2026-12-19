@@ -28,6 +28,11 @@
                 <RadioButton Content="Receita" GroupName="FinCatKind" Foreground="White" />
               </StackPanel>
             </StackPanel>
+            <StackPanel Width="230" Margin="0,0,14,0">
+              <TextBlock Text="Grupo no DRE" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <ComboBox ItemsSource="{Binding DreGroups}" SelectedItem="{Binding SelectedDreGroup}"
+                        DisplayMemberPath="Label" MinHeight="34" Margin="0,2,0,0" />
+            </StackPanel>
             <Button Content="{Binding SaveLabel}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}"
                     VerticalAlignment="Bottom" />
             <Button Content="Cancelar edição" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
@@ -71,6 +76,9 @@
                     </Border.Style>
                     <TextBlock Text="{Binding TypeLabel}" FontSize="11" FontWeight="SemiBold" />
                   </Border>
+                  <TextBlock Text="{Binding DreGroupLabel, StringFormat='DRE: {0}'}" FontSize="11" Margin="10,0,0,0"
+                             Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"
+                             Visibility="{Binding HasDreGroup, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
               </DockPanel>
             </Border>
