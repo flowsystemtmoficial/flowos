@@ -1,22 +1,78 @@
 <UserControl x:Class="GrillFlow.App.Views.LancamentosView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <DockPanel Margin="8">
-    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-      <TextBlock Text="Lançamentos financeiros" FontSize="22" FontWeight="Bold" />
-      <TextBlock Text="Receitas e despesas avulsas, classificadas por categoria. Não mexem no caixa: para pagar contas com o dinheiro do caixa use Contas."
-                 FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+  <UserControl.Resources>
+    <!-- Botão segmentado (chip) para Tipo, Situação e atalhos de período -->
+    <Style x:Key="ChipRadio" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#FFB4B9C0" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Chip" Background="#33FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" Padding="12,6" Margin="0,0,-1,0">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Chip" Property="Background" Value="#FFE53935" />
+                <Setter Property="Foreground" Value="White" />
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chip" Property="BorderBrush" Value="#66FFFFFF" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
 
-      <!-- Novo lançamento -->
-      <Border Style="{StaticResource GlassCard}" Padding="14,12">
+    <Style x:Key="ColHeader" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </UserControl.Resources>
+
+  <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top">
+      <!-- Cabeçalho: botão + e título -->
+      <Border Style="{StaticResource GlassCard}" Padding="14,10">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+            <TextBlock Text="Data de referência do período" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+            <ComboBox ItemsSource="{Binding DateBasisOptions}" SelectedItem="{Binding SelectedDateBasis}" MinHeight="30" MinWidth="170" Margin="0,2,0,0" />
+          </StackPanel>
+          <Button DockPanel.Dock="Left" Command="{Binding NewCommand}" Width="44" Height="44"
+                  Background="#FFE53935" Foreground="White" BorderThickness="0" Cursor="Hand"
+                  ToolTip="Novo lançamento" Margin="0,0,12,0">
+            <Button.Template>
+              <ControlTemplate TargetType="Button">
+                <Grid>
+                  <Ellipse Fill="{TemplateBinding Background}" />
+                  <TextBlock Text="+" FontSize="26" FontWeight="Bold" Foreground="White"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-3,0,0" />
+                </Grid>
+              </ControlTemplate>
+            </Button.Template>
+          </Button>
+          <TextBlock Text="Lançamentos Financeiros" FontSize="16" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+        </DockPanel>
+      </Border>
+
+      <!-- Formulário (abre pelo +) -->
+      <Border Style="{StaticResource GlassCard}" Padding="14,12" Margin="0,8,0,0"
+              Visibility="{Binding IsFormOpen, Converter={StaticResource BoolToVis}}">
         <StackPanel>
-          <TextBlock Text="Novo lançamento" FontWeight="SemiBold" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding FormTitle}" FontWeight="SemiBold" Margin="0,0,0,8" />
           <StackPanel Orientation="Horizontal">
             <StackPanel Margin="0,0,14,0">
               <TextBlock Text="Tipo" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
               <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
-                <RadioButton Content="Despesa" IsChecked="{Binding IsExpense}" GroupName="LedgerKind" Foreground="White" Margin="0,0,12,0" />
-                <RadioButton Content="Receita" GroupName="LedgerKind" Foreground="White" />
+                <RadioButton Content="Despesa (a pagar)" IsChecked="{Binding IsExpense}" GroupName="LedgerKind" Foreground="White" Margin="0,0,12,0" />
+                <RadioButton Content="Receita (a receber)" GroupName="LedgerKind" Foreground="White" />
               </StackPanel>
             </StackPanel>
             <StackPanel Margin="0,0,8,0" Width="260">
@@ -28,25 +84,82 @@
               <TextBlock Text="Categoria" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
               <ComboBox ItemsSource="{Binding FormCategoryOptions}" SelectedItem="{Binding SelectedFormCategory}" MinHeight="34" Margin="0,2,0,0" />
             </StackPanel>
-            <StackPanel Margin="0,0,8,0" Width="110">
+            <StackPanel Width="110">
               <TextBlock Text="Valor (R$)" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
               <TextBox Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
                        VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Margin="0,2,0,0" />
             </StackPanel>
-            <StackPanel Margin="0,0,10,0" Width="110">
-              <TextBlock Text="Data" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+            <StackPanel Margin="0,0,8,0" Width="110">
+              <TextBlock Text="Emissão" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
               <TextBox Text="{Binding DateText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
                        VerticalContentAlignment="Center" ToolTip="dd/mm/aaaa" Margin="0,2,0,0" />
             </StackPanel>
-            <Button Content="Lançar" Style="{StaticResource PrimaryButton}" Command="{Binding AddCommand}" VerticalAlignment="Bottom" />
+            <StackPanel Margin="0,0,8,0" Width="110">
+              <TextBlock Text="Vencimento" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <TextBox Text="{Binding DueDateText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                       VerticalContentAlignment="Center" ToolTip="dd/mm/aaaa" Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,0,8,0" Width="190">
+              <TextBlock Text="Conta" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DisplayMemberPath="Name"
+                        MinHeight="34" Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,0,14,0" Width="170">
+              <TextBlock Text="Método de pagamento" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <ComboBox ItemsSource="{Binding PaymentMethodOptions}" Text="{Binding PaymentMethodText, UpdateSourceTrigger=PropertyChanged}"
+                        IsEditable="True" MinHeight="34" Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,0,8,0">
+              <TextBlock Text="Situação" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <CheckBox Content="Já pago" IsChecked="{Binding FormPaid}" Foreground="White" Margin="0,10,0,0" />
+            </StackPanel>
+            <StackPanel Width="110" Visibility="{Binding FormPaid, Converter={StaticResource BoolToVis}}">
+              <TextBlock Text="Data do pagamento" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <TextBox Text="{Binding PaidDateText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                       VerticalContentAlignment="Center" ToolTip="dd/mm/aaaa" Margin="0,2,0,0" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+            <Button Content="{Binding SaveLabel}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" />
+            <Button Content="Cancelar" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Command="{Binding CancelCommand}" />
           </StackPanel>
         </StackPanel>
       </Border>
 
       <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
 
-      <!-- Filtros -->
-      <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+      <!-- Período: anterior / rótulo / próximo + atalhos -->
+      <Grid Margin="0,10,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+            <Button Content="‹" Style="{StaticResource GhostButton}" Width="40" Height="34" Padding="0" FontSize="18"
+                    Command="{Binding ShiftPeriodCommand}" CommandParameter="prev" ToolTip="Período anterior" />
+            <TextBlock Text="{Binding PeriodLabel}" FontSize="16" FontWeight="SemiBold" MinWidth="200"
+                       TextAlignment="Center" VerticalAlignment="Center" Margin="12,0" />
+            <Button Content="›" Style="{StaticResource GhostButton}" Width="40" Height="34" Padding="0" FontSize="18"
+                    Command="{Binding ShiftPeriodCommand}" CommandParameter="next" ToolTip="Próximo período" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
+            <RadioButton Content="HOJE" GroupName="LedgerPreset" Style="{StaticResource ChipRadio}" IsChecked="{Binding IsPresetToday}" />
+            <RadioButton Content="ESTA SEMANA" GroupName="LedgerPreset" Style="{StaticResource ChipRadio}" IsChecked="{Binding IsPresetWeek}" />
+            <RadioButton Content="ESTE MÊS" GroupName="LedgerPreset" Style="{StaticResource ChipRadio}" IsChecked="{Binding IsPresetMonth}" />
+            <RadioButton Content="PERSONALIZADO" GroupName="LedgerPreset" Style="{StaticResource ChipRadio}" IsChecked="{Binding IsPresetCustom}" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+
+      <!-- Período personalizado -->
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0"
+                  Visibility="{Binding IsCustomPeriod, Converter={StaticResource BoolToVis}}">
         <StackPanel Margin="0,0,10,0" Width="110">
           <TextBlock Text="De" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
           <TextBox Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
@@ -55,16 +168,40 @@
           <TextBlock Text="Até" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
           <TextBox Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
         </StackPanel>
-        <StackPanel Margin="0,0,10,0" Width="130">
-          <TextBlock Text="Tipo" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-          <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" MinHeight="32" Margin="0,2,0,0" />
+        <Button Content="BUSCAR" Style="{StaticResource GhostButton}" Command="{Binding SearchCommand}"
+                VerticalAlignment="Bottom" Padding="16,6" />
+      </StackPanel>
+
+      <!-- Filtros: Tipo e Situação -->
+      <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+        <StackPanel Margin="0,0,24,0">
+          <TextBlock Text="Tipo:" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,4" />
+          <StackPanel Orientation="Horizontal">
+            <RadioButton Content="CONTAS A PAGAR" GroupName="LedgerType" Style="{StaticResource ChipRadio}" IsChecked="{Binding IsTypePayable}" />
+            <RadioButton Content="CONTAS A RECEBER" GroupName="LedgerType" Style="{StaticResource ChipRadio}" IsChecked="{Binding IsTypeReceivable}" />
+            <RadioButton Content="TODAS" GroupName="LedgerType" Style="{StaticResource ChipRadio}" IsChecked="{Binding IsTypeAll}" />
+          </StackPanel>
         </StackPanel>
-        <StackPanel Margin="0,0,10,0" Width="190">
+        <StackPanel>
+          <TextBlock Text="Situação:" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,4" />
+          <StackPanel Orientation="Horizontal">
+            <RadioButton Content="PAGAS" GroupName="LedgerStatus" Style="{StaticResource ChipRadio}" IsChecked="{Binding IsStatusPaid}" />
+            <RadioButton Content="NÃO PAGAS" GroupName="LedgerStatus" Style="{StaticResource ChipRadio}" IsChecked="{Binding IsStatusUnpaid}" />
+            <RadioButton Content="TODAS" GroupName="LedgerStatus" Style="{StaticResource ChipRadio}" IsChecked="{Binding IsStatusAll}" />
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+
+      <!-- Categoria e busca -->
+      <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+        <StackPanel Margin="0,0,10,0" Width="220">
           <TextBlock Text="Categoria" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
           <ComboBox ItemsSource="{Binding FilterCategoryOptions}" SelectedItem="{Binding SelectedFilterCategory}" MinHeight="32" Margin="0,2,0,0" />
         </StackPanel>
-        <Button Content="BUSCAR" Style="{StaticResource GhostButton}" Command="{Binding SearchCommand}"
-                VerticalAlignment="Bottom" Padding="16,6" />
+        <StackPanel Width="320">
+          <TextBlock Text="Buscar (descrição, conta, método…)" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
+        </StackPanel>
       </StackPanel>
 
       <!-- Totais -->
@@ -100,23 +237,62 @@
         </Border>
       </StackPanel>
 
-      <TextBlock Text="Nenhum lançamento neste período." Foreground="{StaticResource TextMutedBrush}"
+      <!-- Cabeçalho das colunas -->
+      <Grid Margin="14,6,14,6">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="90" />
+          <ColumnDefinition Width="90" />
+          <ColumnDefinition Width="90" />
+          <ColumnDefinition Width="*" MinWidth="180" />
+          <ColumnDefinition Width="110" />
+          <ColumnDefinition Width="130" />
+          <ColumnDefinition Width="110" />
+          <ColumnDefinition Width="120" />
+          <ColumnDefinition Width="120" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="VENCIMENTO" Style="{StaticResource ColHeader}" />
+        <TextBlock Grid.Column="1" Text="EMISSÃO" Style="{StaticResource ColHeader}" />
+        <TextBlock Grid.Column="2" Text="PAGAMENTO" Style="{StaticResource ColHeader}" />
+        <TextBlock Grid.Column="3" Text="CONTA/DESCRIÇÃO" Style="{StaticResource ColHeader}" />
+        <TextBlock Grid.Column="4" Text="MÉTODO DE PAGAMENTO" Style="{StaticResource ColHeader}" />
+        <TextBlock Grid.Column="5" Text="CATEGORIA" Style="{StaticResource ColHeader}" />
+        <TextBlock Grid.Column="6" Text="VALOR" Style="{StaticResource ColHeader}" TextAlignment="Right" />
+        <TextBlock Grid.Column="7" Text="SALDO" Style="{StaticResource ColHeader}" TextAlignment="Right" />
+        <TextBlock Grid.Column="8" Text="AÇÕES" Style="{StaticResource ColHeader}" Margin="16,0,0,0" />
+      </Grid>
+
+      <TextBlock Text="Nenhum lançamento neste período." Foreground="{StaticResource TextMutedBrush}" Margin="14,0,0,8"
                  Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
     </StackPanel>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <ItemsControl ItemsSource="{Binding Entries}">
+      <ItemsControl ItemsSource="{Binding Entries}" AlternationCount="2">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Border Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="1"
-                    CornerRadius="12" Padding="14,10" Margin="0,0,0,6">
-              <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Apagar" Style="{StaticResource GhostButton}" Padding="10,6"
-                        VerticalAlignment="Center"
-                        Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        CommandParameter="{Binding}" />
-                <TextBlock DockPanel.Dock="Right" Text="{Binding AmountText}" FontSize="16" FontWeight="Bold"
-                           VerticalAlignment="Center" Margin="12,0,16,0" MinWidth="120" TextAlignment="Right">
+            <Border x:Name="Row" Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="0,0,0,1" Padding="14,8">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="90" />
+                  <ColumnDefinition Width="90" />
+                  <ColumnDefinition Width="90" />
+                  <ColumnDefinition Width="*" MinWidth="180" />
+                  <ColumnDefinition Width="110" />
+                  <ColumnDefinition Width="130" />
+                  <ColumnDefinition Width="110" />
+                  <ColumnDefinition Width="120" />
+                  <ColumnDefinition Width="120" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding DueText}" FontSize="12" Foreground="#FFB4B9C0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding IssueText}" FontSize="12" Foreground="#FFB4B9C0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding PaidText}" FontSize="12" Foreground="#FFB4B9C0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding TitleText}" FontSize="13" FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding TitleText}" />
+                <TextBlock Grid.Column="4" Text="{Binding PaymentMethod}" FontSize="12" Foreground="#FFB4B9C0"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="5" Text="{Binding CategoryText}" FontSize="12" Foreground="#FFB4B9C0"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="6" Text="{Binding ValueText}" FontSize="13" FontWeight="SemiBold"
+                           TextAlignment="Right" VerticalAlignment="Center">
                   <TextBlock.Style>
                     <Style TargetType="TextBlock">
                       <Setter Property="Foreground" Value="#FFEF5350" />
@@ -128,14 +304,27 @@
                     </Style>
                   </TextBlock.Style>
                 </TextBlock>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Description}" FontSize="15" FontWeight="SemiBold" />
-                  <TextBlock FontSize="12" Foreground="#FFB4B9C0" Margin="0,3,0,0">
-                    <Run Text="{Binding DayText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CategoryText, Mode=OneWay}" />
-                  </TextBlock>
+                <TextBlock Grid.Column="7" Text="{Binding BalanceText}" FontSize="12" Foreground="#FFB4B9C0"
+                           TextAlignment="Right" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="8" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                  <Button Content="{Binding PayGlyph}" ToolTip="{Binding PayToolTip}" Style="{StaticResource GhostButton}"
+                          Width="34" Height="30" Padding="0" Margin="0,0,4,0"
+                          Command="{Binding DataContext.TogglePaidCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="✎" ToolTip="Editar" Style="{StaticResource GhostButton}" Width="34" Height="30" Padding="0" Margin="0,0,4,0"
+                          Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="🗑" ToolTip="Apagar" Style="{StaticResource GhostButton}" Width="34" Height="30" Padding="0"
+                          Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
                 </StackPanel>
-              </DockPanel>
+              </Grid>
             </Border>
+            <DataTemplate.Triggers>
+              <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                <Setter TargetName="Row" Property="Background" Value="#99181822" />
+              </Trigger>
+            </DataTemplate.Triggers>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>

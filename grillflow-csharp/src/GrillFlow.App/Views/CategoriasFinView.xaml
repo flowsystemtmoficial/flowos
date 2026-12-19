@@ -1,90 +1,212 @@
 <UserControl x:Class="GrillFlow.App.Views.CategoriasFinView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <DockPanel Margin="8">
-    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-      <TextBlock Text="Categorias financeiras" FontSize="22" FontWeight="Bold" />
-      <TextBlock Text="Classificam receitas e despesas dos lançamentos financeiros. Renomear uma categoria atualiza os lançamentos antigos."
-                 FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:GrillFlow.App.ViewModels">
+  <UserControl.Resources>
+    <!-- Links de texto da linha ("Adicionar subcategoria" / "Excluir") -->
+    <Style x:Key="RowLinkButton" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="#4DA3FF" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                       FontSize="{TemplateBinding FontSize}" />
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Label" Property="TextDecorations" Value="Underline" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
 
-      <Border Style="{StaticResource GlassCard}" Padding="14,12">
-        <StackPanel>
-          <TextBlock Text="{Binding FormTitle}" FontWeight="SemiBold" Margin="0,0,0,8" />
-          <StackPanel Orientation="Horizontal">
-            <StackPanel Width="280" Margin="0,0,14,0">
-              <TextBlock Text="Nome" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <TextBox Text="{Binding NameText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
-                       VerticalContentAlignment="Center" MaxLength="60" Margin="0,2,0,0">
-                <TextBox.InputBindings>
-                  <KeyBinding Key="Return" Command="{Binding SaveCommand}" />
-                </TextBox.InputBindings>
-              </TextBox>
-            </StackPanel>
-            <StackPanel Margin="0,0,14,0">
-              <TextBlock Text="Tipo" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
-                <RadioButton Content="Despesa" IsChecked="{Binding IsExpense}" GroupName="FinCatKind"
-                             Foreground="White" Margin="0,0,12,0" />
-                <RadioButton Content="Receita" GroupName="FinCatKind" Foreground="White" />
+    <!-- Botão redondo vermelho "+" do cabeçalho -->
+    <Style x:Key="RoundAddButton" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Width" Value="40" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Ellipse x:Name="Disc" Fill="#E53935" />
+              <TextBlock Text="+" Foreground="White" FontSize="24" FontWeight="Bold"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-3,0,0" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Disc" Property="Fill" Value="#EF5350" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Seta de expandir/recolher as subcategorias -->
+    <Style x:Key="ExpanderToggle" TargetType="ToggleButton">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Content" Value="&#x25B8;" />
+      <Setter Property="Foreground" Value="#4DA3FF" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border Width="24" Height="24" CornerRadius="4" Background="#22FFFFFF">
+              <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                         FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsChecked" Value="True">
+          <Setter Property="Content" Value="&#x25BE;" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- Uma categoria; as subcategorias reaproveitam o mesmo modelo (recursivo) -->
+    <DataTemplate x:Key="CategoryRowTemplate" DataType="{x:Type vm:CategoryRowViewModel}">
+      <StackPanel>
+        <Border x:Name="RowBorder" Background="Transparent" BorderBrush="#28FFFFFF" BorderThickness="1"
+                CornerRadius="6" Padding="8,6" Margin="0,0,0,6" AllowDrop="True"
+                DragEnter="Row_DragEnter" DragLeave="Row_DragLeave" Drop="Row_Drop">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Alça de arrastar -->
+            <TextBlock Grid.Column="0" Text="&#xE700;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                       Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0,10,0"
+                       Cursor="SizeAll" ToolTip="Arraste para reordenar" Background="Transparent"
+                       PreviewMouseMove="Grip_PreviewMouseMove" />
+
+            <!-- Cor (abre a paleta) -->
+            <Grid Grid.Column="1" Margin="0,0,10,0" VerticalAlignment="Center">
+              <Button Width="24" Height="24" Cursor="Hand" ToolTip="Escolher cor"
+                      Click="ColorSwatch_Click">
+                <Button.Template>
+                  <ControlTemplate TargetType="Button">
+                    <Border CornerRadius="2" BorderBrush="#44FFFFFF" BorderThickness="1"
+                            Background="{Binding Color, Converter={StaticResource HexToBrush}}" />
+                  </ControlTemplate>
+                </Button.Template>
+              </Button>
+              <Popup IsOpen="{Binding IsPaletteOpen, Mode=TwoWay}" StaysOpen="False"
+                     Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
+                <Border Background="#FF1A1B22" BorderBrush="#66FF6A00" BorderThickness="1"
+                        CornerRadius="8" Padding="8" Margin="0,4,0,0">
+                  <ItemsControl ItemsSource="{x:Static vm:CategoryRowViewModel.PaletteColors}" MaxWidth="196">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Button Width="20" Height="20" Margin="2" Cursor="Hand" Click="PaletteColor_Click">
+                          <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                              <Border CornerRadius="2" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                      Background="{Binding Converter={StaticResource HexToBrush}}" />
+                            </ControlTemplate>
+                          </Button.Template>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+              </Popup>
+            </Grid>
+
+            <!-- Nome editável na própria linha -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+              <TextBox Text="{Binding Name, Mode=TwoWay}" Width="360" MaxLength="60"
+                       Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="#33FFFFFF"
+                       Padding="2,4" VerticalContentAlignment="Center"
+                       Loaded="NameBox_Loaded" PreviewKeyDown="NameBox_PreviewKeyDown" />
+              <StackPanel x:Name="Actions" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
+                          Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal"
+                            Visibility="{Binding IsSubcategory, Converter={StaticResource InvBoolToVis}}">
+                  <Button Content="[+] Adicionar subcategoria" Style="{StaticResource RowLinkButton}"
+                          Command="{Binding DataContext.AddSubcategoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <TextBlock Text=" / " Foreground="{StaticResource TextMutedBrush}" FontSize="12" />
+                </StackPanel>
+                <Button Content="Excluir" Foreground="#EF5350" Style="{StaticResource RowLinkButton}"
+                        Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
               </StackPanel>
             </StackPanel>
-            <StackPanel Width="230" Margin="0,0,14,0">
-              <TextBlock Text="Grupo no DRE" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <ComboBox ItemsSource="{Binding DreGroups}" SelectedItem="{Binding SelectedDreGroup}"
-                        DisplayMemberPath="Label" MinHeight="34" Margin="0,2,0,0" />
+
+            <!-- Grupo no DRE (só despesas de 1º nível) -->
+            <StackPanel Grid.Column="3" Margin="12,0,0,0" VerticalAlignment="Center"
+                        Visibility="{Binding ShowDreGroup, Converter={StaticResource BoolToVis}}">
+              <TextBlock Text="Grupo no DRE" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+              <ComboBox ItemsSource="{Binding DreGroups}" SelectedItem="{Binding SelectedDreGroup, Mode=TwoWay}"
+                        DisplayMemberPath="Label" Width="170" />
             </StackPanel>
-            <Button Content="{Binding SaveLabel}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}"
-                    VerticalAlignment="Bottom" />
-            <Button Content="Cancelar edição" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
-                    VerticalAlignment="Bottom" Command="{Binding CancelEditCommand}"
-                    Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}" />
-          </StackPanel>
+
+            <ToggleButton Grid.Column="5" Margin="12,0,0,0" VerticalAlignment="Center"
+                          Style="{StaticResource ExpanderToggle}" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                          Visibility="{Binding HasChildren, Converter={StaticResource BoolToVis}}" />
+          </Grid>
+        </Border>
+
+        <!-- Subcategorias -->
+        <ItemsControl ItemsSource="{Binding Children}" Margin="28,0,0,0"
+                      ItemTemplate="{DynamicResource CategoryRowTemplate}"
+                      Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVis}}" />
+      </StackPanel>
+      <DataTemplate.Triggers>
+        <!-- Ações só aparecem com o mouse sobre a linha -->
+        <DataTrigger Binding="{Binding IsMouseOver, ElementName=RowBorder}" Value="True">
+          <Setter TargetName="Actions" Property="Visibility" Value="Visible" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <StackPanel Orientation="Horizontal">
+        <Button Style="{StaticResource RoundAddButton}" Command="{Binding AddCommand}"
+                ToolTip="Nova categoria" Margin="0,0,14,0" />
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="Categorias" FontSize="22" FontWeight="Bold" />
+          <TextBlock Text="Clique no nome para renomear (atualiza os lançamentos antigos). Arraste a alça para reordenar."
+                     FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
         </StackPanel>
-      </Border>
+      </StackPanel>
+
+      <StackPanel Orientation="Horizontal" Margin="54,12,0,0">
+        <RadioButton Content="Despesas" IsChecked="{Binding IsExpensesTab, Mode=TwoWay}" GroupName="FinCatTab"
+                     Foreground="White" Margin="0,0,16,0" />
+        <RadioButton Content="Receitas" IsChecked="{Binding IsIncomesTab, Mode=TwoWay}" GroupName="FinCatTab"
+                     Foreground="White" />
+      </StackPanel>
 
       <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
                  TextWrapping="Wrap" Margin="0,8,0,0" />
     </StackPanel>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <ItemsControl ItemsSource="{Binding Categories}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <Border Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="1"
-                    CornerRadius="12" Padding="14,10" Margin="0,0,0,6">
-              <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                  <Button Content="Editar" Style="{StaticResource GhostButton}" Padding="10,6" Margin="0,0,6,0"
-                          Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                          CommandParameter="{Binding}" />
-                  <Button Content="Apagar" Style="{StaticResource GhostButton}" Padding="10,6"
-                          Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                          CommandParameter="{Binding}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
-                  <Border CornerRadius="6" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                    <Border.Style>
-                      <Style TargetType="Border">
-                        <Setter Property="Background" Value="#334CAF50" />
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding IsExpense}" Value="True">
-                            <Setter Property="Background" Value="#33EF5350" />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </Border.Style>
-                    <TextBlock Text="{Binding TypeLabel}" FontSize="11" FontWeight="SemiBold" />
-                  </Border>
-                  <TextBlock Text="{Binding DreGroupLabel, StringFormat='DRE: {0}'}" FontSize="11" Margin="10,0,0,0"
-                             Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"
-                             Visibility="{Binding HasDreGroup, Converter={StaticResource BoolToVis}}" />
-                </StackPanel>
-              </DockPanel>
-            </Border>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </ScrollViewer>
+    <Border Style="{StaticResource GlassCard}" Margin="0" Padding="12">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid>
+          <ItemsControl ItemsSource="{Binding Expenses}" ItemTemplate="{StaticResource CategoryRowTemplate}"
+                        Visibility="{Binding IsExpensesTab, Converter={StaticResource BoolToVis}}" />
+          <ItemsControl ItemsSource="{Binding Incomes}" ItemTemplate="{StaticResource CategoryRowTemplate}"
+                        Visibility="{Binding IsIncomesTab, Converter={StaticResource BoolToVis}}" />
+        </Grid>
+      </ScrollViewer>
+    </Border>
   </DockPanel>
 </UserControl>

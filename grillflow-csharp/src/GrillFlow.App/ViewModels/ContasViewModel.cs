@@ -17,16 +17,20 @@ public sealed partial class ContasViewModel : ViewModelBase
     private readonly IDialogService _dialogs;
     private Dictionary<string, Supplier> _suppliersByName = new(StringComparer.OrdinalIgnoreCase);
 
-    public ContasViewModel(GrillApiService api, IDialogService dialogs, FiadoViewModel receber)
+    public ContasViewModel(GrillApiService api, IDialogService dialogs, FiadoViewModel receber, BankAccountsViewModel contas)
     {
         _api = api;
         _dialogs = dialogs;
         Receber = receber;
+        Contas = contas;
         dueText = DateTime.Today.ToString("dd/MM/yyyy", new System.Globalization.CultureInfo("pt-BR"));
     }
 
     /// <summary>Aba "A receber": a tela de fiado já existente.</summary>
     public FiadoViewModel Receber { get; }
+
+    /// <summary>Aba "Contas": cadastro de contas financeiras (Cofre, Banco…).</summary>
+    public BankAccountsViewModel Contas { get; }
 
     public ObservableCollection<AccountPayable> Payables { get; } = new();
     public ObservableCollection<string> SupplierOptions { get; } = new() { NoSupplier };
@@ -58,6 +62,7 @@ public sealed partial class ContasViewModel : ViewModelBase
     private async Task LoadAsync()
     {
         Receber.LoadCommand.Execute(null);
+        Contas.LoadCommand.Execute(null);
         await RunBusyAsync(async () =>
         {
             await LoadOptionsAsync();

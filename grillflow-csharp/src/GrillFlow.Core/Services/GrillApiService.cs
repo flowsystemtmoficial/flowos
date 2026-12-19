@@ -289,11 +289,17 @@ public sealed class GrillApiService : IGrillSyncApi
         ListAsync(_client.QueryAsync<List<FinanceCategory>>("grill:financeCategories:list", new { }, ct));
 
     /// <param name="dreGroup">Grupo no DRE; vazio = padrão.</param>
-    public Task CreateFinanceCategoryAsync(string name, string type, string dreGroup = "", CancellationToken ct = default) =>
-        _client.MutationAsync("grill:financeCategories:create", new { name, type, dreGroup }, ct);
+    /// <param name="color"><c>#RRGGBB</c> ou vazio.</param>
+    /// <param name="parentId">Quando informado, cria subcategoria (herda tipo e DRE do pai).</param>
+    public Task CreateFinanceCategoryAsync(string name, string type, string dreGroup = "", string color = "", string parentId = "", CancellationToken ct = default) =>
+        _client.MutationAsync("grill:financeCategories:create", new { name, type, dreGroup, color, parentId }, ct);
 
-    public Task UpdateFinanceCategoryAsync(string id, string name, string type, string dreGroup = "", CancellationToken ct = default) =>
-        _client.MutationAsync("grill:financeCategories:update", new { id, name, type, dreGroup }, ct);
+    public Task UpdateFinanceCategoryAsync(string id, string name, string type, string dreGroup = "", string color = "", CancellationToken ct = default) =>
+        _client.MutationAsync("grill:financeCategories:update", new { id, name, type, dreGroup, color }, ct);
+
+    /// <summary>Grava a ordem das categorias (ou subcategorias) irmãs: <paramref name="ids"/>[0] é a primeira.</summary>
+    public Task ReorderFinanceCategoriesAsync(IEnumerable<string> ids, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:financeCategories:reorder", new { ids = ids.ToArray() }, ct);
 
     public Task RemoveFinanceCategoryAsync(string id, CancellationToken ct = default) =>
         _client.MutationAsync("grill:financeCategories:remove", new { id }, ct);
@@ -310,6 +316,19 @@ public sealed class GrillApiService : IGrillSyncApi
 
     public Task RemoveSupplierAsync(string id, CancellationToken ct = default) =>
         _client.MutationAsync("grill:suppliers:remove", new { id }, ct);
+
+    // —— Contas financeiras: Cofre, Banco… (somente administrador) ——
+    public Task<List<BankAccount>> GetBankAccountsAsync(CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<BankAccount>>("grill:bankAccounts:list", new { }, ct));
+
+    public Task CreateBankAccountAsync(string name, string icon, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:bankAccounts:create", new { name, icon }, ct);
+
+    public Task UpdateBankAccountAsync(string id, string name, string icon, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:bankAccounts:update", new { id, name, icon }, ct);
+
+    public Task RemoveBankAccountAsync(string id, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:bankAccounts:remove", new { id }, ct);
 
     // —— Contas a pagar (somente administrador) ——
     /// <summary>status: todos | aberto (inclui vencidas) | vencido | pago.</summary>
@@ -330,13 +349,25 @@ public sealed class GrillApiService : IGrillSyncApi
         _client.MutationAsync("grill:payables:pay", new { id, amount, fromCaixa }, ct);
 
     // —— Lançamentos financeiros (somente administrador) ——
-    /// <summary>type: income | expense | null (todos); category: nome exato ou null.</summary>
+    /// <summary>
+    /// type: income | expense | null (todos); category: nome exato ou null; status: paid | unpaid | null;
+    /// dateBasis: due | issue | paid (qual data o período filtra).
+    /// </summary>
     public async Task<LedgerResult> GetLedgerAsync(
-        string from, string to, string? type = null, string? category = null, CancellationToken ct = default) =>
-        await _client.QueryAsync<LedgerResult>("grill:ledger:list", new { from, to, type, category }, ct) ?? new LedgerResult();
+        string from, string to, string? type = null, string? category = null,
+        string? status = null, string dateBasis = "due", CancellationToken ct = default) =>
+        await _client.QueryAsync<LedgerResult>("grill:ledger:list", new { from, to, type, category, status, dateBasis }, ct) ?? new LedgerResult();
 
     public Task CreateLedgerEntryAsync(object entry, CancellationToken ct = default) =>
         _client.MutationAsync("grill:ledger:create", entry, ct);
+
+    public Task UpdateLedgerEntryAsync(object entry, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:ledger:update", entry, ct);
+
+    /// <summary>Marca como pago (na conta informada) ou desfaz o pagamento.</summary>
+    public Task SetLedgerPaidAsync(string id, bool paid, string? bankAccountId, string? paidDate, string? paymentMethod,
+        CancellationToken ct = default) =>
+        _client.MutationAsync("grill:ledger:setPaid", new { id, paid, bankAccountId, paidDate, paymentMethod }, ct);
 
     public Task RemoveLedgerEntryAsync(string id, CancellationToken ct = default) =>
         _client.MutationAsync("grill:ledger:remove", new { id }, ct);

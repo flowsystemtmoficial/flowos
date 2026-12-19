@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_FINANCE_CATEGORIES, normalizeFinanceCategory } from '../src/grill/finance_categories.js';
+import { DEFAULT_FINANCE_CATEGORIES, normalizeFinanceCategory, normalizeCategoryColor } from '../src/grill/finance_categories.js';
+
+test('normaliza a cor da categoria', () => {
+  assert.equal(normalizeCategoryColor('#FF0000'), '#ff0000');
+  assert.equal(normalizeCategoryColor('  '), null);
+  assert.equal(normalizeCategoryColor(undefined), null);
+  assert.throws(() => normalizeCategoryColor('red'), /Cor inválida/);
+  assert.throws(() => normalizeCategoryColor('#fff'), /Cor inválida/);
+});
 
 test('normaliza nome e tipo', () => {
   assert.deepEqual(normalizeFinanceCategory({ name: '  Gás   de cozinha ', type: 'Despesa' }), { name: 'Gás de cozinha', type: 'despesa', dreGroup: null });

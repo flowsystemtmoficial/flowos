@@ -17,4 +17,16 @@ public sealed class FinanceCategoryTests
         Assert.Equal("Despesa", list[1].TypeLabel);
         Assert.True(list[1].Active);
     }
+
+    [Fact]
+    public void Maps_color_parent_and_order()
+    {
+        var list = JsonSerializer.Deserialize<List<FinanceCategory>>(
+            """[{"id":"p","name":"Fornecedores","type":"despesa","color":"#ff0000","sortOrder":2},{"id":"c","name":"Danos","type":"despesa","parentId":"p"}]""")!;
+        Assert.Equal("#ff0000", list[0].Color);
+        Assert.Equal(2, list[0].SortOrder);
+        Assert.False(list[0].IsSubcategory);
+        Assert.True(list[1].IsSubcategory);
+        Assert.Equal("p", list[1].ParentId);
+    }
 }

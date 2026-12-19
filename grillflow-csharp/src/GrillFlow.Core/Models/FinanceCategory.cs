@@ -16,6 +16,13 @@ public sealed class FinanceCategory
     /// <summary>Grupo no DRE (ver <see cref="DreRules.Groups"/>); vazio = padrão.</summary>
     [JsonPropertyName("dreGroup")] public string? DreGroup { get; set; }
 
+    /// <summary>Cor da categoria (<c>#RRGGBB</c>); vazio = padrão.</summary>
+    [JsonPropertyName("color")] public string? Color { get; set; }
+    /// <summary>Id da categoria pai quando é subcategoria (só 1 nível).</summary>
+    [JsonPropertyName("parentId")] public string? ParentId { get; set; }
+    [JsonPropertyName("sortOrder")] public int SortOrder { get; set; }
+
+    [JsonIgnore] public bool IsSubcategory => !string.IsNullOrEmpty(ParentId);
     [JsonIgnore] public string DreGroupLabel => DreRules.GroupLabel(DreGroup);
     [JsonIgnore] public bool HasDreGroup => !string.IsNullOrEmpty(DreGroup);
 

@@ -6,6 +6,11 @@
     <TextBlock DockPanel.Dock="Top" Text="Contas" FontSize="22" FontWeight="Bold" Margin="0,0,0,8" />
 
     <TabControl Background="Transparent" BorderThickness="0">
+      <!-- Contas financeiras (Cofre, Banco…) -->
+      <TabItem Header="Contas">
+        <v:BankAccountsView DataContext="{Binding Contas}" />
+      </TabItem>
+
       <!-- A pagar -->
       <TabItem Header="A pagar">
         <DockPanel Margin="0,10,0,0">

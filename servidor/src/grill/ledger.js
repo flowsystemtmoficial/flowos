@@ -15,6 +15,19 @@ function normalizeType(value) {
   return t;
 }
 
+export const LEDGER_DATE_BASES = ['due', 'issue', 'paid'];
+export const LEDGER_STATUSES = ['paid', 'unpaid'];
+const METHOD_MAX = 100;
+
+/** Linha legada (sem due_date) conta como paga; as novas dependem de paid_at. */
+export const LEDGER_PAID_SQL = '(due_date IS NULL OR paid_at IS NOT NULL)';
+
+function optionalText(value, max, label) {
+  const t = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (t.length > max) throw new Error(`${label} deve ter até ${max} caracteres`);
+  return t;
+}
+
 export function normalizeLedgerEntry(args) {
   const description = typeof args?.description === 'string' ? args.description.replace(/\s+/g, ' ').trim() : '';
   if (!description) throw new Error('Informe a descrição do lançamento');
@@ -23,21 +36,65 @@ export function normalizeLedgerEntry(args) {
   if (category.length > LIMITS.category) throw new Error(`A categoria deve ter até ${LIMITS.category} caracteres`);
   const amount = normalizeMoney(args?.amount, 'Valor');
   if (amount <= 0) throw new Error('O valor do lançamento deve ser maior que zero');
+  const date = args?.date ? normalizeDay(args.date, 'Data') : null;
+  const paid = args?.paid === true;
+  const bankAccountId = typeof args?.bankAccountId === 'string' && args.bankAccountId.trim() ? args.bankAccountId.trim() : null;
+  if (paid && !bankAccountId) throw new Error('Informe a conta para lançar como pago');
   return {
     type: normalizeType(args?.type),
     amount,
     description,
     category,
-    date: args?.date ? normalizeDay(args.date, 'Data') : null,
+    date,
+    dueDate: args?.dueDate ? normalizeDay(args.dueDate, 'Vencimento') : date,
+    paid,
+    paidDate: args?.paidDate ? normalizeDay(args.paidDate, 'Pagamento') : null,
+    bankAccountId,
+    paymentMethod: optionalText(args?.paymentMethod, METHOD_MAX, 'O método de pagamento'),
   };
 }
 
-/** Filtro da lista: período obrigatório; tipo e categoria opcionais. */
+/** Marcar como pago/não pago: conta é obrigatória ao pagar. */
+export function normalizeLedgerPayment(args) {
+  const id = String(args?.id ?? '').trim();
+  if (!id) throw new Error('Lançamento inválido');
+  const paid = args?.paid === true;
+  const bankAccountId = typeof args?.bankAccountId === 'string' && args.bankAccountId.trim() ? args.bankAccountId.trim() : null;
+  if (paid && !bankAccountId) throw new Error('Informe a conta do pagamento');
+  return {
+    id,
+    paid,
+    paidDate: paid && args?.paidDate ? normalizeDay(args.paidDate, 'Pagamento') : null,
+    bankAccountId: paid ? bankAccountId : null,
+    paymentMethod: paid ? optionalText(args?.paymentMethod, METHOD_MAX, 'O método de pagamento') : '',
+  };
+}
+
+/** Filtro da lista: período obrigatório; tipo, categoria, situação e base da data opcionais. */
 export function normalizeLedgerFilter(args) {
   const { from, to } = normalizeRange(args?.from, args?.to);
   const type = args?.type ? normalizeType(args.type) : null;
   const category = typeof args?.category === 'string' && args.category.trim() ? args.category.trim() : null;
-  return { from, to, type, category };
+  const status = args?.status ? String(args.status).trim().toLowerCase() : null;
+  if (status && !LEDGER_STATUSES.includes(status)) throw new Error('Situação inválida (paga ou não paga)');
+  const dateBasis = args?.dateBasis ? String(args.dateBasis).trim().toLowerCase() : 'due';
+  if (!LEDGER_DATE_BASES.includes(dateBasis)) throw new Error('Base de data inválida');
+  return { from, to, type, category, status, dateBasis };
+}
+
+/** Saldo acumulado: recebe as linhas em ordem cronológica (mais antiga primeiro). */
+export function withRunningBalance(rows) {
+  let acc = 0;
+  return rows.map((r) => {
+    const a = Number(r.amount) || 0;
+    acc = roundMoney(acc + (r.type === 'income' ? a : -a));
+    return { ...r, balance: acc };
+  });
+}
+
+/** Saldo de uma conta: receitas pagas − despesas pagas vinculadas a ela. */
+export function bankAccountBalance(rows) {
+  return ledgerTotals(rows).balance;
 }
 
 export function ledgerTotals(rows) {

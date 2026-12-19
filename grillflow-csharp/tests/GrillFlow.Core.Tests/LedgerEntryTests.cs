@@ -22,4 +22,31 @@ public sealed class LedgerEntryTests
         Assert.Equal("Sem categoria", r.Entries[1].CategoryText);
         Assert.Equal("11/12/2026", r.Entries[1].DayText);
     }
+
+    [Fact]
+    public void Maps_due_paid_account_and_balance()
+    {
+        const string json = """
+        {"id":"9","type":"expense","amount":5800,"description":"Aluguel","category":"Aluguel","day":"2026-10-01",
+         "dueDay":"2026-10-16","paidDay":"2026-10-15","paid":true,"bankAccountName":"Itaú","paymentMethod":"Boleto","balance":-5800}
+        """;
+        var e = JsonSerializer.Deserialize<LedgerEntry>(json)!;
+        Assert.Equal("16/10/2026", e.DueText);
+        Assert.Equal("01/10/2026", e.IssueText);
+        Assert.Equal("15/10/2026", e.PaidText);
+        Assert.Equal("Itaú · Aluguel", e.TitleText);
+        Assert.StartsWith("-", e.ValueText);
+        Assert.Equal("👍", e.PayGlyph);
+        Assert.Equal(-5800m, e.Balance);
+    }
+
+    [Fact]
+    public void Unpaid_has_no_payment_date_and_falls_back_to_issue_for_due()
+    {
+        var e = new LedgerEntry { Type = LedgerEntry.IncomeType, Amount = 10, Description = "X", Day = "2026-12-01", PaidDay = "2026-12-02" };
+        Assert.Equal("", e.PaidText);
+        Assert.Equal("01/12/2026", e.DueText);
+        Assert.Equal("👎", e.PayGlyph);
+        Assert.DoesNotContain("-", e.ValueText.Substring(0, 1));
+    }
 }

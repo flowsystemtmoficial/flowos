@@ -3,6 +3,29 @@ import { salePaymentLabel } from '../grill/table_payment_rules.js';
 import { normalizeChosenOptions } from '../grill/menu_options.js';
 
 let schemaReady = false;
+let ledgerColumnsReady = false;
+
+/**
+ * Colunas de vencimento/pagamento/conta/método em grill_transactions (aditivas).
+ * A tabela nasce fora do bootstrap: se ainda não existe, tenta de novo na próxima chamada.
+ * Linha sem due_date é legado e conta como paga (ver LEDGER_PAID_SQL em grill/ledger.js).
+ */
+export async function ensureLedgerColumns() {
+  if (ledgerColumnsReady) return;
+  try {
+    for (const sql of [
+      'ALTER TABLE grill_transactions ADD COLUMN IF NOT EXISTS due_date DATE',
+      'ALTER TABLE grill_transactions ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP',
+      'ALTER TABLE grill_transactions ADD COLUMN IF NOT EXISTS bank_account_id UUID',
+      'ALTER TABLE grill_transactions ADD COLUMN IF NOT EXISTS payment_method VARCHAR(100)',
+    ]) {
+      await grillPool.query(sql);
+    }
+    ledgerColumnsReady = true;
+  } catch (e) {
+    if (e?.code !== '42P01') throw e;
+  }
+}
 
 export async function ensureGrillPdvSchema() {
   if (schemaReady) return;
@@ -269,6 +292,9 @@ export async function ensureGrillPdvSchema() {
       created_at TIMESTAMP DEFAULT NOW()
     )`,
     `ALTER TABLE grill_finance_categories ADD COLUMN IF NOT EXISTS dre_group VARCHAR(20)`,
+    `ALTER TABLE grill_finance_categories ADD COLUMN IF NOT EXISTS color VARCHAR(9)`,
+    `ALTER TABLE grill_finance_categories ADD COLUMN IF NOT EXISTS parent_id UUID`,
+    `ALTER TABLE grill_finance_categories ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_finance_categories_org_name
        ON grill_finance_categories(organization_slug, lower(name))`,
     `CREATE TABLE IF NOT EXISTS grill_suppliers (
@@ -285,6 +311,17 @@ export async function ensureGrillPdvSchema() {
     )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_suppliers_org_name
        ON grill_suppliers(organization_slug, lower(name))`,
+    `CREATE TABLE IF NOT EXISTS grill_bank_accounts (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      name VARCHAR(60) NOT NULL,
+      icon VARCHAR(20) NOT NULL DEFAULT 'banco',
+      is_default BOOLEAN NOT NULL DEFAULT false,
+      active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_bank_accounts_org_name
+       ON grill_bank_accounts(organization_slug, lower(name))`,
     `CREATE TABLE IF NOT EXISTS grill_accounts_payable (
       id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
       organization_slug VARCHAR(100) NOT NULL,
@@ -511,6 +548,7 @@ export async function ensureGrillPdvSchema() {
   }
 
   schemaReady = true;
+  await ensureLedgerColumns();
 }
 
 // Frente de caixa = um caixa aberto por operador. Com userEmail prefere o caixa aberto por ele;

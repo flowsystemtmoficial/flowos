@@ -102,6 +102,7 @@ public partial class App : Application
         services.AddTransient<AcertoGarconsViewModel>();
         services.AddTransient<CategoriasFinViewModel>();
         services.AddTransient<FornecedoresViewModel>();
+        services.AddTransient<BankAccountsViewModel>();
         services.AddTransient<ContasViewModel>();
         services.AddTransient<LancamentosViewModel>();
         services.AddTransient<GruposIngredienteViewModel>();
