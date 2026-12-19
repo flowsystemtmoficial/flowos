@@ -133,7 +133,9 @@ public sealed class ConvexClient
             var tokenUsed = CurrentToken();
             var (code, payload) = await SendRawAsync(HttpMethod.Post, endpoint, body, ct).ConfigureAwait(false);
 
-            if (code == 401 || (code is >= 200 and < 300 && IsAuthErrorBody(payload)))
+            // O servidor às vezes devolve "Não autenticado..." com 500 (Error sem statusCode),
+            // então o erro de auth é reconhecido pelo corpo em qualquer status.
+            if (code == 401 || IsAuthErrorBody(payload))
             {
                 var message = TryReadConvexError(payload)
                               ?? GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(payload, 401);
