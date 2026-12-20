@@ -1,4 +1,5 @@
 import test from 'node:test';
+process.env.MENTOR_SITE_FETCH = 'off'; // sem rede nos testes
 import assert from 'node:assert/strict';
 import { buildInfraSnapshot, buildInfraLayers, infraTaskPatterns } from '../src/mentor/infra-context.js';
 import { createInfraActions } from '../src/mentor/infra-actions.js';

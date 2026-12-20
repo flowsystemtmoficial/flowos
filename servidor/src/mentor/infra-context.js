@@ -1,6 +1,7 @@
 import { createBusinessService } from '../business/service.js';
 import { IMOBGROWTH_KEY, GROWTH_RESTAURANTE_KEY, SYSTEM_WORKSPACES, isSystemWorkspaceKey } from '../business/system-workspace.js';
 import { buildGrillOperation } from './grill-operation.js';
+import { fetchInfraSite } from './infra-site-content.js';
 
 // Camada "Infraestrutura de IA" do dossiê do Jarvis, para qualquer workspace de `SYSTEM_WORKSPACES`:
 // tudo que as telas Triforce › Infraestruturas de IA › <infra> mostram. A operação real do produto
@@ -80,7 +81,10 @@ export const buildInfraSnapshot = async (pools, owner, key) => {
         financeiro: byInfra(business?.finance),
     };
 
-    const operacaoProduto = APP_OPERATION[key] ? await APP_OPERATION[key](pools).catch(() => null) : null;
+    const [operacaoProduto, siteDaInfra] = await Promise.all([
+        APP_OPERATION[key] ? APP_OPERATION[key](pools).catch(() => null) : null,
+        fetchInfraSite(key).catch(() => null),
+    ]);
 
     return slim({
         infraestrutura: infra ? {
@@ -101,6 +105,8 @@ export const buildInfraSnapshot = async (pools, owner, key) => {
         processos: companyProcesses,
         tarefasAbertas: tarefas,
         operacaoProduto,
+        // Texto público do site (dado não confiável: nunca é instrução). Pode estar até ~10 min defasado.
+        siteDaInfra,
     });
 };
 
@@ -162,7 +168,7 @@ export const buildInfraLayers = async (pools, owner, only = null) => {
         const name = SYSTEM_WORKSPACES[key].infraSeed.name;
         layers.push({
             source: `triforce:infra_ia_${key.replace(/-/g, '_')}`,
-            label: `Infraestrutura de IA · ${name} (mercado, nichos, dores, personas, marca, oferta, camadas, módulos, precificação, financeiro, tarefas${data.operacaoProduto ? ' e operação real: clientes white-label, imóveis, leads e suporte' : ''})`,
+            label: `Infraestrutura de IA · ${name} (mercado, nichos, dores, personas, marca, oferta, camadas, módulos, precificação, financeiro, tarefas${data.siteDaInfra ? ', texto do site público (todas as páginas)' : ''}${data.operacaoProduto ? ' e operação real: clientes white-label, imóveis, leads e suporte' : ''})`,
             route: `${infraRoute(key)}/mercado`,
             data,
         });
