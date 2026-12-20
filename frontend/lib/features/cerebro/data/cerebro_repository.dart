@@ -305,6 +305,9 @@ class CerebroRepository {
         'ignorado': ?ignorado,
       });
 
+  Future<void> marcarNotaAplicada(String id, bool aplicada) =>
+      _client.mutation('cerebro:marcarNotaAplicada', {'id': id, 'aplicada': aplicada}, idempotent: true);
+
   Future<void> salvarNotasVideo(String id, String notas, {List<String>? prints}) =>
       _client.mutation('cerebro:salvarNotasVideo', {'id': id, 'notas': notas, 'prints': ?prints}, idempotent: true);
 

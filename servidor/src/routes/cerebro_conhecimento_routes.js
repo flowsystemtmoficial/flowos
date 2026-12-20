@@ -55,6 +55,8 @@ const schemaReady = (async () => {
       ALTER TABLE cer_youtube_videos ADD COLUMN IF NOT EXISTS prints JSONB NOT NULL DEFAULT '[]'::jsonb;
       ALTER TABLE cer_youtube_videos ADD COLUMN IF NOT EXISTS ignorado BOOLEAN NOT NULL DEFAULT false;
       ALTER TABLE cer_youtube_videos ADD COLUMN IF NOT EXISTS manual BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE cer_youtube_videos ADD COLUMN IF NOT EXISTS aplicada BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE cer_youtube_videos ADD COLUMN IF NOT EXISTS aplicada_at TIMESTAMPTZ;
       CREATE TABLE IF NOT EXISTS cer_pesquisas (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         owner_email VARCHAR(255) NOT NULL,
@@ -597,7 +599,7 @@ export const cerebroConhecimentoQueries = {
     const rows = await qa(
       `SELECT v.id, v.fonte_id, f.nome AS fonte_nome, f.yt_avatar_url AS fonte_foto,
               v.video_id, v.titulo, v.link, v.thumbnail, v.published_at,
-              v.visto, v.ignorado, v.notas, v.prints
+              v.visto, v.ignorado, v.notas, v.prints, v.aplicada, v.aplicada_at
          FROM cer_youtube_videos v
          JOIN cer_fontes f ON f.id = v.fonte_id
         WHERE v.owner_email = $1
@@ -859,6 +861,21 @@ export const cerebroConhecimentoMutations = {
       [visto, args?.id, owner]
     );
     if (visto && rows[0]) await registrarPesquisaDeVideoVisto(owner, rows[0]);
+    return { success: true };
+  },
+
+  // { id, aplicada } → marca a anotação do vídeo como aplicada (ou não).
+  'cerebro:marcarNotaAplicada': async (req, args) => {
+    const owner = await dono(req);
+    const aplicada = args?.aplicada === true;
+    const rows = await q(
+      `UPDATE cer_youtube_videos
+          SET aplicada = $1, aplicada_at = CASE WHEN $1 THEN NOW() ELSE NULL END
+        WHERE id = $2 AND owner_email = $3
+        RETURNING id`,
+      [aplicada, args?.id, owner]
+    );
+    if (!rows[0]) throw httpError('Anotação não encontrada.', 404);
     return { success: true };
   },
 

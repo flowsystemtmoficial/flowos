@@ -2230,7 +2230,7 @@ class _VideoGridCard extends StatelessWidget {
   }
 }
 
-class _TodasAnotacoesFontesCard extends ConsumerWidget {
+class _TodasAnotacoesFontesCard extends ConsumerStatefulWidget {
   final List<Fonte> fontes;
   final String busca;
   final Future<void> Function(String fonteId) onAbrirFonte;
@@ -2242,12 +2242,29 @@ class _TodasAnotacoesFontesCard extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_TodasAnotacoesFontesCard> createState() => _TodasAnotacoesFontesCardState();
+}
+
+class _TodasAnotacoesFontesCardState extends ConsumerState<_TodasAnotacoesFontesCard> {
+  final Set<String> _expandidos = {};
+  String _filtro = 'todas'; // todas | pendentes | aplicadas
+
+  Future<void> _alternarAplicada(String id, bool aplicada) async {
+    try {
+      await ref.read(cerebroRepositoryProvider).marcarNotaAplicada(id, aplicada);
+      ref.invalidate(todasAnotacoesFontesProvider);
+    } catch (e) {
+      if (mounted) showCerSnack(context, erroAmigavel(e), erro: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final asyncVideos = ref.watch(todasAnotacoesFontesProvider);
     final videoItems = asyncVideos.asData?.value ?? const <Map<String, dynamic>>[];
 
-    final q = busca.trim().toLowerCase();
-    final notasVideos = videoItems.where((v) {
+    final q = widget.busca.trim().toLowerCase();
+    final comConteudo = videoItems.where((v) {
       final n = '${v['notas'] ?? ''}'.trim();
       final prints = (v['prints'] as List?) ?? const [];
       if (n.isEmpty && prints.isEmpty) return false;
@@ -2257,6 +2274,16 @@ class _TodasAnotacoesFontesCard extends ConsumerWidget {
       return titulo.contains(q) || fonteNome.contains(q) || n.toLowerCase().contains(q);
     }).toList();
 
+    final aplicadasCount = comConteudo.where((v) => v['aplicada'] == true).length;
+    final pendentesCount = comConteudo.length - aplicadasCount;
+    final notasVideos = comConteudo.where((v) {
+      final ap = v['aplicada'] == true;
+      return switch (_filtro) {
+        'pendentes' => !ap,
+        'aplicadas' => ap,
+        _ => true,
+      };
+    }).toList();
     final totalAnotacoes = notasVideos.length;
 
     return Container(
@@ -2310,6 +2337,28 @@ class _TodasAnotacoesFontesCard extends ConsumerWidget {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _FilterChip(
+                label: 'Todas (${comConteudo.length})',
+                selected: _filtro == 'todas',
+                onTap: () => setState(() => _filtro = 'todas'),
+              ),
+              _FilterChip(
+                label: 'Pendentes ($pendentesCount)',
+                selected: _filtro == 'pendentes',
+                onTap: () => setState(() => _filtro = 'pendentes'),
+              ),
+              _FilterChip(
+                label: 'Aplicadas ($aplicadasCount)',
+                selected: _filtro == 'aplicadas',
+                onTap: () => setState(() => _filtro = 'aplicadas'),
+              ),
+            ],
+          ),
           const SizedBox(height: 14),
           if (asyncVideos.isLoading)
             const Padding(
@@ -2329,12 +2378,13 @@ class _TodasAnotacoesFontesCard extends ConsumerWidget {
               children: [
                 for (final v in notasVideos)
                   _itemAnotacao(
+                    id: '${v['_id'] ?? v['id'] ?? ''}',
                     fonteNome: '${v['fonteNome'] ?? 'Fonte'}',
                     subtitulo: '${v['titulo'] ?? 'Vídeo'}',
                     texto: '${v['notas'] ?? ''}'.trim(),
                     printsCount: ((v['prints'] as List?) ?? const []).length,
-                    isVideo: true,
-                    onTap: () => onAbrirFonte('${v['fonteId'] ?? ''}'),
+                    aplicada: v['aplicada'] == true,
+                    onAbrir: () => widget.onAbrirFonte('${v['fonteId'] ?? ''}'),
                   ),
               ],
             ),
@@ -2344,71 +2394,116 @@ class _TodasAnotacoesFontesCard extends ConsumerWidget {
   }
 
   Widget _itemAnotacao({
+    required String id,
     required String fonteNome,
     required String subtitulo,
     required String texto,
     required int printsCount,
-    required bool isVideo,
-    required VoidCallback onTap,
+    required bool aplicada,
+    required VoidCallback onAbrir,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: kCerSurfaceAlt,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: kCerBorder),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  isVideo ? Icons.play_circle_outline_rounded : Icons.source_outlined,
-                  size: 15,
-                  color: kCerPrimary,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  fonteNome,
-                  style: const TextStyle(color: kCerPrimary, fontSize: 12, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    subtitulo,
-                    style: const TextStyle(color: kCerTextSec, fontSize: 12),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (printsCount > 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: kCerPrimary.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
+    final aberto = _expandidos.contains(id);
+    const verde = Color(0xFF34D399);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: kCerSurfaceAlt,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: aplicada ? verde.withValues(alpha: 0.5) : kCerBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => aberto ? _expandidos.remove(id) : _expandidos.add(id)),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  const Icon(Icons.play_circle_outline_rounded, size: 15, color: kCerPrimary),
+                  const SizedBox(width: 6),
+                  Text(fonteNome, style: const TextStyle(color: kCerPrimary, fontSize: 12, fontWeight: FontWeight.w800)),
+                  const SizedBox(width: 8),
+                  Expanded(
                     child: Text(
-                      '$printsCount print${printsCount == 1 ? '' : 's'}',
-                      style: const TextStyle(color: kCerPrimary, fontSize: 10.5, fontWeight: FontWeight.w700),
+                      subtitulo,
+                      style: const TextStyle(color: kCerTextSec, fontSize: 12),
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-              ],
-            ),
-            if (texto.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              SelectableText(
-                texto,
-                style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.45),
+                  if (printsCount > 0) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: kCerPrimary.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '$printsCount print${printsCount == 1 ? '' : 's'}',
+                        style: const TextStyle(color: kCerPrimary, fontSize: 10.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                  if (aplicada) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: verde.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'Aplicada ✓',
+                        style: TextStyle(color: verde, fontSize: 10.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 4),
+                  Icon(aberto ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: kCerTextSec, size: 20),
+                ],
               ),
-            ],
-          ],
-        ),
+            ),
+          ),
+          if (aberto)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (texto.isNotEmpty)
+                    SelectableText(
+                      texto,
+                      style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.45),
+                    ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Switch(
+                        value: aplicada,
+                        activeThumbColor: verde,
+                        onChanged: id.isEmpty ? null : (v) => _alternarAplicada(id, v),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          aplicada ? 'Aplicada' : 'Marcar como aplicada',
+                          style: TextStyle(color: aplicada ? verde : kCerTextSec, fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: onAbrir,
+                        icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                        label: const Text('Abrir fonte'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
