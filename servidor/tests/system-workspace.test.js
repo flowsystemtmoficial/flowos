@@ -106,7 +106,7 @@ test('Growth Restaurante convive com o ImobGrowth e é idempotente',async()=>{
   assert.notEqual(rest.infrastructure_id,imob.infrastructure_id);assert.notEqual(rest.market_id,imob.market_id);
   assert.equal(state.infras.length,2);assert.equal(state.markets.length,2);assert.equal(state.links.length,2);
   const infra=state.infras.find(i=>i.system_key===GROWTH_RESTAURANTE_KEY),market=state.markets.find(m=>m.system_key===GROWTH_RESTAURANTE_KEY);
-  assert.equal(infra.name,'Growth Restaurante');assert.equal(infra.niche,'Restaurantes e bares');
+  assert.equal(infra.name,'ChefGrowth');assert.equal(infra.niche,'Restaurantes e bares');
   assert.equal(market.name,GROWTH_RESTAURANTE_MARKET_NAME);
 });
 

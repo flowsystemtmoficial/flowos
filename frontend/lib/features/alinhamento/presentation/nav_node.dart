@@ -177,7 +177,7 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
         cor: cfg.accent,
         filhos: [
           for (final (seg, label, icon) in kInfraApplications)
-            NavNode(id: '${cfg.key}-app-$seg', label: label, icon: icon, rota: '${cfg.basePath}/aplicacoes/$seg'),
+            NavNode(id: '${cfg.key}-app-$seg', label: infraApplicationLabel(cfg.label, label), icon: icon, rota: '${cfg.basePath}/aplicacoes/$seg'),
         ],
       );
     }

@@ -1,4 +1,7 @@
-const DEFAULT_EMBED_MODEL = 'text-embedding-004';
+// text-embedding-004 foi descontinuado na API do Gemini (404). O gemini-embedding-001 gera 3072 dims por padrão;
+// fixamos 768 para manter o tamanho dos vetores já gravados em tri_memory_entries (cosseno exige tamanhos iguais).
+const DEFAULT_EMBED_MODEL = 'gemini-embedding-001';
+const EMBED_DIMENSIONS = 768;
 
 export const embedText = async (text, env = process.env) => {
     const clean = String(text || '').trim().slice(0, 8000);
@@ -10,6 +13,7 @@ export const embedText = async (text, env = process.env) => {
         const res = await client.models.embedContent({
             model,
             contents: clean,
+            config: { outputDimensionality: EMBED_DIMENSIONS },
         });
         const values = res?.embedding?.values || res?.embeddings?.[0]?.values;
         return Array.isArray(values) && values.length ? values : null;

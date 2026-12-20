@@ -27,15 +27,15 @@ export const IMOBGROWTH_SECTOR_STATS=[
 export const GROWTH_RESTAURANTE_KEY='growth-restaurante';
 // Textos preliminares (hipóteses a validar com clientes); o dono edita tudo depois pelas telas do Triforce.
 export const GROWTH_RESTAURANTE_INFRA_SEED={
-  name:'Growth Restaurante',
-  description:'Infraestrutura de IA do Growth Restaurante para restaurantes e bares.',
+  name:'ChefGrowth',
+  description:'Infraestrutura de IA do ChefGrowth para restaurantes e bares.',
   environment:'producao',
   status:'planejada',
   market:'Alimentação e agronegócio',
   niche:'Restaurantes e bares',
   pains:'Pedido que se perde no WhatsApp; cliente que compra uma vez e não volta; cardápio desatualizado em cada canal.',
   mechanism:'PDV GrillFlow (mesas, caixa, delivery, cardápio, offline) como app do restaurante, com infraestrutura de IA white-label que atende no WhatsApp, organiza os pedidos e reativa clientes.',
-  offer_definition:'Growth Restaurante: PDV GrillFlow (hoje Plano Básico R$ 70/mês) mais atendimento e vendas por IA no WhatsApp para restaurantes e bares, em assinatura mensal. Pacote e preço a definir.',
+  offer_definition:'ChefGrowth: PDV GrillFlow (hoje Plano Básico R$ 70/mês) mais atendimento e vendas por IA no WhatsApp para restaurantes e bares, em assinatura mensal. Pacote e preço a definir.',
 };
 export const GROWTH_RESTAURANTE_MARKET_NAME='Alimentação e agronegócio';
 export const GROWTH_RESTAURANTE_SECTOR_STATS=[

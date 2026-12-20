@@ -873,7 +873,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                           children: [
                             for (final (seg, label, icon) in kInfraApplications)
                               _AlnSubNavItem(
-                                label: label,
+                                label: infraApplicationLabel(_infraName(cfg), label),
                                 icon: icon,
                                 isSelected: currentPath.startsWith('${cfg.basePath}/aplicacoes/$seg'),
                                 onTap: () => context.go('${cfg.basePath}/aplicacoes/$seg'),

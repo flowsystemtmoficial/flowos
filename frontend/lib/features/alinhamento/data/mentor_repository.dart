@@ -123,6 +123,9 @@ class MentorRepository {
 
     final httpClient = http.Client();
     var receivedAny = false;
+    // Erro informado pelo servidor: o pedido já foi registrado com este requestId, então reenviar
+    // pelo caminho sem stream só devolveria 409 ("já foi recebida") e esconderia a causa real.
+    var serverReportedError = false;
     try {
       final req = http.Request('POST', uri)
         ..headers['Content-Type'] = 'application/json'
@@ -155,12 +158,13 @@ class MentorRepository {
               onDelta(text);
             }
           } else if (type == 'error') {
+            serverReportedError = true;
             throw Exception(evt['error']?.toString() ?? 'Erro no streaming.');
           }
         }
       }
     } catch (e) {
-      if (receivedAny) rethrow;
+      if (receivedAny || serverReportedError) rethrow;
       if (researchTopic != null && researchTopic.isNotEmpty) {
         await askResearch(
           id,

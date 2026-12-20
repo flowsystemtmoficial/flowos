@@ -53,10 +53,15 @@ const kInfraLayers = <(String, String, IconData)>[
 
 /// Aplicações da infra (segmento da URL, nome, ícone): o PDV desktop e o app GrillFlow do Growth Restaurante.
 /// A primeira é o destino de `.../aplicacoes`. Cada uma precisa de uma rota `.../aplicacoes/<seg>`.
+/// O nome é só o sufixo ("PDV", "App"): o menu exibe `<nome da infra> <sufixo>` via [infraApplicationLabel],
+/// então renomear a infra (Marca › Nome da infraestrutura) renomeia as aplicações junto.
 const kInfraApplications = <(String, String, IconData)>[
-  ('pdv', 'Growth Restaurante PDV', Icons.point_of_sale_rounded),
-  ('app', 'Growth Restaurante App', Icons.smartphone_rounded),
+  ('pdv', 'PDV', Icons.point_of_sale_rounded),
+  ('app', 'App', Icons.smartphone_rounded),
 ];
+
+/// Nome completo de uma aplicação da infra: "ChefGrowth PDV", "ChefGrowth App".
+String infraApplicationLabel(String infraName, String suffix) => '$infraName $suffix';
 
 /// Todas as telas que uma infra com app e site (o ImobGrowth) pode ter; as geradas usam um subconjunto.
 const kInfraScreensWithoutApp = <InfraScreen>[

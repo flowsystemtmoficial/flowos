@@ -42,7 +42,7 @@ test('camada do dossiê é limitada à infra pedida', async () => {
 });
 
 test('tarefas da infra casam por nome, chave e tag', () => {
-  assert.deepEqual(infraTaskPatterns('growth-restaurante'), ['%growth restaurante%', '%growth-restaurante%', '%#growthrestaurante%']);
+  assert.deepEqual(infraTaskPatterns('growth-restaurante'), ['%chefgrowth%', '%growth restaurante%', '%growth-restaurante%', '%#growthrestaurante%']);
   assert.ok(infraTaskPatterns('imobgrowth').includes('%corretorlink%'));
 });
 

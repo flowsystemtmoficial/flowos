@@ -26,11 +26,15 @@ const expandDetails = details => {
     return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k.endsWith('_json') ? parseJson(v) : v]));
 };
 
+const LEGACY_INFRA_NAMES = { 'growth-restaurante': ['growth restaurante'] };
+
 /** Padrões ILIKE que ligam uma tarefa a esta infra (nome, chave e tag `#chavesemhifen`). */
 export const infraTaskPatterns = key => {
     if (key === IMOBGROWTH_KEY) return ['%imobgrowth%', '%imob growth%', '%corretorlink%'];
     const name = String(SYSTEM_WORKSPACES[key]?.infraSeed?.name || key).toLowerCase();
-    return [`%${name}%`, `%${key}%`, `%#${key.replace(/-/g, '')}%`];
+    // Nomes anteriores da infra continuam casando tarefas antigas (ex.: Growth Restaurante → ChefGrowth).
+    const antigos = (LEGACY_INFRA_NAMES[key] || []).map(n => `%${n}%`);
+    return [`%${name}%`, ...antigos, `%${key}%`, `%#${key.replace(/-/g, '')}%`];
 };
 
 /** Rota de entrada da infra no Triforce (usada como fonte do dossiê). */
