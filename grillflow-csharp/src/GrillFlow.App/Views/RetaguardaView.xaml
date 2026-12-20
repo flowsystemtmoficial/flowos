@@ -8,6 +8,19 @@
       </StackPanel>
       <Border Style="{StaticResource GlassCard}">
         <StackPanel>
+          <TextBlock Text="DELIVERY" FontSize="11" FontWeight="Bold"
+                     Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,8" />
+          <CheckBox Content="Delivery habilitado" IsChecked="{Binding DeliveryEnabled}"
+                    Foreground="White" FontWeight="SemiBold" Margin="0,0,0,6" />
+          <TextBlock Text="Desmarque se este restaurante não faz entregas. O menu Delivery, o F5, os avisos de entrega e o cadastro de clientes ficam ocultos, e o servidor deixa de aceitar novos pedidos de delivery. Balcão e ficha continuam normais. Pedidos já feitos não são apagados."
+                     FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                     TextWrapping="Wrap" Margin="0,0,0,10" />
+          <Button Content="Salvar" Style="{StaticResource PrimaryButton}"
+                  Command="{Binding SaveConfigCommand}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource GlassCard}">
+        <StackPanel>
           <TextBlock Text="SALÃO — NÚMEROS DAS MESAS" FontSize="11" FontWeight="Bold"
                      Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,8" />
           <TextBlock Text="Cada mesa tem o número que você definir (não precisa ser 1, 2, 3…)."
@@ -49,7 +62,6 @@
                     Command="{Binding AddTableNumberCommand}" Padding="12,8" />
           </StackPanel>
 
-          <CheckBox Content="Delivery habilitado" IsChecked="{Binding DeliveryEnabled}" Foreground="White" Margin="0,0,0,12" />
           <TextBlock Text="Taxa de serviço (%)" FontWeight="SemiBold" />
           <TextBox Text="{Binding ServiceFeePercent, UpdateSourceTrigger=PropertyChanged}"
                    Width="100" HorizontalAlignment="Left" Margin="0,4,0,8" />

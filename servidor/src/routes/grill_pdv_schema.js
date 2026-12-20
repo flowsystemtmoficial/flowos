@@ -245,6 +245,8 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS coupon_code VARCHAR(30)`,
     `ALTER TABLE grill_org_settings ADD COLUMN IF NOT EXISTS store_profile JSONB`,
     `ALTER TABLE grill_org_settings ADD COLUMN IF NOT EXISTS fiscal_profile JSONB`,
+    `ALTER TABLE grill_org_settings ADD COLUMN IF NOT EXISTS delivery_enabled BOOLEAN NOT NULL DEFAULT true`,
+    `ALTER TABLE grill_org_settings ADD COLUMN IF NOT EXISTS table_numbers JSONB`,
     // Acerto de entregadores: diária e comissão padrão, comissão por pedido e ligação com o acerto pago.
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS driver_commission DECIMAL(10,2)`,
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS driver_settlement_id UUID`,
@@ -678,7 +680,7 @@ export async function getOrgSettings(orgSlug) {
       `INSERT INTO grill_org_settings (organization_slug) VALUES ($1) ON CONFLICT DO NOTHING`,
       [orgSlug]
     );
-    return { service_fee_percent: 10, service_fee_enabled: true };
+    return { service_fee_percent: 10, service_fee_enabled: true, delivery_enabled: true };
   }
   return rows[0];
 }

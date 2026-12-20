@@ -249,3 +249,23 @@ export function resolveDeliveryPayment(order = {}, args = {}) {
     paymentType: text(order.payment_type),
   };
 }
+
+/** Delivery desligado nas configurações da loja: só o tipo 'delivery' é recusado (balcão e ficha seguem). */
+export function assertDeliveryAllowed(orderType, deliveryEnabled) {
+  if (orderType === 'delivery' && deliveryEnabled === false) {
+    throw new Error('Delivery desativado nas configurações da loja');
+  }
+}
+
+/** Lista de números de mesa vinda do app: inteiros 1–999 sem repetição (máx. 100). */
+export function normalizeTableNumbers(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  for (const v of raw) {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 999 || out.includes(n)) continue;
+    out.push(n);
+    if (out.length >= 100) break;
+  }
+  return out.length ? out : null;
+}

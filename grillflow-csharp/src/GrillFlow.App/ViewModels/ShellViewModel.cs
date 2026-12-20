@@ -207,14 +207,15 @@ public sealed partial class ShellViewModel : ViewModelBase
             Key = "CommandCenter",
             Label = "Início PDV",
             Icon = "⌂",
+            IconImage = "pack://application:,,,/Assets/icons/dashboard.png",
             IsActive = CurrentModule == "CommandCenter",
         });
 
         foreach (var item in new NavItem[]
                  {
-                     new() { Key = "Caixa", Label = "Caixa & Balcão", Icon = "▣", IsActive = CurrentModule == "Caixa" },
+                     new() { Key = "Caixa", Label = "Caixa & Balcão", Icon = "▣", IconImage = "pack://application:,,,/Assets/icons/caixa.png", IsActive = CurrentModule == "Caixa" },
                      new() { Key = "Mesas", Label = "Mesas", Icon = "▦", IconImage = "pack://application:,,,/Assets/icons/garcom.png", IsActive = CurrentModule == "Mesas" },
-                     new() { Key = "Comandas", Label = "Comandas", Icon = "☰", IsActive = CurrentModule == "Comandas" },
+                     new() { Key = "Comandas", Label = "Comandas", Icon = "☰", IconImage = "pack://application:,,,/Assets/icons/ticket.png", IsActive = CurrentModule == "Comandas" },
                      new() { Key = "Delivery", Label = "Delivery", Icon = "➤", IconImage = "pack://application:,,,/Assets/icons/delivery.png", IsActive = CurrentModule == "Delivery" },
                  })
         {

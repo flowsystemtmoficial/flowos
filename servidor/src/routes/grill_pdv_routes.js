@@ -34,6 +34,8 @@ import {
   normalizeDriverName,
   saleModalityFor,
   statusesForScope,
+  assertDeliveryAllowed,
+  normalizeTableNumbers,
 } from '../grill/delivery_rules.js';
 import { legacyAddressList, normalizeCustomerInput } from '../grill/customer_rules.js';
 import { applyOptionPriceChanges, canBulkEditPrices, normalizeBulkPrices } from '../grill/price_adjust.js';
@@ -1329,6 +1331,10 @@ export const grillPdvQueries = {
     return {
       serviceFeePercent: Number(settings.service_fee_percent) || 10,
       serviceFeeEnabled: settings.service_fee_enabled !== false,
+      deliveryEnabled: settings.delivery_enabled !== false,
+      ...(Array.isArray(settings.table_numbers) && settings.table_numbers.length
+        ? { tableNumbers: settings.table_numbers, tableCount: settings.table_numbers.length }
+        : {}),
       paymentMethods: pm.rows.map(toConvex),
       sectors: sectors.rows.map(toConvex),
       fees: fees.rows.map(toConvex),
@@ -3191,14 +3197,19 @@ export const grillPdvMutations = {
     const orgSlug = requireOrg(grillUser);
     await ensureGrillPdvSchema();
     const { serviceFeePercent, serviceFeeEnabled } = args;
+    const deliveryEnabled = typeof args.deliveryEnabled === 'boolean' ? args.deliveryEnabled : null;
+    const tableNumbers = normalizeTableNumbers(args.tableNumbers);
     await grillPool.query(
-      `INSERT INTO grill_org_settings (organization_slug, service_fee_percent, service_fee_enabled, updated_at)
-       VALUES ($1, $2, $3, NOW())
+      `INSERT INTO grill_org_settings (organization_slug, service_fee_percent, service_fee_enabled, delivery_enabled, table_numbers, updated_at)
+       VALUES ($1, $2, $3, COALESCE($4::boolean, true), $5::jsonb, NOW())
        ON CONFLICT (organization_slug) DO UPDATE SET
          service_fee_percent = COALESCE($2, grill_org_settings.service_fee_percent),
          service_fee_enabled = COALESCE($3, grill_org_settings.service_fee_enabled),
+         delivery_enabled = COALESCE($4::boolean, grill_org_settings.delivery_enabled),
+         table_numbers = COALESCE($5::jsonb, grill_org_settings.table_numbers),
          updated_at = NOW()`,
-      [orgSlug, serviceFeePercent ?? 10, serviceFeeEnabled ?? true]
+      [orgSlug, serviceFeePercent ?? 10, serviceFeeEnabled ?? true, deliveryEnabled,
+        tableNumbers ? JSON.stringify(tableNumbers) : null]
     );
     return { success: true };
   },
@@ -3646,6 +3657,7 @@ export const grillPdvMutations = {
     await ensureGrillPdvSchema();
     await requireOpenCaixa(orgSlug, grillUser.email);
     let order = normalizeDeliveryCreate(args);
+    assertDeliveryAllowed(order.orderType, (await getOrgSettings(orgSlug)).delivery_enabled);
 
     // Cupom: o servidor decide o desconto (o app só manda o código) e reserva um uso antes de criar o pedido.
     let reservedCouponId = null;

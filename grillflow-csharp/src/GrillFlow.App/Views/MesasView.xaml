@@ -325,6 +325,14 @@
                 <TextBlock Text="{Binding ElapsedText, StringFormat=Tempo: {0}}" FontSize="12"
                            Foreground="#99A8B0" Margin="0,4,0,0" />
                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                  <TextBlock Text="Garçom:" FontSize="12" Foreground="#99A8B0" VerticalAlignment="Center" />
+                  <ComboBox ItemsSource="{Binding WaiterOptions}"
+                            SelectedItem="{Binding SelectedWaiter}"
+                            IsEnabled="{Binding CanLaunchItems}"
+                            MinWidth="150" Height="28" Margin="8,0,0,0"
+                            ToolTip="Selecione o garçom da mesa" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                   <TextBlock Text="Qtd de pessoas:" FontSize="12" Foreground="#99A8B0" VerticalAlignment="Center" />
                   <Button Content="−" Style="{StaticResource QtyStepButton}" Margin="8,0,0,0"
                           Command="{Binding DecrementGuestsCommand}" />
