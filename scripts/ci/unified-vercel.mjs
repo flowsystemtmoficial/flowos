@@ -36,7 +36,7 @@ export const UNIFIED_SUBDOMAINS = [
       target: 'https://sites-three-beta.vercel.app',
       path: '/growth-restaurante',
       appPath: '/app',
-      pages: [],
+      pages: ['/sistemas/churrascaria', '/solucoes/app-do-garcom', '/solucoes/app-de-gestao', '/planos', '/recursos', '/suporte'],
     },
   },
   // Restaurante white-label: <slug>.fgaos.com.br. Fica por último: os hosts explícitos acima vencem

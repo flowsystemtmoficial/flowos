@@ -2,20 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from "framer-motion";
-import { ArrowRight, ChevronDown, Flame, Layers, Mail, MessageCircle, Sparkles } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Flame, Layers, Mail, MessageCircle, Sparkles, X } from "lucide-react";
 import type { SiteContent } from "./content";
 
-const DISPLAY = { fontFamily: "var(--font-anton), Impact, sans-serif" } as const;
-const BODY = { fontFamily: "var(--font-manrope), system-ui, sans-serif" } as const;
-
-/** "#FF6B00" → "255 107 0" para usar em rgb(var(--gr) / alpha). */
-function rgb(hex: string) {
-  const n = parseInt(hex.slice(1), 16);
-  return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
-}
+import { BODY, DISPLAY, rgb } from "./theme";
+import { SiteNav, useBase } from "./SiteNav";
 
 export function GrowthSite({ content }: { content: SiteContent }) {
-  const { theme, hero, metrics, layers, modules, testimonials, faq, contact } = content;
+  const { theme, hero, metrics, layers, modules, testimonials, faq, contact, home, pricing } = content;
   const wa = contact.whatsapp ? `https://wa.me/${contact.whatsapp}?text=${encodeURIComponent("Quero conhecer a infraestrutura ChefGrowth")}` : "";
   const cta = wa || (contact.email ? `mailto:${contact.email}` : "#camadas");
 
@@ -25,12 +19,15 @@ export function GrowthSite({ content }: { content: SiteContent }) {
       className="relative min-h-screen overflow-x-clip bg-[#0A0807] text-[#F5EFE8] selection:bg-[rgb(var(--gr))] selection:text-black"
     >
       <Grain />
-      <Nav ctaHref={cta} />
-      <Hero hero={hero} />
+      <SiteNav ctaHref={cta} />
+      <Hero hero={wa || contact.email ? { ...hero, ctaLabel: "Falar com a gente" } : hero} note={home.heroNote} ctaHref={wa || (contact.email ? `mailto:${contact.email}` : hero.ctaUrl)} />
+      {home.facts.length > 0 && <Facts items={home.facts} />}
+      <Why title={home.whyTitle} items={home.why} />
+      <BeforeAfter title={home.compareTitle} compare={pricing.compare} />
+      <Solutions title={home.solutionsTitle} items={home.solutions} />
       <Marquee items={[...layers.map((l) => l.title), ...modules.map((m) => m.title)]} />
       {metrics.length > 0 && <Metrics metrics={metrics} />}
       <LayersSection layers={layers} />
-      <Modules modules={modules} />
       {testimonials.length > 0 && <Testimonials items={testimonials} />}
       {faq.length > 0 && <Faq items={faq} />}
       <FinalCta ctaHref={cta} contact={contact} />
@@ -40,7 +37,7 @@ export function GrowthSite({ content }: { content: SiteContent }) {
 
 /* ─────────── Fundo ─────────── */
 
-function Grain() {
+export function Grain() {
   return (
     <div
       aria-hidden
@@ -53,7 +50,7 @@ function Grain() {
   );
 }
 
-function Reveal({ children, delay = 0, className = "" }: { children: React.ReactNode; delay?: number; className?: string }) {
+export function Reveal({ children, delay = 0, className = "" }: { children: React.ReactNode; delay?: number; className?: string }) {
   const reduce = useReducedMotion();
   return (
     <motion.div
@@ -68,7 +65,7 @@ function Reveal({ children, delay = 0, className = "" }: { children: React.React
   );
 }
 
-function Eyebrow({ children }: { children: React.ReactNode }) {
+export function Eyebrow({ children }: { children: React.ReactNode }) {
   return (
     <span className="inline-flex items-center gap-2 rounded-full border border-[rgb(var(--gr)/0.35)] bg-[rgb(var(--gr)/0.08)] px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-[rgb(var(--gr))]">
       <Flame className="size-3.5" aria-hidden /> {children}
@@ -76,39 +73,10 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
   );
 }
 
-/* ─────────── Navegação ─────────── */
-
-function Nav({ ctaHref }: { ctaHref: string }) {
-  const links = [
-    ["Camadas", "#camadas"],
-    ["Aplicações", "#aplicacoes"],
-    ["Perguntas", "#faq"],
-  ];
-  return (
-    <header className="fixed inset-x-0 top-0 z-40 mx-auto mt-4 flex max-w-5xl items-center justify-between rounded-full border border-white/10 bg-black/40 px-5 py-3 backdrop-blur-xl">
-      <a href="#" className="flex items-center gap-2 text-lg tracking-wide" style={DISPLAY}>
-        <span className="grid size-8 place-items-center rounded-full bg-[rgb(var(--gr))] text-black">
-          <Flame className="size-4" aria-hidden />
-        </span>
-        CHEFGROWTH
-      </a>
-      <nav className="hidden items-center gap-7 text-sm font-semibold text-white/70 md:flex">
-        {links.map(([l, h]) => (
-          <a key={h} href={h} className="transition hover:text-white">
-            {l}
-          </a>
-        ))}
-      </nav>
-      <a href={ctaHref} className="rounded-full bg-[rgb(var(--gr))] px-5 py-2 text-sm font-bold text-black transition hover:brightness-110">
-        Falar com a gente
-      </a>
-    </header>
-  );
-}
-
 /* ─────────── Hero ─────────── */
 
-function Hero({ hero }: { hero: SiteContent["hero"] }) {
+function Hero({ hero, note, ctaHref }: { hero: SiteContent["hero"]; note: string; ctaHref: string }) {
+  const base = useBase();
   const reduce = useReducedMotion();
   const ref = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
@@ -156,16 +124,17 @@ function Hero({ hero }: { hero: SiteContent["hero"] }) {
             <p className="mt-7 max-w-xl text-lg leading-relaxed text-white/70">{hero.subtitle}</p>
             <div className="mt-9 flex flex-wrap items-center gap-4">
               <a
-                href={hero.ctaUrl}
+                href={ctaHref}
                 className="group inline-flex items-center gap-3 rounded-full bg-[rgb(var(--gr))] px-8 py-4 text-base font-extrabold text-black shadow-[0_0_60px_rgb(var(--gr)/0.45)] transition hover:scale-[1.03]"
               >
                 {hero.ctaLabel}
                 <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden />
               </a>
-              <a href="#aplicacoes" className="px-4 py-4 text-sm font-bold text-white/70 transition hover:text-white">
-                Ver aplicações
+              <a href={`${base}/planos`} className="rounded-full border border-white/20 px-7 py-4 text-sm font-bold text-white/80 transition hover:border-white/50 hover:text-white">
+                Ver planos
               </a>
             </div>
+            {note && <p className="mt-4 text-sm text-white/50">{note}</p>}
           </Reveal>
         </div>
         <Reveal delay={0.35}>
@@ -265,7 +234,7 @@ function Marquee({ items }: { items: string[] }) {
 
 /* ─────────── Métricas ─────────── */
 
-function Counter({ value }: { value: string }) {
+export function Counter({ value }: { value: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true });
   const reduce = useReducedMotion();
@@ -389,29 +358,111 @@ function LayersSection({ layers }: { layers: SiteContent["layers"] }) {
 
 /* ─────────── Aplicações (bento) ─────────── */
 
-function Modules({ modules }: { modules: SiteContent["modules"] }) {
-  const spans = ["lg:col-span-2 lg:row-span-2", "", "", "lg:col-span-2"];
+function Facts({ items }: { items: string[] }) {
   return (
-    <section id="aplicacoes" className="mx-auto max-w-6xl px-6 py-28">
+    <section aria-label="Resumo" className="px-6 pb-8">
+      <ul className="mx-auto flex max-w-6xl flex-wrap justify-center gap-3">
+        {items.map((f) => (
+          <li key={f} className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-5 py-2.5 text-sm font-bold text-white/80">
+            <Check className="size-4 text-[rgb(var(--gr))]" aria-hidden />
+            {f}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Why({ title, items }: { title: string; items: SiteContent["home"]["why"] }) {
+  return (
+    <section className="mx-auto max-w-6xl px-6 py-24">
       <Reveal>
-        <Eyebrow>Aplicações</Eyebrow>
-        <h2 className="mt-6 max-w-3xl text-[clamp(2.5rem,6vw,5rem)] uppercase leading-[0.95]" style={DISPLAY}>
-          Tudo o que roda em cima dela
+        <h2 className="text-center text-[clamp(2.2rem,5vw,4rem)] uppercase leading-[0.98]" style={DISPLAY}>
+          {title}
         </h2>
       </Reveal>
-      <div className="mt-14 grid auto-rows-[220px] gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {modules.map((m, i) => (
-          <Reveal key={i} delay={i * 0.08} className={spans[i % spans.length]}>
-            <article className="group relative flex h-full flex-col justify-end overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.06] to-transparent p-7 transition duration-500 hover:border-[rgb(var(--gr)/0.6)]">
+      <div className="mt-12 grid gap-5 md:grid-cols-3">
+        {items.map((w, i) => (
+          <Reveal key={w.title} delay={i * 0.08} className="rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.06] to-transparent p-8">
+            <span className="text-5xl text-[rgb(var(--gr))]" style={DISPLAY}>
+              {String(i + 1).padStart(2, "0")}
+            </span>
+            <h3 className="mt-4 text-2xl uppercase" style={DISPLAY}>
+              {w.title}
+            </h3>
+            <p className="mt-2 leading-relaxed text-white/65">{w.text}</p>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function BeforeAfter({ title, compare }: { title: string; compare: SiteContent["pricing"]["compare"] }) {
+  return (
+    <section className="mx-auto max-w-5xl px-6 pb-24">
+      <Reveal>
+        <h2 className="text-center text-[clamp(2.2rem,5vw,4rem)] uppercase leading-[0.98]" style={DISPLAY}>
+          {title}
+        </h2>
+      </Reveal>
+      <div className="mt-12 grid gap-5 md:grid-cols-2">
+        <Reveal className="rounded-3xl border border-white/10 bg-white/[0.02] p-8">
+          <h3 className="text-2xl uppercase text-white/60" style={DISPLAY}>
+            {compare.withoutTitle}
+          </h3>
+          <ul className="mt-5 space-y-3">
+            {compare.without.map((x) => (
+              <li key={x} className="flex items-start gap-3 text-sm text-white/60">
+                <X className="mt-0.5 size-5 shrink-0 text-white/35" aria-hidden />
+                {x}
+              </li>
+            ))}
+          </ul>
+        </Reveal>
+        <Reveal delay={0.08} className="rounded-3xl border border-[rgb(var(--gr)/0.5)] bg-[rgb(var(--gr)/0.08)] p-8">
+          <h3 className="text-2xl uppercase text-[rgb(var(--gr))]" style={DISPLAY}>
+            {compare.withTitle}
+          </h3>
+          <ul className="mt-5 space-y-3">
+            {compare.with.map((x) => (
+              <li key={x} className="flex items-start gap-3 text-sm font-semibold">
+                <Check className="mt-0.5 size-5 shrink-0 text-[rgb(var(--gr))]" aria-hidden />
+                {x}
+              </li>
+            ))}
+          </ul>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+function Solutions({ title, items }: { title: string; items: SiteContent["home"]["solutions"] }) {
+  const base = useBase();
+  return (
+    <section id="aplicacoes" className="mx-auto max-w-6xl px-6 pb-24">
+      <Reveal>
+        <h2 className="text-center text-[clamp(2.2rem,5vw,4rem)] uppercase leading-[0.98]" style={DISPLAY}>
+          {title}
+        </h2>
+      </Reveal>
+      <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {items.map((m, i) => (
+          <Reveal key={m.href} delay={i * 0.07}>
+            <a
+              href={`${base}${m.href}`}
+              className="group relative flex h-full min-h-56 flex-col justify-end overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.06] to-transparent p-7 transition duration-500 hover:border-[rgb(var(--gr)/0.6)]"
+            >
               <div className="absolute -right-10 -top-10 size-56 rounded-full bg-[rgb(var(--gr)/0.25)] opacity-0 blur-3xl transition duration-500 group-hover:opacity-100" aria-hidden />
-              <span className="absolute right-6 top-5 text-6xl text-white/[0.07]" style={DISPLAY}>
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              <h3 className="text-3xl uppercase" style={DISPLAY}>
+              <h3 className="text-2xl uppercase leading-tight" style={DISPLAY}>
                 {m.title}
               </h3>
-              <p className="mt-2 max-w-sm text-white/65">{m.text}</p>
-            </article>
+              <p className="mt-2 text-sm text-white/65">{m.text}</p>
+              <span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[rgb(var(--gr))]">
+                Saiba mais <ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden />
+              </span>
+            </a>
           </Reveal>
         ))}
       </div>
@@ -446,7 +497,7 @@ function Testimonials({ items }: { items: SiteContent["testimonials"] }) {
 
 /* ─────────── FAQ ─────────── */
 
-function Faq({ items }: { items: SiteContent["faq"] }) {
+export function Faq({ items }: { items: SiteContent["faq"] }) {
   const [open, setOpen] = useState<number | null>(0);
   return (
     <section id="faq" className="mx-auto max-w-3xl px-6 pb-28">
@@ -485,7 +536,7 @@ function Faq({ items }: { items: SiteContent["faq"] }) {
 
 /* ─────────── CTA final ─────────── */
 
-function FinalCta({ ctaHref, contact }: { ctaHref: string; contact: SiteContent["contact"] }) {
+export function FinalCta({ ctaHref, contact }: { ctaHref: string; contact: SiteContent["contact"] }) {
   return (
     <section className="relative px-6 pb-16">
       <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-[40px] border border-[rgb(var(--gr)/0.4)] bg-gradient-to-br from-[rgb(var(--gr)/0.35)] via-[rgb(var(--gr)/0.08)] to-transparent px-8 py-24 text-center">
