@@ -32,4 +32,21 @@ void main() {
   test('JSON sem modelos dá FormatException', () {
     expect(() => ImobPricingImport.parse('{"x":1}'), throwsFormatException);
   });
+
+  test('prompt inclui "O QUE JÁ ESTÁ CONSTRUÍDO" só quando há contexto', () {
+    final vazio = buildImobPricingPrompt(infraName: 'Infra X');
+    expect(vazio.contains('O QUE JÁ ESTÁ CONSTRUÍDO'), isFalse);
+
+    final cheio = buildImobPricingPrompt(
+      infraName: 'Infra X',
+      modules: 'Cardápio digital',
+      sitePlans: 'Start: R\$ 297/mês',
+      foundation: 'Dores: pouco giro',
+      clientsRevenue: '3 clientes pagantes, MRR R\$ 1500',
+    );
+    expect(cheio, contains('O QUE JÁ ESTÁ CONSTRUÍDO'));
+    expect(cheio, contains('Cardápio digital'));
+    expect(cheio, contains('Start: R\$ 297/mês'));
+    expect(cheio, contains('3 clientes pagantes'));
+  });
 }

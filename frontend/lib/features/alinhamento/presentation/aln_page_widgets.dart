@@ -11,7 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/dynamic_config_service.dart'
     show appEcosystemLogoUrlProvider, appLogoUrlProvider, ecosystemLogosProvider, ecosystemNamesProvider;
-import '../../../core/utils/url_helper.dart' show normalizeUrl;
 import '../data/atendimento_unread.dart';
 import '../data/error_logs_unread.dart';
 import '../data/alinhamento_repository.dart'
@@ -29,7 +28,6 @@ import 'piramide_screen.dart' show corScore;
 import 'triforce_header.dart';
 import 'triforce_cerebro_nav.dart';
 import 'triforce_search_dialog.dart';
-import 'business_financeiro_screen.dart' show kBizFinanceiroSubItems;
 import 'zona_acao_screen.dart' show abrirCheckinMatinalGlobal;
 import 'checkin_matinal_screen.dart' show CheckinGate;
 
@@ -52,6 +50,9 @@ Uri alnCurrentUri(BuildContext context) {
 }
 
 /// [asset]: imagem colorida (assets/icons/…) no lugar do ícone, quando houver.
+/// Saúde (0–100) de um módulo da zona de alinhamento, pela rota.
+typedef _SaudePara = int? Function(String rota, {String? rotaAlt});
+
 typedef AlnDestino = ({IconData icon, IconData selectedIcon, String label, String rota, int navIndex, String? asset});
 
 /// Barra lateral do PC recolhida (só ícones). Fica salva no navegador/dispositivo.
@@ -753,65 +754,19 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     ..addListener(() {
       if (_sideScroll.hasClients) _savedScrollOffset = _sideScroll.offset;
     });
-  bool _alinhamentoExpanded = false;
-  bool _alinhamentoBancoDadosExpanded = false;
-  bool _alinhamentoFerramentasExpanded = false;
-  bool _acaoExpanded = false;
-  bool _financeiroExpanded = false;
-  bool _revisaoExpanded = false;
-  bool _bemEstarExpanded = false;
-  bool _businessExpanded = false;
-  bool _bizFinanceiroExpanded = false;
-  bool _marketingExpanded = false;
   /// Grupos abertos dos nós renderizados a partir da árvore [triforceNavSecoes] (Operação, Empresa).
   final Set<String> _navAbertos = {};
-  bool _plataformasExpanded = false;
-  bool _fitflowExpanded = false;
-  bool _sentinelaExpanded = false;
-  bool _agendaExpanded = false;
-  bool _autoflowExpanded = false;
-  bool _conectaplayExpanded = false;
-  bool _triforceExpanded = false;
-  bool _corretorExpanded = false;
-  bool _bioflowExpanded = false;
-  bool _infraIaExpanded = false;
-  bool _imobgrowthExpanded = false;
-  bool _imobInfraExpanded = false;
-  bool _imobAppsExpanded = false;
   /// Grupos abertos das infras geradas por config: `<key>` (a infra) e `<key>:infra` (as camadas).
-  final Set<String> _infraOpen = {};
-
-  /// Nome da infra no menu: o salvo em Marca (Brand Studio) ou o padrão da config.
-  String _infraName(InfraWorkspaceConfig cfg) {
-    final eco = cfg.brandEcosystem;
-    final name = eco == null ? null : ref.watch(ecosystemNamesProvider).asData?.value[eco];
-    return (name != null && name.isNotEmpty) ? name : cfg.label;
-  }
-
-  /// Logo da infra (Brand Studio) no lugar do ícone; sem logo salva, devolve nulo e vale o ícone.
-  Widget? _infraLogo(InfraWorkspaceConfig cfg) {
-    final eco = cfg.brandEcosystem;
-    final url = eco == null ? null : ref.watch(ecosystemLogosProvider).asData?.value[eco];
-    if (url == null || url.isEmpty) return null;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(3),
-      child: BrandLogoImage(
-        url,
-        width: 14,
-        height: 14,
-        fit: BoxFit.contain,
-        errorWidget: Icon(cfg.icon, size: 12, color: kAlnTextSec),
-      ),
-    );
-  }
 
   // ── Seções renderizadas pela árvore (nav_node.dart) ─────────────────────────
 
-  /// Nós de topo já migrados para a árvore: o grupo Operação e a seção Empresa.
+  /// Nós de topo renderizados pela árvore: seções Operação e Empresa.
   Iterable<NavNode> _navMigrados() sync* {
     for (final secao in triforceNavSecoes()) {
       if (secao.titulo == 'EMPRESA') yield* secao.nos;
-      if (secao.titulo == 'OPERAÇÃO') yield* secao.nos.where((n) => n.id == 'operacao');
+      if (secao.titulo == 'OPERAÇÃO') yield* secao.nos;
+      if (secao.titulo == 'PILARES') yield* secao.nos.where((n) => n.isGrupo);
+      if (secao.titulo == 'NEGÓCIO') yield* secao.nos.where((n) => n.isGrupo);
     }
   }
 
@@ -826,6 +781,31 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
       _fecharOutrosGrupos('');
       _navAbertos.addAll(precisa);
     });
+    _salvarNavAbertos();
+  }
+
+  static const _kNavAbertosPref = 'aln_nav_grupos_abertos';
+
+  /// Restaura os grupos que ficaram abertos na última sessão (o da rota atual abre por cima).
+  Future<void> _carregarNavAbertos() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final salvos = p.getStringList(_kNavAbertosPref);
+      if (mounted && salvos != null && salvos.isNotEmpty) {
+        setState(() => _navAbertos.addAll(salvos));
+      }
+    } catch (_) {}
+  }
+
+  void _salvarNavAbertos() {
+    SharedPreferences.getInstance()
+        .then((p) => p.setStringList(_kNavAbertosPref, _navAbertos.toList()))
+        .catchError((_) => false);
+  }
+
+  void _navRecolherTudo() {
+    setState(_navAbertos.clear);
+    _salvarNavAbertos();
   }
 
   void _navAlternar(NavNode no, {bool topo = false}) {
@@ -837,6 +817,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
         _navAbertos.add(no.id);
       }
     });
+    _salvarNavAbertos();
   }
 
   void _navIr(NavNode no) {
@@ -852,27 +833,38 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     final eco = no.ecosystem;
     if (eco != null && InfraWorkspaceConfig.all.any((c) => c.brandEcosystem == eco)) {
       final nome = ref.watch(ecosystemNamesProvider).asData?.value[eco];
-      if (nome != null && nome.isNotEmpty) return nome;
+      if (nome != null && nome.isNotEmpty) {
+        final sufixo = no.sufixo;
+        return sufixo == null ? nome : '$nome $sufixo';
+      }
     }
     return no.label;
   }
 
   Widget? _navLogo(NavNode no) {
     final eco = no.ecosystem;
-    if (eco == null) return null;
+    // Itens "<infra> App/PDV" têm sufixo: só os grupos mostram o logo.
+    if (eco == null || no.sufixo != null) return null;
+    final fallback = no.fallbackAsset != null
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: Image.asset(no.fallbackAsset!, width: 14, height: 14, fit: BoxFit.contain),
+          )
+        : Icon(no.icon, size: 12, color: no.cor ?? kAlnTextSec);
     final url = ref.watch(ecosystemLogosProvider).asData?.value[eco];
-    if (url == null || url.isEmpty) return null;
+    if (url == null || url.isEmpty) return no.fallbackAsset != null || no.cor != null ? fallback : null;
     return ClipRRect(
       borderRadius: BorderRadius.circular(3),
-      child: BrandLogoImage(
-        url,
-        width: 14,
-        height: 14,
-        fit: BoxFit.contain,
-        errorWidget: Icon(no.icon, size: 12, color: kAlnTextSec),
-      ),
+      child: BrandLogoImage(url, width: 14, height: 14, fit: BoxFit.contain, errorWidget: fallback),
     );
   }
+
+  /// Bolinha de não lido: atendimento e logs de erros.
+  bool _navNaoLido(NavNode no) => switch (no.id) {
+        'op-atendimento' => ref.watch(atendimentoUnreadProvider) > 0,
+        'plat-logs' || 'plat-triforce-logs-erros' => ref.watch(errorLogsUnreadProvider) > 0,
+        _ => false,
+      };
 
   Widget _navChevron(bool aberto, {double size = 14, Color? cor}) => Icon(
         aberto ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_right_rounded,
@@ -897,6 +889,81 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
         );
       },
     );
+  }
+
+  /// Grupo de Pilares: cabeçalho do destino ([d], ícone/asset do app) + filhos da árvore.
+  Widget _navGrupoDestino(
+    AlnDestino d,
+    String id,
+    bool recolhida,
+    _SaudePara saude, {
+    bool acordeao = true,
+    String? irSempre,
+    bool irSoSeGrupoInativo = false,
+  }) {
+    return Builder(
+      builder: (context) {
+        final uri = alnCurrentUri(context);
+        final no = [for (final sec in triforceNavSecoes()) ...sec.nos].firstWhere((n) => n.id == id);
+        final cor = no.cor ?? kAlnTextSec;
+        final ativo = no.ativo(uri);
+        final aberto = _navAbertos.contains(id);
+        final visaoGeral = no.filhos.first.ativo(uri);
+        return _RailGroup(
+          recolhida: recolhida,
+          children: [
+            _AlnSideNavItem(
+              destino: d,
+              isSelected: ativo,
+              recolhida: recolhida,
+              badge: recolhida ? null : no.badge,
+              saude: id == 'bem-estar' ? saude('/alinhamento/bem-estar') : null,
+              trailing: recolhida
+                  ? null
+                  : GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _navAlternar(no, topo: acordeao),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                        child: _navChevron(aberto, size: 16, cor: ativo ? cor : kAlnTextSec),
+                      ),
+                    ),
+              onTap: () {
+                _navAlternar(no, topo: acordeao);
+                if (irSempre != null) {
+                  AlnBottomNav.ir(context, irSempre);
+                } else if (irSoSeGrupoInativo ? !ativo : !visaoGeral) {
+                  AlnBottomNav.ir(context, d.rota);
+                }
+              },
+            ),
+            if (aberto || recolhida)
+              Padding(
+                padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
+                child: Container(
+                  decoration: BoxDecoration(
+                    border: Border(left: BorderSide(color: cor.withValues(alpha: 0.35), width: 1.5)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [for (final f in no.filhos) _navSub(f, uri, saude: saude)],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Id do grupo da árvore para um destino de Pilares que tem subitens.
+  String? _navPilarId(int navIndex) {
+    if (navIndex == AlnBottomNav.zona) return 'alinhamento';
+    if (navIndex == AlnBottomNav.acao) return 'acao';
+    if (navIndex == AlnBottomNav.financeiro) return 'financeiro';
+    if (navIndex == AlnBottomNav.revisao) return 'revisao';
+    if (navIndex == AlnBottomNav.bemEstar) return 'bem-estar';
+    return null;
   }
 
   Widget _navTopo(NavNode no, bool recolhida, Uri uri) {
@@ -933,9 +1000,18 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
               : GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => _navAlternar(no, topo: true),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                    child: _navChevron(aberto, size: 16, cor: ativo ? cor : kAlnTextSec),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (no.id == 'op-plataformas' && !aberto && ref.watch(errorLogsUnreadProvider) > 0) ...[
+                        const UnreadDot(),
+                        const SizedBox(width: 4),
+                      ],
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                        child: _navChevron(aberto, size: 16, cor: ativo ? cor : kAlnTextSec),
+                      ),
+                    ],
                   ),
                 ),
           onTap: () => _navAlternar(no, topo: true),
@@ -957,14 +1033,16 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     );
   }
 
-  Widget _navSub(NavNode no, Uri uri) {
+  Widget _navSub(NavNode no, Uri uri, {_SaudePara? saude}) {
     final ativo = no.ativo(uri);
     if (!no.isGrupo) {
       return _AlnSubNavItem(
         label: _navLabel(no),
         icon: no.icon,
         leading: _navLogo(no),
-        trailing: no.id == 'op-atendimento' && ref.watch(atendimentoUnreadProvider) > 0 ? const UnreadDot() : null,
+        asset: no.ecosystem == null ? no.fallbackAsset : null,
+        trailing: _navNaoLido(no) ? const UnreadDot() : null,
+        saude: no.saudeRota == null ? null : saude?.call(no.saudeRota!, rotaAlt: no.saudeAlt),
         isSelected: ativo,
         onTap: () => _navIr(no),
       );
@@ -986,130 +1064,11 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
             padding: const EdgeInsets.only(left: 12.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [for (final f in no.filhos) _navSub(f, uri)],
+              children: [for (final f in no.filhos) _navSub(f, uri, saude: saude)],
             ),
           ),
       ],
     );
-  }
-
-  /// Menu das infras geradas por [InfraWorkspaceConfig.screens]: uma entrada nova na config
-  /// aparece aqui sem mexer neste arquivo.
-  List<Widget> _generatedInfraRail(BuildContext context, String currentPath) {
-    Icon chevron(bool open) => Icon(
-          open ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_right_rounded,
-          size: 14,
-          color: kAlnTextSec,
-        );
-    void toggle(String k) => setState(() => _infraOpen.contains(k) ? _infraOpen.remove(k) : _infraOpen.add(k));
-
-    return [
-      for (final cfg in InfraWorkspaceConfig.generated) ...[
-        _AlnSubNavItem(
-          label: _infraName(cfg),
-          icon: cfg.icon,
-          leading: _infraLogo(cfg),
-          trailing: chevron(_infraOpen.contains(cfg.key)),
-          isSelected: currentPath.contains('/infra-ia/${cfg.key}') && !_infraOpen.contains(cfg.key),
-          onTap: () => toggle(cfg.key),
-        ),
-        if (_infraOpen.contains(cfg.key))
-          Padding(
-            padding: const EdgeInsets.only(left: 12.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final s in cfg.screens)
-                  if (s == InfraScreen.infraestrutura) ...[
-                    _AlnSubNavItem(
-                      label: s.label,
-                      icon: s.icon,
-                      trailing: chevron(_infraOpen.contains('${cfg.key}:infra')),
-                      isSelected: currentPath.startsWith('${cfg.basePath}/infraestrutura') &&
-                          !_infraOpen.contains('${cfg.key}:infra'),
-                      onTap: () => toggle('${cfg.key}:infra'),
-                    ),
-                    if (_infraOpen.contains('${cfg.key}:infra'))
-                      Padding(
-                        padding: const EdgeInsets.only(left: 12.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (seg, label, icon) in kInfraLayers)
-                              _AlnSubNavItem(
-                                label: label,
-                                icon: icon,
-                                isSelected: currentPath == '${cfg.basePath}/infraestrutura/$seg',
-                                onTap: () => context.go('${cfg.basePath}/infraestrutura/$seg'),
-                              ),
-                            if (cfg.hasGrillApp) ...[
-                              _AlnSubNavItem(
-                                label: 'Recursos',
-                                icon: Icons.inventory_2_rounded,
-                                trailing: chevron(_infraOpen.contains('${cfg.key}:recursos')),
-                                isSelected: currentPath.startsWith('${cfg.basePath}/infraestrutura/recursos') &&
-                                    !_infraOpen.contains('${cfg.key}:recursos'),
-                                onTap: () => toggle('${cfg.key}:recursos'),
-                              ),
-                              if (_infraOpen.contains('${cfg.key}:recursos'))
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 12.0),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: [
-                                      for (final (seg, label, icon) in kInfraResources)
-                                        _AlnSubNavItem(
-                                          label: label,
-                                          icon: icon,
-                                          isSelected: currentPath.startsWith('${cfg.basePath}/infraestrutura/recursos/$seg'),
-                                          onTap: () => context.go('${cfg.basePath}/infraestrutura/recursos/$seg'),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ],
-                        ),
-                      ),
-                  ] else if (s == InfraScreen.aplicacoes) ...[
-                    _AlnSubNavItem(
-                      label: s.label,
-                      icon: s.icon,
-                      trailing: chevron(_infraOpen.contains('${cfg.key}:apps')),
-                      isSelected: currentPath.startsWith('${cfg.basePath}/aplicacoes') &&
-                          !_infraOpen.contains('${cfg.key}:apps'),
-                      onTap: () => toggle('${cfg.key}:apps'),
-                    ),
-                    if (_infraOpen.contains('${cfg.key}:apps'))
-                      Padding(
-                        padding: const EdgeInsets.only(left: 12.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (seg, label, icon) in kInfraApplications)
-                              _AlnSubNavItem(
-                                label: infraApplicationLabel(_infraName(cfg), label),
-                                icon: icon,
-                                isSelected: currentPath.startsWith('${cfg.basePath}/aplicacoes/$seg'),
-                                onTap: () => context.go('${cfg.basePath}/aplicacoes/$seg'),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ] else
-                    _AlnSubNavItem(
-                      label: s.label,
-                      icon: s.icon,
-                      isSelected: s.prefix
-                          ? currentPath.startsWith(cfg.screenPath(s))
-                          : currentPath == cfg.screenPath(s),
-                      onTap: () => context.go(cfg.screenPath(s)),
-                    ),
-              ],
-            ),
-          ),
-      ],
-    ];
   }
 
   String _navMode = 'tudo'; // 'tudo' | 'vida' | 'cerebro' | 'negocio'
@@ -1121,40 +1080,20 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
   }
 
   void _fecharOutrosGrupos(String manter) {
-    if (manter != 'alinhamento') _alinhamentoExpanded = false;
-    if (manter != 'acao') _acaoExpanded = false;
-    if (manter != 'financeiro') _financeiroExpanded = false;
-    if (manter != 'revisao') _revisaoExpanded = false;
-    if (manter != 'bemEstar') _bemEstarExpanded = false;
-    if (manter != 'business') _businessExpanded = false;
-    if (manter != 'bizFinanceiro') _bizFinanceiroExpanded = false;
-    if (manter != 'marketing') _marketingExpanded = false;
     _navAbertos.removeWhere((k) => k != manter);
-    if (manter != 'plataformas') _plataformasExpanded = false;
-    if (manter != 'infraIa') _infraIaExpanded = false;
   }
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onGlobalSearchKey);
+    _carregarNavAbertos();
     SharedPreferences.getInstance().then((p) {
       final m = p.getString('aln_nav_mode');
       if (mounted && m != null && const {'tudo', 'vida', 'cerebro', 'negocio'}.contains(m)) {
         setState(() => _navMode = m);
       }
     });
-    _alinhamentoExpanded = widget.index == AlnBottomNav.zona;
-    _acaoExpanded = widget.index == AlnBottomNav.acao;
-    _financeiroExpanded = widget.index == AlnBottomNav.financeiro;
-    _revisaoExpanded = widget.index == AlnBottomNav.revisao;
-    _bemEstarExpanded = widget.index == AlnBottomNav.bemEstar;
-    _bizFinanceiroExpanded = widget.index == AlnBottomNav.bizFinanceiro;
-    _marketingExpanded = widget.index == AlnBottomNav.marketing;
-    _plataformasExpanded = widget.index == AlnBottomNav.plataformas;
-    _infraIaExpanded = widget.index == AlnBottomNav.infraIa;
-    // Cada infra abre só na própria rota (didChangeDependencies): outra infra não abre o ImobGrowth.
-    _imobgrowthExpanded = false;
   }
 
   @override
@@ -1196,33 +1135,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
   @override
   void didUpdateWidget(covariant AlnSideNav oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.index == AlnBottomNav.zona && !_alinhamentoExpanded) {
-      _alinhamentoExpanded = true;
-    }
-    if (widget.index == AlnBottomNav.acao && !_acaoExpanded) {
-      _acaoExpanded = true;
-    }
-    if (widget.index == AlnBottomNav.financeiro && !_financeiroExpanded) {
-      _financeiroExpanded = true;
-    }
-    if (widget.index == AlnBottomNav.revisao && !_revisaoExpanded) {
-      _revisaoExpanded = true;
-    }
-    if (widget.index == AlnBottomNav.bemEstar && !_bemEstarExpanded) {
-      _bemEstarExpanded = true;
-    }
-    if (widget.index == AlnBottomNav.bizFinanceiro && !_bizFinanceiroExpanded) {
-      _bizFinanceiroExpanded = true;
-    }
-    if (widget.index == AlnBottomNav.marketing && !_marketingExpanded) {
-      _marketingExpanded = true;
-    }
-    if (widget.index == AlnBottomNav.plataformas && !_plataformasExpanded) {
-      _plataformasExpanded = true;
-    }
-    if (widget.index == AlnBottomNav.infraIa && !_infraIaExpanded) {
-      _infraIaExpanded = true;
-    }
   }
 
   @override
@@ -1232,164 +1144,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     try {
       final currentUri = alnCurrentUri(context);
       _abrirGruposDaArvore(currentUri);
-      final path = currentUri.path;
-      if (path == '/alinhamento/zona' ||
-          path.startsWith('/alinhamento/governantes') ||
-          path.startsWith('/alinhamento/valores') ||
-          path.startsWith('/alinhamento/bussola') ||
-          path.startsWith('/alinhamento/pilares') ||
-          path.startsWith('/alinhamento/metas-planner') ||
-          path.startsWith('/alinhamento/odisseia') ||
-          path.startsWith('/alinhamento/ids') ||
-          path.startsWith('/alinhamento/visoes') ||
-          path.startsWith('/alinhamento/pessoas')) {
-        if (!_alinhamentoExpanded) {
-          setState(() => _alinhamentoExpanded = true);
-        }
-        if ((path.startsWith('/alinhamento/ids') ||
-                path.startsWith('/alinhamento/visoes') ||
-                path.startsWith('/alinhamento/pessoas')) &&
-            !_alinhamentoBancoDadosExpanded) {
-          setState(() => _alinhamentoBancoDadosExpanded = true);
-        }
-      }
-      if (path.startsWith('/alinhamento/bussola')) {
-        if (!_alinhamentoExpanded) {
-          setState(() => _alinhamentoExpanded = true);
-        }
-        if (!_alinhamentoFerramentasExpanded) {
-          setState(() => _alinhamentoFerramentasExpanded = true);
-        }
-      }
-      if (path == '/alinhamento/acao' ||
-          path.startsWith('/alinhamento/dia') ||
-          path.startsWith('/alinhamento/tarefas') ||
-          path.startsWith('/alinhamento/habitos')) {
-        if (!_acaoExpanded) {
-          setState(() => _acaoExpanded = true);
-        }
-      }
-      if (path == '/alinhamento/planner-financeiro' ||
-          path == '/alinhamento/entradas' ||
-          path == '/alinhamento/saidas' ||
-          path == '/alinhamento/contas' ||
-          path == '/alinhamento/areas-categorias' ||
-          path == '/alinhamento/emprestimos' ||
-          path == '/alinhamento/planejamento' ||
-          path == '/alinhamento/relatorios' ||
-          path == '/alinhamento/patrimonio' ||
-          path == '/alinhamento/investimentos' ||
-          path == '/alinhamento/rendimentos-ativos') {
-        if (!_financeiroExpanded) {
-          setState(() => _financeiroExpanded = true);
-        }
-      }
-      if (path == '/alinhamento/business' ||
-          path == '/alinhamento/business/nichos' ||
-          path == '/alinhamento/business/precificacao' ||
-          path == '/alinhamento/business/relatorios') {
-        final aba = int.tryParse(currentUri.queryParameters['aba'] ?? '9') ?? 9;
-        if (aba == 13 || aba == 2) {
-          if (!_bizFinanceiroExpanded) {
-            setState(() => _bizFinanceiroExpanded = true);
-          }
-        } else if (aba == 16) {
-          if (!_marketingExpanded) {
-            setState(() => _marketingExpanded = true);
-          }
-        } else {
-          if (!_businessExpanded) {
-            setState(() => _businessExpanded = true);
-          }
-        }
-      } else if (currentUri.path == '/alinhamento/business/imagens-marketing' ||
-          currentUri.path == '/alinhamento/business/links') {
-        if (!_marketingExpanded) {
-          setState(() => _marketingExpanded = true);
-        }
-      } else if (currentUri.path.contains('/alinhamento/operacao/vps') ||
-          currentUri.path.contains('/alinhamento/operacao/monitor-vps')) {
-        // Operação (grupo da árvore) abre por _abrirGruposDaArvore.
-      } else if (currentUri.path.startsWith('/alinhamento/operacao/infra-ia')) {
-        final isImob = currentUri.path.contains('/imobgrowth');
-        final isImobInfra = currentUri.path.contains('/imobgrowth/infraestrutura');
-        final isImobApps = currentUri.path.contains('/imobgrowth/app') ||
-            currentUri.path.contains('/imobgrowth/sites') ||
-            currentUri.path.contains('/imobgrowth/logs-erros');
-        // Infras geradas: abrem o grupo da infra (e o das camadas) da rota atual.
-        final toOpen = <String>{
-          for (final c in InfraWorkspaceConfig.generated)
-            if (currentUri.path.startsWith('${c.basePath}/')) ...[
-              c.key,
-              if (currentUri.path.startsWith('${c.basePath}/infraestrutura')) '${c.key}:infra',
-              if (currentUri.path.startsWith('${c.basePath}/infraestrutura/recursos')) '${c.key}:recursos',
-              if (currentUri.path.startsWith('${c.basePath}/aplicacoes')) '${c.key}:apps',
-            ],
-        };
-        if (!_infraIaExpanded ||
-            (isImob && !_imobgrowthExpanded) ||
-            (isImobInfra && !_imobInfraExpanded) ||
-            (isImobApps && !_imobAppsExpanded) ||
-            !_infraOpen.containsAll(toOpen)) {
-          setState(() {
-            _infraIaExpanded = true;
-            if (isImob) _imobgrowthExpanded = true;
-            if (isImobInfra) _imobInfraExpanded = true;
-            if (isImobApps) _imobAppsExpanded = true;
-            _infraOpen.addAll(toOpen);
-          });
-        }
-      } else if (currentUri.path.contains('/alinhamento/operacao/plataformas') ||
-          currentUri.path.contains('/alinhamento/operacao/fitflow') ||
-          currentUri.path.contains('/alinhamento/operacao/sentinela') ||
-          currentUri.path.contains('/alinhamento/operacao/agenda') ||
-          currentUri.path.startsWith('/alinhamento/business/iptv')) {
-        if (!_plataformasExpanded) {
-          setState(() => _plataformasExpanded = true);
-        }
-        if (currentUri.path.contains('/fitflow') && !_fitflowExpanded) {
-          setState(() => _fitflowExpanded = true);
-        }
-        if (currentUri.path.contains('/sentinela') && !_sentinelaExpanded) {
-          setState(() => _sentinelaExpanded = true);
-        }
-        if (currentUri.path.contains('/agenda') && !_agendaExpanded) {
-          setState(() => _agendaExpanded = true);
-        }
-        if (currentUri.path.contains('/autoflow') && !_autoflowExpanded) {
-          setState(() => _autoflowExpanded = true);
-        }
-        if ((currentUri.path.contains('/conectaplay') ||
-                currentUri.path.startsWith('/alinhamento/business/iptv')) &&
-            !_conectaplayExpanded) {
-          setState(() => _conectaplayExpanded = true);
-        }
-        if (currentUri.path.contains('/triforce') && !_triforceExpanded) {
-          setState(() => _triforceExpanded = true);
-        }
-        if (currentUri.path.contains('/corretorlink') && !_corretorExpanded) {
-          setState(() => _corretorExpanded = true);
-        }
-        if (currentUri.path.contains('/bioflow') && !_bioflowExpanded) {
-          setState(() => _bioflowExpanded = true);
-        }
-      }
     } catch (_) {}
   }
-
-  static const _marketingSubItems = [
-    (label: 'Conteúdos', icon: Icons.post_add_rounded, asset: null as String?, aba: 16),
-  ];
-
-  static const _businessSubItems = [
-    (label: 'Dashboard', icon: Icons.dashboard_rounded, asset: 'assets/icons/dashboard.png', aba: 9),
-    (label: 'Mercados', icon: Icons.public, asset: 'assets/icons/mercados.png', aba: 8),
-    (label: 'Nichos', icon: Icons.workspaces_rounded, asset: null as String?, aba: 17),
-    (label: 'Infraestruturas', icon: Icons.hub_rounded, asset: 'assets/icons/infraestrutura.png', aba: 0),
-    (label: 'Sistemas Integrados', icon: Icons.account_tree_rounded, asset: null as String?, aba: 6),
-    (label: 'Agentes de IA', icon: Icons.psychology_rounded, asset: null as String?, aba: 3),
-    (label: 'Mapas Estratégicos', icon: Icons.map_rounded, asset: null as String?, aba: 4),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -1409,37 +1165,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
 
     final appConfig = _maybeAppConfig(ref);
     final brandColor = appConfig?.primaryColor ?? kAlnPrimary;
-    final ecosystemLogos = ref.watch(ecosystemLogosProvider).asData?.value ?? const {};
-    Widget platformIcon(
-      String ecosystem,
-      IconData fallbackIcon, {
-      String? fallbackAsset,
-      Color fallbackColor = Colors.white70,
-    }) {
-      final fallback = fallbackAsset != null
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: Image.asset(
-                fallbackAsset,
-                width: 15,
-                height: 15,
-                fit: BoxFit.contain,
-              ),
-            )
-          : Icon(fallbackIcon, size: 14, color: fallbackColor);
-      final url = ecosystemLogos[ecosystem];
-      if (url == null || url.isEmpty) return fallback;
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(4),
-        child: BrandLogoImage(
-          url,
-          width: 15,
-          height: 15,
-          fit: BoxFit.contain,
-          errorWidget: fallback,
-        ),
-      );
-    }
     final customLogoUrl =
         ref.watch(appEcosystemLogoUrlProvider) ?? ref.watch(appLogoUrlProvider);
     final brandTitle =
@@ -1568,7 +1293,9 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
             // Atalho de Pesquisa de Telas na barra lateral
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              child: MouseRegion(
+              child: Row(
+                children: [
+                  Expanded(child: MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(
                   onTap: () => showTriforceSearchDialog(context),
@@ -1609,6 +1336,16 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                           ),
                   ),
                 ),
+              )),
+                  if (!recolhida && _navAbertos.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Recolher todos os grupos',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                      icon: const Icon(Icons.unfold_less_rounded, size: 16, color: kAlnTextSec),
+                      onPressed: _navRecolherTudo,
+                    ),
+                ],
               ),
             ),
             const SizedBox(height: 4),
@@ -1696,658 +1433,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                           TriforceCerebroNav(recolhida: recolhida, selecionado: sel == destinos.indexOf(d))
                         else
                           const SizedBox.shrink()
-                      else if (d.navIndex == AlnBottomNav.zona)
-                      Builder(
-                        builder: (context) {
-                          final currentPath = alnCurrentUri(context).path;
-                          final isZonaActive = currentPath == '/alinhamento/zona';
-                          final isValoresActive = currentPath.startsWith('/alinhamento/governantes') ||
-                              currentPath.startsWith('/alinhamento/valores');
-                          final isBussolaActive = currentPath.startsWith('/alinhamento/bussola');
-                          final isPilaresActive = currentPath.startsWith('/alinhamento/pilares');
-                          final isMetasPlannerActive = currentPath.startsWith('/alinhamento/metas-planner');
-                          final isOdisseiaActive = currentPath.startsWith('/alinhamento/odisseia');
-                          final isIdPessoalActive = currentPath.startsWith('/alinhamento/ids');
-                          final isVisionBoardActive = currentPath.startsWith('/alinhamento/visoes');
-                          final isTrueFansActive = currentPath.startsWith('/alinhamento/pessoas');
-                          final isCapsulasActive = currentPath.startsWith('/alinhamento/capsulas');
-                          final isBancoDadosActive = isIdPessoalActive || isVisionBoardActive || isTrueFansActive || isCapsulasActive;
-                          final isFerramentasActive = isBussolaActive;
-                          final isAlinhamentoActive = isZonaActive ||
-                              isValoresActive ||
-                              isFerramentasActive ||
-                              isPilaresActive ||
-                              isMetasPlannerActive ||
-                              isOdisseiaActive ||
-                              isBancoDadosActive;
-
-                          return _RailGroup(
-                            recolhida: recolhida,
-                            children: [
-                              _AlnSideNavItem(
-                                destino: d,
-                                isSelected: isAlinhamentoActive,
-                                recolhida: recolhida,
-                                trailing: recolhida
-                                    ? null
-                                    : GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () {
-                                          setState(() {
-                                            if (!_alinhamentoExpanded) _fecharOutrosGrupos('alinhamento');
-                                            _alinhamentoExpanded = !_alinhamentoExpanded;
-                                          });
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                          child: Icon(
-                                            _alinhamentoExpanded
-                                                ? Icons.keyboard_arrow_down_rounded
-                                                : Icons.keyboard_arrow_right_rounded,
-                                            size: 16,
-                                            color: isAlinhamentoActive
-                                                ? const Color(0xFFA78BFA)
-                                                : kAlnTextSec,
-                                          ),
-                                        ),
-                                      ),
-                                onTap: () {
-                                  setState(() {
-                                    if (!_alinhamentoExpanded) _fecharOutrosGrupos('alinhamento');
-                                    _alinhamentoExpanded = !_alinhamentoExpanded;
-                                  });
-                                  if (!isZonaActive) {
-                                    AlnBottomNav.ir(context, d.rota);
-                                  }
-                                },
-                              ),
-                              if (_alinhamentoExpanded || recolhida) ...[
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      border: Border(
-                                        left: BorderSide(
-                                          color: brandColor.withValues(alpha: 0.25),
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [
-                                        _AlnSubNavItem(
-                                          label: 'Visão Geral',
-                                          icon: Icons.explore_rounded,
-                                          isSelected: isZonaActive,
-                                          onTap: () => context.go('/alinhamento/zona'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Valores & ID',
-                                          icon: Icons.person_rounded,
-                                          isSelected: isValoresActive,
-                                          saude: saudePara('/alinhamento/ids'),
-                                          onTap: () => context.go('/alinhamento/governantes'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Pilares',
-                                          icon: Icons.account_balance_rounded,
-                                          isSelected: isPilaresActive,
-                                          saude: saudePara('/alinhamento/pilares'),
-                                          onTap: () => context.go('/alinhamento/pilares'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Planner de Metas',
-                                          icon: Icons.track_changes_rounded,
-                                          isSelected: isMetasPlannerActive,
-                                          saude: saudePara('/alinhamento/metas', rotaAlt: '/alinhamento/metas-planner'),
-                                          onTap: () => context.go('/alinhamento/metas-planner'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Odisseia',
-                                          icon: Icons.auto_stories_rounded,
-                                          isSelected: isOdisseiaActive,
-                                          onTap: () => context.go('/alinhamento/odisseia'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Ferramentas',
-                                          icon: _alinhamentoFerramentasExpanded
-                                              ? Icons.keyboard_arrow_down_rounded
-                                              : Icons.keyboard_arrow_right_rounded,
-                                          isSelected: isFerramentasActive,
-                                          onTap: () {
-                                            setState(() {
-                                              _alinhamentoFerramentasExpanded = !_alinhamentoFerramentasExpanded;
-                                            });
-                                          },
-                                        ),
-                                        if (_alinhamentoFerramentasExpanded) ...[
-                                          Padding(
-                                            padding: const EdgeInsets.only(left: 12.0),
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                                              children: [
-                                                _AlnSubNavItem(
-                                                  label: 'Bússola de Decisão',
-                                                  icon: Icons.compass_calibration_rounded,
-                                                  isSelected: isBussolaActive,
-                                                  onTap: () => context.go('/alinhamento/bussola'),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                        _AlnSubNavItem(
-                                          label: 'Banco de Dados',
-                                          icon: _alinhamentoBancoDadosExpanded
-                                              ? Icons.keyboard_arrow_down_rounded
-                                              : Icons.keyboard_arrow_right_rounded,
-                                          isSelected: isBancoDadosActive,
-                                          onTap: () {
-                                            setState(() {
-                                              _alinhamentoBancoDadosExpanded = !_alinhamentoBancoDadosExpanded;
-                                            });
-                                          },
-                                        ),
-                                        if (_alinhamentoBancoDadosExpanded) ...[
-                                          Padding(
-                                            padding: const EdgeInsets.only(left: 12.0),
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                                              children: [
-                                                _AlnSubNavItem(
-                                                  label: 'ID Pessoal',
-                                                  icon: Icons.fingerprint_rounded,
-                                                  isSelected: isIdPessoalActive,
-                                                  saude: saudePara('/alinhamento/ids'),
-                                                  onTap: () => context.go('/alinhamento/ids'),
-                                                ),
-                                                _AlnSubNavItem(
-                                                  label: 'Vision Board',
-                                                  icon: Icons.auto_awesome_rounded,
-                                                  isSelected: isVisionBoardActive,
-                                                  saude: saudePara('/alinhamento/visoes'),
-                                                  onTap: () => context.go('/alinhamento/visoes'),
-                                                ),
-                                                _AlnSubNavItem(
-                                                  label: 'True Fans',
-                                                  icon: Icons.people_alt_rounded,
-                                                  isSelected: isTrueFansActive,
-                                                  onTap: () => context.go('/alinhamento/pessoas'),
-                                                ),
-                                                _AlnSubNavItem(
-                                                  label: 'Cápsula do tempo',
-                                                  icon: Icons.hourglass_bottom_rounded,
-                                                  isSelected: currentPath.startsWith('/alinhamento/capsulas'),
-                                                  onTap: () => context.go('/alinhamento/capsulas'),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      )
-                    else if (d.navIndex == AlnBottomNav.acao)
-                      Builder(
-                        builder: (context) {
-                          final currentPath = alnCurrentUri(context).path;
-                          final isZonaAcaoActive = currentPath == '/alinhamento/acao';
-                          final isTarefasActive = currentPath.startsWith('/alinhamento/tarefas');
-                          final isHabitosActive = currentPath.startsWith('/alinhamento/habitos');
-                          final isAcaoActive = isZonaAcaoActive ||
-                              isTarefasActive ||
-                              isHabitosActive;
-
-                          return _RailGroup(
-                            recolhida: recolhida,
-                            children: [
-                              _AlnSideNavItem(
-                                destino: d,
-                                isSelected: isAcaoActive,
-                                recolhida: recolhida,
-                                trailing: recolhida
-                                    ? null
-                                    : GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () {
-                                          setState(() {
-                                            if (!_acaoExpanded) _fecharOutrosGrupos('acao');
-                                            _acaoExpanded = !_acaoExpanded;
-                                          });
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                          child: Icon(
-                                            _acaoExpanded
-                                                ? Icons.keyboard_arrow_down_rounded
-                                                : Icons.keyboard_arrow_right_rounded,
-                                            size: 16,
-                                            color: isAcaoActive
-                                                ? Colors.orangeAccent
-                                                : kAlnTextSec,
-                                          ),
-                                        ),
-                                      ),
-                                onTap: () {
-                                  setState(() {
-                                    if (!_acaoExpanded) _fecharOutrosGrupos('acao');
-                                    _acaoExpanded = !_acaoExpanded;
-                                  });
-                                  if (!isZonaAcaoActive) {
-                                    AlnBottomNav.ir(context, d.rota);
-                                  }
-                                },
-                              ),
-                              if (_acaoExpanded || recolhida) ...[
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      border: Border(
-                                        left: BorderSide(
-                                          color: Colors.orangeAccent.withValues(alpha: 0.35),
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [
-                                        _AlnSubNavItem(
-                                          label: 'Visão Geral',
-                                          icon: Icons.sports_martial_arts_rounded,
-                                          isSelected: isZonaAcaoActive,
-                                          onTap: () => context.go('/alinhamento/acao'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Tarefas',
-                                          icon: Icons.check_circle_outline_rounded,
-                                          isSelected: isTarefasActive,
-                                          saude: saudePara('/alinhamento/calendario'),
-                                          onTap: () => context.go('/alinhamento/tarefas'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Hábitos',
-                                          icon: Icons.repeat_rounded,
-                                          isSelected: isHabitosActive,
-                                          saude: saudePara('/alinhamento/habitos'),
-                                          onTap: () => context.go('/alinhamento/habitos'),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      )
-                    else if (d.navIndex == AlnBottomNav.financeiro)
-                      Builder(
-                        builder: (context) {
-                          final currentPath = alnCurrentUri(context).path;
-                          final isPlannerActive = currentPath == '/alinhamento/planner-financeiro';
-                          final isEntradasActive = currentPath == '/alinhamento/entradas';
-                          final isSaidasActive = currentPath == '/alinhamento/saidas';
-                          final isContasActive = currentPath == '/alinhamento/contas';
-                          final isAreasCategoriasActive = currentPath == '/alinhamento/areas-categorias';
-                          final isEmprestimosActive = currentPath == '/alinhamento/emprestimos';
-                          final isPlanejamentoFinActive = currentPath == '/alinhamento/planejamento';
-                          final isRelatoriosActive = currentPath == '/alinhamento/relatorios';
-                          final isPatrimonioActive = currentPath == '/alinhamento/patrimonio';
-                          final isInvestimentosActive = currentPath == '/alinhamento/investimentos';
-                          final isRendimentosActive = currentPath == '/alinhamento/rendimentos-ativos';
-                          final isFinanceiroActive = isPlannerActive ||
-                              isEntradasActive ||
-                              isSaidasActive ||
-                              isContasActive ||
-                              isAreasCategoriasActive ||
-                              isEmprestimosActive ||
-                              isPlanejamentoFinActive ||
-                              isRelatoriosActive ||
-                              isPatrimonioActive ||
-                              isInvestimentosActive ||
-                              isRendimentosActive;
-
-                          return _RailGroup(
-                            recolhida: recolhida,
-                            children: [
-                              _AlnSideNavItem(
-                                destino: d,
-                                isSelected: isFinanceiroActive,
-                                recolhida: recolhida,
-                                trailing: recolhida
-                                    ? null
-                                    : GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () {
-                                          setState(() {
-                                            if (!_financeiroExpanded) _fecharOutrosGrupos('financeiro');
-                                            _financeiroExpanded = !_financeiroExpanded;
-                                          });
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                          child: Icon(
-                                            _financeiroExpanded
-                                                ? Icons.keyboard_arrow_down_rounded
-                                                : Icons.keyboard_arrow_right_rounded,
-                                            size: 16,
-                                            color: isFinanceiroActive
-                                                ? const Color(0xFF10B981)
-                                                : kAlnTextSec,
-                                          ),
-                                        ),
-                                      ),
-                                onTap: () {
-                                  setState(() {
-                                    if (!_financeiroExpanded) _fecharOutrosGrupos('financeiro');
-                                    _financeiroExpanded = !_financeiroExpanded;
-                                  });
-                                  if (!isPlannerActive) {
-                                    AlnBottomNav.ir(context, d.rota);
-                                  }
-                                },
-                              ),
-                              if (_financeiroExpanded || recolhida) ...[
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      border: Border(
-                                        left: BorderSide(
-                                          color: const Color(0xFF10B981).withValues(alpha: 0.35),
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [
-                                        _AlnSubNavItem(
-                                          label: 'Planner Financeiro',
-                                          icon: Icons.account_balance_wallet_rounded,
-                                          isSelected: isPlannerActive,
-                                          saude: saudePara('/alinhamento/planner-financeiro'),
-                                          onTap: () => context.go('/alinhamento/planner-financeiro'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Entradas',
-                                          icon: Icons.south_west_rounded,
-                                          isSelected: isEntradasActive,
-                                          onTap: () => context.go('/alinhamento/entradas'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Contas e Saídas',
-                                          icon: Icons.north_east_rounded,
-                                          isSelected: isSaidasActive,
-                                          onTap: () => context.go('/alinhamento/saidas'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Contas',
-                                          icon: Icons.credit_card_rounded,
-                                          isSelected: isContasActive,
-                                          onTap: () => context.go('/alinhamento/contas'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Áreas e Categorias',
-                                          icon: Icons.folder_special_rounded,
-                                          isSelected: isAreasCategoriasActive,
-                                          onTap: () => context.go('/alinhamento/areas-categorias'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Empréstimos',
-                                          icon: Icons.handshake_rounded,
-                                          isSelected: isEmprestimosActive,
-                                          onTap: () => context.go('/alinhamento/emprestimos'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Planejamento',
-                                          icon: Icons.flag_rounded,
-                                          isSelected: isPlanejamentoFinActive,
-                                          onTap: () => context.go('/alinhamento/planejamento'),
-                                        ),
-                                         _AlnSubNavItem(
-                                          label: 'Patrimônio',
-                                          icon: Icons.account_balance_rounded,
-                                          isSelected: isPatrimonioActive,
-                                          onTap: () => context.go('/alinhamento/patrimonio'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Investimentos',
-                                          icon: Icons.trending_up_rounded,
-                                          isSelected: isInvestimentosActive,
-                                          onTap: () => context.go('/alinhamento/investimentos'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Rendimentos Ativos',
-                                          icon: Icons.rocket_launch_rounded,
-                                          isSelected: isRendimentosActive,
-                                          onTap: () => context.go('/alinhamento/rendimentos-ativos'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Relatórios',
-                                          icon: Icons.assessment_rounded,
-                                          isSelected: isRelatoriosActive,
-                                          onTap: () => context.go('/alinhamento/relatorios'),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      )
-                    else if (d.navIndex == AlnBottomNav.revisao)
-                      Builder(
-                        builder: (context) {
-                          final currentPath = alnCurrentUri(context).path;
-                          final anoAtual = DateTime.now().year;
-                          final isVisaoGeral = currentPath == '/alinhamento/revisao';
-                          final isDia = currentPath.startsWith('/alinhamento/dias');
-                          final isSemana = currentPath.startsWith('/alinhamento/semanas');
-                          final isMes = currentPath.startsWith('/alinhamento/meses');
-                          final isTrimestre = currentPath.startsWith('/alinhamento/trimestre');
-                          final isAno = currentPath.startsWith('/alinhamento/anos');
-                          final isRevisaoActive = isVisaoGeral || isDia || isSemana || isMes || isTrimestre || isAno;
-
-                          return _RailGroup(
-                            recolhida: recolhida,
-                            children: [
-                              _AlnSideNavItem(
-                                destino: d,
-                                isSelected: isRevisaoActive,
-                                recolhida: recolhida,
-                                trailing: recolhida
-                                    ? null
-                                    : GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () {
-                                          setState(() {
-                                            if (!_revisaoExpanded) _fecharOutrosGrupos('revisao');
-                                            _revisaoExpanded = !_revisaoExpanded;
-                                          });
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                          child: Icon(
-                                            _revisaoExpanded
-                                                ? Icons.keyboard_arrow_down_rounded
-                                                : Icons.keyboard_arrow_right_rounded,
-                                            size: 16,
-                                            color: isRevisaoActive ? const Color(0xFFA78BFA) : kAlnTextSec,
-                                          ),
-                                        ),
-                                      ),
-                                onTap: () {
-                                  setState(() {
-                                    if (!_revisaoExpanded) _fecharOutrosGrupos('revisao');
-                                    _revisaoExpanded = !_revisaoExpanded;
-                                  });
-                                  if (!isVisaoGeral) {
-                                    AlnBottomNav.ir(context, d.rota);
-                                  }
-                                },
-                              ),
-                              if (_revisaoExpanded || recolhida) ...[
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      border: Border(
-                                        left: BorderSide(
-                                          color: kAlnGold.withValues(alpha: 0.35),
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [
-                                        _AlnSubNavItem(
-                                          label: 'Visão Geral',
-                                          icon: Icons.hourglass_bottom_rounded,
-                                          isSelected: isVisaoGeral,
-                                          onTap: () => context.go('/alinhamento/revisao'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Dia',
-                                          icon: Icons.today_rounded,
-                                          isSelected: isDia,
-                                          onTap: () => context.go('/alinhamento/dias'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Semana',
-                                          icon: Icons.date_range_rounded,
-                                          isSelected: isSemana,
-                                          onTap: () => context.go('/alinhamento/semanas'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Mês',
-                                          icon: Icons.calendar_month_rounded,
-                                          isSelected: isMes,
-                                          onTap: () => context.go('/alinhamento/meses'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Trimestre',
-                                          icon: Icons.track_changes_rounded,
-                                          isSelected: isTrimestre,
-                                          onTap: () => context.go('/alinhamento/trimestre/revisao'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Ano',
-                                          icon: Icons.explore_rounded,
-                                          isSelected: isAno,
-                                          onTap: () => context.go('/alinhamento/anos/$anoAtual'),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      )
-                    else if (d.navIndex == AlnBottomNav.bemEstar)
-                      Builder(
-                        builder: (context) {
-                          final currentPath = alnCurrentUri(context).path;
-                          final isVisaoGeralBe = currentPath == '/alinhamento/bem-estar';
-                          final isGratidaoActive = currentPath.startsWith('/alinhamento/gratidao');
-                          final isSonoActive = currentPath.startsWith('/alinhamento/sono');
-                          final isBemEstarActive = isVisaoGeralBe || isSonoActive || isGratidaoActive;
-
-                          return _RailGroup(
-                            recolhida: recolhida,
-                            children: [
-                              _AlnSideNavItem(
-                                destino: d,
-                                isSelected: isBemEstarActive,
-                                recolhida: recolhida,
-                                saude: saudePara('/alinhamento/bem-estar'),
-                                trailing: recolhida
-                                    ? null
-                                    : GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () {
-                                          setState(() {
-                                            if (!_bemEstarExpanded) _fecharOutrosGrupos('bemEstar');
-                                            _bemEstarExpanded = !_bemEstarExpanded;
-                                          });
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                          child: Icon(
-                                            _bemEstarExpanded
-                                                ? Icons.keyboard_arrow_down_rounded
-                                                : Icons.keyboard_arrow_right_rounded,
-                                            size: 16,
-                                            color: isBemEstarActive ? Colors.tealAccent : kAlnTextSec,
-                                          ),
-                                        ),
-                                      ),
-                                onTap: () {
-                                  setState(() {
-                                    if (!_bemEstarExpanded) _fecharOutrosGrupos('bemEstar');
-                                    _bemEstarExpanded = !_bemEstarExpanded;
-                                  });
-                                  if (!isVisaoGeralBe) {
-                                    AlnBottomNav.ir(context, d.rota);
-                                  }
-                                },
-                              ),
-                              if (_bemEstarExpanded || recolhida) ...[
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      border: Border(
-                                        left: BorderSide(
-                                          color: Colors.tealAccent.withValues(alpha: 0.35),
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [
-                                        _AlnSubNavItem(
-                                          label: 'Visão Geral',
-                                          icon: Icons.self_improvement_rounded,
-                                          isSelected: isVisaoGeralBe,
-                                          onTap: () => context.go('/alinhamento/bem-estar'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Sono',
-                                          icon: Icons.bedtime_rounded,
-                                          isSelected: isSonoActive,
-                                          onTap: () => context.go('/alinhamento/sono'),
-                                        ),
-                                        _AlnSubNavItem(
-                                          label: 'Diário de Gratidão',
-                                          icon: Icons.volunteer_activism_rounded,
-                                          isSelected: isGratidaoActive,
-                                          onTap: () => context.go('/alinhamento/gratidao'),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      )
+                      else if (_navPilarId(d.navIndex) case final pid?)
+                        _navGrupoDestino(d, pid, recolhida, saudePara)
                     else
                       _AlnSideNavItem(
                         destino: d,
@@ -2368,956 +1455,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                   if (_navMode == 'tudo' || _navMode == 'negocio') ...[
                   const SizedBox(height: 6),
                   _buildSectionHeader('OPERAÇÃO', recolhida),
-                  _navSecao('OPERAÇÃO', recolhida, ids: const {'operacao'}),
-                  // ── Item PLATAFORMAS ──
-                  Builder(
-                    builder: (context) {
-                      final currentPath = alnCurrentUri(context).path;
-                      final isPlataformasActive = currentPath.contains('/alinhamento/operacao/plataformas') ||
-                          currentPath.contains('/alinhamento/operacao/fitflow') ||
-                          currentPath.contains('/alinhamento/operacao/sentinela') ||
-                          currentPath.contains('/alinhamento/operacao/agenda') ||
-                          currentPath.startsWith('/alinhamento/business/iptv');
-
-                      return _RailGroup(
-                        recolhida: recolhida,
-                        children: [
-                          _AlnSideNavItem(
-                            destino: const (
-                              icon: Icons.layers_outlined,
-                              selectedIcon: Icons.layers_rounded,
-                              label: 'Plataformas',
-                              rota: '/alinhamento/operacao/plataformas/fitflow/usuarios',
-                              navIndex: AlnBottomNav.plataformas,
-                              asset: null,
-                            ),
-                            isSelected: isPlataformasActive,
-                            recolhida: recolhida,
-                            badge: recolhida ? null : 'SAAS',
-                            trailing: recolhida
-                                ? null
-                                : Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (!_plataformasExpanded && ref.watch(errorLogsUnreadProvider) > 0) ...[
-                                        const UnreadDot(),
-                                        const SizedBox(width: 2),
-                                      ],
-                                      GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () {
-                                          setState(() {
-                                            if (!_plataformasExpanded) _fecharOutrosGrupos('plataformas');
-                                            _plataformasExpanded = !_plataformasExpanded;
-                                          });
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                          child: Icon(
-                                            _plataformasExpanded
-                                                ? Icons.keyboard_arrow_down_rounded
-                                                : Icons.keyboard_arrow_right_rounded,
-                                            size: 16,
-                                            color: isPlataformasActive
-                                                ? const Color(0xFF00E5FF)
-                                                : kAlnTextSec,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                            onTap: () {
-                              setState(() {
-                                if (!_plataformasExpanded) _fecharOutrosGrupos('plataformas');
-                                _plataformasExpanded = !_plataformasExpanded;
-                              });
-                            },
-                          ),
-                          if (_plataformasExpanded || recolhida) ...[
-                            Padding(
-                              padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    left: BorderSide(
-                                      color: const Color(0xFF00E5FF).withValues(alpha: 0.35),
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    _AlnSubNavItem(
-                                      label: 'FitFlow',
-                                      icon: Icons.fitness_center_rounded,
-                                      leading: platformIcon(
-                                        'fit_flow',
-                                        Icons.fitness_center_rounded,
-                                        fallbackColor: const Color(0xFF10B981),
-                                      ),
-                                      trailing: Icon(
-                                        _fitflowExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 14,
-                                        color: kAlnTextSec,
-                                      ),
-                                      isSelected: currentPath.contains('/fitflow'),
-                                      onTap: () {
-                                        setState(() {
-                                          _fitflowExpanded = !_fitflowExpanded;
-                                        });
-                                      },
-                                    ),
-                                    if (_fitflowExpanded) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 12.0),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            _AlnSubNavItem(
-                                              label: 'Usuários',
-                                              icon: Icons.people_outline_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/fitflow/usuarios' ||
-                                                  currentPath == '/alinhamento/operacao/fitflow/usuarios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/fitflow/usuarios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Planos',
-                                              icon: Icons.workspace_premium_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/fitflow/planos' ||
-                                                  currentPath == '/alinhamento/operacao/plataformas/fitflow/financas',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/fitflow/planos'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Marca',
-                                              icon: Icons.brush_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/fitflow/whitelabel',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/fitflow/whitelabel'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Versões & Distribuição',
-                                              icon: Icons.system_update_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/fitflow/versoes',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/fitflow/versoes'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Relatórios',
-                                              icon: Icons.assessment_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/fitflow/relatorios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/fitflow/relatorios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Financeiro',
-                                              icon: Icons.account_balance_wallet_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/fitflow/custos',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/fitflow/custos'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 4),
-                                    _AlnSubNavItem(
-                                      label: 'Sentinela GPS',
-                                      icon: Icons.gps_fixed_rounded,
-                                      leading: platformIcon(
-                                        'guardian_tracker',
-                                        Icons.gps_fixed_rounded,
-                                        fallbackColor: const Color(0xFF00E5FF),
-                                      ),
-                                      trailing: Icon(
-                                        _sentinelaExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 14,
-                                        color: kAlnTextSec,
-                                      ),
-                                      isSelected: currentPath.contains('/sentinela'),
-                                      onTap: () {
-                                        setState(() {
-                                          _sentinelaExpanded = !_sentinelaExpanded;
-                                        });
-                                      },
-                                    ),
-                                    if (_sentinelaExpanded) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 12.0),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            _AlnSubNavItem(
-                                              label: 'Usuários',
-                                              icon: Icons.people_outline_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/sentinela/usuarios' ||
-                                                  currentPath == '/alinhamento/operacao/sentinela/usuarios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/usuarios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Rastreadores',
-                                              icon: Icons.sensors_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/sentinela/rastreadores',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/rastreadores'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Veículos',
-                                              icon: Icons.directions_car_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/sentinela/veiculos',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/veiculos'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Mapa em Tempo Real',
-                                              icon: Icons.map_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/sentinela/mapa',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/mapa'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Histórico',
-                                              icon: Icons.history_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/sentinela/historico',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/historico'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Comandos',
-                                              icon: Icons.terminal_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/sentinela/comandos',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/comandos'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Planos',
-                                              icon: Icons.workspace_premium_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/sentinela/planos' ||
-                                                  currentPath == '/alinhamento/operacao/plataformas/sentinela/financas',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/planos'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Marca',
-                                              icon: Icons.brush_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/sentinela/marca',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/marca'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Versões & Distribuição',
-                                              icon: Icons.system_update_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/sentinela/versoes',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/versoes'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Relatórios',
-                                              icon: Icons.assessment_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/sentinela/relatorios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/relatorios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Financeiro',
-                                              icon: Icons.account_balance_wallet_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/sentinela/custos',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/custos'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 4),
-                                    _AlnSubNavItem(
-                                      label: 'Agenda OS',
-                                      icon: Icons.content_cut_rounded,
-                                      leading: platformIcon(
-                                        'barber_flow',
-                                        Icons.content_cut_rounded,
-                                        fallbackColor: const Color(0xFF8B5CF6),
-                                      ),
-                                      trailing: Icon(
-                                        _agendaExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 14,
-                                        color: kAlnTextSec,
-                                      ),
-                                      isSelected: currentPath.contains('/agenda'),
-                                      onTap: () {
-                                        setState(() {
-                                          _agendaExpanded = !_agendaExpanded;
-                                        });
-                                      },
-                                    ),
-                                    if (_agendaExpanded) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 12.0),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            _AlnSubNavItem(
-                                              label: 'Usuários',
-                                              icon: Icons.people_outline_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/agenda/usuarios' ||
-                                                  currentPath == '/alinhamento/operacao/agenda/usuarios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/agenda/usuarios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Biblioteca de Imagens',
-                                              icon: Icons.image_search_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/agenda/biblioteca-imagens' ||
-                                                  currentPath == '/alinhamento/operacao/agenda/biblioteca-imagens',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/agenda/biblioteca-imagens'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Preço, Margem e Finanças',
-                                              icon: Icons.attach_money_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/agenda/financas',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/agenda/financas'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Simulador de Contrato',
-                                              icon: Icons.calculate_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/agenda/simulador-contrato',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/agenda/simulador-contrato'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Tarefas',
-                                              icon: Icons.task_alt_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/agenda/tarefas' ||
-                                                  currentPath == '/alinhamento/operacao/agenda/tarefas',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/agenda/tarefas'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Ambiente de Teste',
-                                              icon: Icons.science_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/agenda/ambiente-teste',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/agenda/ambiente-teste'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Branding White Label',
-                                              icon: Icons.palette_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/agenda/whitelabel',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/agenda/whitelabel'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Personalizar Marca',
-                                              icon: Icons.brush_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/agenda/personalizar-marca',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/agenda/personalizar-marca'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 4),
-                                    _AlnSubNavItem(
-                                      label: 'AutoFlow',
-                                      icon: Icons.directions_car_rounded,
-                                      leading: platformIcon(
-                                        'auto_flow',
-                                        Icons.directions_car_rounded,
-                                        fallbackColor: const Color(0xFF14B8A6),
-                                      ),
-                                      trailing: Icon(
-                                        _autoflowExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 14,
-                                        color: kAlnTextSec,
-                                      ),
-                                      isSelected: currentPath.contains('/autoflow'),
-                                      onTap: () {
-                                        setState(() {
-                                          _autoflowExpanded = !_autoflowExpanded;
-                                        });
-                                      },
-                                    ),
-                                    if (_autoflowExpanded) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 12.0),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            _AlnSubNavItem(
-                                              label: 'Usuários',
-                                              icon: Icons.people_outline_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/autoflow/usuarios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/autoflow/usuarios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Planos',
-                                              icon: Icons.workspace_premium_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/autoflow/planos',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/autoflow/planos'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Marca',
-                                              icon: Icons.palette_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/autoflow/marca',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/autoflow/marca'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Versões & Distribuição',
-                                              icon: Icons.system_update_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/autoflow/versoes',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/autoflow/versoes'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Relatórios',
-                                              icon: Icons.analytics_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/autoflow/relatorios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/autoflow/relatorios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Financeiro',
-                                              icon: Icons.account_balance_wallet_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/autoflow/financeiro',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/autoflow/financeiro'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 4),
-                                    _AlnSubNavItem(
-                                      label: 'ConectaPlay',
-                                      icon: Icons.play_circle_filled_rounded,
-                                      leading: platformIcon(
-                                        'conecta_play',
-                                        Icons.play_circle_filled_rounded,
-                                        fallbackColor: const Color(0xFFEC4899),
-                                      ),
-                                      trailing: Icon(
-                                        _conectaplayExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 14,
-                                        color: kAlnTextSec,
-                                      ),
-                                      isSelected: currentPath.contains('/conectaplay') ||
-                                          currentPath.startsWith('/alinhamento/business/iptv'),
-                                      onTap: () {
-                                        setState(() {
-                                          _conectaplayExpanded = !_conectaplayExpanded;
-                                        });
-                                      },
-                                    ),
-                                    if (_conectaplayExpanded) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 12.0),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            _AlnSubNavItem(
-                                              label: 'Clientes',
-                                              icon: Icons.people_alt_rounded,
-                                              isSelected: currentPath == '/alinhamento/business/iptv' ||
-                                                  currentPath == '/alinhamento/business/iptv/clientes',
-                                              onTap: () => context.go('/alinhamento/business/iptv/clientes'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Painéis',
-                                              icon: Icons.dns_rounded,
-                                              isSelected: currentPath == '/alinhamento/business/iptv/paineis',
-                                              onTap: () => context.go('/alinhamento/business/iptv/paineis'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Usuários',
-                                              icon: Icons.people_outline_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/conectaplay/usuarios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/conectaplay/usuarios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Preço, Margem e Finanças',
-                                              icon: Icons.attach_money_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/conectaplay/financas',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/conectaplay/financas'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Simulador de Contrato',
-                                              icon: Icons.calculate_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/conectaplay/simulador-contrato',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/conectaplay/simulador-contrato'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Ambiente de Teste',
-                                              icon: Icons.science_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/conectaplay/ambiente-teste',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/conectaplay/ambiente-teste'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Logs de Erros',
-                                              icon: Icons.bug_report_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/conectaplay/logs-erros',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/conectaplay/logs-erros'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Instalações',
-                                              icon: Icons.phonelink_setup_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/conectaplay/instalacoes',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/conectaplay/instalacoes'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 4),
-                                    _AlnSubNavItem(
-                                      label: 'Triforce',
-                                      icon: Icons.auto_awesome_rounded,
-                                      leading: platformIcon(
-                                        'alinhamento',
-                                        Icons.auto_awesome_rounded,
-                                        fallbackAsset: 'assets/icons/trident.png',
-                                        fallbackColor: const Color(0xFF8B5CF6),
-                                      ),
-                                      trailing: Icon(
-                                        _triforceExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 14,
-                                        color: kAlnTextSec,
-                                      ),
-                                      isSelected: currentPath.contains('/triforce'),
-                                      onTap: () {
-                                        setState(() {
-                                          _triforceExpanded = !_triforceExpanded;
-                                        });
-                                      },
-                                    ),
-                                    if (_triforceExpanded) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 12.0),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            _AlnSubNavItem(
-                                              label: 'Usuários',
-                                              icon: Icons.people_outline_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/triforce/usuarios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/triforce/usuarios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Planos',
-                                              icon: Icons.workspace_premium_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/triforce/planos',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/triforce/planos'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Logs de Erros',
-                                              icon: Icons.bug_report_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/triforce/logs-erros',
-                                              trailing: ref.watch(errorLogsUnreadProvider) > 0 ? const UnreadDot() : null,
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/triforce/logs-erros'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Instalações do App',
-                                              icon: Icons.install_mobile_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/triforce/instalacoes',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/triforce/instalacoes'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Marca',
-                                              icon: Icons.brush_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/triforce/marca',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/triforce/marca'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Versões & Distribuição',
-                                              icon: Icons.system_update_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/triforce/versoes',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/triforce/versoes'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Relatórios',
-                                              icon: Icons.analytics_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/triforce/relatorios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/triforce/relatorios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Financeiro',
-                                              icon: Icons.account_balance_wallet_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/triforce/financeiro',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/triforce/financeiro'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 4),
-                                    _AlnSubNavItem(
-                                      label: 'BioFlow',
-                                      icon: Icons.nfc_rounded,
-                                      leading: platformIcon(
-                                        'bioflow',
-                                        Icons.nfc_rounded,
-                                        fallbackColor: const Color(0xFF8B5CF6),
-                                      ),
-                                      trailing: Icon(
-                                        _bioflowExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 14,
-                                        color: kAlnTextSec,
-                                      ),
-                                      isSelected: currentPath.contains('/bioflow'),
-                                      onTap: () {
-                                        setState(() {
-                                          _bioflowExpanded = !_bioflowExpanded;
-                                        });
-                                      },
-                                    ),
-                                    if (_bioflowExpanded) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 12.0),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            _AlnSubNavItem(
-                                              label: 'BioSites',
-                                              icon: Icons.web_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/bioflow/biosites',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/bioflow/biosites'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Plaquinhas NFC',
-                                              icon: Icons.nfc_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/bioflow/plaquinhas',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/bioflow/plaquinhas'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Análises',
-                                              icon: Icons.insights_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/bioflow/analises',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/bioflow/analises'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Usuários',
-                                              icon: Icons.people_outline_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/bioflow/usuarios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/bioflow/usuarios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Planos',
-                                              icon: Icons.workspace_premium_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/bioflow/planos',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/bioflow/planos'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Marca',
-                                              icon: Icons.palette_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/bioflow/marca',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/bioflow/marca'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Versões & Distribuição',
-                                              icon: Icons.system_update_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/bioflow/versoes',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/bioflow/versoes'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Relatórios',
-                                              icon: Icons.analytics_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/bioflow/relatorios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/bioflow/relatorios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Financeiro',
-                                              icon: Icons.account_balance_wallet_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/bioflow/financeiro',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/bioflow/financeiro'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 4),
-                                    _AlnSubNavItem(
-                                      label: 'Logs de Erros',
-                                      icon: Icons.bug_report_outlined,
-                                      isSelected: currentPath == '/alinhamento/operacao/plataformas/logs-erros',
-                                      trailing: ref.watch(errorLogsUnreadProvider) > 0 ? const UnreadDot() : null,
-                                      onTap: () => context.go('/alinhamento/operacao/plataformas/logs-erros'),
-                                    ),
-                                    _AlnSubNavItem(
-                                      label: 'Gerenciamento de Sites',
-                                      icon: Icons.language_rounded,
-                                      isSelected: currentPath == '/alinhamento/operacao/plataformas/sites',
-                                      onTap: () => context.go('/alinhamento/operacao/plataformas/sites'),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      );
-                    },
-                  ),
-                  // ── Item INFRAESTRUTURAS DE IA ──
-                  Builder(
-                    builder: (context) {
-                      final currentPath = alnCurrentUri(context).path;
-                      final isInfraIaActive = currentPath.startsWith('/alinhamento/operacao/infra-ia');
-                      void toggle() {
-                        setState(() {
-                          if (!_infraIaExpanded) _fecharOutrosGrupos('infraIa');
-                          _infraIaExpanded = !_infraIaExpanded;
-                        });
-                      }
-
-                      return _RailGroup(
-                        recolhida: recolhida,
-                        children: [
-                          _AlnSideNavItem(
-                            destino: const (
-                              icon: Icons.auto_awesome_outlined,
-                              selectedIcon: Icons.auto_awesome_rounded,
-                              label: 'Infraestruturas de IA',
-                              rota: '/alinhamento/operacao/infra-ia/imobgrowth/mercado',
-                              navIndex: AlnBottomNav.infraIa,
-                              asset: null,
-                            ),
-                            // Destaca o grupo só quando recolhido: aberto, o destaque fica no item filho.
-                            isSelected: isInfraIaActive && (!_infraIaExpanded || recolhida),
-                            recolhida: recolhida,
-                            badge: recolhida ? null : 'IA',
-                            trailing: recolhida
-                                ? null
-                                : GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: toggle,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                      child: Icon(
-                                        _infraIaExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 16,
-                                        color: isInfraIaActive ? const Color(0xFF00E5FF) : kAlnTextSec,
-                                      ),
-                                    ),
-                                  ),
-                            onTap: recolhida
-                                ? () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/mercado')
-                                : toggle,
-                          ),
-                          if (_infraIaExpanded || recolhida)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    left: BorderSide(
-                                      color: const Color(0xFF00E5FF).withValues(alpha: 0.35),
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    _AlnSubNavItem(
-                                      label: _infraName(InfraWorkspaceConfig.imobgrowth),
-                                      icon: Icons.real_estate_agent_rounded,
-                                      leading: _infraLogo(InfraWorkspaceConfig.imobgrowth),
-                                      trailing: Icon(
-                                        _imobgrowthExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 14,
-                                        color: kAlnTextSec,
-                                      ),
-                                      isSelected: currentPath.contains('/infra-ia/imobgrowth') && !_imobgrowthExpanded,
-                                      onTap: () => setState(() => _imobgrowthExpanded = !_imobgrowthExpanded),
-                                    ),
-                                    if (_imobgrowthExpanded)
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 12.0),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            _AlnSubNavItem(
-                                              label: 'Mercado',
-                                              icon: Icons.public_rounded,
-                                              isSelected: currentPath ==
-                                                  '/alinhamento/operacao/infra-ia/imobgrowth/mercado',
-                                              onTap: () =>
-                                                  context.go('/alinhamento/operacao/infra-ia/imobgrowth/mercado'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Nichos',
-                                              icon: Icons.hub_rounded,
-                                              isSelected: currentPath
-                                                  .startsWith('/alinhamento/operacao/infra-ia/imobgrowth/nichos'),
-                                              onTap: () =>
-                                                  context.go('/alinhamento/operacao/infra-ia/imobgrowth/nichos'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Dores',
-                                              icon: Icons.healing_rounded,
-                                              isSelected: currentPath ==
-                                                  '/alinhamento/operacao/infra-ia/imobgrowth/dores',
-                                              onTap: () =>
-                                                  context.go('/alinhamento/operacao/infra-ia/imobgrowth/dores'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Persona',
-                                              icon: Icons.person_search_rounded,
-                                              isSelected: currentPath ==
-                                                  '/alinhamento/operacao/infra-ia/imobgrowth/personas',
-                                              onTap: () =>
-                                                  context.go('/alinhamento/operacao/infra-ia/imobgrowth/personas'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Marca',
-                                              icon: Icons.palette_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/marca',
-                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/marca'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Mecanismo / Oferta',
-                                              icon: Icons.diamond_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/oferta',
-                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/oferta'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Extração Maps',
-                                              icon: Icons.travel_explore_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/extracao-maps',
-                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/extracao-maps'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Infraestrutura',
-                                              icon: Icons.layers_rounded,
-                                              trailing: Icon(
-                                                _imobInfraExpanded
-                                                    ? Icons.keyboard_arrow_down_rounded
-                                                    : Icons.keyboard_arrow_right_rounded,
-                                                size: 14,
-                                                color: kAlnTextSec,
-                                              ),
-                                              // Destaca o grupo só quando recolhido: aberto, o destaque fica na camada.
-                                              isSelected: currentPath.startsWith('/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura') && !_imobInfraExpanded,
-                                              onTap: () => setState(() => _imobInfraExpanded = !_imobInfraExpanded),
-                                            ),
-                                            if (_imobInfraExpanded)
-                                              Padding(
-                                                padding: const EdgeInsets.only(left: 12.0),
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                                  children: [
-                                                    _AlnSubNavItem(
-                                                      label: 'Dados',
-                                                      icon: Icons.storage_rounded,
-                                                      isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/dados',
-                                                      onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/dados'),
-                                                    ),
-                                                    _AlnSubNavItem(
-                                                      label: 'Inteligência',
-                                                      icon: Icons.psychology_rounded,
-                                                      isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/inteligencia',
-                                                      onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/inteligencia'),
-                                                    ),
-                                                    _AlnSubNavItem(
-                                                      label: 'Orquestração',
-                                                      icon: Icons.account_tree_rounded,
-                                                      isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/orquestracao',
-                                                      onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/orquestracao'),
-                                                    ),
-                                                    _AlnSubNavItem(
-                                                      label: 'Interface',
-                                                      icon: Icons.forum_rounded,
-                                                      isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/interface',
-                                                      onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/interface'),
-                                                    ),
-                                                    _AlnSubNavItem(
-                                                      label: 'Governança',
-                                                      icon: Icons.verified_user_rounded,
-                                                      isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/governanca',
-                                                      onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/governanca'),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            _AlnSubNavItem(
-                                              label: 'Banco de Módulos',
-                                              icon: Icons.extension_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/modulos',
-                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/modulos'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Precificação',
-                                              icon: Icons.price_change_outlined,
-                                              isSelected: currentPath ==
-                                                  '/alinhamento/operacao/infra-ia/imobgrowth/precificacao',
-                                              onTap: () =>
-                                                  context.go('/alinhamento/operacao/infra-ia/imobgrowth/precificacao'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Relatórios',
-                                              icon: Icons.assignment_outlined,
-                                              isSelected: currentPath ==
-                                                  '/alinhamento/operacao/infra-ia/imobgrowth/relatorios',
-                                              onTap: () =>
-                                                  context.go('/alinhamento/operacao/infra-ia/imobgrowth/relatorios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Tarefas',
-                                              icon: Icons.task_alt_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/tarefas',
-                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/tarefas'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Financeiro',
-                                              icon: Icons.account_balance_wallet_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
-                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/financeiro'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Aplicações',
-                                              icon: Icons.apps_rounded,
-                                              trailing: Icon(
-                                                _imobAppsExpanded
-                                                    ? Icons.keyboard_arrow_down_rounded
-                                                    : Icons.keyboard_arrow_right_rounded,
-                                                size: 14,
-                                                color: kAlnTextSec,
-                                              ),
-                                              isSelected: (currentPath.startsWith('/alinhamento/operacao/infra-ia/imobgrowth/app') ||
-                                                      currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/sites' ||
-                                                      currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/logs-erros') &&
-                                                  !_imobAppsExpanded,
-                                              onTap: () => setState(() => _imobAppsExpanded = !_imobAppsExpanded),
-                                            ),
-                                            if (_imobAppsExpanded)
-                                              Padding(
-                                                padding: const EdgeInsets.only(left: 12.0),
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                                  children: [
-                                                    _AlnSubNavItem(
-                                                      label: 'ImobGrowth App',
-                                                      icon: Icons.phone_iphone_rounded,
-                                                      isSelected: currentPath.startsWith('/alinhamento/operacao/infra-ia/imobgrowth/app') ||
-                                                          currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/logs-erros',
-                                                      onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/app'),
-                                                    ),
-                                                    _AlnSubNavItem(
-                                                      label: 'ImobGrowth Sites',
-                                                      icon: Icons.language_rounded,
-                                                      isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/sites',
-                                                      onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/sites'),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ..._generatedInfraRail(context, currentPath),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
+                  _navSecao('OPERAÇÃO', recolhida),
                   const SizedBox(height: 6),
                   _buildSectionHeader('EMPRESA', recolhida),
                   _navSecao('EMPRESA', recolhida),
@@ -3325,297 +1463,15 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                     const SizedBox(height: 6),
                     _buildSectionHeader('NEGÓCIO', recolhida),
                     for (final d in negocioDestinos)
-                      if (d.navIndex == AlnBottomNav.business) ...[
-                        Builder(
-                          builder: (context) {
-                            final currentUri = alnCurrentUri(context);
-                            final isNichosRoute = currentUri.path == '/alinhamento/business/nichos';
-                            final isPrecificacaoRoute = currentUri.path == '/alinhamento/business/precificacao';
-                            final isRelatoriosRoute = currentUri.path == '/alinhamento/business/relatorios';
-                            final isBiz = currentUri.path == '/alinhamento/business';
-                            final activeAba = isBiz
-                                ? int.tryParse(currentUri.queryParameters['aba'] ?? '9') ?? 9
-                                : -1;
-                            final isInfraActive = isNichosRoute ||
-                                isPrecificacaoRoute ||
-                                isRelatoriosRoute ||
-                                (isBiz &&
-                                    activeAba != 13 &&
-                                    activeAba != 2 &&
-                                    activeAba != 15 &&
-                                    activeAba != 16);
-                            return _RailGroup(
-                              recolhida: recolhida,
-                              children: [
-                                _AlnSideNavItem(
-                                  destino: d,
-                                  isSelected: isInfraActive,
-                                  recolhida: recolhida,
-                                  badge: recolhida ? null : '${_businessSubItems.length} ÁREAS',
-                                  trailing: recolhida
-                                      ? null
-                                      : GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: () {
-                                            setState(() {
-                                              if (!_businessExpanded) _fecharOutrosGrupos('business');
-                                              _businessExpanded = !_businessExpanded;
-                                            });
-                                          },
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                            child: Icon(
-                                              _businessExpanded
-                                                  ? Icons.keyboard_arrow_down_rounded
-                                                  : Icons.keyboard_arrow_right_rounded,
-                                              size: 16,
-                                              color: isInfraActive
-                                                  ? const Color(0xFFA78BFA)
-                                                  : kAlnTextSec,
-                                            ),
-                                          ),
-                                        ),
-                                  onTap: () {
-                                    setState(() {
-                                      if (!_businessExpanded) _fecharOutrosGrupos('business');
-                                      _businessExpanded = !_businessExpanded;
-                                    });
-                                    if (!isInfraActive) {
-                                      AlnBottomNav.ir(context, d.rota);
-                                    }
-                                  },
-                                ),
-                                if (_businessExpanded || recolhida) ...[
-                                  Padding(
-                                    padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        border: Border(
-                                          left: BorderSide(
-                                            color: brandColor.withValues(alpha: 0.25),
-                                            width: 1.5,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                                        children: [
-                                          for (final sub in _businessSubItems)
-                                            _AlnSubNavItem(
-                                              label: sub.label,
-                                              icon: sub.icon,
-                                              asset: sub.asset,
-                                              isSelected: sub.aba == 17
-                                                  ? isNichosRoute
-                                                  : sub.aba == 18
-                                                      ? isPrecificacaoRoute
-                                                      : sub.aba == 19
-                                                          ? isRelatoriosRoute
-                                                          : (isBiz && activeAba == sub.aba),
-                                              onTap: () {
-                                                if (sub.aba == 17) {
-                                                  context.go('/alinhamento/business/nichos');
-                                                } else if (sub.aba == 18) {
-                                                  context.go('/alinhamento/business/precificacao');
-                                                } else if (sub.aba == 19) {
-                                                  context.go('/alinhamento/business/relatorios');
-                                                } else {
-                                                  context.go('/alinhamento/business?aba=${sub.aba}');
-                                                }
-                                              },
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            );
-                          },
-                        ),
-                      ] else if (d.navIndex == AlnBottomNav.marketing) ...[
-                        Builder(
-                          builder: (context) {
-                            final currentUri = alnCurrentUri(context);
-                            final isBiz = currentUri.path == '/alinhamento/business';
-                            final activeAba = isBiz
-                                ? int.tryParse(currentUri.queryParameters['aba'] ?? '')
-                                : null;
-                            final isMarketingActive = (isBiz && activeAba == 16) ||
-                                currentUri.path == '/alinhamento/business/imagens-marketing' ||
-                                currentUri.path == '/alinhamento/business/links';
-                            return _RailGroup(
-                              recolhida: recolhida,
-                              children: [
-                                _AlnSideNavItem(
-                                  destino: d,
-                                  isSelected: isMarketingActive,
-                                  recolhida: recolhida,
-                                  badge: recolhida ? null : '3 TELAS',
-                                  trailing: recolhida
-                                      ? null
-                                      : GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: () {
-                                            setState(() {
-                                              _marketingExpanded = !_marketingExpanded;
-                                            });
-                                          },
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                            child: Icon(
-                                              _marketingExpanded
-                                                  ? Icons.keyboard_arrow_down_rounded
-                                                  : Icons.keyboard_arrow_right_rounded,
-                                              size: 16,
-                                              color: isMarketingActive
-                                                  ? const Color(0xFFEC4899)
-                                                  : kAlnTextSec,
-                                            ),
-                                          ),
-                                        ),
-                                  onTap: () {
-                                    setState(() {
-                                      _marketingExpanded = !_marketingExpanded;
-                                    });
-                                    AlnBottomNav.ir(context, '/alinhamento/business?aba=16');
-                                  },
-                                ),
-                                if (_marketingExpanded || recolhida) ...[
-                                  Padding(
-                                    padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        border: Border(
-                                          left: BorderSide(
-                                            color: const Color(0xFFEC4899).withValues(alpha: 0.35),
-                                            width: 1.5,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                                        children: [
-                                          for (final sub in _marketingSubItems)
-                                            _AlnSubNavItem(
-                                              label: sub.label,
-                                              icon: sub.icon,
-                                              asset: sub.asset,
-                                              isSelected: isBiz && activeAba == sub.aba,
-                                              onTap: () {
-                                                context.go('/alinhamento/business?aba=${sub.aba}');
-                                              },
-                                            ),
-                                          _AlnSubNavItem(
-                                            label: 'Imagens de Marketing',
-                                            icon: Icons.photo_library_rounded,
-                                            isSelected: currentUri.path == '/alinhamento/business/imagens-marketing',
-                                            onTap: () => context.go('/alinhamento/business/imagens-marketing'),
-                                          ),
-                                          _AlnSubNavItem(
-                                            label: 'Links',
-                                            icon: Icons.link_rounded,
-                                            isSelected: currentUri.path == '/alinhamento/business/links',
-                                            onTap: () => context.go('/alinhamento/business/links'),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            );
-                          },
-                        ),
-                      ] else if (d.navIndex == AlnBottomNav.bizFinanceiro) ...[
-                        Builder(
-                          builder: (context) {
-                            final currentUri = alnCurrentUri(context);
-                            final isBiz = currentUri.path == '/alinhamento/business';
-                            final activeAba = isBiz
-                                ? int.tryParse(currentUri.queryParameters['aba'] ?? '')
-                                : null;
-                            final isFinanceiroActive = isBiz && (activeAba == 13 || activeAba == 2);
-                            final activeSub = isBiz
-                                ? int.tryParse(currentUri.queryParameters['sub'] ?? (activeAba == 2 ? '2' : '0')) ?? 0
-                                : -1;
-                            return _RailGroup(
-                              recolhida: recolhida,
-                              children: [
-                                _AlnSideNavItem(
-                                  destino: d,
-                                  isSelected: isFinanceiroActive,
-                                  recolhida: recolhida,
-                                  badge: recolhida ? null : '5 TELAS',
-                                  trailing: recolhida
-                                      ? null
-                                      : GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: () {
-                                            setState(() {
-                                              _bizFinanceiroExpanded = !_bizFinanceiroExpanded;
-                                            });
-                                          },
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                            child: Icon(
-                                              _bizFinanceiroExpanded
-                                                  ? Icons.keyboard_arrow_down_rounded
-                                                  : Icons.keyboard_arrow_right_rounded,
-                                              size: 16,
-                                              color: isFinanceiroActive
-                                                  ? const Color(0xFF10B981)
-                                                  : kAlnTextSec,
-                                            ),
-                                          ),
-                                        ),
-                                  onTap: () {
-                                    setState(() {
-                                      _bizFinanceiroExpanded = !_bizFinanceiroExpanded;
-                                    });
-                                    AlnBottomNav.ir(context, '/alinhamento/business?aba=13&sub=0');
-                                  },
-                                ),
-                                if (_bizFinanceiroExpanded || recolhida) ...[
-                                  Padding(
-                                    padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        border: Border(
-                                          left: BorderSide(
-                                            color: const Color(0xFF10B981).withValues(alpha: 0.35),
-                                            width: 1.5,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                                        children: [
-                                          for (final sub in kBizFinanceiroSubItems)
-                                            _AlnSubNavItem(
-                                              label: sub.label,
-                                              icon: sub.icon,
-                                              isSelected: isFinanceiroActive && activeSub == sub.sub,
-                                              onTap: () {
-                                                context.go('/alinhamento/business?aba=13&sub=${sub.sub}');
-                                              },
-                                            ),
-                                          _AlnSubNavItem(
-                                            label: 'Financeiro FGA',
-                                            icon: Icons.account_balance_wallet_outlined,
-                                            isSelected: currentUri.path == '/alinhamento/operacao/plataformas/sentinela/financeiro',
-                                            onTap: () => context.go('/alinhamento/operacao/plataformas/sentinela/financeiro'),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            );
-                          },
-                        ),
-                      ] else
+                      if (d.navIndex == AlnBottomNav.business)
+                        _navGrupoDestino(d, 'infra-ia', recolhida, saudePara, irSoSeGrupoInativo: true)
+                      else if (d.navIndex == AlnBottomNav.marketing)
+                        _navGrupoDestino(d, 'marketing', recolhida, saudePara,
+                            acordeao: false, irSempre: '/alinhamento/business?aba=16')
+                      else if (d.navIndex == AlnBottomNav.bizFinanceiro)
+                        _navGrupoDestino(d, 'biz-financeiro', recolhida, saudePara,
+                            acordeao: false, irSempre: '/alinhamento/business?aba=13&sub=0')
+                      else
                         _AlnSideNavItem(
                           destino: d,
                           isSelected: sel == destinos.indexOf(d),

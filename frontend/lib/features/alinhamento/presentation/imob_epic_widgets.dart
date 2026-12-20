@@ -167,13 +167,17 @@ Widget imobGrid(List<Widget> items, {double min = 300, double gap = 12}) => Layo
     });
 
 /// Capítulo numerado com título grande, subtítulo e botão de editar.
-class ImobChapter extends StatelessWidget {
+class ImobChapter extends StatefulWidget {
   final int number;
   final String title, subtitle;
   final Color color;
   final VoidCallback? onEdit;
   final String editLabel;
   final Widget child;
+
+  /// Cabeçalho clicável (seta) que abre e fecha o conteúdo.
+  final bool collapsible;
+  final bool initiallyExpanded;
   const ImobChapter({
     super.key,
     required this.number,
@@ -183,50 +187,84 @@ class ImobChapter extends StatelessWidget {
     required this.onEdit,
     required this.child,
     this.editLabel = 'Editar',
+    this.collapsible = false,
+    this.initiallyExpanded = false,
   });
+
+  @override
+  State<ImobChapter> createState() => _ImobChapterState();
+}
+
+class _ImobChapterState extends State<ImobChapter> {
+  late bool _open = !widget.collapsible || widget.initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 700;
+    final color = widget.color;
+    final collapsible = widget.collapsible;
+    final titles = Expanded(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(widget.title, style: alnText(wide ? 28 : 22, weight: FontWeight.w900, spacing: -0.4)),
+          const SizedBox(height: 4),
+          Text(widget.subtitle, style: alnText(13, color: kAlnTextSec)),
+        ]),
+      ),
+    );
+    final number = ImobGradientText(
+      '${widget.number}'.padLeft(2, '0'),
+      colors: [color, color.withValues(alpha: 0.15)],
+      style: alnText(wide ? 64 : 48, weight: FontWeight.w900, spacing: -2).copyWith(height: 0.95),
+    );
+    Widget left = Row(crossAxisAlignment: CrossAxisAlignment.end, children: [number, const SizedBox(width: 16), titles]);
+    if (collapsible) {
+      left = InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(() => _open = !_open),
+        child: left,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
           height: 1,
-          margin: const EdgeInsets.only(bottom: 32),
+          margin: EdgeInsets.only(bottom: collapsible ? 24 : 32),
           decoration: BoxDecoration(
             gradient: LinearGradient(colors: [color.withValues(alpha: 0), color.withValues(alpha: 0.7), color.withValues(alpha: 0)]),
           ),
         ),
         ImobReveal(
           child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            ImobGradientText(
-              '$number'.padLeft(2, '0'),
-              colors: [color, color.withValues(alpha: 0.15)],
-              style: alnText(wide ? 64 : 48, weight: FontWeight.w900, spacing: -2).copyWith(height: 0.95),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: alnText(wide ? 28 : 22, weight: FontWeight.w900, spacing: -0.4)),
-                  const SizedBox(height: 4),
-                  Text(subtitle, style: alnText(13, color: kAlnTextSec)),
-                ]),
-              ),
-            ),
-            if (onEdit != null)
+            Expanded(child: left),
+            if (widget.onEdit != null)
               TextButton.icon(
-                onPressed: onEdit,
+                onPressed: widget.onEdit,
                 icon: Icon(Icons.edit_outlined, size: 15, color: color),
-                label: Text(editLabel, style: alnText(12, weight: FontWeight.w700, color: color)),
+                label: Text(widget.editLabel, style: alnText(12, weight: FontWeight.w700, color: color)),
+              ),
+            if (collapsible)
+              IconButton(
+                tooltip: _open ? 'Recolher' : 'Expandir',
+                onPressed: () => setState(() => _open = !_open),
+                icon: AnimatedRotation(
+                  turns: _open ? 0.25 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(Icons.keyboard_arrow_right_rounded, size: 30, color: color),
+                ),
               ),
           ]),
         ),
-        const SizedBox(height: 26),
-        child,
-        const SizedBox(height: 48),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          alignment: Alignment.topCenter,
+          child: _open
+              ? Padding(padding: const EdgeInsets.only(top: 26), child: widget.child)
+              : const SizedBox(width: double.infinity),
+        ),
+        SizedBox(height: _open ? 48 : (collapsible ? 20 : 48)),
       ]),
     );
   }

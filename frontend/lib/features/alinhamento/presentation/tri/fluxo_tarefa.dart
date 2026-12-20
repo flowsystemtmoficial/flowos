@@ -22,6 +22,11 @@ _Fluxo _fluxoTarefa(
   final hoje = DateTime.now();
   final sexta = hoje.add(Duration(days: (DateTime.friday - hoje.weekday) % 7));
   final tarefa = _Fluxo(
+    // Nas Tarefas de uma infra: a versão da infra vem primeiro, a vital comum logo depois.
+    rotas: infra == null
+        ? const [r'infra-ia/[^/]+/tarefas']
+        : ['infra-ia/${RegExp.escape(infra.key)}/tarefas'],
+    prioridade: infra == null ? 0 : 10,
     chave: infra == null ? 'tarefa' : 'tarefa_${infra.key}',
     emoji: infra == null ? '⚔️' : '🏗️',
     titulo: infra == null ? 'Tarefa vital' : 'Tarefa para ${infraNome ?? infra.label}',

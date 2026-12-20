@@ -32,6 +32,13 @@ class NavNode {
   final String? ecosystem;
   final String? fallbackAsset;
 
+  /// Em itens "Nome da infra + App": parte fixa do rótulo; o nome vem de Marca (Brand Studio).
+  final String? sufixo;
+
+  /// Rota do módulo na zona de alinhamento: mostra a barra de saúde do item.
+  final String? saudeRota;
+  final String? saudeAlt;
+
   final NavMatch? _match;
 
   NavNode({
@@ -45,6 +52,9 @@ class NavNode {
     this.acao,
     this.ecosystem,
     this.fallbackAsset,
+    this.sufixo,
+    this.saudeRota,
+    this.saudeAlt,
     NavMatch? match,
   }) : _match = match ?? _matchPadrao(rota, filhos.isEmpty);
 
@@ -101,10 +111,6 @@ const _rotaBusiness = '/alinhamento/business';
 
 int _aba(Uri u) => u.path == _rotaBusiness
     ? int.tryParse(u.queryParameters['aba'] ?? '9') ?? 9
-    : -1;
-
-int _sub(Uri u) => u.path == _rotaBusiness
-    ? int.tryParse(u.queryParameters['sub'] ?? '0') ?? 0
     : -1;
 
 NavMatch _abaIgual(int aba) => (u) => _aba(u) == aba;
@@ -166,6 +172,33 @@ NavNode _imob(String seg, String label, IconData icon,
   );
 }
 
+/// Financeiro da infra: Custos, Investimentos e Estoque (as 3 abas da tela de custos).
+NavNode _infraFinanceiro(InfraWorkspaceConfig infra) {
+  final imob = infra.key == InfraWorkspaceConfig.imobgrowth.key;
+  final prefixo = imob ? 'imob' : infra.key;
+  final base = '${infra.basePath}/financeiro';
+  return NavNode(
+    id: '$prefixo-financeiro-grupo',
+    label: 'Financeiro',
+    icon: Icons.account_balance_wallet_outlined,
+    filhos: [
+      NavNode(id: '$prefixo-financeiro', label: 'Custos', icon: Icons.repeat_rounded, rota: base),
+      NavNode(
+        id: '$prefixo-financeiro-investimentos',
+        label: 'Investimentos',
+        icon: Icons.shopping_bag_rounded,
+        rota: '$base/investimentos',
+      ),
+      NavNode(
+        id: '$prefixo-financeiro-estoque',
+        label: 'Estoque',
+        icon: Icons.inventory_2_rounded,
+        rota: '$base/estoque',
+      ),
+    ],
+  );
+}
+
 /// Nó de uma infra gerada por [InfraWorkspaceConfig.screens]: mesmas telas das rotas e do menu lateral.
 NavNode _infraNode(InfraWorkspaceConfig cfg) {
   NavNode screen(InfraScreen s) {
@@ -177,10 +210,18 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
         cor: cfg.accent,
         filhos: [
           for (final (seg, label, icon) in kInfraApplications)
-            NavNode(id: '${cfg.key}-app-$seg', label: infraApplicationLabel(cfg.label, label), icon: icon, rota: '${cfg.basePath}/aplicacoes/$seg'),
+            NavNode(
+              id: '${cfg.key}-app-$seg',
+              label: infraApplicationLabel(cfg.label, label),
+              icon: icon,
+              rota: '${cfg.basePath}/aplicacoes/$seg',
+              ecosystem: cfg.brandEcosystem,
+              sufixo: label,
+            ),
         ],
       );
     }
+    if (s == InfraScreen.financeiro) return _infraFinanceiro(cfg);
     if (s != InfraScreen.infraestrutura) {
       return _imob(s.seg, s.label, s.icon, prefixo: s.prefix, infra: cfg);
     }
@@ -283,7 +324,7 @@ List<NavSecao> triforceNavSecoes({
       id: 'alinhamento',
       label: 'Alinhamento',
       icon: Icons.explore_rounded,
-      cor: ciano,
+      cor: const Color(0xFFA78BFA),
       rota: '/alinhamento/zona',
       filhos: [
         NavNode(
@@ -291,16 +332,15 @@ List<NavSecao> triforceNavSecoes({
           label: 'Visão Geral',
           icon: Icons.explore_rounded,
           rota: '/alinhamento/zona',
+          match: _igual('/alinhamento/zona'),
         ),
         NavNode(
           id: 'aln-valores',
           label: 'Valores & ID',
           icon: Icons.person_rounded,
           rota: '/alinhamento/governantes',
-          match: _qualquer([
-            _prefixo('/alinhamento/governantes'),
-            _prefixo('/alinhamento/valores'),
-          ]),
+          match: _qualquer([_prefixo('/alinhamento/governantes'), _prefixo('/alinhamento/valores')]),
+          saudeRota: '/alinhamento/ids',
         ),
         NavNode(
           id: 'aln-pilares',
@@ -308,6 +348,7 @@ List<NavSecao> triforceNavSecoes({
           icon: Icons.account_balance_rounded,
           rota: '/alinhamento/pilares',
           match: _prefixo('/alinhamento/pilares'),
+          saudeRota: '/alinhamento/pilares',
         ),
         NavNode(
           id: 'aln-metas',
@@ -315,6 +356,15 @@ List<NavSecao> triforceNavSecoes({
           icon: Icons.track_changes_rounded,
           rota: '/alinhamento/metas-planner',
           match: _prefixo('/alinhamento/metas-planner'),
+          saudeRota: '/alinhamento/metas',
+          saudeAlt: '/alinhamento/metas-planner',
+        ),
+        NavNode(
+          id: 'aln-odisseia',
+          label: 'Odisseia',
+          icon: Icons.auto_stories_rounded,
+          rota: '/alinhamento/odisseia',
+          match: _prefixo('/alinhamento/odisseia'),
         ),
         NavNode(
           id: 'aln-ferramentas',
@@ -322,13 +372,13 @@ List<NavSecao> triforceNavSecoes({
           icon: Icons.handyman_rounded,
           cor: ciano,
           filhos: [
-            NavNode(
-              id: 'aln-bussola',
-              label: 'Bússola de Decisão',
-              icon: Icons.compass_calibration_rounded,
-              rota: '/alinhamento/bussola',
-              match: _prefixo('/alinhamento/bussola'),
-            ),
+        NavNode(
+          id: 'aln-bussola',
+          label: 'Bússola de Decisão',
+          icon: Icons.compass_calibration_rounded,
+          rota: '/alinhamento/bussola',
+          match: _prefixo('/alinhamento/bussola'),
+        ),
           ],
         ),
         NavNode(
@@ -337,42 +387,37 @@ List<NavSecao> triforceNavSecoes({
           icon: Icons.storage_rounded,
           cor: ciano,
           filhos: [
-            NavNode(
-              id: 'aln-ids',
-              label: 'ID Pessoal',
-              icon: Icons.fingerprint_rounded,
-              rota: '/alinhamento/ids',
-              match: _prefixo('/alinhamento/ids'),
-            ),
-            NavNode(
-              id: 'aln-visoes',
-              label: 'Vision Board',
-              icon: Icons.auto_awesome_rounded,
-              rota: '/alinhamento/visoes',
-              match: _prefixo('/alinhamento/visoes'),
-            ),
-            NavNode(
-              id: 'aln-pessoas',
-              label: 'True Fans',
-              icon: Icons.people_alt_rounded,
-              rota: '/alinhamento/pessoas',
-              match: _prefixo('/alinhamento/pessoas'),
-            ),
-            NavNode(
-              id: 'aln-capsulas',
-              label: 'Cápsula do tempo',
-              icon: Icons.hourglass_bottom_rounded,
-              rota: '/alinhamento/capsulas',
-              match: _prefixo('/alinhamento/capsulas'),
-            ),
-          ],
+        NavNode(
+          id: 'aln-ids',
+          label: 'ID Pessoal',
+          icon: Icons.fingerprint_rounded,
+          rota: '/alinhamento/ids',
+          match: _prefixo('/alinhamento/ids'),
+          saudeRota: '/alinhamento/ids',
         ),
         NavNode(
-          id: 'aln-odisseia',
-          label: 'Odisseia',
-          icon: Icons.auto_stories_rounded,
-          rota: '/alinhamento/odisseia',
-          match: _prefixo('/alinhamento/odisseia'),
+          id: 'aln-visoes',
+          label: 'Vision Board',
+          icon: Icons.auto_awesome_rounded,
+          rota: '/alinhamento/visoes',
+          match: _prefixo('/alinhamento/visoes'),
+          saudeRota: '/alinhamento/visoes',
+        ),
+        NavNode(
+          id: 'aln-pessoas',
+          label: 'True Fans',
+          icon: Icons.people_alt_rounded,
+          rota: '/alinhamento/pessoas',
+          match: _prefixo('/alinhamento/pessoas'),
+        ),
+        NavNode(
+          id: 'aln-capsulas',
+          label: 'Cápsula do tempo',
+          icon: Icons.hourglass_bottom_rounded,
+          rota: '/alinhamento/capsulas',
+          match: _prefixo('/alinhamento/capsulas'),
+        ),
+          ],
         ),
       ],
     ),
@@ -388,13 +433,7 @@ List<NavSecao> triforceNavSecoes({
           label: 'Visão Geral',
           icon: Icons.sports_martial_arts_rounded,
           rota: '/alinhamento/acao',
-        ),
-        NavNode(
-          id: 'acao-dia',
-          label: 'Dia',
-          icon: Icons.wb_sunny_rounded,
-          rota: '/alinhamento/dia',
-          match: _prefixo('/alinhamento/dia'),
+          match: _igual('/alinhamento/acao'),
         ),
         NavNode(
           id: 'acao-tarefas',
@@ -402,6 +441,15 @@ List<NavSecao> triforceNavSecoes({
           icon: Icons.check_circle_outline_rounded,
           rota: '/alinhamento/tarefas',
           match: _prefixo('/alinhamento/tarefas'),
+          saudeRota: '/alinhamento/calendario',
+        ),
+        NavNode(
+          id: 'acao-habitos',
+          label: 'Hábitos',
+          icon: Icons.repeat_rounded,
+          rota: '/alinhamento/habitos',
+          match: _prefixo('/alinhamento/habitos'),
+          saudeRota: '/alinhamento/habitos',
         ),
       ],
     ),
@@ -424,12 +472,78 @@ List<NavSecao> triforceNavSecoes({
           label: 'Planner Financeiro',
           icon: Icons.account_balance_wallet_rounded,
           rota: '/alinhamento/planner-financeiro',
+          match: _igual('/alinhamento/planner-financeiro'),
+          saudeRota: '/alinhamento/planner-financeiro',
+        ),
+        NavNode(
+          id: 'fin-entradas',
+          label: 'Entradas',
+          icon: Icons.south_west_rounded,
+          rota: '/alinhamento/entradas',
+          match: _igual('/alinhamento/entradas'),
+        ),
+        NavNode(
+          id: 'fin-saidas',
+          label: 'Contas e Saídas',
+          icon: Icons.north_east_rounded,
+          rota: '/alinhamento/saidas',
+          match: _igual('/alinhamento/saidas'),
+        ),
+        NavNode(
+          id: 'fin-contas',
+          label: 'Contas',
+          icon: Icons.credit_card_rounded,
+          rota: '/alinhamento/contas',
+          match: _igual('/alinhamento/contas'),
+        ),
+        NavNode(
+          id: 'fin-areas',
+          label: 'Áreas e Categorias',
+          icon: Icons.folder_special_rounded,
+          rota: '/alinhamento/areas-categorias',
+          match: _igual('/alinhamento/areas-categorias'),
+        ),
+        NavNode(
+          id: 'fin-emprestimos',
+          label: 'Empréstimos',
+          icon: Icons.handshake_rounded,
+          rota: '/alinhamento/emprestimos',
+          match: _igual('/alinhamento/emprestimos'),
+        ),
+        NavNode(
+          id: 'fin-planejamento',
+          label: 'Planejamento',
+          icon: Icons.flag_rounded,
+          rota: '/alinhamento/planejamento',
+          match: _igual('/alinhamento/planejamento'),
         ),
         NavNode(
           id: 'fin-patrimonio',
           label: 'Patrimônio',
           icon: Icons.account_balance_rounded,
           rota: '/alinhamento/patrimonio',
+          match: _igual('/alinhamento/patrimonio'),
+        ),
+        NavNode(
+          id: 'fin-investimentos',
+          label: 'Investimentos',
+          icon: Icons.trending_up_rounded,
+          rota: '/alinhamento/investimentos',
+          match: _igual('/alinhamento/investimentos'),
+        ),
+        NavNode(
+          id: 'fin-rendimentos',
+          label: 'Rendimentos Ativos',
+          icon: Icons.rocket_launch_rounded,
+          rota: '/alinhamento/rendimentos-ativos',
+          match: _igual('/alinhamento/rendimentos-ativos'),
+        ),
+        NavNode(
+          id: 'fin-relatorios',
+          label: 'Relatórios',
+          icon: Icons.assessment_rounded,
+          rota: '/alinhamento/relatorios',
+          match: _igual('/alinhamento/relatorios'),
         ),
       ],
     ),
@@ -437,15 +551,59 @@ List<NavSecao> triforceNavSecoes({
       id: 'revisao',
       label: 'Revisão',
       icon: Icons.autorenew_rounded,
+      cor: const Color(0xFFA78BFA),
       rota: '/alinhamento/revisao',
-      cor: Colors.cyanAccent,
+      filhos: [
+        NavNode(
+          id: 'rev-geral',
+          label: 'Visão Geral',
+          icon: Icons.hourglass_bottom_rounded,
+          rota: '/alinhamento/revisao',
+          match: _igual('/alinhamento/revisao'),
+        ),
+        NavNode(
+          id: 'rev-dia',
+          label: 'Dia',
+          icon: Icons.today_rounded,
+          rota: '/alinhamento/dias',
+          match: _prefixo('/alinhamento/dias'),
+        ),
+        NavNode(
+          id: 'rev-semana',
+          label: 'Semana',
+          icon: Icons.date_range_rounded,
+          rota: '/alinhamento/semanas',
+          match: _prefixo('/alinhamento/semanas'),
+        ),
+        NavNode(
+          id: 'rev-mes',
+          label: 'Mês',
+          icon: Icons.calendar_month_rounded,
+          rota: '/alinhamento/meses',
+          match: _prefixo('/alinhamento/meses'),
+        ),
+        NavNode(
+          id: 'rev-trimestre',
+          label: 'Trimestre',
+          icon: Icons.track_changes_rounded,
+          rota: '/alinhamento/trimestre/revisao',
+          match: _prefixo('/alinhamento/trimestre'),
+        ),
+        NavNode(
+          id: 'rev-ano',
+          label: 'Ano',
+          icon: Icons.explore_rounded,
+          rota: '/alinhamento/anos/${DateTime.now().year}',
+          match: _prefixo('/alinhamento/anos'),
+        ),
+      ],
     ),
     NavNode(
       id: 'bem-estar',
       label: 'Bem-estar',
       icon: Icons.self_improvement_rounded,
-      rota: '/alinhamento/bem-estar',
       cor: Colors.tealAccent,
+      rota: '/alinhamento/bem-estar',
       filhos: [
         NavNode(
           id: 'bem-estar-geral',
@@ -455,39 +613,11 @@ List<NavSecao> triforceNavSecoes({
           match: _igual('/alinhamento/bem-estar'),
         ),
         NavNode(
-          id: 'bem-estar-rotina-vital',
-          label: 'Rotina Vital',
-          icon: Icons.event_repeat_rounded,
-          rota: '/alinhamento/rotina-vital',
-          match: _prefixo('/alinhamento/rotina-vital'),
-        ),
-        NavNode(
-          id: 'bem-estar-habitos',
-          label: 'Hábitos',
-          icon: Icons.repeat_rounded,
-          rota: '/alinhamento/habitos',
-          match: _prefixo('/alinhamento/habitos'),
-        ),
-        NavNode(
           id: 'bem-estar-sono',
           label: 'Sono',
           icon: Icons.bedtime_rounded,
           rota: '/alinhamento/sono',
           match: _prefixo('/alinhamento/sono'),
-        ),
-        NavNode(
-          id: 'bem-estar-cardapio',
-          label: 'Itens & Cardápio',
-          icon: Icons.restaurant_rounded,
-          rota: '/alinhamento/cardapio',
-          match: _prefixo('/alinhamento/cardapio'),
-        ),
-        NavNode(
-          id: 'bem-estar-corridas',
-          label: 'Corridas',
-          icon: Icons.directions_run_rounded,
-          rota: '/alinhamento/corridas',
-          match: _prefixo('/alinhamento/corridas'),
         ),
         NavNode(
           id: 'bem-estar-gratidao',
@@ -554,7 +684,7 @@ List<NavSecao> triforceNavSecoes({
           rota: '$opBase/conexao',
         ),
         NavNode(
-          id: 'op-dominios',
+          id: 'operacao-dominios',
           label: 'Domínios',
           icon: Icons.language_rounded,
           rota: '$opBase/dominios',
@@ -588,6 +718,7 @@ List<NavSecao> triforceNavSecoes({
           label: 'Infraestruturas de IA',
           icon: Icons.auto_awesome_rounded,
           cor: ciano,
+          badge: 'IA',
           filhos: [
             NavNode(
               id: 'imobgrowth',
@@ -608,7 +739,6 @@ List<NavSecao> triforceNavSecoes({
                   icon: Icons.travel_explore_rounded,
                   rota: '$infraBase/extracao-maps',
                 ),
-                _imob('prospeccao', 'Prospecção', Icons.person_search_rounded),
                 NavNode(
                   id: 'imob-infra',
                   label: 'Infraestrutura',
@@ -630,16 +760,12 @@ List<NavSecao> triforceNavSecoes({
                       ),
                   ],
                 ),
-                _imob('kpis', 'KPIs', Icons.insights_rounded),
-                _imob('clientes', 'Clientes', Icons.people_alt_rounded),
-                _imob('suporte', 'Suporte', Icons.support_agent_rounded),
                 _imob('modulos', 'Banco de Módulos', Icons.extension_rounded),
                 _imob('precificacao', 'Precificação',
                     Icons.price_change_outlined),
                 _imob('relatorios', 'Relatórios', Icons.assignment_outlined),
                 _imob('tarefas', 'Tarefas', Icons.task_alt_rounded),
-                _imob('financeiro', 'Financeiro',
-                    Icons.account_balance_wallet_outlined),
+                _infraFinanceiro(InfraWorkspaceConfig.imobgrowth),
                 NavNode(
                   id: 'imob-apps',
                   label: 'Aplicações',
@@ -658,7 +784,6 @@ List<NavSecao> triforceNavSecoes({
                     _imob('sites', 'ImobGrowth Sites', Icons.language_rounded),
                   ],
                 ),
-                _imob('playbook', 'Playbook', Icons.menu_book_rounded),
               ],
             ),
             for (final c in InfraWorkspaceConfig.generated) _infraNode(c),
@@ -666,9 +791,10 @@ List<NavSecao> triforceNavSecoes({
         ),
         NavNode(
           id: 'op-plataformas',
-          label: 'Plataformas (SaaS)',
+          label: 'Plataformas',
           icon: Icons.layers_rounded,
           cor: ciano,
+          badge: 'SAAS',
           filhos: [
             _plataforma(
               slug: 'fitflow',
@@ -749,6 +875,43 @@ List<NavSecao> triforceNavSecoes({
                 _Tela('Relatórios', Icons.analytics_outlined, 'relatorios'),
                 _Tela('Financeiro', Icons.account_balance_wallet_outlined,
                     'financeiro'),
+              ],
+            ),
+            NavNode(
+              id: 'plat-conectaplay',
+              label: 'ConectaPlay',
+              icon: Icons.play_circle_filled_rounded,
+              cor: const Color(0xFFEC4899),
+              ecosystem: 'conecta_play',
+              match: _qualquer([_contem('/conectaplay'), _prefixo('/alinhamento/business/iptv')]),
+              filhos: [
+                NavNode(
+                  id: 'plat-conectaplay-clientes',
+                  label: 'Clientes',
+                  icon: Icons.people_alt_rounded,
+                  rota: '/alinhamento/business/iptv/clientes',
+                  match: _qualquer([_igual('/alinhamento/business/iptv'), _igual('/alinhamento/business/iptv/clientes')]),
+                ),
+                NavNode(
+                  id: 'plat-conectaplay-paineis',
+                  label: 'Painéis',
+                  icon: Icons.dns_rounded,
+                  rota: '/alinhamento/business/iptv/paineis',
+                ),
+                for (final (seg, label, icon) in const [
+                  ('usuarios', 'Usuários', Icons.people_outline_rounded),
+                  ('financas', 'Preço, Margem e Finanças', Icons.attach_money_rounded),
+                  ('simulador-contrato', 'Simulador de Contrato', Icons.calculate_rounded),
+                  ('ambiente-teste', 'Ambiente de Teste', Icons.science_rounded),
+                  ('logs-erros', 'Logs de Erros', Icons.bug_report_outlined),
+                  ('instalacoes', 'Instalações', Icons.phonelink_setup_rounded),
+                ])
+                  NavNode(
+                    id: 'plat-conectaplay-$seg',
+                    label: label,
+                    icon: icon,
+                    rota: '$opBase/plataformas/conectaplay/$seg',
+                  ),
               ],
             ),
             _plataforma(
@@ -834,13 +997,15 @@ List<NavSecao> triforceNavSecoes({
       ),
   ]);
 
+  // INFRA IA (Gestão): abas do hub de Business. `asset` = ícone em PNG do menu.
   const areasInfraIa = [
-    (label: 'Dashboard', icon: Icons.dashboard_rounded, aba: 9),
-    (label: 'Mercados', icon: Icons.public, aba: 8),
-    (label: 'Infraestruturas', icon: Icons.hub_rounded, aba: 0),
-    (label: 'Sistemas Integrados', icon: Icons.account_tree_rounded, aba: 6),
-    (label: 'Agentes de IA', icon: Icons.psychology_rounded, aba: 3),
-    (label: 'Mapas Estratégicos', icon: Icons.map_rounded, aba: 4),
+    (label: 'Dashboard', icon: Icons.dashboard_rounded, asset: 'assets/icons/dashboard.png', aba: 9),
+    (label: 'Mercados', icon: Icons.public, asset: 'assets/icons/mercados.png', aba: 8),
+    (label: 'Nichos', icon: Icons.workspaces_rounded, asset: null as String?, aba: 17),
+    (label: 'Infraestruturas', icon: Icons.hub_rounded, asset: 'assets/icons/infraestrutura.png', aba: 0),
+    (label: 'Sistemas Integrados', icon: Icons.account_tree_rounded, asset: null as String?, aba: 6),
+    (label: 'Agentes de IA', icon: Icons.psychology_rounded, asset: null as String?, aba: 3),
+    (label: 'Mapas Estratégicos', icon: Icons.map_rounded, asset: null as String?, aba: 4),
   ];
 
   final telasMarketing = [
@@ -865,26 +1030,41 @@ List<NavSecao> triforceNavSecoes({
     ),
   ];
 
+  // Telas próprias do Business que não são abas (/business/nichos etc.).
+  String? rotaDedicada(int aba) => switch (aba) {
+        17 => '$_rotaBusiness/nichos',
+        18 => '$_rotaBusiness/precificacao',
+        19 => '$_rotaBusiness/relatorios',
+        _ => null,
+      };
+
   final negocio = NavSecao('NEGÓCIO', [
     NavNode(
       id: 'infra-ia',
-      label: 'INFRA IA (Gestão)',
+      label: 'INFRA IA',
       icon: Icons.smart_toy_rounded,
       cor: const Color(0xFFA78BFA),
       rota: '$_rotaBusiness?aba=9',
-      badge: '${areasInfraIa.length}',
-      match: _qualquer([
-        _igual('$_rotaBusiness/precificacao'),
-        _igual('$_rotaBusiness/relatorios'),
-      ]),
+      badge: '${areasInfraIa.length} ÁREAS',
+      // Ativo também em Precificação/Relatórios e em qualquer aba que não seja Financeiro/Marketing.
+      match: (u) {
+        if (u.path == '$_rotaBusiness/nichos' ||
+            u.path == '$_rotaBusiness/precificacao' ||
+            u.path == '$_rotaBusiness/relatorios') {
+          return true;
+        }
+        final aba = _aba(u);
+        return aba != -1 && aba != 13 && aba != 2 && aba != 15 && aba != 16;
+      },
       filhos: [
         for (final a in areasInfraIa)
           NavNode(
             id: 'infra-ia-${a.aba}',
             label: a.label,
             icon: a.icon,
-            rota: '$_rotaBusiness?aba=${a.aba}',
-            match: _abaIgual(a.aba),
+            fallbackAsset: a.asset,
+            rota: rotaDedicada(a.aba) ?? '$_rotaBusiness?aba=${a.aba}',
+            match: rotaDedicada(a.aba) != null ? _igual(rotaDedicada(a.aba)!) : _abaIgual(a.aba),
           ),
       ],
     ),
@@ -894,7 +1074,7 @@ List<NavSecao> triforceNavSecoes({
       icon: Icons.campaign_rounded,
       cor: const Color(0xFFEC4899),
       rota: '$_rotaBusiness?aba=16',
-      badge: '${telasMarketing.length}',
+      badge: '${telasMarketing.length} TELAS',
       filhos: telasMarketing,
     ),
     NavNode(
@@ -903,8 +1083,8 @@ List<NavSecao> triforceNavSecoes({
       icon: Icons.account_balance_wallet_rounded,
       cor: verde,
       rota: '$_rotaBusiness?aba=13&sub=0',
-      badge: '${kBizFinanceiroSubItems.length + 2}',
-      match: (u) => _aba(u) == 2,
+      badge: '5 TELAS',
+      match: (u) => _aba(u) == 13 || _aba(u) == 2,
       filhos: [
         for (final s in kBizFinanceiroSubItems)
           NavNode(
@@ -912,20 +1092,19 @@ List<NavSecao> triforceNavSecoes({
             label: s.label,
             icon: s.icon,
             rota: '$_rotaBusiness?aba=13&sub=${s.sub}',
-            match: (u) => _aba(u) == 13 && _sub(u) == s.sub,
+            match: (u) {
+              final aba = _aba(u);
+              if (aba != 13 && aba != 2) return false;
+              final sub = int.tryParse(u.queryParameters['sub'] ?? (aba == 2 ? '2' : '0')) ?? 0;
+              return sub == s.sub;
+            },
           ),
-        NavNode(
-          id: 'op-dominios',
-          label: 'Domínios',
-          icon: Icons.language_rounded,
-          rota: '$opBase/dominios',
-        ),
         NavNode(
           id: 'biz-fin-fga',
           label: 'Financeiro FGA',
           icon: Icons.account_balance_wallet_outlined,
           rota: '$opBase/plataformas/sentinela/financeiro',
-          match: _contem('/sentinela/financeiro'),
+          match: _igual('$opBase/plataformas/sentinela/financeiro'),
         ),
       ],
     ),

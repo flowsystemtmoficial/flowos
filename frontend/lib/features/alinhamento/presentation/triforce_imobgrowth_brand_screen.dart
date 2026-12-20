@@ -1,4 +1,6 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/brand_visual_prompts.dart';
@@ -9,6 +11,7 @@ import 'aln_page_widgets.dart';
 import 'business_brands.dart' show BrandDialog, BrandLogoWidget;
 import 'imob_ai_io_dialogs.dart';
 import 'imob_epic_widgets.dart';
+import 'imob_narrative_widgets.dart' show kImobAutoRefresh;
 import 'infra_workspace_config.dart';
 import 'triforce_brand_studio_screen.dart';
 import 'triforce_imobgrowth_niche_common.dart';
@@ -45,6 +48,23 @@ class TriforceImobGrowthBrandScreen extends ConsumerStatefulWidget {
 
 class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
   bool _saving = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    // A tela se atualiza sozinha, sem botão.
+    _timer = Timer.periodic(kImobAutoRefresh, (_) {
+      if (!mounted || _saving) return;
+      ref.invalidate(businessProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   void _snack(String msg, {bool error = false}) {
     if (!mounted) return;
@@ -203,13 +223,6 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
                       const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                     ],
                   ]),
-                  actions: [
-                    IconButton(
-                      tooltip: 'Atualizar',
-                      onPressed: () => ref.invalidate(businessProvider),
-                      icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec),
-                    ),
-                  ],
                 ),
         ),
       ),
@@ -489,6 +502,7 @@ class _Voice extends StatelessWidget {
       subtitle: 'Como a marca fala e quem ela é quando fala',
       color: _kVoice,
       onEdit: onEdit,
+      collapsible: true,
       child: brand.voiceTone.trim().isEmpty && traits.isEmpty
           ? const ImobChapterHint('Tom de voz ainda não definido.')
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -604,6 +618,7 @@ class _Vocabulary extends StatelessWidget {
       subtitle: 'As palavras que a marca abraça e as que ela nunca diz',
       color: _kUse,
       onEdit: onEdit,
+      collapsible: true,
       child: use.isEmpty && avoid.isEmpty
           ? const ImobChapterHint('Vocabulário ainda não definido.')
           : ImobReveal(
@@ -634,6 +649,7 @@ class _Messages extends StatelessWidget {
       subtitle: 'A frase que resume a marca e o pitch que o ${InfraWorkspaceScope.of(context).sector.customer} leva',
       color: _kMsg,
       onEdit: onEdit,
+      collapsible: true,
       child: brand.masterMessage.trim().isEmpty && brand.commercialMessage.trim().isEmpty
           ? const ImobChapterHint('Mensagens ainda não definidas.')
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -715,6 +731,7 @@ class _Backstage extends StatelessWidget {
       subtitle: 'Diretrizes internas para vendas, onboarding e suporte',
       color: _kNotes,
       onEdit: onEdit,
+      collapsible: true,
       child: notes.isEmpty
           ? const ImobChapterHint('Sem observações internas.')
           : imobGrid(min: 340, [

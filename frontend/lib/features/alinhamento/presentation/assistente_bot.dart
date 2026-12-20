@@ -24,6 +24,8 @@ import 'business_forms.dart' show parseValor, parsePortas;
 import 'aln_page_widgets.dart' show AlnAvatarUsuario;
 import 'clientes_cadastro.dart';
 import 'infra_workspace_config.dart';
+import 'triforce_platform_costs_screen.dart'
+    show kCustoCategorias, kCustoSaasOpcoes, platformCostsReloadProvider;
 import 'triforce_clientes_leads_screen.dart' show clientesLeadsPath;
 import 'alinhamento_theme.dart';
 import 'id_pilares_widgets.dart' show invalidarIdPilares;
@@ -35,6 +37,7 @@ part 'tri/fluxos_planejamento.dart';
 part 'tri/fluxos_financeiros.dart';
 part 'tri/fluxos_diarios.dart';
 part 'tri/fluxo_tarefa.dart';
+part 'tri/fluxo_custo.dart';
 part 'tri/fluxo_habilidade.dart';
 part 'tri/fluxo_pilar.dart';
 part 'tri/fluxos_estudos.dart';
@@ -227,7 +230,16 @@ class _Fluxo {
   final List<_Passo> passos;
   final List<String> Function(_R r) resumo;
   final Future<_Resultado> Function(WidgetRef ref, _R r) criar;
+
+  /// Telas em que o fluxo é sugerido em "Nesta tela": expressões regulares casadas
+  /// com a rota atual. Fluxo novo só declara aqui, sem mexer em lista central.
+  final List<String> rotas;
+
+  /// Ordem entre os fluxos declarados para a mesma rota (maior primeiro).
+  final int prioridade;
   const _Fluxo({
+    this.rotas = const [],
+    this.prioridade = 0,
     required this.chave,
     required this.emoji,
     required this.titulo,
@@ -321,7 +333,10 @@ bool _diaria(_R r) => RegExp(
 
 // ── Os fluxos ──
 
-Map<String, _Fluxo> _montarFluxos(Map<String, dynamic> d) => {
+Map<String, _Fluxo> _montarFluxos(Map<String, dynamic> d, {String rota = ''}) => {
+  // Só existe na tela Financeiro & Custos de uma plataforma/infra.
+  if (_plataformaDaRotaCustos(rota) case final plataforma?)
+    'custo_plataforma': _fluxoCusto(d, plataforma),
   ..._fluxosPlanejamento(d),
   ..._fluxosFinanceiros(d),
   ..._fluxosDiarios(),
@@ -753,7 +768,7 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
       d['infraImobNome'] = nomes[InfraWorkspaceConfig.imobgrowth.brandEcosystem] ?? InfraWorkspaceConfig.imobgrowth.label;
       d['infraGrillNome'] = nomes[InfraWorkspaceConfig.growthRestaurante.brandEcosystem] ?? InfraWorkspaceConfig.growthRestaurante.label;
       if (!mounted) return;
-      setState(() => _fluxos = _montarFluxos(d));
+      setState(() => _fluxos = _montarFluxos(d, rota: widget.rotaAtual));
       if (widget.fluxoInicial != null &&
           _fluxos!.containsKey(widget.fluxoInicial)) {
         _iniciar(widget.fluxoInicial!, preset: widget.preset);
@@ -1558,9 +1573,12 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
           rotaLower.contains('planner') &&
           !rotaLower.contains('planner-financeiro') &&
           !rotaLower.contains('metas-planner');
-      final sugeridos = _chavesRecomendadasParaRota(
-        widget.rotaAtual,
-      ).where((k) => k != 'checkin_dia' && k != 'fechamento_dia' && k != 'visao' && !(isTelaPlanner && k == 'plano')).take(2);
+      // Fluxos que declaram a tela têm prioridade; sem declarados, vale a lista legada por rota.
+      final declarados = _sugeridosDeclarados(_fluxos!, widget.rotaAtual);
+      final sugeridos = (declarados.isNotEmpty
+              ? declarados
+              : _chavesRecomendadasParaRota(widget.rotaAtual))
+          .where((k) => k != 'checkin_dia' && k != 'fechamento_dia' && k != 'visao' && !(isTelaPlanner && k == 'plano')).take(2);
       return caixa(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1894,11 +1912,25 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
 
       // 1. Tenta reconhecer comando rápido por NLP (ex.: "gastei 50 almoço", "bebi 3 garrafas", "resisti doce"...)
       final nomesInfra = ref.read(ecosystemNamesProvider).asData?.value ?? const <String, String>{};
-      final comando = _analisarComandoRapido(
-        t,
-        imobNome: nomesInfra[InfraWorkspaceConfig.imobgrowth.brandEcosystem] ?? InfraWorkspaceConfig.imobgrowth.label,
-        grillNome: nomesInfra[InfraWorkspaceConfig.growthRestaurante.brandEcosystem] ?? InfraWorkspaceConfig.growthRestaurante.label,
-      );
+      // Na tela de custos, "custo Claude 55 mensal" já abre a confirmação.
+      final custo = _fluxos!.containsKey('custo_plataforma')
+          ? analisarCustoTri(t)
+          : null;
+      final comando = custo != null
+          ? _ComandoReconhecido(
+              fluxo: 'custo_plataforma',
+              preset: custo,
+              mensagemTri: '💸 Entendi o custo. Confira e confirme:',
+            )
+          : _ajustarComandoParaRota(
+              _analisarComandoRapido(
+                t,
+                imobNome: nomesInfra[InfraWorkspaceConfig.imobgrowth.brandEcosystem] ?? InfraWorkspaceConfig.imobgrowth.label,
+                grillNome: nomesInfra[InfraWorkspaceConfig.growthRestaurante.brandEcosystem] ?? InfraWorkspaceConfig.growthRestaurante.label,
+              ),
+              widget.rotaAtual,
+              _fluxos!,
+            );
       if (comando != null &&
           _fluxos != null &&
           _fluxos!.containsKey(comando.fluxo)) {

@@ -139,11 +139,15 @@ class ImobRingPainter extends CustomPainter {
 }
 
 /// Capítulo numerado: linha em degradê, número grande, título e subtítulo.
-class ImobChapter extends StatelessWidget {
+class ImobChapter extends StatefulWidget {
   final int number;
   final String title, subtitle;
   final Color color;
   final Widget child;
+
+  /// Cabeçalho clicável (seta) que abre e fecha o conteúdo.
+  final bool collapsible;
+  final bool initiallyExpanded;
   const ImobChapter({
     super.key,
     required this.number,
@@ -151,44 +155,75 @@ class ImobChapter extends StatelessWidget {
     required this.subtitle,
     required this.color,
     required this.child,
+    this.collapsible = false,
+    this.initiallyExpanded = false,
   });
+
+  @override
+  State<ImobChapter> createState() => _ImobChapterState();
+}
+
+class _ImobChapterState extends State<ImobChapter> {
+  late bool _open = !widget.collapsible || widget.initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 700;
+    final color = widget.color;
+    final collapsible = widget.collapsible;
+    Widget header = Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      ImobGradientText(
+        '${widget.number}'.padLeft(2, '0'),
+        colors: [color, color.withValues(alpha: 0.15)],
+        style: alnText(wide ? 64 : 48, weight: FontWeight.w900, spacing: -2).copyWith(height: 0.95),
+      ),
+      const SizedBox(width: 16),
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(widget.title, style: alnText(wide ? 28 : 22, weight: FontWeight.w900, spacing: -0.4)),
+            const SizedBox(height: 4),
+            Text(widget.subtitle, style: alnText(13, color: kAlnTextSec)),
+          ]),
+        ),
+      ),
+      if (collapsible)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: AnimatedRotation(
+            turns: _open ? 0.25 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: Icon(Icons.keyboard_arrow_right_rounded, size: 30, color: color),
+          ),
+        ),
+    ]);
+    if (collapsible) {
+      header = InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(() => _open = !_open),
+        child: header,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
           height: 1,
-          margin: const EdgeInsets.only(bottom: 36),
+          margin: EdgeInsets.only(bottom: collapsible ? 24 : 36),
           decoration: BoxDecoration(
             gradient: LinearGradient(colors: [color.withValues(alpha: 0), color.withValues(alpha: 0.7), color.withValues(alpha: 0)]),
           ),
         ),
-        ImobReveal(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            ImobGradientText(
-              '$number'.padLeft(2, '0'),
-              colors: [color, color.withValues(alpha: 0.15)],
-              style: alnText(wide ? 64 : 48, weight: FontWeight.w900, spacing: -2).copyWith(height: 0.95),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: alnText(wide ? 28 : 22, weight: FontWeight.w900, spacing: -0.4)),
-                  const SizedBox(height: 4),
-                  Text(subtitle, style: alnText(13, color: kAlnTextSec)),
-                ]),
-              ),
-            ),
-          ]),
+        ImobReveal(child: header),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          alignment: Alignment.topCenter,
+          child: _open
+              ? Padding(padding: const EdgeInsets.only(top: 28), child: widget.child)
+              : const SizedBox(width: double.infinity),
         ),
-        const SizedBox(height: 28),
-        child,
-        const SizedBox(height: 52),
+        SizedBox(height: _open ? 52 : (collapsible ? 20 : 52)),
       ]),
     );
   }

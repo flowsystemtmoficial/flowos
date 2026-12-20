@@ -216,6 +216,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                   else ...[
                     if (hasMarket)
                       ImobChapter(
+                        key: ValueKey('O tamanho do nicho'),
+                        collapsible: true,
                         number: ++n,
                         title: 'O tamanho do nicho',
                         subtitle: d.cidadeFoco.isEmpty ? 'Os números que dizem se vale a pena' : 'Os números de ${d.cidadeFoco}',
@@ -224,6 +226,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                       ),
                     if (!map.perfil.isEmpty)
                       ImobChapter(
+                        key: ValueKey('Quem é o cliente'),
+                        collapsible: true,
                         number: ++n,
                         title: 'Quem é o cliente',
                         subtitle: 'Quem decide, como opera e como fala do próprio problema',
@@ -232,6 +236,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                       ),
                     if (map.dores.isNotEmpty)
                       ImobChapter(
+                        key: ValueKey('Onde dói'),
+                        collapsible: true,
                         number: ++n,
                         title: 'Onde dói',
                         subtitle: 'As dores do nicho, quanto custam e com que frequência aparecem',
@@ -240,6 +246,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                       ),
                     if (hasWhy)
                       ImobChapter(
+                        key: ValueKey('Por que este nicho, e por que agora'),
+                        collapsible: true,
                         number: ++n,
                         title: 'Por que este nicho, e por que agora',
                         subtitle: 'A tese em duas frases',
@@ -248,6 +256,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                       ),
                     if (hasScore)
                       ImobChapter(
+                        key: ValueKey('O Niche Score'),
+                        collapsible: true,
                         number: ++n,
                         title: 'O Niche Score',
                         subtitle: 'Dez critérios, de 0 a 5: onde o nicho brilha e onde trava',
@@ -256,6 +266,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                       ),
                     if (map.jornada.any((s) => !s.isEmpty))
                       ImobChapter(
+                        key: ValueKey('A jornada e onde a IA entra'),
+                        collapsible: true,
                         number: ++n,
                         title: 'A jornada e onde a IA entra',
                         subtitle: 'Toque numa etapa para ver o que acontece hoje neste nicho e onde a IA atua',
@@ -264,6 +276,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                       ),
                     if (map.players.isNotEmpty)
                       ImobChapter(
+                        key: ValueKey('Quem já atende este nicho'),
+                        collapsible: true,
                         number: ++n,
                         title: 'Quem já atende este nicho',
                         subtitle: 'Concorrentes, pontos fortes, fracos e a brecha de cada um',
@@ -272,6 +286,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                       ),
                     if (tickets.isNotEmpty)
                       ImobChapter(
+                        key: ValueKey('Quanto eles pagam'),
+                        collapsible: true,
                         number: ++n,
                         title: 'Quanto eles pagam',
                         subtitle: 'Os tickets do nicho e o valor de um cliente ao longo do tempo',
@@ -280,6 +296,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                       ),
                     if (hasWay)
                       ImobChapter(
+                        key: ValueKey('Como chegar neles'),
+                        collapsible: true,
                         number: ++n,
                         title: 'Como chegar neles',
                         subtitle: 'Achar, abrir a conversa e mostrar o potencial',
@@ -288,6 +306,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                       ),
                     if (!map.abordagem.isEmpty)
                       ImobChapter(
+                        key: ValueKey('A abordagem'),
+                        collapsible: true,
                         number: ++n,
                         title: 'A abordagem',
                         subtitle: 'O gancho, a primeira mensagem e o que responder quando travarem',
@@ -296,6 +316,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                       ),
                     if (map.tendencias.isNotEmpty)
                       ImobChapter(
+                        key: ValueKey('O que está mudando'),
+                        collapsible: true,
                         number: ++n,
                         title: 'O que está mudando',
                         subtitle: 'Tendências que mexem com este nicho',
@@ -304,6 +326,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                       ),
                     if (map.teses.values.any((v) => v.isNotEmpty))
                       ImobChapter(
+                        key: ValueKey('A lógica da oportunidade'),
+                        collapsible: true,
                         number: ++n,
                         title: 'A lógica da oportunidade',
                         subtitle: 'Cinco passos que explicam por que este nicho vale a aposta',
@@ -311,7 +335,6 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _MapTheses(teses: map.teses),
                       ),
                     if (map.fontes.isNotEmpty) _MapSources(items: map.fontes),
-                    _Next(niche: niche, home: widget.home),
                   ],
                 ]),
               ),
@@ -1028,42 +1051,4 @@ class _Path extends StatelessWidget {
       ]);
     });
   }
-}
-
-// ───────────────────────────── Próximos passos ─────────────────────────────
-
-class _Next extends StatelessWidget {
-  final MarketNiche niche;
-  final bool home;
-  const _Next({required this.niche, this.home = false});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
-          if (niche.isEmFoco)
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: _kFocus, foregroundColor: Colors.black),
-              onPressed: () => context.go(infraPath(context, 'dores')),
-              icon: const Icon(Icons.healing_rounded, size: 18),
-              label: const Text('Próximo passo: as dores deste nicho'),
-            ),
-          OutlinedButton.icon(
-            onPressed: () => context.go(infraPath(context, 'precificacao')),
-            icon: const Icon(Icons.price_change_outlined, size: 18),
-            label: const Text('Precificação'),
-          ),
-          OutlinedButton.icon(
-            onPressed: () => context.push(infraPath(context, 'nichos/${niche.id}/editar')),
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            label: const Text('Editar Market Data e Score'),
-          ),
-          if (!home)
-            OutlinedButton.icon(
-              onPressed: () => context.go(infraPath(context, 'nichos')),
-              icon: const Icon(Icons.hub_outlined, size: 18),
-              label: const Text('Voltar para Nichos'),
-            ),
-        ]),
-      );
 }

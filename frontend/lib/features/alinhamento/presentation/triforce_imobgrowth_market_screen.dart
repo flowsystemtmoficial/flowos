@@ -3,12 +3,17 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:printing/printing.dart';
 
+import '../../dashboard/presentation/flowos_mindmap_export.dart' show saveMindMapExport, utf8Bytes;
 import '../data/business.dart';
 import '../data/business_market.dart';
 import '../data/company_map.dart';
+import '../data/imob_market_export.dart';
 import '../data/imob_market_map.dart';
+import 'services/imob_playbook_pdf.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
@@ -111,6 +116,36 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
     }
   }
 
+  Future<void> _export(String kind, ImobMarketMap map, String marketName, String label) async {
+    setState(() => _saving = true);
+    try {
+      final now = DateTime.now();
+      final md = buildImobMarketMarkdown(map, marketName: marketName, infraLabel: label, exportedAt: now);
+      switch (kind) {
+        case 'copy':
+          await Clipboard.setData(ClipboardData(text: md));
+          _snack('Mercado copiado como texto.');
+        case 'pdf':
+          final bytes = await buildImobPlaybookPdf(md, title: '$label · Mercado');
+          await Printing.sharePdf(bytes: bytes, filename: imobMarketExportFileName(label, now, 'pdf'));
+        case 'md':
+        case 'json':
+          final isJson = kind == 'json';
+          final name = imobMarketExportFileName(label, now, kind);
+          final dest = await saveMindMapExport(
+            bytes: utf8Bytes(isJson ? buildImobMarketJson(map) : md),
+            fileName: name,
+            mimeType: isJson ? 'application/json' : 'text/markdown',
+          );
+          _snack(dest == null || dest.isEmpty ? 'Arquivo $name pronto.' : 'Salvo: $dest');
+      }
+    } catch (e) {
+      _snack('Falha ao exportar: ${'$e'.replaceFirst('Exception: ', '')}', error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _showPrompt() =>
       showImobPrompt(context, title: 'Prompt do mapeamento de mercado', prompt: buildImobMarketPrompt(sector: InfraWorkspaceScope.of(context).sector));
 
@@ -175,12 +210,14 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                     busy: _saving,
                     onPrompt: _showPrompt,
                     onImport: () => _import(market, map),
+                    onExport: empty ? null : (kind) => _export(kind, map, '${market['name'] ?? ''}', cfg.label),
                   ),
                   if (empty)
                     const _EmptyState()
                   else ...[
                     if (map.contextoSetor.isNotEmpty)
                       ImobChapter(
+                        collapsible: true,
                         number: 1,
                         title: 'O tamanho do jogo',
                         subtitle: 'Os números que explicam o ritmo do mercado',
@@ -189,6 +226,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                       ),
                     if (!(map.tam.isEmpty && map.sam.isEmpty && map.som.isEmpty))
                       ImobChapter(
+                        collapsible: true,
                         number: 2,
                         title: 'Quanto vale',
                         subtitle: 'Do mercado total até a fatia realmente alcançável',
@@ -197,6 +235,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                       ),
                     if (map.segmentos.isNotEmpty)
                       ImobChapter(
+                        collapsible: true,
                         number: 3,
                         title: 'Quem compra',
                         subtitle: 'Segmentos: quantos são, quanto gastam e o que dói',
@@ -205,6 +244,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                       ),
                     if (map.jornada.any((s) => !s.isEmpty))
                       ImobChapter(
+                        collapsible: true,
                         number: 4,
                         title: 'A jornada e onde a IA entra',
                         subtitle: 'Toque numa etapa para ver o que acontece hoje e onde a IA pode atuar',
@@ -213,6 +253,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                       ),
                     if (map.players.isNotEmpty)
                       ImobChapter(
+                        collapsible: true,
                         number: 5,
                         title: 'Quem já disputa',
                         subtitle: 'Concorrentes, pontos fortes, fracos e a brecha de cada um',
@@ -221,6 +262,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                       ),
                     if (map.tendencias.isNotEmpty || map.regulacao.isNotEmpty)
                       ImobChapter(
+                        collapsible: true,
                         number: 6,
                         title: 'O que está mudando',
                         subtitle: 'Tendências do setor e as regras do jogo',
@@ -229,6 +271,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                       ),
                     if (map.teses.values.any((v) => v.isNotEmpty) || map.perguntas.values.any((v) => v.isNotEmpty))
                       ImobChapter(
+                        collapsible: true,
                         number: 7,
                         title: 'A lógica da oportunidade',
                         subtitle: 'Cinco passos que explicam por que este mercado vale a aposta',
@@ -256,6 +299,7 @@ class _Hero extends StatelessWidget {
   final ImobMarketMap map;
   final bool busy;
   final VoidCallback onPrompt, onImport;
+  final void Function(String kind)? onExport;
   const _Hero({
     required this.name,
     required this.infraName,
@@ -263,6 +307,7 @@ class _Hero extends StatelessWidget {
     required this.busy,
     required this.onPrompt,
     required this.onImport,
+    this.onExport,
   });
 
   @override
@@ -330,6 +375,29 @@ class _Hero extends StatelessWidget {
           onPressed: busy ? null : onImport,
           icon: const Icon(Icons.download_rounded, size: 18),
           label: const Text('Importar mapeamento'),
+        ),
+        PopupMenuButton<String>(
+          enabled: !busy && onExport != null,
+          tooltip: onExport == null ? 'Mapeie o mercado para exportar' : 'Exportar',
+          onSelected: onExport,
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'pdf', child: Text('PDF')),
+            PopupMenuItem(value: 'md', child: Text('Markdown (.md)')),
+            PopupMenuItem(value: 'json', child: Text('JSON (reimportável)')),
+            PopupMenuItem(value: 'copy', child: Text('Copiar texto')),
+          ],
+          child: IgnorePointer(
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white70,
+                side: const BorderSide(color: Colors.white24),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              ),
+              onPressed: onExport == null || busy ? null : () {},
+              icon: const Icon(Icons.ios_share_rounded, size: 18),
+              label: const Text('Exportar'),
+            ),
+          ),
         ),
       ]),
     ]);
@@ -1022,16 +1090,38 @@ class _Theses extends StatelessWidget {
 
 // ───────────────────────────── Fontes ─────────────────────────────
 
-class _Sources extends StatelessWidget {
+class _Sources extends StatefulWidget {
   final List<ImobSource> items;
   const _Sources({required this.items});
 
   @override
+  State<_Sources> createState() => _SourcesState();
+}
+
+class _SourcesState extends State<_Sources> {
+  bool _open = false;
+
+  @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(height: 1, margin: const EdgeInsets.only(bottom: 20), color: kAlnBorder),
-        Text('FONTES', style: alnText(10.5, weight: FontWeight.w900, color: kAlnTextSec, spacing: 1.6)),
-        const SizedBox(height: 10),
-        for (final f in items)
+        Container(height: 1, margin: const EdgeInsets.only(bottom: 12), color: kAlnBorder),
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => setState(() => _open = !_open),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(children: [
+              Expanded(child: Text('FONTES', style: alnText(10.5, weight: FontWeight.w900, color: kAlnTextSec, spacing: 1.6))),
+              AnimatedRotation(
+                turns: _open ? 0.25 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: const Icon(Icons.keyboard_arrow_right_rounded, size: 24, color: kAlnTextSec),
+              ),
+            ]),
+          ),
+        ),
+        if (_open) const SizedBox(height: 10),
+        if (_open)
+        for (final f in widget.items)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

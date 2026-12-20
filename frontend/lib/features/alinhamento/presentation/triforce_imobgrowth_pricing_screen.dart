@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:flow_os/features/grillflow/data/grill_restaurants.dart';
+
+import '../../imobgrowth/data/imob_plan_catalog.dart';
+import '../../imobgrowth/data/imobgrowth_repository.dart' hide imobBrl;
 import '../data/business.dart';
 import '../data/business_market.dart';
 import '../data/company_map.dart' show CompanyRow, companyRow;
@@ -22,14 +27,6 @@ const _kGreen = Color(0xFF34D399);
 const _kGold = Color(0xFFFBBF24);
 const _kRed = Color(0xFFF87171);
 const _kBlue = Color(0xFF38BDF8);
-
-/// Caixa agora / previsibilidade / risco para o fundador, de 1 a 5, de cada modelo.
-const _kGauges = <String, (int, int, int)>{
-  'projeto': (5, 1, 1),
-  'setup_recorrencia': (4, 4, 2),
-  'recorrencia_pura': (2, 5, 3),
-  'fixo_performance': (2, 3, 5),
-};
 
 /// Rascunho dos valores em edição (nada é salvo até "Aplicar").
 class _Draft {
@@ -99,9 +96,24 @@ class TriforceImobGrowthPricingScreen extends ConsumerStatefulWidget {
 }
 
 class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
-  _Draft? _draft;
   int _clients = 10;
   bool _saving = false;
+  Timer? _autoRefresh;
+
+  @override
+  void initState() {
+    super.initState();
+    // Atualização automática: recarrega os dados (modelo, custos, nicho) sem botão.
+    _autoRefresh = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted && !_saving) ref.invalidate(businessProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoRefresh?.cancel();
+    super.dispose();
+  }
 
   void _snack(String msg, {bool error = false}) {
     if (!mounted) return;
@@ -125,29 +137,6 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
   Future<void> _saveCommercial(BizInfra infra, Map<String, dynamic> commercial) =>
       ref.read(businessRepositoryProvider).salvar('infrastructure', bizInfraPayload(infra, commercial: commercial), id: infra.id);
 
-  Future<void> _apply(BizInfra infra, _Draft d) async {
-    final n = d.normalized();
-    setState(() => _saving = true);
-    try {
-      await _saveCommercial(infra, {
-        ..._commercialJson(infra),
-        'pricing_model': n.model.id,
-        'setup': n.setup,
-        'monthly': n.monthly,
-        'fee_percent': n.fee,
-        'growth_goal': 'Modelo ${n.model.nome.toUpperCase()} (${n.model.tag}): ${n.pitch}. ${n.model.comoFunciona}',
-        if (n.usesFee && n.metric.trim().isNotEmpty) 'metric': n.metric.trim(),
-      });
-      ref.invalidate(businessProvider);
-      if (mounted) setState(() => _draft = null);
-      _snack('Modelo ${n.model.nome} aplicado: ${n.pitch}.');
-    } catch (e) {
-      _snack('$e'.replaceFirst('Exception: ', ''), error: true);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
   /// Abre o editor do nicho em foco direto na aba "A conta" (índice 7).
   VoidCallback? _editAccountCallback(CompanyRow? market, MarketNiche? focus) {
     if (market == null || focus == null) return null;
@@ -161,6 +150,57 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
           existingIndex: idx,
           initialTabIndex: 7,
         );
+  }
+
+  /// Tudo o que já está construído na infra: módulos, planos do site, fundação e clientes/receita.
+  Map<String, String> _builtContext(BizInfra infra) {
+    final data = ref.read(businessProvider).valueOrNull;
+    final cfg = InfraWorkspaceScope.of(context);
+    String brl(num v) => 'R\$ ${v.round()}';
+
+    final modules = [
+      for (final m in data?.modules.where((m) => m.isActive) ?? const <BizModule>[])
+        '${m.name}${m.description.trim().isEmpty ? '' : ' (${m.description.trim()})'}'
+            '${m.totalToolCost > 0 ? ' [custo de ferramentas ${brl(m.totalToolCost)}/mês]' : ''}',
+    ];
+
+    final catalog = ref.read(imobPlanCatalogProvider).valueOrNull?.draft;
+    final plans = [
+      for (final p in catalog?.plans ?? const <ImobSitePlan>[])
+        '${p.name}: ${p.monthlyPrice > 0 ? '${brl(p.monthlyPrice)}/mês' : 'sem mensalidade'}'
+            '${p.setupPrice > 0 ? ' + setup ${brl(p.setupPrice)}' : ''}'
+            '${p.audience.trim().isEmpty ? '' : ' (${p.audience.trim()})'}',
+      for (final a in catalog?.addons ?? const <ImobPlanAddon>[])
+        'Adicional ${a.label}: ${brl(a.price)} (${a.billing})',
+    ];
+
+    final f = infra.foundation;
+    final foundation = [
+      if (f.market.trim().isNotEmpty) 'Mercado: ${f.market.trim()}',
+      if (f.niche.trim().isNotEmpty) 'Nicho: ${f.niche.trim()}',
+      if (f.pains.trim().isNotEmpty) 'Dores: ${f.pains.trim()}',
+    ];
+
+    String clients = '';
+    if (cfg.hasGrillApp) {
+      final g = ref.read(grillOperationProvider).valueOrNull;
+      if (g != null) clients = '${g.summary.paying} clientes pagantes, MRR ${brl(g.summary.mrr)}';
+    } else if (cfg.hasImobApp) {
+      final paying = ref.read(imobAdminTenantsProvider).valueOrNull?.where((t) => t.isPaying).toList();
+      if (paying != null) {
+        clients = '${paying.length} clientes pagantes, MRR ${brl(paying.fold<double>(0, (s, t) => s + t.monthlyFee))}';
+      }
+    }
+    if (infra.monthlyCost > 0) {
+      clients = [if (clients.isNotEmpty) clients, 'custo mensal da infra ${brl(infra.monthlyCost)}'].join('; ');
+    }
+
+    return {
+      'modulos': modules.join('; '),
+      'planosSite': plans.join('; '),
+      'fundacao': foundation.join(' | '),
+      'clientesReceita': clients,
+    };
   }
 
   void _prompt(BizInfra infra, MarketNiche? focus) {
@@ -181,6 +221,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
     final gain = focus?.account.additionalContributionPerMonth ?? 0;
     if (gain > 0) econ.add('ganho que a infra gera ao cliente ≈ R\$ ${gain.round()}/mês');
     final cfg = InfraWorkspaceScope.of(context);
+    final built = _builtContext(infra);
     showImobPrompt(
       context,
       title: 'Prompt da precificação do ${cfg.label}',
@@ -194,6 +235,10 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
         currentPricing: c.pricingModel.isEmpty
             ? ''
             : '${c.pricingModelLabel}: setup R\$ ${c.setup.round()}, mensal R\$ ${c.monthly.round()}, performance ${c.feePercent}%',
+        modules: built['modulos'] ?? '',
+        sitePlans: built['planosSite'] ?? '',
+        foundation: built['fundacao'] ?? '',
+        clientsRevenue: built['clientesReceita'] ?? '',
       ),
     );
   }
@@ -205,6 +250,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
       parse: ImobPricingImport.parse,
       counts: (v) => v.counts,
       allowReplace: infra.commercial.pricingModel.isNotEmpty || (focus?.costs.hasContent ?? false),
+      initialReplace: true, // a IA escolhe o modelo: o resultado dela vence o anterior
     );
     if (result == null) return;
     final imp = result.$1;
@@ -226,7 +272,6 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
         await saveImobNiches(ref, mk, [for (final n in all) n.id == fc.id ? updatedNiche : n]);
       }
       ref.invalidate(businessProvider);
-      if (mounted) setState(() => _draft = null);
       _snack('${[
         if (commercial != null) 'modelo ${imobPricingModelLabel('${commercial['pricing_model']}')}',
         if (nicheChanged) 'conta e custos do nicho',
@@ -246,6 +291,13 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
     final market = watchImobGrowthMarket(ref);
     final focus = market == null ? null : imobFocusNiche(market);
     final cfg = InfraWorkspaceScope.of(context);
+    // Mantém vivos os dados que o prompt lê com ref.read (módulos, planos, clientes).
+    ref.watch(imobPlanCatalogProvider);
+    if (cfg.hasGrillApp) {
+      ref.watch(grillOperationProvider);
+    } else if (cfg.hasImobApp) {
+      ref.watch(imobAdminTenantsProvider);
+    }
 
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
@@ -263,13 +315,6 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
           ],
         ]),
-        actions: [
-          IconButton(
-            tooltip: 'Atualizar',
-            onPressed: () => ref.invalidate(businessProvider),
-            icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec),
-          ),
-        ],
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -277,8 +322,8 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
         data: (_) {
           if (infra == null) return const ImobWorkspaceGate();
           final saved = _fromInfra(infra);
-          final draft = _draft ?? saved;
-          final dirty = _draft != null && !_draft!.sameAs(saved);
+          final hasModel = infra.commercial.pricingModel.isNotEmpty;
+          final draft = saved;
           final accountGain = focus?.account.additionalContributionPerMonth ?? 0;
           // Sem "A conta" preenchida, puxa do nicho em foco: 1 venda a mais por mês pelo LTV médio.
           final estimatedGain = accountGain > 0 ? 0.0 : _ltvEstimate(focus);
@@ -293,8 +338,6 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
             focus?.costs.hasContent ?? false,
           ];
 
-          void set(_Draft d) => setState(() => _draft = d);
-
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
             child: Center(
@@ -304,45 +347,23 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                   _Hero(
                     infra: infra,
                     draft: draft,
-                    dirty: dirty,
+                    hasModel: hasModel,
                     filled: steps.where((s) => s).length,
                     total: steps.length,
                     onPrompt: () => _prompt(infra, focus),
                     onImport: _saving ? null : () => _import(infra, market, focus),
                   ),
-                  ImobChapter(
-                    number: 1,
-                    title: 'Escolha o jogo',
-                    subtitle: 'Cada modelo troca caixa agora por previsibilidade depois. Toque para comparar.',
-                    color: _kBlue,
-                    onEdit: null,
-                    child: imobGrid([
-                      for (final m in PricingModelType.values)
-                        _ModelCard(
-                          model: m,
-                          selected: draft.model == m,
-                          applied: c.pricingModel == m.id,
-                          onTap: () => set(_withDefaults(draft.copy(model: m))),
-                        ),
-                    ], min: 250),
-                  ),
+                  if (hasModel) ...[
+                    ImobChapter(
+                      number: 1,
+                      title: 'Modelo escolhido pela IA',
+                      subtitle: 'O modelo que melhor encaixa no que você já construiu. Para trocar, gere o prompt e importe de novo.',
+                      color: draft.model.cor,
+                      onEdit: null,
+                      child: _ChosenModel(draft: draft, reason: c.growth['growth_goal'] ?? ''),
+                    ),
                   ImobChapter(
                     number: 2,
-                    title: 'Ajuste os valores',
-                    subtitle: 'Mexa nos controles e veja o preço mudar. Nada é salvo até você aplicar.',
-                    color: draft.model.cor,
-                    onEdit: null,
-                    child: _Workbench(
-                      draft: draft,
-                      dirty: dirty,
-                      saving: _saving,
-                      onChanged: set,
-                      onReset: () => setState(() => _draft = null),
-                      onApply: () => _apply(infra, draft),
-                    ),
-                  ),
-                  ImobChapter(
-                    number: 3,
                     title: 'Vale a pena para o cliente?',
                     subtitle: 'O preço só é "óbvio" quando o ganho do ${cfg.sector.customer} é bem maior do que ele paga.',
                     color: _kGreen,
@@ -356,7 +377,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                     ),
                   ),
                   ImobChapter(
-                    number: 4,
+                    number: 3,
                     title: 'E para você?',
                     subtitle: 'Quantos clientes pagando, quanto entra e quanto sobra depois dos custos.',
                     color: _kGold,
@@ -370,22 +391,23 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                     ),
                   ),
                   ImobChapter(
-                    number: 5,
+                    number: 4,
                     title: 'A conta e os custos por nicho',
-                    subtitle: 'Os números que alimentam os capítulos 3 e 4. Edite aqui para refinar o preço.',
+                    subtitle: 'Os números que alimentam os capítulos 2 e 3. Edite aqui para refinar o preço.',
                     color: kImobAiColor,
                     onEdit: null,
                     child: const ImobNicheEconomicsSection(),
                   ),
                   if (cfg.hasSitePlans)
                     const ImobChapter(
-                      number: 6,
+                      number: 5,
                       title: 'Planos do site',
                       subtitle: 'Monte os planos com os módulos do Banco de Módulos e publique em /planos.',
                       color: kImobAccent,
                       onEdit: null,
                       child: ImobSitePlansSection(),
                     ),
+                  ],
                 ]),
               ),
             ),
@@ -396,19 +418,66 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
   }
 }
 
+// ───────────────────────────── Modelo escolhido ─────────────────────────────
+
+class _ChosenModel extends StatelessWidget {
+  final _Draft draft;
+  final String reason;
+  const _ChosenModel({required this.draft, required this.reason});
+
+  @override
+  Widget build(BuildContext context) {
+    final m = draft.model;
+    final cor = m.cor;
+    Widget point(IconData icon, Color color, String text) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, size: 15, color: color),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text, style: alnText(13))),
+          ]),
+        );
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: imobPanel(cor, fill: 0.06),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: cor.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(12)),
+            child: Icon(m.icon, size: 22, color: cor),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(m.nome, style: alnText(20, weight: FontWeight.w900))),
+          _Pill(m.tag, cor),
+        ]),
+        const SizedBox(height: 14),
+        Text(m.comoFunciona, style: alnText(13, color: kAlnTextSec).copyWith(height: 1.45)),
+        if (reason.trim().isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(reason.trim(), style: alnText(13).copyWith(height: 1.5)),
+        ],
+        const SizedBox(height: 8),
+        point(Icons.check_circle_rounded, _kGreen, m.oQueVoceGanha),
+        point(Icons.warning_amber_rounded, _kRed, m.oQueCusta),
+      ]),
+    );
+  }
+}
+
 // ───────────────────────────── Herói ─────────────────────────────
 
 class _Hero extends StatelessWidget {
   final BizInfra infra;
   final _Draft draft;
-  final bool dirty;
+  final bool hasModel;
   final int filled, total;
   final VoidCallback onPrompt;
   final VoidCallback? onImport;
   const _Hero({
     required this.infra,
     required this.draft,
-    required this.dirty,
+    required this.hasModel,
     required this.filled,
     required this.total,
     required this.onPrompt,
@@ -426,26 +495,27 @@ class _Hero extends StatelessWidget {
         const Icon(Icons.price_change_rounded, size: 14, color: _kGreen),
         Text('PRECIFICAÇÃO · ${infra.name.toUpperCase()}',
             style: alnText(11, weight: FontWeight.w800, color: _kGreen, spacing: 1.6)),
-        if (dirty)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(color: _kGold.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(999)),
-            child: Text('Alterações não aplicadas', style: alnText(10.5, weight: FontWeight.w800, color: _kGold)),
-          ),
       ]),
       const SizedBox(height: 18),
       Text('Quanto o ${InfraWorkspaceScope.of(context).sector.customer} paga', style: alnText(15, color: kAlnTextSec)),
       const SizedBox(height: 6),
       ImobGradientText(
-        pitch.isEmpty ? 'Defina o preço' : pitch,
+        hasModel && pitch.isNotEmpty ? pitch : 'A IA escolhe o modelo',
         colors: [Colors.white, cor.withValues(alpha: 0.9), _kGreen],
         style: alnText(wide ? 44 : 30, weight: FontWeight.w900, spacing: -0.8).copyWith(height: 1.1),
       ),
       const SizedBox(height: 10),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        _Pill(draft.model.nome, cor),
-        _Pill(draft.model.tag, kAlnTextSec),
-      ]),
+      if (hasModel)
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _Pill(draft.model.nome, cor),
+          _Pill(draft.model.tag, kAlnTextSec),
+        ])
+      else
+        Text(
+          'Gere o prompt (ele já leva módulos, planos, clientes e receita), cole numa IA e importe a resposta. '
+          'Ela escolhe o melhor modelo e esta página passa a mostrar só ele.',
+          style: alnText(12.5, color: kAlnTextSec).copyWith(height: 1.45),
+        ),
       const SizedBox(height: 22),
       Wrap(spacing: 10, runSpacing: 10, children: [
         FilledButton.icon(
@@ -518,235 +588,6 @@ class _Pill extends StatelessWidget {
           border: Border.all(color: color.withValues(alpha: 0.4)),
         ),
         child: Text(text, style: alnText(11.5, weight: FontWeight.w800, color: color)),
-      );
-}
-
-// ───────────────────────────── Capítulo 1: modelos ─────────────────────────────
-
-class _ModelCard extends StatelessWidget {
-  final PricingModelType model;
-  final bool selected, applied;
-  final VoidCallback onTap;
-  const _ModelCard({required this.model, required this.selected, required this.applied, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final g = _kGauges[model.id]!;
-    final cor = model.cor;
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: cor.withValues(alpha: selected ? 0.14 : 0.04),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: selected ? cor : kAlnBorder, width: selected ? 2 : 1),
-          boxShadow: selected ? [BoxShadow(color: cor.withValues(alpha: 0.25), blurRadius: 22)] : null,
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: cor.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
-              child: Icon(model.icon, size: 18, color: cor),
-            ),
-            const Spacer(),
-            if (applied) const _Pill('Aplicado', _kGreen) else Text(model.tag, style: alnText(9, weight: FontWeight.w800, color: cor)),
-          ]),
-          const SizedBox(height: 12),
-          Text(model.nome, style: alnText(16, weight: FontWeight.w900)),
-          const SizedBox(height: 4),
-          Text(model.comoFunciona, style: alnText(12, color: kAlnTextSec).copyWith(height: 1.4)),
-          const SizedBox(height: 14),
-          _Gauge('Caixa agora', g.$1, _kGreen),
-          _Gauge('Previsibilidade', g.$2, _kBlue),
-          _Gauge('Risco para você', g.$3, _kRed),
-          const SizedBox(height: 10),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.check_circle_rounded, size: 13, color: _kGreen),
-            const SizedBox(width: 6),
-            Expanded(child: Text(model.oQueVoceGanha, style: alnText(11.5))),
-          ]),
-          const SizedBox(height: 4),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.warning_amber_rounded, size: 13, color: _kRed),
-            const SizedBox(width: 6),
-            Expanded(child: Text(model.oQueCusta, style: alnText(11.5, color: kAlnTextSec))),
-          ]),
-        ]),
-      ),
-    );
-  }
-}
-
-class _Gauge extends StatelessWidget {
-  final String label;
-  final int value;
-  final Color color;
-  const _Gauge(this.label, this.value, this.color);
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 5),
-        child: Row(children: [
-          Expanded(child: Text(label, style: alnText(11, color: kAlnTextSec))),
-          for (var i = 1; i <= 5; i++)
-            Container(
-              width: 14,
-              height: 6,
-              margin: const EdgeInsets.only(left: 3),
-              decoration: BoxDecoration(
-                color: i <= value ? color : kAlnBorder,
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-        ]),
-      );
-}
-
-// ───────────────────────────── Capítulo 2: valores ─────────────────────────────
-
-class _Workbench extends StatelessWidget {
-  final _Draft draft;
-  final bool dirty, saving;
-  final ValueChanged<_Draft> onChanged;
-  final VoidCallback onReset, onApply;
-  const _Workbench({
-    required this.draft,
-    required this.dirty,
-    required this.saving,
-    required this.onChanged,
-    required this.onReset,
-    required this.onApply,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cor = draft.model.cor;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: imobPanel(cor, fill: 0.05),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (draft.usesSetup)
-          _Dial(
-            label: draft.model == PricingModelType.projeto ? 'Implantação (paga uma vez)' : 'Setup de implantação',
-            value: draft.setup,
-            min: 0,
-            max: 30000,
-            step: 500,
-            display: imobBrl(draft.setup),
-            color: _kGreen,
-            chips: const [1500, 3000, 5000, 9000, 15000, 25000],
-            onChanged: (v) => onChanged(draft.copy(setup: v)),
-          ),
-        if (draft.usesMonthly)
-          _Dial(
-            label: draft.usesFee ? 'Base fixa mensal' : 'Mensalidade',
-            value: draft.monthly,
-            min: 0,
-            max: 10000,
-            step: 50,
-            display: '${imobBrl(draft.monthly)}/mês',
-            color: _kBlue,
-            chips: const [197, 297, 497, 797, 1500, 3000],
-            onChanged: (v) => onChanged(draft.copy(monthly: v)),
-          ),
-        if (draft.usesFee) ...[
-          _Dial(
-            label: 'Percentual sobre o resultado',
-            value: draft.fee,
-            min: 0,
-            max: 30,
-            step: 1,
-            display: '${draft.fee.toStringAsFixed(0)}%',
-            color: kImobAiColor,
-            chips: const [3, 5, 10, 15, 20],
-            onChanged: (v) => onChanged(draft.copy(fee: v)),
-          ),
-          TextFormField(
-            key: const ValueKey('metric'),
-            initialValue: draft.metric,
-            style: alnText(12.5),
-            onChanged: (v) => onChanged(draft.copy(metric: v)),
-            decoration: InputDecoration(
-              labelText: 'Variável que a infra controla',
-              hintText: 'Ex.: ${InfraWorkspaceScope.of(context).sector.performanceExample}',
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
-        const SizedBox(height: 8),
-        Row(children: [
-          if (dirty)
-            TextButton.icon(
-              onPressed: saving ? null : onReset,
-              icon: const Icon(Icons.undo_rounded, size: 16),
-              label: const Text('Descartar'),
-            ),
-          const Spacer(),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: cor,
-              foregroundColor: const Color(0xFF0F172A),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            ),
-            onPressed: saving ? null : onApply,
-            icon: const Icon(Icons.check_circle_rounded, size: 18),
-            label: Text(dirty ? 'Aplicar ${draft.model.nome} na infra' : 'Aplicar na infra'),
-          ),
-        ]),
-      ]),
-    );
-  }
-}
-
-class _Dial extends StatelessWidget {
-  final String label, display;
-  final double value, min, max, step;
-  final Color color;
-  final List<int> chips;
-  final ValueChanged<double> onChanged;
-  const _Dial({
-    required this.label,
-    required this.display,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.step,
-    required this.color,
-    required this.chips,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Expanded(child: Text(label, style: alnText(13, weight: FontWeight.w700))),
-            Text(display, style: alnText(22, weight: FontWeight.w900, color: color)),
-          ]),
-          Slider(
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            divisions: ((max - min) / step).round(),
-            activeColor: color,
-            inactiveColor: Colors.white12,
-            onChanged: onChanged,
-          ),
-          Wrap(spacing: 8, runSpacing: 6, children: [
-            for (final v in chips)
-              ActionChip(
-                label: Text(v >= 100 ? imobBrl(v.toDouble()) : '$v%', style: alnText(11.5, weight: FontWeight.w700)),
-                backgroundColor: value == v ? color.withValues(alpha: 0.3) : Colors.white.withValues(alpha: 0.05),
-                side: BorderSide(color: value == v ? color : Colors.transparent),
-                onPressed: () => onChanged(v.toDouble()),
-              ),
-          ]),
-        ]),
       );
 }
 

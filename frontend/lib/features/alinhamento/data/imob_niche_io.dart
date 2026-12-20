@@ -969,6 +969,10 @@ String buildImobPricingPrompt({
   String focusNiche = '',
   String nicheEconomics = '',
   String currentPricing = '',
+  String modules = '',
+  String sitePlans = '',
+  String foundation = '',
+  String clientsRevenue = '',
   InfraSector sector = kImobSector,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
@@ -1005,11 +1009,14 @@ String buildImobPricingPrompt({
     ],
   });
   String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
+  final builtLines = '${line('Módulos ativos (Banco de Módulos)', modules)}${line('Planos e adicionais já montados no site', sitePlans)}'
+      '${line('Fundação (mercado, nicho e dores)', foundation)}${line('Clientes e receita hoje', clientsRevenue)}';
+  final built = builtLines.isEmpty ? '' : '\nO QUE JÁ ESTÁ CONSTRUÍDO\n$builtLines';
   return '''Você é um estrategista de precificação de SaaS e serviços de IA para o ${sector.marketAnalyst}.
 
-Precifique a infraestrutura abaixo. Compare os 4 MODELOS DE MONETIZAÇÃO, recomende o melhor para começar e dê os valores de cada um, pensando em ${sector.customerSmall}. Considere capacidade de pagamento do nicho, o valor que a infraestrutura gera para o cliente, o custo de operar e a margem do fundador.
+Precifique a infraestrutura abaixo. Compare os 4 MODELOS DE MONETIZAÇÃO, ESCOLHA UM (o melhor para mim agora) e dê os valores de cada um, pensando em ${sector.customerSmall}. Considere capacidade de pagamento do nicho, o valor que a infraestrutura gera para o cliente, o custo de operar e a margem do fundador.
 
-${_ctx(infraName: infraName, basicOnly: true, sector: sector)}${line('Mecanismo', mechanism)}${line('Oferta', offer)}${line('Nicho em foco', focusNiche)}${line('Conta e mercado do nicho', nicheEconomics)}${line('Precificação atual', currentPricing)}
+${_ctx(infraName: infraName, basicOnly: true, sector: sector)}${line('Mecanismo', mechanism)}${line('Oferta', offer)}${line('Nicho em foco', focusNiche)}${line('Conta e mercado do nicho', nicheEconomics)}${line('Precificação atual', currentPricing)}${built}
 OS 4 MODELOS
 - projeto: o cliente paga a implantação uma vez, sem mensalidade. Só "setup" (faixa típica ${sector.projectSetupRange}, ajuste ao porte do ${sector.customer}).
 - setup_recorrencia: implantação + mensalidade. "setup" e "monthly".
@@ -1019,7 +1026,7 @@ OS 4 MODELOS
 DIRETRIZES
 - Valores em R\$ realistas para o ${sector.customer}; compare com o que o mercado cobra e explique a margem.
 - Valores dos campos setup, monthly e fee_percent: só número, sem "R\$" nem "%".
-- Preencha os 4 modelos, mesmo o que não recomenda, para eu poder comparar.
+- Escolha UM modelo em "modelo_recomendado" e justifique com base no que já está construído (módulos, planos, clientes, receita). Preencha os 4 só como comparação curta.
 - conta_do_nicho: o ganho mensal que a infraestrutura gera para UM cliente do nicho em foco. oportunidades_mes = ${sector.opportunityUnit} que ele recebe por mês; melhora_conversao_percent = quanto a infra aumenta o fechamento (só número); margem_por_venda = quanto ele ganha (${sector.saleMarginHint}) em cada venda fechada, em R\$. Use números conservadores e diga que são estimativas na justificativa.
 - custos: o que custa operar um cliente deste nicho (IA, hospedagem, suporte, ferramentas). Cada item com categoria (Equipe, Aluguel / estrutura, Equipamentos, Marketing ou Outros), nome, valor em R\$ (só número) e recorrencia (mensal ou unico).
 - Não invente dados; quando for estimativa, diga que é estimativa.

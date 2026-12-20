@@ -111,17 +111,6 @@ class _NichesState extends ConsumerState<TriforceImobGrowthNichesScreen> {
     if (picked != null) await _setFocus(market, picked);
   }
 
-  Widget _menu(CompanyRow market, String? currentId) => PopupMenuButton<String>(
-        tooltip: 'Nichos',
-        enabled: !_saving,
-        icon: const Icon(Icons.swap_horiz_rounded, color: kAlnTextSec),
-        onSelected: (v) => v == 'new' ? _create(market) : _switch(market, currentId),
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'switch', child: Text('Trocar nicho')),
-          PopupMenuItem(value: 'new', child: Text('Novo nicho')),
-        ],
-      );
-
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(businessMarketsProvider);
@@ -133,14 +122,6 @@ class _NichesState extends ConsumerState<TriforceImobGrowthNichesScreen> {
       return TriforceImobGrowthNicheFocusScreen(
         nicheId: focus.id,
         home: true,
-        actions: [
-          _menu(market, focus.id),
-          IconButton(
-            tooltip: 'Atualizar',
-            onPressed: () => ref.invalidate(businessMarketsProvider),
-            icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec),
-          ),
-        ],
       );
     }
 

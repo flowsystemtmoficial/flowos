@@ -232,6 +232,7 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
                         title: 'Do ponto A ao ponto B',
                         subtitle: 'Onde ela está hoje e para onde quer chegar',
                         color: _kBefore,
+                        collapsible: true,
                         child: _BeforeAfter(persona: persona),
                       ),
                     if (_lines(persona.languageQuotes).isNotEmpty)
@@ -240,6 +241,7 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
                         title: 'Como ela fala',
                         subtitle: 'Frases reais que ela diria',
                         color: _kVoice,
+                        collapsible: true,
                         child: _Voice(persona: persona),
                       ),
                     if (_lines(persona.objections).isNotEmpty)
@@ -248,6 +250,7 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
                         title: 'O que trava a compra',
                         subtitle: 'As objeções que aparecem antes do sim',
                         color: _kObjection,
+                        collapsible: true,
                         child: _Objections(persona: persona),
                       ),
                     if (niches.isNotEmpty || persona.notes.isNotEmpty)
@@ -256,6 +259,7 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
                         title: 'Onde ela aparece',
                         subtitle: 'Nichos que usam esta persona e observações',
                         color: _kAccent,
+                        collapsible: true,
                         child: _Where(niches: niches, notes: persona.notes),
                       ),
                   ],

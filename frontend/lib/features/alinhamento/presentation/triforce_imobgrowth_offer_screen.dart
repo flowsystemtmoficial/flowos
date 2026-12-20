@@ -1,4 +1,6 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -11,6 +13,7 @@ import 'business_forms.dart' show BizInfraDialog;
 import 'business_infra_blueprint.dart' show BizUniqueMechanism;
 import 'imob_ai_io_dialogs.dart';
 import 'imob_epic_widgets.dart';
+import 'imob_narrative_widgets.dart' show kImobAutoRefresh;
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
@@ -21,19 +24,53 @@ const _kOfferColor = Color(0xFF34D399);
 ///
 /// Mecanismo Único da infraestrutura "Imob…" e as ofertas vinculadas a ela
 /// (editadas no mesmo editor de oferta de Negócio).
-class TriforceImobGrowthOfferScreen extends ConsumerWidget {
+class TriforceImobGrowthOfferScreen extends ConsumerStatefulWidget {
   const TriforceImobGrowthOfferScreen({super.key});
 
+  @override
+  ConsumerState<TriforceImobGrowthOfferScreen> createState() => _OfferScreenState();
+}
+
+class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
+  Timer? _timer;
+  // Enquanto há diálogo, editor ou importação abertos, a tela não recarrega.
+  int _busy = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // A tela se atualiza sozinha, sem botão.
+    _timer = Timer.periodic(kImobAutoRefresh, (_) {
+      if (!mounted || _busy > 0) return;
+      ref.invalidate(businessProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<T> _guard<T>(Future<T> Function() job) async {
+    _busy++;
+    try {
+      return await job();
+    } finally {
+      _busy--;
+    }
+  }
+
   Future<void> _newOffer(BuildContext context, WidgetRef ref, BizInfra infra) async {
-    await context.push(
-      '/alinhamento/business/oferta/editar',
-      extra: BizOffer.fromJson({'id': '', 'infrastructure_id': infra.id}),
-    );
+    await _guard(() => context.push(
+          '/alinhamento/business/oferta/editar',
+          extra: BizOffer.fromJson({'id': '', 'infrastructure_id': infra.id}),
+        ));
     ref.invalidate(businessProvider);
   }
 
   Future<void> _editMechanism(BuildContext context, WidgetRef ref, BizInfra infra, BusinessData data) async {
-    await showDialog<void>(context: context, builder: (_) => BizInfraDialog(infra: infra, modules: data.modules));
+    await _guard(() => showDialog<void>(context: context, builder: (_) => BizInfraDialog(infra: infra, modules: data.modules)));
     ref.invalidate(businessProvider);
   }
 
@@ -68,6 +105,15 @@ class TriforceImobGrowthOfferScreen extends ConsumerWidget {
   }
 
   Future<void> _import(BuildContext context, WidgetRef ref, BizInfra infra, List<BizOffer> offers) async {
+    _busy++;
+    try {
+      await _importGuarded(context, ref, infra, offers);
+    } finally {
+      _busy--;
+    }
+  }
+
+  Future<void> _importGuarded(BuildContext context, WidgetRef ref, BizInfra infra, List<BizOffer> offers) async {
     final offer = offers.firstOrNull;
     final result = await showImobImport<ImobMechanismOfferImport>(
       context,
@@ -134,12 +180,12 @@ class TriforceImobGrowthOfferScreen extends ConsumerWidget {
   }
 
   Future<void> _editOffer(BuildContext context, WidgetRef ref, BizOffer offer) async {
-    await context.push('/alinhamento/business/oferta/editar', extra: offer);
+    await _guard(() => context.push('/alinhamento/business/oferta/editar', extra: offer));
     ref.invalidate(businessProvider);
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final async = ref.watch(businessProvider);
     final data = async.valueOrNull;
     final infra = data == null ? null : watchImobGrowthInfra(ref, data);
@@ -156,13 +202,6 @@ class TriforceImobGrowthOfferScreen extends ConsumerWidget {
           const SizedBox(width: 10),
           Flexible(child: Text('${InfraWorkspaceScope.of(context).label} · Mecanismo / Oferta', style: alnText(18, weight: FontWeight.w800))),
         ]),
-        actions: [
-          IconButton(
-            tooltip: 'Atualizar',
-            onPressed: () => ref.invalidate(businessProvider),
-            icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec),
-          ),
-        ],
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -207,8 +246,6 @@ class TriforceImobGrowthOfferScreen extends ConsumerWidget {
                     total: blocks.length,
                     onPrompt: () => _prompt(context, ref, infra, offers),
                     onImport: () => _import(context, ref, infra, offers),
-                    onEditMechanism: editMech,
-                    onEditOffer: editOffer,
                   ),
                   _MechanismChapter(infra: infra, m: m, onEdit: editMech),
                   _PromiseChapter(infra: infra, offer: offer, onEdit: editOffer),
@@ -259,7 +296,7 @@ class _Hero extends StatelessWidget {
   final BizUniqueMechanism mechanism;
   final BizOffer? offer;
   final int filled, total;
-  final VoidCallback onPrompt, onImport, onEditMechanism, onEditOffer;
+  final VoidCallback onPrompt, onImport;
   const _Hero({
     required this.infra,
     required this.mechanism,
@@ -268,8 +305,6 @@ class _Hero extends StatelessWidget {
     required this.total,
     required this.onPrompt,
     required this.onImport,
-    required this.onEditMechanism,
-    required this.onEditOffer,
   });
 
   @override
@@ -329,16 +364,6 @@ class _Hero extends StatelessWidget {
           onPressed: onImport,
           icon: const Icon(Icons.download_rounded, size: 18),
           label: const Text('Importar'),
-        ),
-        TextButton.icon(
-          onPressed: onEditMechanism,
-          icon: const Icon(Icons.auto_awesome_motion_rounded, size: 16),
-          label: const Text('Editar mecanismo'),
-        ),
-        TextButton.icon(
-          onPressed: onEditOffer,
-          icon: Icon(o == null ? Icons.add_rounded : Icons.edit_outlined, size: 16),
-          label: Text(o == null ? 'Criar oferta' : 'Editar oferta'),
         ),
       ]),
     ]);
@@ -438,6 +463,7 @@ class _MechanismChapter extends StatelessWidget {
       title: 'O mecanismo',
       subtitle: 'O "como" proprietário: o que entra, o que ele faz e o que sai',
       color: _kMechColor,
+      collapsible: true,
       onEdit: onEdit,
       child: !hasLine && why.isEmpty && options.isEmpty && m.chosenName.trim().isEmpty
           ? const ImobChapterHint('Mecanismo ainda não definido.')
@@ -512,6 +538,7 @@ class _PromiseChapter extends StatelessWidget {
       title: 'A promessa',
       subtitle: 'A frase que vende: para quem, qual problema, qual resultado',
       color: _kOfferColor,
+      collapsible: true,
       editLabel: o == null ? 'Criar oferta' : 'Editar',
       onEdit: onEdit,
       child: o == null || (o.headline.isEmpty && o.expandedPromise.isEmpty && steps.isEmpty)
@@ -592,6 +619,7 @@ class _ValueChapter extends StatelessWidget {
       title: 'A equação de valor',
       subtitle: 'O que desaparece, o que nasce e quanto isso vale em dinheiro',
       color: _kGold,
+      collapsible: true,
       onEdit: onEdit,
       child: cells.isEmpty && impact.isEmpty
           ? const ImobChapterHint('Equação de valor ainda não definida.')
@@ -702,6 +730,7 @@ class _MoneyChapter extends StatelessWidget {
       title: 'O dinheiro',
       subtitle: 'Como a oferta cobra, quanto sobra e por que o retorno compensa',
       color: _kInput,
+      collapsible: true,
       onEdit: onEdit,
       child: tiles.isEmpty && roi.isEmpty
           ? const ImobChapterHint('Monetização e ROI ainda não definidos.')
@@ -832,6 +861,7 @@ class _PlansChapter extends StatelessWidget {
       title: 'Os planos',
       subtitle: 'O que o cliente recebe e em que formato pode contratar',
       color: _kMechColor,
+      collapsible: true,
       onEdit: onEdit,
       child: empty
           ? const ImobChapterHint('Planos e entregáveis ainda não definidos.')

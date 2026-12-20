@@ -1,20 +1,59 @@
 import 'package:flutter/material.dart';
 import 'infra_workspace_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/convex_client.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 
+/// Categorias de custo de plataforma (também usadas pelo Tri).
+const kCustoCategorias = [
+  'Infra / VPS',
+  'IA / APIs',
+  'Domínio / SSL',
+  'Mensageria / WhatsApp',
+  'Lojas / Taxas',
+  'Marketing',
+  'Outros',
+];
+
+/// SaaS que podem dividir um custo (slug, nome).
+const kCustoSaasOpcoes = [
+  ('fitflow', 'FitFlow'),
+  ('sentinela', 'Sentinela GPS'),
+  ('agenda', 'Agenda OS'),
+  ('grillflow', 'GrillFlow'),
+  ('autoflow', 'AutoFlow'),
+  ('conectaplay', 'ConectaPlay'),
+  ('triforce', 'Triforce'),
+  ('corretorlink', 'CorretorLink'),
+  ('imobgrowth', 'ImobGrowth'),
+  ('growth-restaurante', 'Growth Restaurante'),
+  ('bioflow', 'BioFlow'),
+];
+
+/// Incrementado quando o Tri cadastra um custo: a tela de custos aberta recarrega.
+final platformCostsReloadProvider = StateProvider<int>((_) => 0);
+
 class TriforcePlatformCostsScreen extends ConsumerStatefulWidget {
   final String platformSlug;
   final String platformTitle;
+
+  /// Aba aberta ao entrar: 0 Custos SaaS, 1 Investimentos & Compras, 2 Estoque de Insumos.
+  final int abaInicial;
+
+  /// Rotas das 3 abas. Com elas, tocar numa aba navega (o menu lateral acompanha).
+  final List<String>? abaRotas;
 
   const TriforcePlatformCostsScreen({
     super.key,
     required this.platformSlug,
     required this.platformTitle,
+    this.abaInicial = 0,
+    this.abaRotas,
   });
 
   @override
@@ -28,29 +67,9 @@ class _TriforcePlatformCostsScreenState
   static const _cyan = Color(0xFF00E5FF);
   static const _amber = Color(0xFFF59E0B);
 
-  static const _categories = [
-    'Infra / VPS',
-    'IA / APIs',
-    'Domínio / SSL',
-    'Mensageria / WhatsApp',
-    'Lojas / Taxas',
-    'Marketing',
-    'Outros',
-  ];
+  static const _categories = kCustoCategorias;
 
-  static const _saasOptions = [
-    ('fitflow', 'FitFlow'),
-    ('sentinela', 'Sentinela GPS'),
-    ('agenda', 'Agenda OS'),
-    ('grillflow', 'GrillFlow'),
-    ('autoflow', 'AutoFlow'),
-    ('conectaplay', 'ConectaPlay'),
-    ('triforce', 'Triforce'),
-    ('corretorlink', 'CorretorLink'),
-    ('imobgrowth', 'ImobGrowth'),
-    ('growth-restaurante', 'Growth Restaurante'),
-    ('bioflow', 'BioFlow'),
-  ];
+  static const _saasOptions = kCustoSaasOpcoes;
 
   List<String> _extractPlatforms(Map<String, dynamic> cost) {
     final raw = cost['platforms'];
@@ -78,7 +97,7 @@ class _TriforcePlatformCostsScreenState
 
   bool _loading = true;
   String? _error;
-  int _tabIndex = 0;
+  late int _tabIndex = widget.abaInicial.clamp(0, 2);
   List<Map<String, dynamic>> _costs = [];
   List<Map<String, dynamic>> _domains = [];
   List<Map<String, dynamic>> _invItems = [];
@@ -1224,6 +1243,7 @@ class _TriforcePlatformCostsScreenState
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(platformCostsReloadProvider, (_, _) => _load());
     double monthlyCost = 0;
     double annualExtra = 0;
     double oneTimeCost = 0;
@@ -1246,7 +1266,6 @@ class _TriforcePlatformCostsScreenState
 
     return AlnScaffold(
       navIndex: AlnBottomNav.plataformas,
-      mostrarAssistente: false,
       body: Column(
         children: [
           Container(
@@ -1563,7 +1582,14 @@ class _TriforcePlatformCostsScreenState
     final active = _tabIndex == index;
     return InkWell(
       borderRadius: BorderRadius.circular(10),
-      onTap: () => setState(() => _tabIndex = index),
+      onTap: () {
+        final rotas = widget.abaRotas;
+        if (rotas != null && rotas.length > index) {
+          context.go(rotas[index]);
+        } else {
+          setState(() => _tabIndex = index);
+        }
+      },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(

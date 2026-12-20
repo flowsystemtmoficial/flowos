@@ -347,14 +347,19 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
             ),
           ],
         InfraScreen.financeiro => [
-            GoRoute(
-              path: '$base/financeiro',
-              name: name('financeiro'),
-              builder: (context, state) => Consumer(
-                builder: (context, ref, _) =>
-                    TriforcePlatformCostsScreen(platformSlug: cfg.key, platformTitle: infraDisplayName(ref, cfg)),
+            for (final (i, seg) in const [(0, ''), (1, '/investimentos'), (2, '/estoque')])
+              GoRoute(
+                path: '$base/financeiro$seg',
+                name: name(i == 0 ? 'financeiro' : 'financeiro_${seg.substring(1)}'),
+                builder: (context, state) => Consumer(
+                  builder: (context, ref, _) => TriforcePlatformCostsScreen(
+                    platformSlug: cfg.key,
+                    platformTitle: infraDisplayName(ref, cfg),
+                    abaInicial: i,
+                    abaRotas: [for (final s in const ['', '/investimentos', '/estoque']) '$base/financeiro$s'],
+                  ),
+                ),
               ),
-            ),
           ],
       };
 
@@ -1210,14 +1215,21 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     name: 'alinhamento_operacao_imobgrowth_versoes',
     redirect: (context, state) => '/alinhamento/operacao/infra-ia/imobgrowth/app',
   ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
-    name: 'alinhamento_operacao_imobgrowth_financeiro',
-    builder: (context, state) => const TriforcePlatformCostsScreen(
-      platformSlug: 'imobgrowth',
-      platformTitle: 'ImobGrowth',
+  for (final (i, seg) in const [(0, ''), (1, '/investimentos'), (2, '/estoque')])
+    GoRoute(
+      path: '/alinhamento/operacao/infra-ia/imobgrowth/financeiro$seg',
+      name: 'alinhamento_operacao_imobgrowth_financeiro${seg.replaceAll('/', '_')}',
+      builder: (context, state) => TriforcePlatformCostsScreen(
+        platformSlug: 'imobgrowth',
+        platformTitle: 'ImobGrowth',
+        abaInicial: i,
+        abaRotas: const [
+          '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
+          '/alinhamento/operacao/infra-ia/imobgrowth/financeiro/investimentos',
+          '/alinhamento/operacao/infra-ia/imobgrowth/financeiro/estoque',
+        ],
+      ),
     ),
-  ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/kpis',
     name: 'alinhamento_operacao_imobgrowth_kpis',

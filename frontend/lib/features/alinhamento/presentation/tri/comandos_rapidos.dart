@@ -67,16 +67,102 @@ String _adivinharCategoria(String texto) {
   return 'Outros';
 }
 
+/// Fluxos que declararam (`_Fluxo.rotas`) a tela atual, do mais prioritário ao menos.
+List<String> _sugeridosDeclarados(Map<String, _Fluxo> fluxos, String rota) {
+  final r = rota.toLowerCase();
+  final achados = [
+    for (final f in fluxos.values)
+      if (f.rotas.any((p) => RegExp(p).hasMatch(r))) f,
+  ]..sort((a, b) => b.prioridade.compareTo(a.prioridade));
+  return [for (final f in achados) f.chave];
+}
+
+/// Na tela de Tarefas de uma infra, "tarefa X" cria direto naquela infra.
+_ComandoReconhecido? _ajustarComandoParaRota(
+  _ComandoReconhecido? c,
+  String rota,
+  Map<String, _Fluxo> fluxos,
+) {
+  if (c == null || c.fluxo != 'tarefa') return c;
+  final key = RegExp(r'infra-ia/([^/?]+)/tarefas').firstMatch(rota.toLowerCase())?.group(1);
+  final destino = key == null ? null : 'tarefa_$key';
+  if (destino == null || !fluxos.containsKey(destino)) return c;
+  return _ComandoReconhecido(
+    fluxo: destino,
+    preset: c.preset,
+    mensagemTri: c.mensagemTri,
+  );
+}
+
+String? _categoriaDoCusto(String nome) {
+  final n = nome.toLowerCase();
+  bool tem(String re) => RegExp(re).hasMatch(n);
+  if (tem(r'dom[ií]nio|ssl|\.com|registro\.br')) return 'Domínio / SSL';
+  if (tem(r'\bvps\b|servidor|hospedagem|contabo|hetzner|aws|vercel|supabase|cloud')) return 'Infra / VPS';
+  if (tem(r'claude|gemini|openai|gpt|anthropic|\bia\b|\bapi\b|llm')) return 'IA / APIs';
+  if (tem(r'whatsapp|zap|sms|e-?mail|resend|twilio|mensageria')) return 'Mensageria / WhatsApp';
+  if (tem(r'taxa|loja|stripe|mercado\s*pago|apple|google play')) return 'Lojas / Taxas';
+  if (tem(r'\bads\b|an[uú]ncio|marketing|tr[aá]fego|instagram|meta')) return 'Marketing';
+  return null;
+}
+
+/// Reconhece "custo Claude 55 mensal" e devolve o preset do fluxo `custo_plataforma`
+/// (nome, valor, recorrencia e, se óbvia, categoria). Nulo se não for pedido de custo.
+Map<String, dynamic>? analisarCustoTri(String texto) {
+  final m = RegExp(
+    r'^(?:oi[,!]?\s+)?(?:(?:eu\s+)?(?:quero|preciso)\s+)?(?:(?:novo|nova|adicionar|cadastrar|criar|registrar)\s+)*(?:custo|assinatura|cobran[cç]a|mensalidade)\b\s*[:\-]?\s*(.*)$',
+    caseSensitive: false,
+  ).firstMatch(texto.trim());
+  if (m == null) return null;
+  var resto = ' ${m.group(1)!.trim()} ';
+  final preset = <String, dynamic>{};
+
+  final recorrencias = {
+    'mensal': RegExp(r'\s(?:mensal(?:mente)?|(?:por|ao|/)\s*m[eê]s)(?=\s)', caseSensitive: false),
+    'anual': RegExp(r'\s(?:anual(?:mente)?|(?:por|ao|/)\s*ano)(?=\s)', caseSensitive: false),
+    'unico': RegExp(r'\s(?:[uú]nic[oa]|setup|uma\s+vez)(?=\s)', caseSensitive: false),
+  };
+  for (final e in recorrencias.entries) {
+    if (e.value.hasMatch(resto)) {
+      preset['recorrencia'] = e.key;
+      resto = resto.replaceFirst(e.value, ' ');
+      break;
+    }
+  }
+
+  final numeros = RegExp(
+    r'(R\$\s*)?(\d+(?:[.,]\d+)*)(\s*(?:reais|real))?',
+    caseSensitive: false,
+  ).allMatches(resto).toList();
+  if (numeros.isNotEmpty) {
+    final marcado = numeros.where((n) => n.group(1) != null || n.group(3) != null);
+    final escolhido = marcado.isNotEmpty ? marcado.last : numeros.last;
+    var v = escolhido.group(2)!;
+    if (!v.contains(',') && RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(v)) {
+      v = v.replaceAll('.', '');
+    }
+    preset['valor'] = v;
+    resto = resto.replaceRange(escolhido.start, escolhido.end, ' ');
+  }
+
+  var nome = resto
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim()
+      .replaceFirst(RegExp(r'^(?:(?:d[eoa]s?|por|a|em|no|na)\s+)+', caseSensitive: false), '')
+      .replaceFirst(RegExp(r'(?:\s+(?:d[eoa]s?|por|a|em|no|na|r\$))+$', caseSensitive: false), '')
+      .trim();
+  if (nome.isNotEmpty) {
+    nome = nome[0].toUpperCase() + nome.substring(1);
+    preset['nome'] = nome;
+    final cat = _categoriaDoCusto(nome);
+    if (cat != null) preset['categoria'] = cat;
+  }
+  return preset;
+}
+
 /// Identifica quais fluxos do Tri sugerir com destaque baseado na rota da tela atual
 List<String> _chavesRecomendadasParaRota(String rota) {
   final r = rota.toLowerCase();
-  // Tela de Tarefas de uma infraestrutura: oferece criar a tarefa direto nela.
-  if (r.contains('infra-ia/imobgrowth/tarefas')) {
-    return ['tarefa_imobgrowth', 'tarefa'];
-  }
-  if (r.contains('infra-ia/growth-restaurante/tarefas')) {
-    return ['tarefa_growth-restaurante', 'tarefa'];
-  }
   if (r.contains('operacao/clientes') || r.contains('operacao/infra-ia/growth-restaurante/clientes')) {
     return ['cliente_imob', 'cliente_restaurante'];
   }

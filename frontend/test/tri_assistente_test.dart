@@ -141,6 +141,7 @@ Future<void> _abrir(
   String? fluxo,
   Map<String, dynamic>? preset,
   _EstudosRepo? estudos,
+  List<GoRoute> extras = const [],
 }) async {
   tester.view.physicalSize = Size(largura, 1000);
   tester.view.devicePixelRatio = 1;
@@ -162,6 +163,7 @@ Future<void> _abrir(
           ),
         ),
       ),
+      ...extras,
     ],
   );
   addTearDown(router.dispose);
@@ -184,6 +186,12 @@ Future<void> _abrir(
   }
 }
 
+Future<void> _digitar(WidgetTester tester, String texto) async {
+  await tester.enterText(find.byType(TextField), texto);
+  await tester.tap(find.byTooltip('Enviar'));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _toque(WidgetTester tester, String texto) async {
   final alvo = find.text(texto).last;
   await tester.ensureVisible(alvo);
@@ -194,20 +202,19 @@ Future<void> _toque(WidgetTester tester, String texto) async {
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
-  testWidgets('Entrada tem três intenções e registros ficam no segundo nível', (
+  testWidgets('Entrada mostra só as sugestões da tela e "registrar algo" abre o segundo nível', (
     tester,
   ) async {
     await _abrir(tester, _Repo());
-    expect(find.text('☀️ Começar meu dia'), findsOneWidget);
-    expect(find.text('✍️ Registrar algo'), findsOneWidget);
-    expect(find.text('🌙 Fechar meu dia'), findsOneWidget);
     expect(find.text('⚔️ Tarefa vital'), findsNothing);
-    await _toque(tester, '✍️ Registrar algo');
+    await _digitar(tester, 'registrar algo');
+    expect(find.text('O que você quer registrar?'), findsOneWidget);
     expect(find.text('⚔️ Tarefa vital'), findsOneWidget);
     expect(find.text('💡 Ideia ou nota'), findsOneWidget);
     expect(find.text('👤 ID pessoal'), findsNothing);
     await _toque(tester, 'Voltar');
-    expect(find.text('☀️ Começar meu dia'), findsOneWidget);
+    expect(find.text('O que você quer registrar?'), findsNothing);
+    expect(find.text('⚔️ Tarefa vital'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -262,28 +269,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Fechamento essencial preserva reflexão existente', (
-    tester,
-  ) async {
-    final repo = _Repo(
-      campos: {'disciplina': 3, 'produtividade': 4},
-      fechamento: {
-        'funcionou': 'Projeto concluído',
-        'nota': 4,
-        'melhorar': 'Dormir cedo',
-        'insight': 'Uma coisa por vez',
-        'autonomia': true,
-      },
+  testWidgets('Fechamento do dia abre a tela dedicada, não o chat', (tester) async {
+    await _abrir(
+      tester,
+      _Repo(),
+      fluxo: 'fechamento_dia',
+      extras: [
+        GoRoute(
+          path: '/alinhamento/fechamento',
+          builder: (context, state) => const Scaffold(body: Text('TELA FECHAMENTO')),
+        ),
+      ],
     );
-    await _abrir(tester, repo, fluxo: 'fechamento_dia');
-    await _toque(tester, 'Só o essencial');
-    await _toque(tester, 'Concluir agora');
-    await _toque(tester, '✅ Salvar');
-    expect(repo.fechamentoSalvo?['melhorar'], 'Dormir cedo');
-    expect(repo.fechamentoSalvo?['insight'], 'Uma coisa por vez');
-    expect(repo.fechamentoSalvo?['autonomia'], true);
-    expect(repo.fechamentoSalvo?.containsKey('vital3Ids'), false);
-    expect(repo.fechamentoSalvo?.containsKey('novas'), false);
+    expect(find.text('TELA FECHAMENTO'), findsOneWidget);
+    expect(find.text('Só o essencial'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -362,7 +361,7 @@ void main() {
     tester,
   ) async {
     await _abrir(tester, _Repo());
-    await _toque(tester, '✍️ Registrar algo');
+    await _digitar(tester, 'registrar algo');
     await _toque(tester, 'Aprender e evoluir');
     expect(find.text('🧠 Nova habilidade'), findsOneWidget);
     expect(find.text('🎓 Novo curso'), findsOneWidget);
@@ -404,13 +403,12 @@ void main() {
   ) async {
     final repo = _Repo();
     await _abrir(tester, repo, rota: '/alinhamento/cerebro');
-    await _toque(tester, 'Quero aprender inglês');
+    await _digitar(tester, 'Quero aprender inglês');
     expect(find.textContaining('técnica ou comportamental'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'cancelar');
-    await tester.tap(find.byTooltip('Enviar'));
-    await tester.pumpAndSettle();
+    await _digitar(tester, 'cancelar');
     expect(repo.habilidadeSalva, isNull);
-    expect(find.text('✍️ Registrar algo'), findsOneWidget);
+    expect(find.textContaining('técnica ou comportamental'), findsOneWidget);
+    expect(find.byTooltip('Voltar ao menu'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -419,7 +417,7 @@ void main() {
   ) async {
     final repo = _Repo();
     await _abrir(tester, repo);
-    await _toque(tester, 'Ideia estudar inglês');
+    await _digitar(tester, 'Ideia estudar inglês');
     expect(repo.notaSalva, isNull);
     expect(find.text('Revisar e salvar'), findsOneWidget);
     await _toque(tester, '✅ Salvar');
@@ -451,12 +449,72 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Check-in iniciado pelo menu usa o dia da tela', (tester) async {
+  testWidgets('Tarefas de uma infra sugerem a tarefa direto na infra', (tester) async {
+    await _abrir(
+      tester,
+      _Repo(),
+      rota: '/alinhamento/operacao/infra-ia/growth-restaurante/tarefas',
+    );
+    expect(find.text('🏗️ Tarefa para Growth Restaurante'), findsOneWidget);
+    expect(find.text('⚔️ Tarefa vital'), findsOneWidget);
+    expect(find.text('🏗️ Tarefa para ImobGrowth'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tarefas do ImobGrowth sugerem a tarefa do ImobGrowth', (tester) async {
+    await _abrir(
+      tester,
+      _Repo(),
+      rota: '/alinhamento/operacao/infra-ia/imobgrowth/tarefas',
+    );
+    expect(find.text('🏗️ Tarefa para ImobGrowth'), findsOneWidget);
+    expect(find.text('🏗️ Tarefa para Growth Restaurante'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('"tarefa X" na tela de Tarefas da infra abre o fluxo da infra', (tester) async {
+    await _abrir(
+      tester,
+      _Repo(),
+      rota: '/alinhamento/operacao/infra-ia/growth-restaurante/tarefas',
+    );
+    await tester.enterText(find.byType(TextField), 'tarefa gravar vídeo');
+    await tester.tap(find.byTooltip('Enviar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('direto na infraestrutura Growth Restaurante'), findsOneWidget);
+    expect(find.text('Para quando?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tela de custos sugere Novo custo e entende a frase', (tester) async {
+    await _abrir(
+      tester,
+      _Repo(),
+      rota: '/alinhamento/operacao/infra-ia/growth-restaurante/financeiro',
+    );
+    expect(find.text('💸 Novo custo'), findsOneWidget);
+    expect(find.text('💸 Nova conta / saída'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'custo Claude 55 mensal');
+    await tester.tap(find.byTooltip('Enviar'));
+    await tester.pumpAndSettle();
+    // Nome, valor, recorrência e categoria já vieram da frase: pergunta só o rateio.
+    expect(find.text('Qual é o custo? (ex.: VPS Contabo, API Gemini, Domínio .com.br)'), findsNothing);
+    expect(find.textContaining('Algum outro SaaS divide esse custo?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Fora da tela de custos o Novo custo não existe', (tester) async {
+    await _abrir(tester, _Repo(), rota: '/alinhamento/planner-financeiro');
+    expect(find.text('💸 Novo custo'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Check-in iniciado por texto usa o dia da tela', (tester) async {
     final repo = _Repo(
       campos: {'comoMeSinto': 4, 'mindset': 'Foco', 'minutosSonoManual': 420},
     );
     await _abrir(tester, repo, rota: '/alinhamento/dias/2026-10-06');
-    await _toque(tester, '☀️ Começar meu dia');
+    await _digitar(tester, 'começar meu dia');
     await _toque(tester, 'Só o essencial');
     await _toque(tester, '✅ Salvar');
     expect(repo.diaSalvo?['dia'], '2026-10-06');
@@ -467,7 +525,7 @@ void main() {
       campos: {'comoMeSinto': 4, 'mindset': 'Foco', 'minutosSonoManual': 420},
     );
     await _abrir(tester, repo, largura: 360);
-    await _toque(tester, '☀️ Começar meu dia');
+    await _digitar(tester, 'começar meu dia');
     await _toque(tester, 'Só o essencial');
     await _toque(tester, '✅ Salvar');
     expect(repo.diaSalvo?['comoMeSinto'], 4);
@@ -506,7 +564,7 @@ void main() {
 
   testWidgets('Saúde e rotina reúne as seis opções', (tester) async {
     await _abrir(tester, _Repo(), largura: 360);
-    await _toque(tester, '✍️ Registrar algo');
+    await _digitar(tester, 'registrar algo');
     await _toque(tester, 'Saúde e rotina');
     for (final texto in [
       '💧 Adicionar garrafas',

@@ -18,10 +18,17 @@ Future<(T, bool)?> showImobImport<T>(
   required T Function(String text) parse,
   required Map<String, int> Function(T value) counts,
   bool allowReplace = true,
+  bool initialReplace = false,
 }) =>
     showDialog<(T, bool)>(
       context: context,
-      builder: (_) => ImobImportDialog<T>(title: title, parse: parse, counts: counts, allowReplace: allowReplace),
+      builder: (_) => ImobImportDialog<T>(
+        title: title,
+        parse: parse,
+        counts: counts,
+        allowReplace: allowReplace,
+        initialReplace: initialReplace,
+      ),
     );
 
 /// Botões "Gerar prompt de IA" + "Importar" lado a lado.
@@ -107,12 +114,14 @@ class ImobImportDialog<T> extends StatefulWidget {
   final T Function(String text) parse;
   final Map<String, int> Function(T value) counts;
   final bool allowReplace;
+  final bool initialReplace;
   const ImobImportDialog({
     super.key,
     required this.title,
     required this.parse,
     required this.counts,
     this.allowReplace = true,
+    this.initialReplace = false,
   });
 
   @override
@@ -123,7 +132,7 @@ class _ImobImportDialogState<T> extends State<ImobImportDialog<T>> {
   final _text = TextEditingController();
   T? _parsed;
   String? _error;
-  bool _replace = false;
+  late bool _replace = widget.allowReplace && widget.initialReplace;
 
   @override
   void dispose() {
