@@ -164,6 +164,7 @@ import '../../features/dashboard/presentation/flowos_mindmaps_screen.dart';
 import '../../features/dashboard/presentation/flowos_mindmap_editor_screen.dart';
 import '../../features/dashboard/presentation/mindmap_api.dart';
 import '../../features/alinhamento/presentation/infra_jarvis_screen.dart';
+import '../../features/alinhamento/presentation/posicionamento_jarvis_screen.dart';
 import '../../features/alinhamento/presentation/infra_grill_pdv_screen.dart';
 import '../../features/alinhamento/presentation/infra_grill_app_screen.dart';
 
@@ -1504,6 +1505,11 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     path: '/alinhamento/operacao/empresa/cultura',
     name: 'alinhamento_operacao_empresa_cultura',
     builder: (context, state) => const TriforceEmpresaCulturaScreen(),
+  ),
+  GoRoute(
+    path: kPosicionamentoJarvisRota,
+    name: 'alinhamento_operacao_empresa_posicionamento_jarvis',
+    builder: (context, state) => const PosicionamentoJarvisScreen(),
   ),
   GoRoute(
     path: '/alinhamento/odisseia',

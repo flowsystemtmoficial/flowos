@@ -764,6 +764,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
   bool _marketingExpanded = false;
   bool _operacaoExpanded = false;
   bool _empresaExpanded = false;
+  bool _posicionamentoExpanded = false;
   bool _plataformasExpanded = false;
   bool _fitflowExpanded = false;
   bool _sentinelaExpanded = false;
@@ -2363,6 +2364,33 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                                   icon: Icons.favorite_rounded,
                                                   isSelected: currentPath == '/alinhamento/operacao/empresa/cultura',
                                                   onTap: () => context.go('/alinhamento/operacao/empresa/cultura'),
+                                                ),
+                                              ),
+                                            if (_empresaExpanded)
+                                              Padding(
+                                                padding: const EdgeInsets.only(left: 12.0),
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                                  children: [
+                                                    _AlnSubNavItem(
+                                                      label: 'Posicionamento',
+                                                      icon: _posicionamentoExpanded
+                                                          ? Icons.keyboard_arrow_down_rounded
+                                                          : Icons.keyboard_arrow_right_rounded,
+                                                      isSelected: currentPath.startsWith('/alinhamento/operacao/empresa/posicionamento'),
+                                                      onTap: () => setState(() => _posicionamentoExpanded = !_posicionamentoExpanded),
+                                                    ),
+                                                    if (_posicionamentoExpanded)
+                                                      Padding(
+                                                        padding: const EdgeInsets.only(left: 12.0),
+                                                        child: _AlnSubNavItem(
+                                                          label: 'Jarvis',
+                                                          icon: Icons.auto_awesome_rounded,
+                                                          isSelected: currentPath == '/alinhamento/operacao/empresa/posicionamento/jarvis',
+                                                          onTap: () => context.go('/alinhamento/operacao/empresa/posicionamento/jarvis'),
+                                                        ),
+                                                      ),
+                                                  ],
                                                 ),
                                               ),
                                           ],

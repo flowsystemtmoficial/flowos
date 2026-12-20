@@ -790,6 +790,20 @@ List<NavSecao> triforceNavSecoes({
           icon: Icons.favorite_rounded,
           rota: '$opBase/empresa/cultura',
         ),
+        NavNode(
+          id: 'op-posicionamento',
+          label: 'Posicionamento',
+          icon: Icons.track_changes_rounded,
+          cor: ciano,
+          filhos: [
+            NavNode(
+              id: 'op-posicionamento-jarvis',
+              label: 'Jarvis',
+              icon: Icons.auto_awesome_rounded,
+              rota: '$opBase/empresa/posicionamento/jarvis',
+            ),
+          ],
+        ),
       ],
     ),
   ]);

@@ -28,6 +28,18 @@ const slugify = (text, max) => String(text).normalize('NFD').replace(/[̀-ͯ]/g,
 const R$ = value => `R$ ${Number(value).toFixed(2)}`;
 const BIOFLOW_ROUTE = '/alinhamento/operacao/plataformas/bioflow';
 
+const POSICIONAMENTO_TIPOS = {
+    headline: 'Headline',
+    promessa: 'Promessa de valor',
+    bio: 'Bio',
+    pitch: 'Pitch de 1 linha',
+    publico: 'Público-alvo',
+    diferenciacao: 'Diferenciação',
+    narrativa: 'Narrativa / Tom de voz',
+    nome: 'Nome e marca',
+    decisao: 'Decisão de posicionamento',
+};
+
 export const mentorActionHandlers = {
     criar_livro: {
         guard: p => p.titulo,
@@ -401,6 +413,34 @@ export const mentorActionHandlers = {
                 use_in_mentor: true,
             });
             return { type: t, label: `🧠 Memória guardada: ${title}`, route: '/alinhamento/memoria', title };
+        },
+    },
+    // Posicionamento da empresa/fundador: vira memória do Triforce (escopo business, tag "posicionamento"),
+    // então todos os Jarvis passam a enxergar o texto aprovado. Mesmo tipo = atualiza o registro anterior.
+    posicionamento_salvar: {
+        guard: p => Object.hasOwn(POSICIONAMENTO_TIPOS, String(p.tipo || '').toLowerCase().trim()) && String(p.texto || '').trim(),
+        async run({ req, owner, p, t }) {
+            const tipo = String(p.tipo).toLowerCase().trim();
+            const rotulo = POSICIONAMENTO_TIPOS[tipo];
+            const alvo = String(p.alvo || '').trim().slice(0, 60);
+            const title = `Posicionamento · ${rotulo}${alvo ? ` (${alvo})` : ''}`.slice(0, 160);
+            const body = String(p.texto).trim().slice(0, 6000);
+            const existing = (await alinhamentoPool.query(
+                'SELECT id, revision FROM tri_memory_entries WHERE owner_email = $1 AND LOWER(title) = LOWER($2) LIMIT 1',
+                [owner, title]
+            ).catch(() => ({ rows: [] }))).rows[0];
+            await memoryMutations['ai:triforceMemorySave'](req, {
+                ...(existing ? { id: existing.id, revision: Number(existing.revision) || 0 } : { revision: 0 }),
+                title,
+                body,
+                category: 'estrategia',
+                scope: 'business',
+                priority: 'high',
+                tags: ['posicionamento', tipo],
+                source: 'Jarvis · Posicionamento',
+                use_in_mentor: true,
+            });
+            return { type: t, label: `🎯 ${existing ? 'Posicionamento atualizado' : 'Posicionamento salvo'}: ${rotulo}${alvo ? ` (${alvo})` : ''}`, route: '/alinhamento/memoria', title };
         },
     },
     criar_biosite: {
