@@ -55,7 +55,7 @@ class MockMindMapsConvexClient extends ConvexClient {
   }
 
   @override
-  Future<dynamic> mutation(String apiRoute, Map<String, dynamic> args) async {
+  Future<dynamic> mutation(String apiRoute, Map<String, dynamic> args, {bool idempotent = false}) async {
     return true;
   }
 }

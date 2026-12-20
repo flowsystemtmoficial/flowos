@@ -12,7 +12,9 @@ AutoFlow, Financeiro e Segundo Cérebro mantêm seus entrypoints, sem provisiona
 
 ## Seleção e validação
 
-`deploy-frontend.yml` compara a revisão anterior com o push, ou a base e o head do PR. `scripts/ci/affected.mjs` percorre imports, exports, parts e imports condicionais de cada entrypoint.
+Push e PR que mudam `frontend/` rodam `flutter-ci.yml` (análise e testes), sem publicar. A web é publicada por `deploy-unified-vercel.yml` (03:00 de Brasília, se `frontend/` mudou nas últimas 25h, ou manual) ou por `deploy-frontend.yml` (manual).
+
+`deploy-frontend.yml` seleciona os produtos a reconstruir. `scripts/ci/affected.mjs` percorre imports, exports, parts e imports condicionais de cada entrypoint.
 
 - Dart alcançável por um produto invalida esse produto.
 - Arquivos compartilhados invalidam os produtos dependentes.
@@ -22,7 +24,7 @@ AutoFlow, Financeiro e Segundo Cérebro mantêm seus entrypoints, sem provisiona
 
 Antes dos builds, a análise e os testes Flutter executam uma vez. Erros da análise bloqueiam a publicação; warnings e infos preexistentes permanecem visíveis sem bloquear. Cada build gera artefato e relatório com tamanho em disco e os dez maiores arquivos, não o tráfego comprimido nem o tempo de carregamento.
 
-`flutter-web.yml` é reutilizável. PRs geram artefatos sem publicar. Publicação ocorre em `main` após validação, com até três builds simultâneos. Um push novo não cancela uma publicação iniciada.
+`flutter-web.yml` é reutilizável, chamado por `deploy-frontend.yml`. A publicação ocorre em `main` após validação, com até três builds simultâneos. Um push novo não cancela uma publicação iniciada.
 
 O filtro de assets permanece habilitado somente no FitFlow, onde já era utilizado. Falhas agora interrompem a build; flavors desconhecidos são rejeitados antes de qualquer alteração. Os demais produtos preservam seus assets até a auditoria das referências usadas em runtime. A restauração roda mesmo se houver falha.
 

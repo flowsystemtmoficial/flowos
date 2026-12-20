@@ -15,7 +15,7 @@ class RecordingMindMapClient extends ConvexClient {
   String? route;
 
   @override
-  Future<dynamic> mutation(String apiRoute, Map<String, dynamic> args) async {
+  Future<dynamic> mutation(String apiRoute, Map<String, dynamic> args, {bool idempotent = false}) async {
     route = apiRoute;
     saved = jsonDecode(jsonEncode(args)) as Map<String, dynamic>;
     return true;

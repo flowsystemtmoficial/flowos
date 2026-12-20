@@ -19,7 +19,15 @@ HTTPS `:443` → `https://api.fgaos.com.br/mcp` (bridge local stdio).
 | Backup | Escrita/hotfix → `logs/mcp-backups/` |
 | Audit | `logs/mcp-audit.log` |
 
-Cursor usa `MCP_SECRET_TOKEN` (mutação) via `.cursor/mcp.json` + `servidor/.env`.
+O `mcp-bridge.js` usa `MCP_READONLY_TOKEN` nas ferramentas de diagnóstico, se ele estiver no `servidor/.env` local, e `MCP_SECRET_TOKEN` nas demais.
+No Claude Code, `.claude/settings.json` exige aprovação do Gabriel para SQL de escrita, scripts admin, `vps_run_command` e limpeza de disco. Para diagnóstico, prefira as ferramentas de leitura.
+
+## Antes de escrever em produção
+
+Siga a seção "Deploy" do `CLAUDE.md`: compare o `sha256sum` dos arquivos na VPS com o `HEAD` (se
+divergirem, pare e avise), aplique só o diff, faça backup, rode `node --check`, reinicie só o PM2
+`server` e confirme `/health` = 200. Depois commite e dê push, senão o próximo deploy por Actions
+sobrescreve o hotfix. Banco, migrações e limpeza de disco só com pedido explícito do Gabriel.
 
 ## Hotfix rápido (preferir nesta ordem)
 
@@ -33,7 +41,8 @@ Diagnóstico: `fitflow_api_status`, `vps_health`, `vps_get_logs`, SELECT tools, 
 
 ## Configuração
 
-- `.cursor/mcp.json` + `.cursor/scripts/mcp-fgaos-vps.sh` → `mcp-bridge.js`
+- Claude Code: `.mcp.json` → `servidor/scripts/admin/mcp-bridge.js` (lê `servidor/.env` sozinho)
+- Cursor: `.cursor/mcp.json` + `.cursor/scripts/mcp-fgaos-vps.sh` → `mcp-bridge.js`
 - Código: `servidor/src/mcp_server.js`, `mcp_security.js`, `mcp_helpers.js`, `mcp_fitflow_tools.js`
 
 ### Env na VPS e local (`servidor/.env`)
@@ -62,4 +71,4 @@ MCP_RATE_LIMIT_MUTATE=30
 | 403 tool | Token readonly tentou mutação — use `MCP_SECRET_TOKEN` |
 | 429 | Esperar janela / subir limite |
 | Preview | Falta `confirm: true` |
-| Tools novas sumiram | Reload Window no Cursor |
+| Tools novas sumiram | Reload Window no Cursor; nova sessão no Claude Code |

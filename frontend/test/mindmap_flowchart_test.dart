@@ -14,7 +14,7 @@ class _FakeClient extends ConvexClient {
   Map<String, dynamic>? saved;
 
   @override
-  Future<dynamic> mutation(String apiRoute, Map<String, dynamic> args) async {
+  Future<dynamic> mutation(String apiRoute, Map<String, dynamic> args, {bool idempotent = false}) async {
     saved = jsonDecode(jsonEncode(args)) as Map<String, dynamic>;
     return true;
   }

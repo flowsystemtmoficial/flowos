@@ -1,14 +1,27 @@
 ---
 name: flowos-build-deploy
-description: Procedimentos de compilação, scripts e deploy do FlowOS (incluindo Mobile APKs e Web com Next.js) a partir do dashboard nativo (dashboard-csharp/).
+description: Build e publicação do FlowOS - Flutter web, APK/AAB, página Next.js e API - por GitHub Actions ou pelo dashboard nativo Windows (central/). Use sempre que for compilar, publicar, criar opção de build ou descobrir por que algo não foi ao ar.
 ---
 
 # Deploy e Execução no FlowOS
 
 O projeto FlowOS possui múltiplos clientes (App Flutter e Web/Next.js). A orquestração das tarefas
-é feita pelo dashboard nativo Windows/.NET em `dashboard-csharp/src/FgaDashboard.App/` — o antigo
-CLI bash (`run.sh` + `scripts/lib/*.sh`) e o painel Node.js gêmeo (`dashboard/`) foram removidos;
-não recrie nenhum dos dois.
+é feita pelo dashboard nativo Windows/.NET em `central/src/FgaDashboard.App/` — o antigo
+CLI bash (`run.sh`) e o painel Node.js gêmeo (`dashboard/`) foram removidos; não recrie nenhum
+dos dois.
+
+## O que publica cada parte
+
+| Parte | Workflow | Gatilho |
+|---|---|---|
+| API (`servidor/`) | `deploy-server.yml` | push em `main` |
+| Página (`pagina/`) | `deploy-pagina-vercel.yml` | push em `main` |
+| Flutter web (subdomínios) | `deploy-unified-vercel.yml` | 03:00 de Brasília, se `frontend/` mudou, ou manual |
+| Flutter web (projetos separados) | `deploy-frontend.yml` | manual |
+| APKs | `build-*-apk.yml` | manual |
+
+Push em `frontend/` não publica o app web na hora: só roda análise e testes (`flutter-ci.yml`). Antes de dizer que algo foi ao ar, confira a
+execução com `gh run list`. Disparar um workflow de publicação exige pedido do Gabriel.
 
 ## Onde mexer no dashboard nativo
 
@@ -20,7 +33,7 @@ não recrie nenhum dos dois.
 
 Ao criar uma nova opção de build/deploy: adicione a ação em `CatalogService.cs`, garanta que o
 flavor tem entrada em `ModuleConfig.cs`, e implemente a lógica no serviço de ação correspondente.
-Rode `dotnet build` dentro de `dashboard-csharp/src/FgaDashboard.App/` para validar antes de
+Rode `dotnet build` dentro de `central/src/FgaDashboard.App/` para validar antes de
 considerar a tarefa concluída — não há SDK Flutter/dotnet em todo ambiente, mas quando disponível,
 sempre compile de verdade em vez de só revisar o C# visualmente.
 
@@ -39,7 +52,7 @@ correspondente em `google-services.json`. Sem isso, a build falha no Gradle.
 - Build AAB: mesmo padrão, com `build appbundle`, para a Play Store.
 
 ### 📦 Versionamento Móvel Dinâmico
-- `FlutterActions.GetBuildNumberAsync` (dashboard-csharp) calcula o `versionCode` (`--build-number`) com base no número total de commits do repositório Git:
+- `FlutterActions.GetBuildNumberAsync` (`central/`) calcula o `versionCode` (`--build-number`) com base no número total de commits do repositório Git:
   ```bash
   git rev-list --count HEAD
   ```

@@ -12,6 +12,7 @@ import readline from 'readline';
 import { URL } from 'url';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import { selectClientToken } from '../../src/mcp_security.js';
 
 dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
 
@@ -27,7 +28,10 @@ const targetUrl = new URL(targetUrlStr);
 const isHttps = targetUrl.protocol === 'https:';
 const client = isHttps ? https : http;
 const origin = targetUrl.origin;
-const token = targetUrl.searchParams.get('token') || process.env.MCP_SECRET_TOKEN || '';
+const urlToken = targetUrl.searchParams.get('token');
+const token = urlToken || process.env.MCP_SECRET_TOKEN || '';
+// Um ?token= explícito na URL vale para tudo. Sem ele, o diagnóstico usa o token de leitura, se houver.
+const readToken = urlToken ? '' : process.env.MCP_READONLY_TOKEN || '';
 
 if (!token) {
   console.error('❌ Erro: Token MCP ausente. Defina MCP_SECRET_TOKEN no .env ou passe ?token= na URL.');
@@ -37,7 +41,7 @@ if (!token) {
 const TOOL_SCHEMAS = {};
 
 // Helper para fazer requisições HTTP normais (sem conexão persistente) à VPS
-function makeRequest(path, method, body = null) {
+function makeRequest(path, method, body = null, authToken = token) {
   return new Promise((resolve, reject) => {
     // Monta a URL completa para a rota de destino
     const url = new URL(path, origin);
@@ -48,7 +52,7 @@ function makeRequest(path, method, body = null) {
       path: url.pathname + url.search,
       method: method,
       headers: {
-        'Authorization': `Bearer ${token}`,
+        'Authorization': `Bearer ${authToken}`,
       }
     };
     
@@ -156,7 +160,7 @@ rl.on('line', async (line) => {
         const result = await makeRequest('/mcp/exec', 'POST', {
           tool: toolName,
           arguments: args
-        });
+        }, selectClientToken(toolName, { mutate: token, read: readToken }));
         sendResponse({
           jsonrpc: '2.0',
           id,

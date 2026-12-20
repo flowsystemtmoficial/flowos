@@ -144,7 +144,7 @@
 * **Restauração de arquivos temporários**: builds web que editam `web/index.html`/`web/manifest.json` (título, logo) devem rodar `git checkout` desses arquivos logo após a build — **independente de sucesso ou erro** — mantendo o repositório limpo.
 * **Múltiplos entrypoints**: com vários flavors (GrillFlow, Agenda OS, Sentinela GPS...), a build dinâmica deve mapear o entrypoint alvo (`main_grillflow.dart`, `main_barber.dart` etc.), ajustar `<title>`, `manifest.json` e ícones (`favicon.png`, `Icon-192.png`) e restaurá-los logo depois.
 * **Associação de flavor em artefatos exportados**: scripts de cópia/renomeação de APK/AAB devem filtrar pelo nome do flavor (`app-${flavor}-release.apk`). Nunca use buscas genéricas (`*.apk`, `app-release.apk`) quando múltiplos apps compartilham o diretório de build — risco de copiar artefato obsoleto de outro produto.
-* **Deploy Vercel sem hack de `.git`**: o antigo CLI bash (`run.sh`, removido) renomeava `.git` para `.git_temp` durante o link do projeto na Vercel para evitar associação automática indesejada. O dashboard nativo (`dashboard-csharp/`) não precisa desse workaround — ele escreve `.vercel/project.json` diretamente (`VercelActions.WriteVercelProjectJson`), sem tocar na pasta `.git`.
+* **Deploy Vercel sem hack de `.git`**: o antigo CLI bash (`run.sh`, removido) renomeava `.git` para `.git_temp` durante o link do projeto na Vercel para evitar associação automática indesejada. O dashboard nativo (`central/`) não precisa desse workaround — ele escreve `.vercel/project.json` diretamente (`VercelActions.WriteVercelProjectJson`), sem tocar na pasta `.git`.
 
 ---
 
@@ -170,7 +170,7 @@
 
 ## 8. Deploy: VPS (Backend) vs. Local (Frontend PWA)
 
-* **Backend e migrações SQL**: deploy 100% automatizado via GitHub Actions ao commitar/push na branch `main`. **Nunca** use SSH manual, `rsync` ou escrita via MCP diretamente na VPS para aplicar arquivos ou migrar o banco — edite localmente e deixe o pipeline (`04_run_migrations.sh`) cuidar da VPS.
+* **Backend e migrações SQL**: deploy 100% automatizado via GitHub Actions ao commitar/push na branch `main`. **Nunca** use SSH manual nem `rsync` para aplicar arquivos ou migrar o banco: edite localmente. Exceção para código do `servidor/`: publicar pelo MCP `fgaos-vps`, com o procedimento da seção "Deploy" do `CLAUDE.md` (checagem de hash, backup, `/health` e push em seguida). Banco e migrações seguem exigindo pedido explícito.
 * **Deploy Alternativo via API HTTPS do MCP (Rede Corporativa / Sem SSH)**:
   - **Contexto**: Se o desenvolvedor estiver em uma rede corporativa que bloqueia a porta 22 (SSH/rsync), o deploy convencional falhará.
   - **Solução**: Utilize a API HTTPS do MCP na VPS (`https://api.fgaos.com.br/mcp/exec`) na porta 443. Faça requisições POST autenticadas usando o token exposto pelo processo local `mcp-bridge.js`.
@@ -302,7 +302,7 @@
 
 ## 15. Versionamento de Builds (Play Store / App Store)
 
-* **Contexto**: o dashboard nativo (`dashboard-csharp/`, `FlutterActions.GetBuildNumberAsync`) define `versionCode` dinamicamente pelo total de commits (`git rev-list --count HEAD`), mesma lógica que o antigo `run.sh` (removido). Trocar de branch ou gerar build sem novos commits pode resultar em código de versão igual/menor ao já publicado, causando rejeição.
+* **Contexto**: o dashboard nativo (`central/`, `FlutterActions.GetBuildNumberAsync`) define `versionCode` dinamicamente pelo total de commits (`git rev-list --count HEAD`), mesma lógica que o antigo `run.sh` (removido). Trocar de branch ou gerar build sem novos commits pode resultar em código de versão igual/menor ao já publicado, causando rejeição.
 * **Se houver rejeição por conflito de versão**:
   1. Criar um commit temporário/definitivo para incrementar o contador; **ou**
   2. Sobrescrever manualmente o `--build-number` em `FlutterActions.cs` para um valor maior; **ou**
@@ -467,7 +467,7 @@
   1. Parar a execução atual (`q`).
   2. Rodar `flutter clean` dentro da pasta `frontend/`.
   3. Rodar `flutter pub get`.
-  4. Reiniciar a aplicação: `flutter run --flavor <flavor> -t lib/main_<flavor>.dart` dentro de `frontend/`, ou usar a ação "Iniciar frontend" do dashboard nativo (`dashboard-csharp/`).
+  4. Reiniciar a aplicação: `flutter run --flavor <flavor> -t lib/main_<flavor>.dart` dentro de `frontend/`, ou usar a ação "Iniciar frontend" do dashboard nativo (`central/`).
 
 ---
 

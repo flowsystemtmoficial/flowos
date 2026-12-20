@@ -29,4 +29,4 @@ O console exibe `[tempo]` com a duração de cada processo. Compare o mesmo app,
 
 ## Verificação
 
-Execute `dotnet test dashboard-csharp/tests/FgaDashboard.Tests` (xUnit; roda também no CI, `.github/workflows/dashboard-ci.yml`). Os testes cobrem invalidação do cache, recuperação de dependências, catálogo Android, histórico de execuções e o executor de jobs. Compile o dashboard com `dotnet build dashboard-csharp/src/FgaDashboard.App`.
+Execute `dotnet test central/tests/FgaDashboard.Tests` (xUnit; roda também no CI, `.github/workflows/dashboard-ci.yml`). Os testes cobrem invalidação do cache, recuperação de dependências, catálogo Android, histórico de execuções e o executor de jobs. Compile o dashboard com `dotnet build dashboard-csharp/src/FgaDashboard.App`.

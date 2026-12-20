@@ -1,30 +1,38 @@
 ---
 name: flowos-new-feature
-description: Checklist e fluxo padrão para criar uma nova tela, rota ou feature no ecossistema FlowOS.
+description: Checklist para criar uma nova tela, rota, aba ou feature no FlowOS (app Flutter e handler do backend). Use sempre que for adicionar ou mover telas, rotas GoRouter ou endpoints de um produto.
 ---
 
-# Criando Novas Features no FlowOS
+# Criando novas features no FlowOS
 
-Siga este passo-a-passo rigorosamente ao criar uma nova aba ou tela no FlowOS para garantir compatibilidade com a arquitetura do GoRouter e `StatefulShellRoute`.
+## 1. Tela
+- Crie em `frontend/lib/features/<produto>/presentation/`. O FitFlow fica em `frontend/lib/fitflow/features/`.
+- Imports internos usam `package:flow_os/...`.
+- Para o visual, siga a skill `flowos-ui-guidelines`.
 
-## 1. Criação do Arquivo da Tela (View)
-- Crie o arquivo na pasta apropriada: `lib/features/<nome-da-feature>/presentation/`
-- Se a tela for universal, coloque em `lib/core/presentation/` (ou onde for mais lógico).
-- Garanta que a tela seja um `StatelessWidget` ou `StatefulWidget` padrão.
-- Se for uma tela de aba principal, inclua o `appBar: FlowHeader(title: 'Nome da Tela')`.
+## 2. Rota
+- A rota vai em `frontend/lib/core/router/routes_<produto>.dart`, nunca em `router.dart`, que só compõe.
+- O FitFlow tem router próprio: `frontend/lib/fitflow/core/router/app_router.dart`.
+- Telas com menu do produto ficam dentro do `ShellRoute`. Telas cheias, com `Scaffold` próprio, ficam fora dele.
+- Caminhos estáticos vêm antes de irmãos com parâmetro (`/imoveis/novo` antes de `/imoveis/:id`).
+- Não construa o `GoRouter` com `ref.watch`: use `ChangeNotifier` + `refreshListenable`.
 
-## 2. Inserção no Router (`core/router/router.dart`)
-1. Localize a declaração do `StatefulShellRoute.indexedStack`.
-2. Para cada sistema (BarberFlow ou GrillFlow), as abas são organizadas em instâncias de `StatefulShellBranch`.
-3. Adicione uma nova `GoRoute` dentro das `routes` do respectivo `StatefulShellBranch`.
-4. Garanta que a ordem das rotas nos branches reflita exatamente a ordem dos ícones na barra de navegação.
+## 3. Módulo de rotas novo (só para produto novo)
+- Adicione o valor em `RouteModule` (`route_registry.dart`).
+- Registre no bundle que o `main_*.dart` usa: `route_bundle_core.dart` (barber, tracker, grillflow, autoflow, admin) ou `route_bundle_triforce.dart` (alinhamento, bioflow, corretorlink, cerebro, financeiro, imobgrowth).
+- Rota não registrada no bundle do flavor não existe naquele app.
 
-## 3. Inserção na Barra de Navegação (`core/router/app_shell.dart`)
-1. Vá até o arquivo `app_shell.dart` e localize a classe `FlowNavigationShell`.
-2. O componente possui uma lista de `NavigationTab`.
-3. Adicione um novo `NavigationTab` correspondente à nova funcionalidade (ícone e rótulo).
-4. Verifique se o índice na `NavigationBar` corresponde exatamente ao índice do `StatefulShellBranch` que foi adicionado no `router.dart`.
-5. Garanta a sintaxe correta rodando `dart analyze`.
+## 4. Navegação
+- Localize o menu que o produto usa hoje antes de editar: siga o `builder` do `ShellRoute` em `routes_<produto>.dart` e a tela inicial do flavor.
+- Os shells baseados em `NavigationTab` (`app_shell.dart`, `admin_shell.dart`, `grillflow_shell.dart`, `guardian_shell.dart`) dependem de `StatefulNavigationShell`. Confirme que o shell está em uso antes de alterá-lo.
 
-## 4. Teste de Navegação
-- Sempre aplique "Hot Reload" após adicionar as rotas e verifique se as abas inferiores (tabs) estão apontando para o conteúdo correto.
+## 5. Backend (se a feature precisar)
+- Handler novo entra no mapa do produto (`*Queries`/`*Mutations`) em `servidor/src/routes/`. No FitFlow, no arquivo do domínio em `routes/fitflow/`.
+- Filtre sempre por organização e use o pool do produto.
+- Schema: só mudanças aditivas, aplicadas antes do código que depende delas.
+- Crie teste em `servidor/tests/`.
+
+## 6. Validação
+- `flutter analyze --no-fatal-infos --no-fatal-warnings` e `flutter test` em `frontend/`. O `flutter-ci.yml` repete os dois no push.
+- `npm test` em `servidor/`, se mexeu no backend.
+- Abra a tela no flavor certo (`flutter run -t lib/main_<produto>.dart`) e confira a navegação, inclusive voltar e abrir a URL direto na web.

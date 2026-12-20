@@ -70,6 +70,13 @@ String _adivinharCategoria(String texto) {
 /// Identifica quais fluxos do Tri sugerir com destaque baseado na rota da tela atual
 List<String> _chavesRecomendadasParaRota(String rota) {
   final r = rota.toLowerCase();
+  // Tela de Tarefas de uma infraestrutura: oferece criar a tarefa direto nela.
+  if (r.contains('infra-ia/imobgrowth/tarefas')) {
+    return ['tarefa_imobgrowth', 'tarefa'];
+  }
+  if (r.contains('infra-ia/growth-restaurante/tarefas')) {
+    return ['tarefa_growth-restaurante', 'tarefa'];
+  }
   if (r.contains('operacao/clientes') || r.contains('operacao/infra-ia/growth-restaurante/clientes')) {
     return ['cliente_imob', 'cliente_restaurante'];
   }

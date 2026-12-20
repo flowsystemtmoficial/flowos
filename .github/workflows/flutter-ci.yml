@@ -1,0 +1,43 @@
+name: Flutter CI
+
+# Só valida o app Flutter (analyze + testes). Não publica nada: a publicação web é do
+# deploy-unified-vercel.yml e do deploy-frontend.yml.
+on:
+  pull_request:
+    paths:
+      - "frontend/**"
+      - ".github/actions/setup-flutter/**"
+      - ".github/workflows/flutter-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/actions/setup-flutter/**"
+      - ".github/workflows/flutter-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Analyze and test Flutter
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-flutter
+      - name: Install dependencies
+        working-directory: frontend
+        run: flutter pub get --enforce-lockfile
+      - name: Analyze (errors block; existing lint debt remains visible)
+        working-directory: frontend
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+      - name: Tests
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: flutter test --no-pub

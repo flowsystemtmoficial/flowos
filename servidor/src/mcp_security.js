@@ -102,6 +102,14 @@ export function canUseTool(role, toolName) {
   return READ_TOOLS.has(toolName);
 }
 
+/**
+ * Token que o cliente (mcp-bridge) envia para cada ferramenta: diagnóstico usa o de leitura quando
+ * ele existe. O servidor recusa qualquer escrita feita com o token de leitura.
+ */
+export function selectClientToken(toolName, { mutate, read }) {
+  return read && READ_TOOLS.has(toolName) ? read : mutate;
+}
+
 export function generateToken() {
   return crypto.randomBytes(32).toString('hex');
 }

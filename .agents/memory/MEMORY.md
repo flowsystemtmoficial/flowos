@@ -7,9 +7,9 @@
 ## 👤 Usuário
 - [user] Gabriel — sócio operador CTO + receita B2B (SaaS/white-label) → `user-preferences.md`
 - [user] Idioma de comunicação padrão: Português (pt-BR) → `user-preferences.md`
-- [user] Modo sócio estratégico alwaysApply; hierarquia caixa > build → `socio-estrategico.md`
-- [project] Alavanca OPEN Itapipoca (patrocínio ~30%, WhatsApp); triagem 2026-09-03 → `socio-estrategico.md`
-- [project] Entrega FitFlow CT anti–Lobo Mau; Fenix `ct_code` 4892 + msgs WhatsApp → `fitflow-ct-delivery.md`
+- [user] Modo sócio estratégico alwaysApply; hierarquia caixa > build → `.cursor/rules/socio-estrategico-cto-receita.mdc`
+- [project] Alavanca OPEN Itapipoca (patrocínio ~30%, WhatsApp); triagem 2026-09-03 (sem arquivo de detalhe)
+- [project] Entrega FitFlow CT anti–Lobo Mau; Fenix `ct_code` 4892 + msgs WhatsApp (sem arquivo de detalhe)
 
 ---
 
@@ -39,8 +39,8 @@
 - [project] Isolamento de WhatsApp Triforce vs FitFlow: desacoplamento total do FitFlow (sem Lia, sem Johntopteam, modo 100% humano sem IA) → `tech-decisions.md`
 
 ## ⚙️ Fluxo de Deploy e Edição (por escopo)
-- [reference] **Backend (Node.js)**: editar com `vps_write_file` → reiniciar com `vps_restart_service` (nunca rsync/SSH manual local) → `tech-decisions.md`
-- [reference] **Frontend (Dart/Flutter)**: editar localmente → `flutter build web` → deploy da pasta `/build/web` → `tech-decisions.md`
+- [reference] **Backend (Node.js)**: editar localmente e publicar por push em `main` ou pelo MCP `fgaos-vps`, com checagem de hash, backup e push depois (nunca editar direto na VPS nem rsync/SSH manual) → `CLAUDE.md`, seção Deploy
+- [reference] **Frontend (Dart/Flutter)**: editar localmente; `deploy-unified-vercel.yml` publica às 03:00 de Brasília ou manualmente. Push não publica na hora → `CLAUDE.md`, seção Deploy
 - [reference] **SQL na VPS**: usar `docker exec flowos-postgres psql -U flowos_user -d db_guardian -c "SQL;"` — o binário `psql` não está no PATH do shell → `tech-decisions.md`
 - [reference] **Prisma na VPS**: comandos devem ser executados dentro de `/root/servidor_tcp/prisma` para usar o pacote local → `tech-decisions.md`
 - [reference] Diretrizes para migrações e scripts locais seguros via túnel SSH + dotenv → `tech-decisions.md`
@@ -61,9 +61,9 @@
 ---
 
 ## ⚠️ Regras Críticas / Feedback do Usuário
-- [feedback] **NUNCA** usar `deploy_vps.sh` para alterações de backend — interfere no IDE. Usar sempre o MCP `fgaos-vps` diretamente → `user-preferences.md`
+- [feedback] **NUNCA** usar `deploy_vps.sh` para alterações de backend — interfere no IDE. Usar push em `main` ou o MCP `fgaos-vps` → `CLAUDE.md`, seção Deploy
 
-- [project] GrillFlow Windows auto-update via Velopack (`wl-velopack`, releases em `/downloads/windows/{slug}/`) → `velopack-windows.md`
+- [project] GrillFlow Windows auto-update via Velopack (`wl-velopack`, releases em `/downloads/windows/{slug}/`) → `scripts/lib/velopack.sh` e `.github/workflows/build-grillflow-windows-velopack.yml`
 - [project] APK white-label (GrillFlow/FitFlow) publica em `/baixar` via `publish_apk_outputs`; logo = `frontend/clients/{slug}/icon.png` → `scripts/lib/apk_downloads.sh`
 - [project] Triforce Operação (FitFlow): Gestão completa de usuários, alternância rápida de ativo/inativo, alteração de segmento (academia vs martial_arts), planos da plataforma, módulos do Command Center e tela dedicada com histórico de faturamento completo → `tech-decisions.md`
 
@@ -72,10 +72,7 @@
 ## 📎 Arquivos de Origem
 | Arquivo | Conteúdo |
 |---|---|
-| `velopack-windows.md` | Velopack Windows GrillFlow: pack, publish, CI |
 | `user-preferences.md` | Dados do usuário e preferências de fluxo de trabalho |
-| `socio-estrategico.md` | Papel CTO+receita, produtos, OPEN, hierarquia, triagem semanal |
-| `fitflow-ct-delivery.md` | Playbook entrega APK CT + kit WhatsApp Fenix |
 | `triforce-business.md` | Triforce Business: infraestruturas de IA, banco de módulos e encaixes |
 | `tech-decisions.md` | Decisões técnicas, arquitetura e procedimentos operacionais |- [project] Piloto de comunicação/IA: Evolution QR, Gemini fictício e VPS enxuta → communications-ai.md
 - [project] FitFlow -> infraestrutura por CT: autorização, 24 fontes, memória e histórico observado -> triforce-business.md

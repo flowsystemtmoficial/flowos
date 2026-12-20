@@ -4,12 +4,12 @@ name: Dashboard CI
 on:
   pull_request:
     paths:
-      - "dashboard-csharp/**"
+      - "central/**"
       - ".github/workflows/dashboard-ci.yml"
   push:
     branches: [main]
     paths:
-      - "dashboard-csharp/**"
+      - "central/**"
       - ".github/workflows/dashboard-ci.yml"
   workflow_dispatch:
 
@@ -33,4 +33,4 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Test
-        run: dotnet test dashboard-csharp/tests/FgaDashboard.Tests --nologo -c Release
+        run: dotnet test central/tests/FgaDashboard.Tests --nologo -c Release

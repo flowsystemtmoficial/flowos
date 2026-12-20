@@ -516,6 +516,8 @@ List<NavSecao> triforceNavSecoes({
       label: 'Operação',
       icon: Icons.forum_rounded,
       cor: const Color(0xFF22C55E),
+      badge: 'CHAT & CRM',
+      rota: '$opBase/atendimento',
       filhos: [
         NavNode(
           id: 'op-atendimento',
@@ -532,6 +534,7 @@ List<NavSecao> triforceNavSecoes({
           match: _qualquer([
             _prefixo('$opBase/clientes'),
             _prefixo('$infraBase/clientes'),
+            _prefixo('$opBase/infra-ia/growth-restaurante/clientes'),
           ]),
         ),
         NavNode(
@@ -539,13 +542,23 @@ List<NavSecao> triforceNavSecoes({
           label: 'Leads & Diagnósticos',
           icon: Icons.person_pin_circle_rounded,
           rota: '$opBase/leads',
-          match: _prefixo('$opBase/leads'),
+          match: _qualquer([
+            _prefixo('$opBase/leads'),
+            (u) => u.path == _rotaBusiness && u.queryParameters['aba'] == '12',
+          ]),
         ),
         NavNode(
           id: 'op-conexao',
           label: 'Canais & Conexões',
           icon: Icons.link_rounded,
           rota: '$opBase/conexao',
+        ),
+        NavNode(
+          id: 'op-dominios',
+          label: 'Domínios',
+          icon: Icons.language_rounded,
+          rota: '$opBase/dominios',
+          match: _prefixo('$opBase/dominios'),
         ),
         NavNode(
           id: 'op-vps',
@@ -565,8 +578,12 @@ List<NavSecao> triforceNavSecoes({
           label: 'Chips',
           icon: Icons.sim_card_rounded,
           rota: '$opBase/chips',
+          match: _prefixo('$opBase/chips'),
         ),
-        NavNode(
+      ],
+    ),
+    // Plataformas e Infraestruturas de IA são grupos de topo (irmãos de Operação).
+    NavNode(
           id: 'op-infra',
           label: 'Infraestruturas de IA',
           icon: Icons.auto_awesome_rounded,
@@ -792,36 +809,29 @@ List<NavSecao> triforceNavSecoes({
             ),
           ],
         ),
-      ],
-    ),
-    NavNode(
-      id: 'op-empresa',
-      label: 'Empresa',
-      icon: Icons.business_rounded,
-      cor: ciano,
-      filhos: [
-        NavNode(
-          id: 'op-cultura',
-          label: 'Cultura & Propósito',
-          icon: Icons.favorite_rounded,
-          rota: '$opBase/empresa/cultura',
-        ),
-        NavNode(
-          id: 'op-posicionamento',
-          label: 'Posicionamento',
-          icon: Icons.track_changes_rounded,
-          cor: ciano,
-          filhos: [
-            NavNode(
-              id: 'op-posicionamento-jarvis',
-              label: 'Jarvis',
-              icon: Icons.auto_awesome_rounded,
-              rota: '$opBase/empresa/posicionamento/jarvis',
-            ),
-          ],
-        ),
-      ],
-    ),
+  ]);
+
+  final empresa = NavSecao('EMPRESA', [
+      NavNode(
+        id: 'op-cultura',
+        label: 'Cultura & Propósito',
+        icon: Icons.favorite_rounded,
+        rota: '$opBase/empresa/cultura',
+      ),
+      NavNode(
+        id: 'op-posicionamento',
+        label: 'Posicionamento',
+        icon: Icons.track_changes_rounded,
+        cor: ciano,
+        filhos: [
+          NavNode(
+            id: 'op-posicionamento-jarvis',
+            label: 'Jarvis',
+            icon: Icons.auto_awesome_rounded,
+            rota: '$opBase/empresa/posicionamento/jarvis',
+          ),
+        ],
+      ),
   ]);
 
   const areasInfraIa = [
@@ -928,7 +938,7 @@ List<NavSecao> triforceNavSecoes({
     ),
   ]);
 
-  return [central, pilares, operacao, negocio];
+  return [central, pilares, operacao, empresa, negocio];
 }
 
 /// Item fixo no rodapé do drawer.

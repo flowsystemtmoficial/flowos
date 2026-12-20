@@ -31,7 +31,7 @@ class JourneyPdcaClient extends ConvexClient {
   }
 
   @override
-  Future<dynamic> mutation(String route, Map<String, dynamic> args) async {
+  Future<dynamic> mutation(String route, Map<String, dynamic> args, {bool idempotent = false}) async {
     expect(route, 'alinhamento:salvarPdca');
     writes.add(Map<String, dynamic>.from(args));
     return {'id': 'pdca'};

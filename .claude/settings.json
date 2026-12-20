@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "ask": [
+      "mcp__fgaos-vps__vps_db_exec",
+      "mcp__fgaos-vps__fitflow_db_exec",
+      "mcp__fgaos-vps__fitflow_apply_sql",
+      "mcp__fgaos-vps__fitflow_run_admin_script",
+      "mcp__fgaos-vps__vps_run_command",
+      "mcp__fgaos-vps__vps_disk_cleanup"
+    ]
+  }
+}

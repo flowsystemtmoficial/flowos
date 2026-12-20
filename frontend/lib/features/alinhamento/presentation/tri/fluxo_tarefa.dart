@@ -1,6 +1,12 @@
 part of '../assistente_bot.dart';
 
-_Fluxo _fluxoTarefa(Map<String, dynamic> d) {
+/// Tarefa vital do Triforce. Com [infra], a tarefa nasce já ligada àquela
+/// infraestrutura (tag na nota rápida) e aparece em Infra › Tarefas.
+_Fluxo _fluxoTarefa(
+  Map<String, dynamic> d, {
+  InfraWorkspaceConfig? infra,
+  String? infraNome,
+}) {
   final metas = _maps(d['metas']);
   final planos = _maps(d['planos']);
   final opMetas = [
@@ -16,12 +22,15 @@ _Fluxo _fluxoTarefa(Map<String, dynamic> d) {
   final hoje = DateTime.now();
   final sexta = hoje.add(Duration(days: (DateTime.friday - hoje.weekday) % 7));
   final tarefa = _Fluxo(
-    chave: 'tarefa',
-    emoji: '⚔️',
-    titulo: 'Tarefa vital',
-    sub: 'Uma batalha que move suas metas',
-    intro:
-        'Vamos criar uma batalha vital: uma tarefa importante que move suas metas.',
+    chave: infra == null ? 'tarefa' : 'tarefa_${infra.key}',
+    emoji: infra == null ? '⚔️' : '🏗️',
+    titulo: infra == null ? 'Tarefa vital' : 'Tarefa para ${infraNome ?? infra.label}',
+    sub: infra == null
+        ? 'Uma batalha que move suas metas'
+        : 'Vai direto para as Tarefas da infraestrutura',
+    intro: infra == null
+        ? 'Vamos criar uma batalha vital: uma tarefa importante que move suas metas.'
+        : 'Vamos criar uma tarefa direto na infraestrutura ${infraNome ?? infra.label}. Ela também aparece nas Tarefas Vitais do Triforce.',
     passos: [
       _Passo(
         'titulo',
@@ -125,27 +134,33 @@ _Fluxo _fluxoTarefa(Map<String, dynamic> d) {
         'batalhaId': ?r['batalha'],
         'pillarId': ?r['pilar'],
         'visionId': ?r['visao'],
+        // A tela de Tarefas da infra reconhece a tarefa por esta tag.
+        'notaRapida': ?infra?.taskTag,
       };
+      final nomeInfra = infraNome ?? infra?.label;
+      _Resultado res(String msg) => infra == null
+          ? _Resultado(
+              msg,
+              rota: '/alinhamento/acao',
+              rotuloRota: 'Abrir a Zona de Ação',
+            )
+          : _Resultado(
+              '$msg Já está nas Tarefas de $nomeInfra.',
+              rota: '${infra.basePath}/tarefas',
+              rotuloRota: 'Abrir Tarefas de $nomeInfra',
+            );
       var aviso = '';
       if (r['vital3'] == 'sim') {
         try {
           await repo.addRegistro('tarefa', {...dados, 'top3': true});
-          return const _Resultado(
-            '⚔️ Batalha criada e já está no Vital 3 de hoje!',
-            rota: '/alinhamento/acao',
-            rotuloRota: 'Abrir a Zona de Ação',
-          );
+          return res('⚔️ Batalha criada e já está no Vital 3 de hoje!');
         } catch (_) {
           aviso =
               ' O Vital 3 de hoje já está cheio: ela ficou nas batalhas do dia.';
         }
       }
       await repo.addRegistro('tarefa', dados);
-      return _Resultado(
-        '⚔️ Batalha criada!$aviso',
-        rota: '/alinhamento/acao',
-        rotuloRota: 'Abrir a Zona de Ação',
-      );
+      return res('⚔️ Batalha criada!$aviso');
     },
   );
 

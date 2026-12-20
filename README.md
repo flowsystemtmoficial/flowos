@@ -13,7 +13,7 @@ fgaos/
 ├── servidor/          → Backend Node.js (API REST + Traccar + PostgreSQL)
 ├── pagina/            → Landing page (Next.js)
 ├── grillflow-csharp/  → GrillFlow desktop .NET (PDV Windows)
-├── dashboard-csharp/  → Dashboard nativo .NET/WPF (build/deploy — ver abaixo)
+├── central/           → Dashboard nativo .NET/WPF (build/deploy — ver abaixo)
 ├── infra/             → Configurações de infraestrutura Firebase e Google Services
 ├── docs/              → Documentação, manuais e templates do negócio
 ├── arquivos/          → Arquivos operacionais diversos
@@ -26,7 +26,7 @@ fgaos/
 
 ```bash
 # Abre o dashboard nativo (Windows)
-cd dashboard-csharp/src/FgaDashboard.App
+cd central/src/FgaDashboard.App
 dotnet run
 ```
 
@@ -78,7 +78,7 @@ API REST Node.js com Express. Ver [`servidor/README.md`](./servidor/README.md) p
 - Node.js para CI: versão fixada em [`.node-version`](.node-version)
 - Docker + Docker Compose (na VPS)
 - Vercel CLI (instale manualmente: `npm i -g vercel`)
-- .NET SDK 8 (para rodar/compilar o dashboard nativo em `dashboard-csharp/`)
+- .NET SDK 8 (para rodar/compilar o dashboard nativo em `central/`)
 
 ## Desenvolvimento e publicação
 

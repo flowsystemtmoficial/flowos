@@ -326,6 +326,17 @@ Map<String, _Fluxo> _montarFluxos(Map<String, dynamic> d) => {
   ..._fluxosFinanceiros(d),
   ..._fluxosDiarios(),
   'tarefa': _fluxoTarefa(d),
+  // Tarefa criada direto numa infraestrutura (Infra › Tarefas).
+  'tarefa_imobgrowth': _fluxoTarefa(
+    d,
+    infra: InfraWorkspaceConfig.imobgrowth,
+    infraNome: '${d['infraImobNome'] ?? InfraWorkspaceConfig.imobgrowth.label}',
+  ),
+  'tarefa_growth-restaurante': _fluxoTarefa(
+    d,
+    infra: InfraWorkspaceConfig.growthRestaurante,
+    infraNome: '${d['infraGrillNome'] ?? InfraWorkspaceConfig.growthRestaurante.label}',
+  ),
   'habilidade': _fluxoHabilidade(d),
   'pilar': _fluxoPilar(),
   ..._fluxosEstudos(),
@@ -1543,9 +1554,6 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
           ),
         );
       }
-      final bool isTelaVisionBoard =
-          rotaLower.contains('visoe') ||
-          (rotaLower.contains('visao') && !rotaLower.contains('revisao'));
       final bool isTelaPlanner =
           rotaLower.contains('planner') &&
           !rotaLower.contains('planner-financeiro') &&
@@ -1558,40 +1566,7 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (isTelaPlanner) acao('plano', destaque: true),
-            acao('visao', destaque: isTelaVisionBoard),
-            _CartaoOpcao(
-              rotulo: '☀️ Começar meu dia',
-              sub: 'Como você está e como dormiu',
-              onTap: () {
-                _eu('Começar meu dia');
-                _iniciar('checkin_dia', preset: widget.preset);
-              },
-            ),
-            const SizedBox(height: 6),
-            _CartaoOpcao(
-              rotulo: '✍️ Registrar algo',
-              sub: 'Visão, tarefa, habilidade, hábito, finanças, ideia ou conquista',
-              onTap: () {
-                _eu('Registrar algo');
-                setState(() => _registrar = true);
-              },
-            ),
-            const SizedBox(height: 6),
-            _CartaoOpcao(
-              rotulo: '🌙 Fechar meu dia',
-              sub: 'Resultados e próximos passos',
-              destaque: widget.rotaAtual.contains('revisao'),
-              onTap: () {
-                _eu('Fechar meu dia');
-                _iniciar('fechamento_dia');
-              },
-            ),
-            _ConviteTri(rota: widget.rotaAtual, iniciar: (texto) {
-              _txt.text = texto;
-              _enviar();
-            }),
             if (sugeridos.isNotEmpty) ...[
-              const SizedBox(height: 12),
               Text('Nesta tela', style: alnText(11.5, color: kAlnTextSec)),
               const SizedBox(height: 6),
               for (final chave in sugeridos) acao(chave, destaque: true),
