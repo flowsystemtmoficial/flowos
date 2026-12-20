@@ -854,6 +854,32 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                 isSelected: currentPath == '${cfg.basePath}/infraestrutura/$seg',
                                 onTap: () => context.go('${cfg.basePath}/infraestrutura/$seg'),
                               ),
+                            if (cfg.hasGrillApp) ...[
+                              _AlnSubNavItem(
+                                label: 'Recursos',
+                                icon: Icons.inventory_2_rounded,
+                                trailing: chevron(_infraOpen.contains('${cfg.key}:recursos')),
+                                isSelected: currentPath.startsWith('${cfg.basePath}/infraestrutura/recursos') &&
+                                    !_infraOpen.contains('${cfg.key}:recursos'),
+                                onTap: () => toggle('${cfg.key}:recursos'),
+                              ),
+                              if (_infraOpen.contains('${cfg.key}:recursos'))
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 12.0),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final (seg, label, icon) in kInfraResources)
+                                        _AlnSubNavItem(
+                                          label: label,
+                                          icon: icon,
+                                          isSelected: currentPath.startsWith('${cfg.basePath}/infraestrutura/recursos/$seg'),
+                                          onTap: () => context.go('${cfg.basePath}/infraestrutura/recursos/$seg'),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            ],
                           ],
                         ),
                       ),

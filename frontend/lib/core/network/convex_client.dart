@@ -104,6 +104,19 @@ class ConvexClient {
         response = await http.post(uri, headers: headers, body: body);
       }
 
+      // 429 (limite por IP do servidor): queries são idempotentes, então
+      // espera um pouco e tenta de novo (até 2x, backoff 1,5s e 3s).
+      if (retryNetwork) {
+        for (var attempt = 1; attempt <= 2 && response.statusCode == 429; attempt++) {
+          final retryAfter = int.tryParse(response.headers['retry-after'] ?? '');
+          final wait = retryAfter != null && retryAfter > 0 && retryAfter <= 10
+              ? Duration(seconds: retryAfter)
+              : Duration(milliseconds: 1500 * attempt);
+          await Future<void>.delayed(wait);
+          response = await http.post(uri, headers: headers, body: body);
+        }
+      }
+
       AppErrorReporter.instance.addBreadcrumb(
         path: apiRoute,
         status: response.statusCode,

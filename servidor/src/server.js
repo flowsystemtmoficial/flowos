@@ -67,7 +67,7 @@ import { barberPool } from './db_barber.js';
 import { buildGrillManifest } from './grill/web_slug.js';
 import { JWT_SECRET } from './jwt_secrets.js';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import {
   resolveCtSlugFromHost,
   resolveManifestHost,
@@ -128,11 +128,26 @@ app.use(cors({
 const skipTrusted = req =>
   req.path.startsWith('/webhook') || req.path.startsWith('/internal') ||
   req.path.startsWith('/api/webhooks') || req.path === '/health';
+// Atrás do proxy de TCP + Nginx local, o IP visto pela API é sempre 127.0.0.1, então
+// contar por IP faz todos os usuários dividirem o mesmo balde. Com Bearer token válido
+// (assinatura verificada, para ninguém forjar um `sub` e escapar do limite) conta-se por
+// usuário; sem token, ou com token inválido/expirado, por IP.
+const globalKey = req => {
+  const header = req.headers.authorization;
+  if (typeof header === 'string' && header.startsWith('Bearer ')) {
+    try {
+      const claims = jwt.verify(header.substring(7), JWT_SECRET);
+      if (claims?.sub) return `u:${claims.sub}`;
+    } catch { /* cai para o IP */ }
+  }
+  return `ip:${ipKeyGenerator(req.ip)}`;
+};
 app.use(rateLimit({
   windowMs: 60 * 1000,
   limit: 600,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
+  keyGenerator: globalKey,
   skip: skipTrusted,
   message: { error: 'Muitas requisições. Tente novamente em instantes.' },
 }));

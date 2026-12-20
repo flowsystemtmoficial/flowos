@@ -18,6 +18,12 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#0A0807" };
 
+/**
+ * O app GrillFlow (hash routing) mora em /app. Este script roda antes da pintura e leva para lá os links
+ * antigos (chefgrowth.fgaos.com.br/#/login) e o PWA já instalado (start_url "/").
+ */
+const appRedirect = `(function(){try{var h=location.hash;var pwa=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;if((h&&h.indexOf('#/')===0)||pwa){location.replace('/app'+(h&&h.indexOf('#/')===0?h:'#/login'));}}catch(e){}})();`;
+
 export default async function GrowthRestaurantePage({
   searchParams,
 }: {
@@ -25,5 +31,10 @@ export default async function GrowthRestaurantePage({
 }) {
   const { preview } = await searchParams;
   const content = await loadContent(preview === "1");
-  return <GrowthSite content={content} />;
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: appRedirect }} />
+      <GrowthSite content={content} />
+    </>
+  );
 }

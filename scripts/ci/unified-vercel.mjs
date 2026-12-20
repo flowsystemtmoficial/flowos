@@ -26,6 +26,19 @@ export const UNIFIED_SUBDOMAINS = [
       pages: ['/produtos', '/produtos/sites', '/produtos/app', '/planos'],
     },
   },
+  {
+    host: 'chefgrowth.fgaos.com.br',
+    dir: 'grillflow',
+    label: 'ChefGrowth',
+    // Site da infraestrutura (Next.js da `pagina/`, editado no Triforce) na raiz; o app GrillFlow
+    // (hash routing) fica em /app. Precisa vir antes da regex de restaurantes white-label.
+    landing: {
+      target: 'https://sites-three-beta.vercel.app',
+      path: '/growth-restaurante',
+      appPath: '/app',
+      pages: [],
+    },
+  },
   // Restaurante white-label: <slug>.fgaos.com.br. Fica por último: os hosts explícitos acima vencem
   // pela ordem (sem lookahead, a regex da Vercel não o suporta). O app resolve o slug em runtime
   // e cai na marca genérica se o rótulo for reservado ou desconhecido.

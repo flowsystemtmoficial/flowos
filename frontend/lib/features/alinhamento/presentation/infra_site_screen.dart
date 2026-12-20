@@ -115,7 +115,29 @@ class _InfraSiteScreenState extends ConsumerState<InfraSiteScreen> {
         ]),
       ),
       body: _error != null
-          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Não foi possível carregar o site.\n$_error', style: alnText(13, color: Colors.redAccent))))
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(
+                    '$_error'.contains('429')
+                        ? 'O servidor está com muitas requisições no momento.\nAguarde alguns segundos e tente de novo.'
+                        : 'Não foi possível carregar o site.\n$_error',
+                    textAlign: TextAlign.center,
+                    style: alnText(13, color: Colors.redAccent),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      setState(() => _error = null);
+                      _load();
+                    },
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Tentar novamente'),
+                  ),
+                ]),
+              ),
+            )
           : c == null
               ? const Center(child: CircularProgressIndicator())
               : ListView(
