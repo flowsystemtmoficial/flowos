@@ -39,6 +39,7 @@ import { cerebroZonaQueries } from './routes/cerebro_zona_routes.js';
 import { alinhamentoQueries, alinhamentoMutations } from './routes/alinhamento_routes.js';
 import { alinhamentoBusinessQueries, alinhamentoBusinessMutations, alinhamentoBusinessActions } from './routes/alinhamento_business_routes.js';
 import { alinhamentoIdentidadeQueries, alinhamentoIdentidadeMutations } from './routes/alinhamento_identidade_routes.js';
+import { infraSiteQueries, infraSiteMutations } from './routes/infra_site_routes.js';
 import { alinhamentoPilarQueries, alinhamentoPilarMutations } from './routes/alinhamento_pilar_routes.js';
 import { alinhamentoProjetoQueries, alinhamentoProjetoMutations } from './routes/alinhamento_projeto_routes.js';
 import { alinhamentoTarefaQueries, alinhamentoTarefaMutations } from './routes/alinhamento_tarefa_routes.js';
@@ -385,6 +386,7 @@ const queryHandlers = {
   ...cerebroZonaQueries,
   ...alinhamentoQueries,
   ...alinhamentoBusinessQueries,
+  ...infraSiteQueries,
   ...alinhamentoIdentidadeQueries,
   ...alinhamentoPilarQueries,
   ...alinhamentoProjetoQueries,
@@ -494,6 +496,7 @@ const mutationHandlers = {
   ...cerebroPclrMutations,
   ...alinhamentoMutations,
   ...alinhamentoBusinessMutations,
+  ...infraSiteMutations,
   ...alinhamentoIdentidadeMutations,
   ...alinhamentoPilarMutations,
   ...alinhamentoProjetoMutations,

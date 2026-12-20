@@ -51,6 +51,12 @@ const kInfraLayers = <(String, String, IconData)>[
   ('governanca', 'Governança', Icons.verified_user_rounded),
 ];
 
+/// Recursos da infra (segmento da URL, nome, ícone): grupo "Recursos" dentro de Infraestrutura.
+/// Cada um precisa de uma rota `.../infraestrutura/recursos/<seg>`. Só infras com app GrillFlow.
+const kInfraResources = <(String, String, IconData)>[
+  ('site', 'Site', Icons.language_rounded),
+];
+
 /// Aplicações da infra (segmento da URL, nome, ícone): o PDV desktop e o app GrillFlow do Growth Restaurante.
 /// A primeira é o destino de `.../aplicacoes`. Cada uma precisa de uma rota `.../aplicacoes/<seg>`.
 /// O nome é só o sufixo ("PDV", "App"): o menu exibe `<nome da infra> <sufixo>` via [infraApplicationLabel],

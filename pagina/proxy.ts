@@ -3,6 +3,8 @@ import type { NextRequest } from "next/server";
 
 const OPEM_PREFIX = "/on-itapipoca";
 const OPEM_HOSTS = new Set(["openitapipoca.com.br", "www.openitapipoca.com.br"]);
+const GROWTH_RESTAURANTE_PREFIX = "/growth-restaurante";
+const GROWTH_RESTAURANTE_HOSTS = new Set(["chefgrowth.fgaos.com.br"]);
 const SITES_STATUS_URL =
   process.env.PAGINA_SITES_API_URL || "https://api.fgaos.com.br/api/pagina/sites";
 
@@ -113,6 +115,18 @@ export async function proxy(request: NextRequest) {
       requestHeaders.set("x-imob-base", ""); // links do catálogo ficam relativos à raiz do domínio
       return NextResponse.rewrite(url, { request: { headers: requestHeaders } });
     }
+  }
+
+  // Growth Restaurante: subdomínio dedicado → /growth-restaurante (o caminho completo redireciona para o curto).
+  if (GROWTH_RESTAURANTE_HOSTS.has(request.nextUrl.hostname.toLowerCase())) {
+    if (pathname === GROWTH_RESTAURANTE_PREFIX || pathname.startsWith(`${GROWTH_RESTAURANTE_PREFIX}/`)) {
+      const url = request.nextUrl.clone();
+      url.pathname = pathname.slice(GROWTH_RESTAURANTE_PREFIX.length) || "/";
+      return NextResponse.redirect(url);
+    }
+    const url = request.nextUrl.clone();
+    url.pathname = pathname === "/" ? GROWTH_RESTAURANTE_PREFIX : `${GROWTH_RESTAURANTE_PREFIX}${pathname}`;
+    return NextResponse.rewrite(url);
   }
 
   if (!isOpemHost(request.nextUrl.hostname)) {

@@ -192,6 +192,22 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
       filhos: [
         for (final (seg, label, icon) in kInfraLayers)
           NavNode(id: '${cfg.key}-infra-$seg', label: label, icon: icon, rota: '${cfg.basePath}/infraestrutura/$seg'),
+        if (cfg.hasGrillApp)
+          NavNode(
+            id: '${cfg.key}-infra-recursos',
+            label: 'Recursos',
+            icon: Icons.inventory_2_rounded,
+            cor: cfg.accent,
+            filhos: [
+              for (final (seg, label, icon) in kInfraResources)
+                NavNode(
+                  id: '${cfg.key}-infra-recursos-$seg',
+                  label: label,
+                  icon: icon,
+                  rota: '${cfg.basePath}/infraestrutura/recursos/$seg',
+                ),
+            ],
+          ),
       ],
     );
   }

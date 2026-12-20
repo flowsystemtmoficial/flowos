@@ -167,6 +167,7 @@ import '../../features/alinhamento/presentation/infra_jarvis_screen.dart';
 import '../../features/alinhamento/presentation/posicionamento_jarvis_screen.dart';
 import '../../features/alinhamento/presentation/infra_grill_pdv_screen.dart';
 import '../../features/alinhamento/presentation/infra_grill_app_screen.dart';
+import '../../features/alinhamento/presentation/infra_site_screen.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -239,6 +240,19 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               name: name('infraestrutura'),
               redirect: (context, state) => '$base/infraestrutura/dados',
             ),
+            // Recursos (estáticas antes de `:camada`): só infras com app GrillFlow têm o Site.
+            if (cfg.hasGrillApp) ...[
+              GoRoute(
+                path: '$base/infraestrutura/recursos',
+                name: name('infraestrutura_recursos'),
+                redirect: (context, state) => '$base/infraestrutura/recursos/${kInfraResources.first.$1}',
+              ),
+              GoRoute(
+                path: '$base/infraestrutura/recursos/site',
+                name: name('infraestrutura_recursos_site'),
+                builder: (context, state) => host(const InfraSiteScreen()),
+              ),
+            ],
             GoRoute(
               path: '$base/infraestrutura/:camada',
               name: name('infraestrutura_camada'),
