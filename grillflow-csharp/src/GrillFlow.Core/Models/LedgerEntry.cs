@@ -21,12 +21,16 @@ public sealed class LedgerEntry
     [JsonPropertyName("bankAccountId")] public string BankAccountId { get; set; } = "";
     [JsonPropertyName("bankAccountName")] public string BankAccountName { get; set; } = "";
     [JsonPropertyName("paymentMethod")] public string PaymentMethod { get; set; } = "";
+    [JsonPropertyName("supplierName")] public string SupplierName { get; set; } = "";
+    /// <summary>Perna de uma transferência entre contas (não é receita/despesa e não se edita).</summary>
+    [JsonPropertyName("isTransfer")] public bool IsTransfer { get; set; }
     /// <summary>Saldo acumulado do período até este lançamento.</summary>
     [JsonPropertyName("balance")] public decimal Balance { get; set; }
 
     [JsonIgnore] public bool IsIncome => Type == IncomeType;
     [JsonIgnore] public string DayText => DriverSettlementRules.DayToBr(Day);
     [JsonIgnore] public string DueText => DriverSettlementRules.DayToBr(string.IsNullOrEmpty(DueDay) ? Day : DueDay);
+    [JsonIgnore] public bool CanEdit => !IsTransfer;
     [JsonIgnore] public string IssueText => DriverSettlementRules.DayToBr(Day);
     [JsonIgnore] public string PayGlyph => IsPaid ? "👍" : "👎";
     [JsonIgnore] public string PaidText => IsPaid ? DriverSettlementRules.DayToBr(PaidDay) : "";

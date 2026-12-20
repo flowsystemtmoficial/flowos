@@ -20,7 +20,15 @@ public sealed partial class FormasPagamentoViewModel : ViewModelBase
         selectedType = PaymentTypes.Label("other");
     }
 
+    private static readonly BankAccount NoAccount = new() { Id = "", Name = "(Nenhuma)" };
+
     public ObservableCollection<PaymentMethod> Methods { get; } = new();
+    public ObservableCollection<BankAccount> Accounts { get; } = new() { NoAccount };
+
+    [ObservableProperty] private bool allowsChange;
+    [ObservableProperty] private string feeText = "0";
+    [ObservableProperty] private string daysText = "0";
+    [ObservableProperty] private BankAccount selectedAccount = NoAccount;
     public IReadOnlyList<string> TypeOptions { get; } = PaymentTypes.All.Select(t => t.Label).ToList();
 
     [ObservableProperty]
@@ -30,9 +38,19 @@ public sealed partial class FormasPagamentoViewModel : ViewModelBase
     [ObservableProperty] private string nameText = "";
     [ObservableProperty] private string selectedType;
 
+    [ObservableProperty] private bool isFormOpen;
+
     public bool IsEditing => Editing != null;
     public string FormTitle => IsEditing ? $"Editando: {Editing!.Name}" : "Nova forma de pagamento";
     public string SaveLabel => IsEditing ? "Salvar alterações" : "Adicionar";
+
+    [RelayCommand]
+    private void New()
+    {
+        ErrorMessage = null;
+        ResetForm();
+        IsFormOpen = true;
+    }
 
     [RelayCommand]
     private async Task LoadAsync() => await RunBusyAsync(ReloadAsync);
@@ -40,8 +58,18 @@ public sealed partial class FormasPagamentoViewModel : ViewModelBase
     private async Task ReloadAsync()
     {
         var list = await _api.GetAllPaymentMethodsAsync();
+        try
+        {
+            var accounts = await _api.GetBankAccountsAsync();
+            Accounts.Clear();
+            Accounts.Add(NoAccount);
+            foreach (var a in accounts) Accounts.Add(a);
+            SelectedAccount = Accounts.FirstOrDefault(a => a.Id == Editing?.BankAccountId) ?? NoAccount;
+        }
+        catch { /* sem a lista de contas o cadastro continua; só não dá para escolher a conta */ }
         Methods.Clear();
-        foreach (var m in list) Methods.Add(m);
+        var position = 1;
+        foreach (var m in list) { m.Position = position++; Methods.Add(m); }
     }
 
     private void ResetForm()
@@ -49,6 +77,17 @@ public sealed partial class FormasPagamentoViewModel : ViewModelBase
         Editing = null;
         NameText = "";
         SelectedType = PaymentTypes.Label("other");
+        AllowsChange = false;
+        FeeText = "0";
+        DaysText = "0";
+        SelectedAccount = NoAccount;
+        IsFormOpen = false;
+    }
+
+    // Dinheiro dá troco por padrão ao escolher o tipo (o usuário ainda pode mudar).
+    partial void OnSelectedTypeChanged(string value)
+    {
+        if (!IsEditing) AllowsChange = PaymentTypes.CodeOf(value) == "cash";
     }
 
     [RelayCommand]
@@ -57,9 +96,16 @@ public sealed partial class FormasPagamentoViewModel : ViewModelBase
         if (method is null) return;
         ErrorMessage = null;
         Editing = method;
+        IsFormOpen = true;
         NameText = method.Name;
         SelectedType = PaymentTypes.Label(method.Type);
+        AllowsChange = method.AllowsChange;
+        FeeText = method.FeePercent.ToString("0.##", Pt);
+        DaysText = method.ReceiveDays.ToString();
+        SelectedAccount = Accounts.FirstOrDefault(a => a.Id == method.BankAccountId) ?? NoAccount;
     }
+
+    private static readonly System.Globalization.CultureInfo Pt = new("pt-BR");
 
     [RelayCommand]
     private void CancelEdit()
@@ -76,10 +122,28 @@ public sealed partial class FormasPagamentoViewModel : ViewModelBase
         var type = PaymentTypes.CodeOf(SelectedType);
         var current = Editing;
 
+        if (!decimal.TryParse(FeeText.Trim().Replace('.', ','), System.Globalization.NumberStyles.Number, Pt, out var fee)
+            || fee < 0 || fee > 100)
+        { ErrorMessage = "Taxa inválida: informe um valor entre 0 e 100."; return; }
+        if (!int.TryParse(DaysText.Trim(), out var days) || days < 0 || days > 365)
+        { ErrorMessage = "Dias para recebimento inválidos: informe de 0 a 365."; return; }
+
+        var model = new PaymentMethod
+        {
+            Id = current?.Id ?? "",
+            Name = name,
+            Type = type,
+            Active = current?.Active ?? true,
+            FeePercent = Math.Round(fee, 2),
+            ReceiveDays = days,
+            BankAccountId = string.IsNullOrEmpty(SelectedAccount?.Id) ? null : SelectedAccount.Id,
+            AllowsChange = AllowsChange,
+        };
+
         await RunBusyAsync(async () =>
         {
-            if (current is null) await _api.CreatePaymentMethodAsync(name, type);
-            else await _api.UpdatePaymentMethodAsync(current.Id, name, type, current.Active);
+            if (current is null) await _api.CreatePaymentMethodAsync(model);
+            else await _api.UpdatePaymentMethodAsync(model);
             await ReloadAsync();
         });
         if (ErrorMessage is null) ResetForm();

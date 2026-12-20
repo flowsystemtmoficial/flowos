@@ -10,7 +10,33 @@ export function normalizePaymentMethod(args) {
   if (name.length > NAME_MAX) throw new Error(`O nome deve ter até ${NAME_MAX} caracteres`);
   const type = String(args?.type ?? 'other').trim().toLowerCase() || 'other';
   if (!PAYMENT_TYPES.includes(type)) throw new Error('Tipo de pagamento inválido');
-  return { name, type, active: args?.active !== false };
+  return { name, type, active: args?.active !== false, ...normalizePaymentSettlement(args) };
+}
+
+const has = (args, key) => args != null && Object.prototype.hasOwnProperty.call(args, key);
+
+/**
+ * Taxa, prazo de recebimento, conta e troco. Campo ausente vira `undefined` (o UPDATE mantém o valor
+ * gravado, para clientes antigos que só mandam nome/tipo/ativa); presente é validado.
+ */
+export function normalizePaymentSettlement(args) {
+  const out = {};
+  if (has(args, 'feePercent')) {
+    const fee = Number(args.feePercent ?? 0);
+    if (!Number.isFinite(fee) || fee < 0 || fee > 100) throw new Error('A taxa deve estar entre 0 e 100%');
+    out.feePercent = Math.round(fee * 100) / 100;
+  }
+  if (has(args, 'receiveDays')) {
+    const days = Number(args.receiveDays ?? 0);
+    if (!Number.isInteger(days) || days < 0 || days > 365) throw new Error('Os dias para recebimento devem estar entre 0 e 365');
+    out.receiveDays = days;
+  }
+  if (has(args, 'bankAccountId')) {
+    const id = String(args.bankAccountId ?? '').trim();
+    out.bankAccountId = id || null;
+  }
+  if (has(args, 'allowsChange')) out.allowsChange = args.allowsChange === true;
+  return out;
 }
 
 /** Lista de ids na nova ordem: sem repetição e sem vazios. */

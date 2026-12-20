@@ -36,7 +36,8 @@ import {
   statusesForScope,
 } from '../grill/delivery_rules.js';
 import { legacyAddressList, normalizeCustomerInput } from '../grill/customer_rules.js';
-import { canBulkEditPrices, normalizeBulkPrices } from '../grill/price_adjust.js';
+import { applyOptionPriceChanges, canBulkEditPrices, normalizeBulkPrices } from '../grill/price_adjust.js';
+import { buildItemProjection, parseOptionGroups } from '../grill/menu_options.js';
 import { normalizeDeliveryArea } from '../grill/delivery_areas.js';
 import { isStoreAdminRole } from '../grill/store_admin.js';
 import { normalizeStoreProfile } from '../grill/store_profile.js';
@@ -51,6 +52,7 @@ import { normalizeSupplier } from '../grill/suppliers.js';
 import { normalizeBankAccount, DEFAULT_BANK_ACCOUNT } from '../grill/bank_accounts.js';
 import { matchesPayableFilter, normalizePayable, payableStatus, remaining, validatePayment } from '../grill/payables.js';
 import { brazilToday } from '../grill/coupon_rules.js';
+import { grillCatalogMutations, grillCatalogQueries } from './grill_pdv_catalogs.js';
 
 /** Valida categoria (do tipo certo) e conta bancária (da loja) de um lançamento. */
 async function assertLedgerRefs(orgSlug, e) {
@@ -62,17 +64,19 @@ async function assertLedgerRefs(orgSlug, e) {
     );
     if (cat.rowCount === 0) throw new Error('Categoria não encontrada para este tipo de lançamento');
   }
-  if (e.bankAccountId) {
-    const acc = await grillPool.query(
-      'SELECT 1 FROM grill_bank_accounts WHERE id::text = $1 AND organization_slug = $2 AND active = true',
-      [e.bankAccountId, orgSlug]
-    );
-    if (acc.rowCount === 0) throw new Error('Conta bancária não encontrada');
-  }
+  if (e.bankAccountId) await assertBankAccount(orgSlug, e.bankAccountId);
+}
+
+async function assertBankAccount(orgSlug, bankAccountId) {
+  const acc = await grillPool.query(
+    'SELECT 1 FROM grill_bank_accounts WHERE id::text = $1 AND organization_slug = $2 AND active = true',
+    [bankAccountId, orgSlug]
+  );
+  if (acc.rowCount === 0) throw new Error('Conta bancária não encontrada');
 }
 import {
-  categoryTypeFor, ledgerTotals, normalizeLedgerEntry, normalizeLedgerFilter, normalizeLedgerPayment,
-  withRunningBalance, LEDGER_PAID_SQL,
+  categoryTypeFor, ledgerTotals, normalizeLedgerEntry, normalizeLedgerFilter, normalizeLedgerPayment, normalizeLedgerTransfer,
+  withRunningBalance, LEDGER_PAID_SQL, LEDGER_NOT_TRANSFER_SQL,
 } from '../grill/ledger.js';
 import { normalizeOrder, normalizePaymentMethod, summarizePayments } from '../grill/payment_methods.js';
 import { assertValidParent, normalizeIngredient, normalizeIngredientGroup, stockDelta, stockLevel } from '../grill/ingredients.js';
@@ -266,6 +270,7 @@ async function changePurchaseOrderStatus(req, args, next) {
 }
 
 export const grillPdvQueries = {
+  ...grillCatalogQueries,
   'grill:storeProfile:get': async (req) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
@@ -532,7 +537,7 @@ export const grillPdvQueries = {
                 to_char(CASE WHEN t.due_date IS NULL OR t.paid_at IS NOT NULL
                              THEN (COALESCE(t.paid_at, t.date) - interval '3 hours')::date END, 'YYYY-MM-DD') AS paid_day,
                 (t.due_date IS NULL OR t.paid_at IS NOT NULL) AS paid,
-                t.bank_account_id, t.payment_method,
+                t.bank_account_id, t.payment_method, t.supplier_name, (t.transfer_id IS NOT NULL) AS is_transfer,
                 (SELECT b.name FROM grill_bank_accounts b WHERE b.id = t.bank_account_id) AS bank_account_name
          FROM grill_transactions t
          WHERE t.organization_slug = $1 AND ${dateExpr} BETWEEN $2::date AND $3::date
@@ -547,7 +552,7 @@ export const grillPdvQueries = {
       rows = [];
     }
     return {
-      ...ledgerTotals(rows),
+      ...ledgerTotals(rows.filter((r) => !r.is_transfer)),
       // Saldo acumulado em ordem cronológica; a tela mostra do mais recente para o mais antigo.
       entries: withRunningBalance(rows).reverse().map((r) => ({
         id: String(r.id), type: r.type, amount: Number(r.amount) || 0,
@@ -555,6 +560,7 @@ export const grillPdvQueries = {
         dueDay: r.due_day, paidDay: r.paid_day || '', paid: r.paid === true,
         bankAccountId: r.bank_account_id ? String(r.bank_account_id) : '',
         bankAccountName: r.bank_account_name || '', paymentMethod: r.payment_method || '',
+        supplierName: r.supplier_name || '', isTransfer: r.is_transfer === true,
         balance: r.balance,
       })),
     };
@@ -568,7 +574,12 @@ export const grillPdvQueries = {
     await ensureGrillPdvSchema();
     await ensureDefaultPaymentMethods(orgSlug);
     const { rows } = await grillPool.query(
-      'SELECT id, name, type, active, sort_order FROM grill_payment_methods WHERE organization_slug = $1 ORDER BY active DESC, sort_order, name',
+      `SELECT p.id, p.name, p.type, p.active, p.sort_order, p.fee_percent, p.receive_days,
+              p.bank_account_id, b.name AS bank_account_name,
+              COALESCE(p.allows_change, p.type = 'cash') AS allows_change
+       FROM grill_payment_methods p
+       LEFT JOIN grill_bank_accounts b ON b.id = p.bank_account_id
+       WHERE p.organization_slug = $1 ORDER BY p.active DESC, p.sort_order, p.name`,
       [orgSlug]
     );
     return rows.map(toConvex);
@@ -677,7 +688,7 @@ export const grillPdvQueries = {
     const ledger = await q(
       `SELECT to_char((date - interval '3 hours')::date, 'YYYY-MM') AS ym, type, category, SUM(amount)::float AS amount
        FROM grill_transactions
-       WHERE organization_slug = $1 AND (date - interval '3 hours')::date <= $2::date AND ${LEDGER_PAID_SQL}
+       WHERE organization_slug = $1 AND (date - interval '3 hours')::date <= $2::date AND ${LEDGER_PAID_SQL} AND ${LEDGER_NOT_TRANSFER_SQL}
        GROUP BY 1, 2, 3`,
       [orgSlug, end]
     );
@@ -772,7 +783,7 @@ export const grillPdvQueries = {
       `SELECT to_char((date - interval '3 hours')::date, 'YYYY-MM') AS ym, type, category, SUM(amount)::float AS amount
        FROM grill_transactions
        WHERE organization_slug = $1 AND (date - interval '3 hours')::date >= $2::date AND (date - interval '3 hours')::date < $3::date
-         AND ${LEDGER_PAID_SQL}
+         AND ${LEDGER_PAID_SQL} AND ${LEDGER_NOT_TRANSFER_SQL}
        GROUP BY 1, 2, 3`,
       params
     );
@@ -1901,6 +1912,7 @@ export const grillPdvQueries = {
 };
 
 export const grillPdvMutations = {
+  ...grillCatalogMutations,
   'grill:coupons:create': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
@@ -2022,13 +2034,49 @@ export const grillPdvMutations = {
     try {
       await client.query('BEGIN');
       let updated = 0;
-      for (const { id, preco } of prices) {
+      for (const { id, preco } of prices.filter((p) => p.id)) {
         const res = await client.query(
           `UPDATE grill_menu_items SET preco = $3, updated_at = NOW()
            WHERE id::text = $1 AND organization_slug = $2`,
           [id, orgSlug, preco]
         );
         updated += res.rowCount;
+      }
+
+      // Preço de variação vive no grupo global: altera a opção e reprojeta os produtos vinculados.
+      const optionChanges = prices.filter((p) => p.groupId);
+      if (optionChanges.length > 0) {
+        const { rows } = await client.query('SELECT * FROM grill_option_groups WHERE organization_slug = $1', [orgSlug]);
+        const groups = rows.map((r) => ({
+          id: r.id,
+          tipo: r.tipo,
+          obrigatorio: r.obrigatorio === true,
+          min: Number(r.min) || 0,
+          max: Number(r.max) || 0,
+          ativo: r.ativo !== false,
+          nome: r.nome,
+          opcoes: parseOptionGroups(r.opcoes),
+          produtoIds: parseOptionGroups(r.produto_ids).map(String),
+        }));
+        const changedGroups = applyOptionPriceChanges(groups, optionChanges);
+        const affected = new Set();
+        for (const g of changedGroups) {
+          await client.query(
+            `UPDATE grill_option_groups SET opcoes = $1::jsonb, updated_at = NOW()
+             WHERE id::text = $2 AND organization_slug = $3`,
+            [JSON.stringify(g.opcoes), String(g.id), orgSlug]
+          );
+          const idx = groups.findIndex((x) => String(x.id) === String(g.id));
+          groups[idx] = { ...groups[idx], opcoes: g.opcoes };
+          g.produtoIds.forEach((p) => affected.add(p));
+          updated += 1;
+        }
+        for (const itemId of affected) {
+          await client.query(
+            'UPDATE grill_menu_items SET option_groups = $1::jsonb, updated_at = NOW() WHERE id::text = $2 AND organization_slug = $3',
+            [JSON.stringify(buildItemProjection(groups, itemId)), itemId, orgSlug]
+          );
+        }
       }
       await client.query('COMMIT');
       return { updated };
@@ -2633,15 +2681,55 @@ export const grillPdvMutations = {
     // Sem due_date a linha seria "legada = paga": por isso o vencimento sempre é gravado.
     const { rows } = await grillPool.query(
       `INSERT INTO grill_transactions
-         (id, organization_slug, type, amount, description, category, date, due_date, paid_at, bank_account_id, payment_method)
+         (id, organization_slug, type, amount, description, category, date, due_date, paid_at, bank_account_id, payment_method, supplier_name)
        VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, COALESCE($6::date + time '15:00', NOW()),
                COALESCE($7::date, ((COALESCE($6::date + time '15:00', NOW())) - interval '3 hours')::date),
-               CASE WHEN $8::boolean THEN COALESCE($9::date + time '15:00', NOW()) END, $10, $11)
+               CASE WHEN $8::boolean THEN COALESCE($9::date + time '15:00', NOW()) END, $10, $11, $12)
        RETURNING id`,
       [orgSlug, e.type, e.amount, e.description, e.category || null, e.date, e.dueDate, e.paid, e.paidDate,
-        e.bankAccountId, e.paymentMethod || null]
+        e.bankAccountId, e.paymentMethod || null, e.supplierName || null]
     );
     return rows[0].id;
+  },
+
+  // Transferência entre contas: despesa na origem + receita no destino, as duas pagas, ligadas por transfer_id.
+  'grill:ledger:transfer': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    await ensureLedgerColumns();
+    const t = normalizeLedgerTransfer(args);
+    const accs = await grillPool.query(
+      `SELECT id::text AS id, name FROM grill_bank_accounts
+       WHERE organization_slug = $1 AND active = true AND id::text = ANY($2::text[])`,
+      [orgSlug, [t.fromAccountId, t.toAccountId]]
+    );
+    const from = accs.rows.find((a) => a.id === t.fromAccountId);
+    const to = accs.rows.find((a) => a.id === t.toAccountId);
+    if (!from || !to) throw new Error('Conta bancária não encontrada');
+    const client = await grillPool.connect();
+    try {
+      await client.query('BEGIN');
+      const tid = (await client.query('SELECT uuid_generate_v4() AS id')).rows[0].id;
+      const insert = (type, accountId, description) => client.query(
+        `INSERT INTO grill_transactions
+           (id, organization_slug, type, amount, description, date, due_date, paid_at, bank_account_id, payment_method, transfer_id)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, COALESCE($5::date + time '15:00', NOW()),
+                 ((COALESCE($5::date + time '15:00', NOW())) - interval '3 hours')::date,
+                 COALESCE($5::date + time '15:00', NOW()), $6, 'Transferência', $7)`,
+        [orgSlug, type, t.amount, description, t.date, accountId, tid]
+      );
+      await insert('expense', from.id, t.description || `Transferência para ${to.name}`);
+      await insert('income', to.id, t.description || `Transferência de ${from.name}`);
+      await client.query('COMMIT');
+      return tid;
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
   },
 
   'grill:ledger:update': async (req, args) => {
@@ -2660,10 +2748,10 @@ export const grillPdvMutations = {
          date = COALESCE($7::date + time '15:00', date),
          due_date = COALESCE($8::date, due_date, (date - interval '3 hours')::date),
          paid_at = CASE WHEN $9::boolean THEN COALESCE($10::date + time '15:00', paid_at, NOW()) ELSE NULL END,
-         bank_account_id = $11, payment_method = $12
-       WHERE id::text = $1 AND organization_slug = $2`,
+         bank_account_id = $11, payment_method = $12, supplier_name = $13
+       WHERE id::text = $1 AND organization_slug = $2 AND transfer_id IS NULL`,
       [id, orgSlug, e.type, e.amount, e.description, e.category || null, e.date, e.dueDate, e.paid, e.paidDate,
-        e.bankAccountId, e.paymentMethod || null]
+        e.bankAccountId, e.paymentMethod || null, e.supplierName || null]
     );
     if (res.rowCount === 0) throw new Error('Lançamento não encontrado');
     return id;
@@ -2685,7 +2773,7 @@ export const grillPdvMutations = {
          paid_at = CASE WHEN $3::boolean THEN COALESCE($4::date + time '15:00', NOW()) ELSE NULL END,
          bank_account_id = CASE WHEN $3::boolean THEN $5 ELSE bank_account_id END,
          payment_method = CASE WHEN $3::boolean THEN $6 ELSE payment_method END
-       WHERE id::text = $1 AND organization_slug = $2`,
+       WHERE id::text = $1 AND organization_slug = $2 AND transfer_id IS NULL`,
       [p.id, orgSlug, p.paid, p.paidDate, p.bankAccountId, p.paymentMethod || null]
     );
     if (res.rowCount === 0) throw new Error('Lançamento não encontrado');
@@ -2699,8 +2787,11 @@ export const grillPdvMutations = {
     await ensureGrillPdvSchema();
     const id = String(args?.id ?? '');
     if (!id) throw new Error('Lançamento inválido');
+    await ensureLedgerColumns();
+    // Transferência tem duas pernas: apagar uma apaga a outra.
     const res = await grillPool.query(
-      'DELETE FROM grill_transactions WHERE id::text = $1 AND organization_slug = $2',
+      `DELETE FROM grill_transactions WHERE organization_slug = $2 AND (id::text = $1
+         OR (transfer_id IS NOT NULL AND transfer_id = (SELECT transfer_id FROM grill_transactions WHERE id::text = $1 AND organization_slug = $2)))`,
       [id, orgSlug]
     );
     if (res.rowCount === 0) throw new Error('Lançamento não encontrado');
@@ -2720,9 +2811,17 @@ export const grillPdvMutations = {
       [orgSlug, m.name, id]
     );
     if (m.active && dup.rowCount > 0) throw new Error('Já existe uma forma de pagamento ativa com este nome');
+    if (m.bankAccountId) await assertBankAccount(orgSlug, m.bankAccountId);
+    // Campos ausentes (cliente antigo) mantêm o valor gravado.
     const res = await grillPool.query(
-      'UPDATE grill_payment_methods SET name = $3, type = $4, active = $5 WHERE id::text = $1 AND organization_slug = $2',
-      [id, orgSlug, m.name, m.type, m.active]
+      `UPDATE grill_payment_methods SET name = $3, type = $4, active = $5,
+         fee_percent = COALESCE($6::numeric, fee_percent),
+         receive_days = COALESCE($7::int, receive_days),
+         bank_account_id = CASE WHEN $8::boolean THEN $9::uuid ELSE bank_account_id END,
+         allows_change = COALESCE($10::boolean, allows_change)
+       WHERE id::text = $1 AND organization_slug = $2`,
+      [id, orgSlug, m.name, m.type, m.active, m.feePercent ?? null, m.receiveDays ?? null,
+        m.bankAccountId !== undefined, m.bankAccountId ?? null, m.allowsChange ?? null]
     );
     if (res.rowCount === 0) throw new Error('Forma de pagamento não encontrada');
     return true;
@@ -3113,11 +3212,14 @@ export const grillPdvMutations = {
       [orgSlug, m.name]
     );
     if (dup.rowCount > 0) throw new Error('Já existe uma forma de pagamento ativa com este nome');
+    await ensureGrillPdvSchema();
+    if (m.bankAccountId) await assertBankAccount(orgSlug, m.bankAccountId);
     const res = await grillPool.query(
-      `INSERT INTO grill_payment_methods (organization_slug, name, type, sort_order)
-       VALUES ($1,$2,$3, COALESCE((SELECT MAX(sort_order) + 1 FROM grill_payment_methods WHERE organization_slug = $1), 0))
+      `INSERT INTO grill_payment_methods (organization_slug, name, type, sort_order, fee_percent, receive_days, bank_account_id, allows_change)
+       VALUES ($1,$2,$3, COALESCE((SELECT MAX(sort_order) + 1 FROM grill_payment_methods WHERE organization_slug = $1), 0),
+               COALESCE($4::numeric, 0), COALESCE($5::int, 0), $6::uuid, $7::boolean)
        RETURNING id`,
-      [orgSlug, m.name, m.type]
+      [orgSlug, m.name, m.type, m.feePercent ?? null, m.receiveDays ?? null, m.bankAccountId ?? null, m.allowsChange ?? null]
     );
     return res.rows[0].id;
   },

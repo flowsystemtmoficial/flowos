@@ -14,18 +14,38 @@ public sealed partial class PriceRowViewModel : ObservableObject
 {
     private static readonly CultureInfo PtBr = new("pt-BR");
 
-    public PriceRowViewModel(MenuItem item)
+    public PriceRowViewModel(MenuItem item, string variacao = "Único", string? groupId = null,
+        string? optionNome = null, decimal? precoAtual = null, int sharedCount = 1)
     {
         Id = item.Id;
         Nome = item.Nome;
         Categoria = item.Categoria;
-        PrecoAtual = item.Preco;
+        Variacao = variacao;
+        GroupId = groupId;
+        OptionNome = optionNome;
+        PrecoAtual = precoAtual ?? item.Preco;
+        SharedCount = sharedCount;
     }
+
+    /// <summary>"Único" (preço-base do produto) ou o nome da variação (ex.: 700ml).</summary>
+    public string Variacao { get; }
+    /// <summary>Grupo global da variação; nulo na linha de preço-base.</summary>
+    public string? GroupId { get; }
+    public string? OptionNome { get; }
+    /// <summary>Quantos produtos usam esta mesma opção (alterar uma linha altera todas).</summary>
+    public int SharedCount { get; }
+    public bool IsOption => GroupId is not null;
+    /// <summary>Chave da opção compartilhada entre linhas; nula na linha de preço-base.</summary>
+    public string? OptionKey => GroupId is null ? null : $"{GroupId}|{OptionNome?.Trim().ToLowerInvariant()}";
+    public string? SharedTip => SharedCount > 1
+        ? $"Variação compartilhada: a alteração vale para {SharedCount} produtos." : null;
 
     public string Id { get; }
     public string Nome { get; }
     public string Categoria { get; }
     public decimal PrecoAtual { get; }
+    /// <summary>Preço atual sem símbolo, mostrado como sugestão no campo vazio.</summary>
+    public string PrecoAtualInput => PrecoAtual.ToString("0.00", PtBr);
     public string PrecoAtualText => PrecoAtual.ToString("C2", PtBr);
 
     [ObservableProperty]
@@ -43,6 +63,7 @@ public sealed partial class PriceRowViewModel : ObservableObject
 
 public sealed partial class PrecosLoteViewModel : ViewModelBase
 {
+    private bool _syncing;
     private readonly GrillApiService _api;
     private readonly IDialogService _dialogs;
     private List<PriceRowViewModel> _all = [];
@@ -63,6 +84,9 @@ public sealed partial class PrecosLoteViewModel : ViewModelBase
     [ObservableProperty]
     private string searchText = "";
 
+    [ObservableProperty]
+    private string variationFilter = "";
+
     /// <summary>Valor do reajuste (ex.: "10" ou "-5,5").</summary>
     [ObservableProperty]
     private string adjustAmountText = "";
@@ -71,21 +95,23 @@ public sealed partial class PrecosLoteViewModel : ViewModelBase
     [ObservableProperty]
     private bool adjustPercent = true;
 
-    public int ChangedCount => _all.Count(r => r.IsChanged);
+    // Opção compartilhada por vários produtos conta uma vez.
+    public int ChangedCount => _all.Where(r => r.IsChanged).Select(r => r.OptionKey ?? "item:" + r.Id).Distinct().Count();
     public bool HasChanges => ChangedCount > 0;
 
     partial void OnFilterCategoriaChanged(string value) { if (!_suppressFilter) ApplyFilters(); }
 
     partial void OnSearchTextChanged(string value) => ApplyFilters();
 
+    partial void OnVariationFilterChanged(string value) => ApplyFilters();
+
     [RelayCommand]
     private async Task LoadAsync() => await RunBusyAsync(async () =>
     {
         var items = await _api.GetMenuItemsAsync(includeInactive: true);
+        var groups = await _api.GetOptionGroupsAsync();
         foreach (var old in _all) old.PropertyChanged -= OnRowChanged;
-        _all = items.OrderBy(i => i.Categoria, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(i => i.Nome, StringComparer.CurrentCultureIgnoreCase)
-            .Select(i => new PriceRowViewModel(i)).ToList();
+        _all = BuildRows(items, groups);
         foreach (var row in _all) row.PropertyChanged += OnRowChanged;
 
         _suppressFilter = true;
@@ -105,9 +131,49 @@ public sealed partial class PrecosLoteViewModel : ViewModelBase
         NotifyChanged();
     });
 
+    /// <summary>Uma linha por produto sem variação ("Único") ou por variação com preço de cada produto.</summary>
+    public static List<PriceRowViewModel> BuildRows(IEnumerable<MenuItem> items, IEnumerable<OptionGroupDef> groups)
+    {
+        var itemList = items.ToList();
+        var ids = itemList.Select(i => i.Id).ToHashSet();
+        var variationGroups = groups.Where(g => g.IsVariation && g.Ativo).ToList();
+
+        var rows = new List<PriceRowViewModel>();
+        foreach (var item in itemList
+                     .OrderBy(i => i.Categoria, StringComparer.CurrentCultureIgnoreCase)
+                     .ThenBy(i => i.Nome, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var added = false;
+            foreach (var g in variationGroups.Where(g => g.ProdutoIds.Contains(item.Id)))
+            {
+                var shared = g.ProdutoIds.Count(ids.Contains);
+                foreach (var o in g.Opcoes.Where(o => o.Ativo && o.Preco > 0))
+                {
+                    rows.Add(new PriceRowViewModel(item, o.Nome, g.Id, o.Nome, o.Preco, shared));
+                    added = true;
+                }
+            }
+            if (!added) rows.Add(new PriceRowViewModel(item));
+        }
+        return rows;
+    }
+
     private void OnRowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(PriceRowViewModel.NovoPrecoText)) NotifyChanged();
+        if (e.PropertyName != nameof(PriceRowViewModel.NovoPrecoText)) return;
+
+        // Linhas da mesma variação (produtos diferentes) andam juntas.
+        if (!_syncing && sender is PriceRowViewModel row && row.OptionKey is { } key)
+        {
+            _syncing = true;
+            try
+            {
+                foreach (var other in _all.Where(r => r != row && r.OptionKey == key))
+                    other.NovoPrecoText = row.NovoPrecoText;
+            }
+            finally { _syncing = false; }
+        }
+        NotifyChanged();
     }
 
     private void NotifyChanged()
@@ -125,6 +191,12 @@ public sealed partial class PrecosLoteViewModel : ViewModelBase
         {
             var term = SearchText.Trim();
             query = query.Where(r => TextSearch.ContainsIgnoreDiacritics(r.Nome, term));
+        }
+
+        if (!string.IsNullOrWhiteSpace(VariationFilter))
+        {
+            var term = VariationFilter.Trim();
+            query = query.Where(r => TextSearch.ContainsIgnoreDiacritics(r.Variacao, term));
         }
 
         var list = query.ToList();
@@ -170,15 +242,25 @@ public sealed partial class PrecosLoteViewModel : ViewModelBase
             return;
         }
 
-        if (!_dialogs.Confirm($"Salvar o novo preço de {changed.Count} produto(s)?", "Alterar preços")) return;
+        var total = ChangedCount;
+        var sharedOptions = changed.Where(r => r.SharedCount > 1).Select(r => r.OptionKey).Distinct().Count();
+        var aviso = sharedOptions > 0
+            ? $"\n\n{sharedOptions} variação(ões) é(são) compartilhada(s): a alteração vale para todos os produtos que a usam."
+            : "";
+        if (!_dialogs.Confirm($"Salvar {total} novo(s) preço(s)?{aviso}", "Alterar preços")) return;
 
         await RunBusyAsync(async () =>
         {
-            await _api.BulkUpdateMenuPricesAsync(changed.Select(r => (r.Id, r.NovoPreco!.Value)));
+            var itemPrices = changed.Where(r => !r.IsOption).Select(r => (r.Id, r.NovoPreco!.Value));
+            var optionPrices = changed.Where(r => r.IsOption)
+                .GroupBy(r => r.OptionKey!)
+                .Select(g => g.First())
+                .Select(r => (r.GroupId!, r.OptionNome!, r.NovoPreco!.Value));
+            await _api.BulkUpdateMenuPricesAsync(itemPrices, optionPrices);
         });
         if (ErrorMessage is not null) return;
 
         await LoadAsync();
-        _dialogs.Info($"{changed.Count} preço(s) atualizado(s).");
+        _dialogs.Info($"{total} preço(s) atualizado(s).");
     }
 }

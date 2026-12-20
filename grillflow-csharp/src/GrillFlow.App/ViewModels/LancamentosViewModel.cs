@@ -16,6 +16,7 @@ public sealed partial class LancamentosViewModel : ViewModelBase
 {
     private static readonly CultureInfo PtBr = new("pt-BR");
     private const string NoCategory = "(sem categoria)";
+    private const string NoSupplier = "(sem fornecedor)";
     private const string AllCategories = "Todas";
     private const string Fmt = "dd/MM/yyyy";
 
@@ -32,6 +33,7 @@ public sealed partial class LancamentosViewModel : ViewModelBase
         _dialogs = dialogs;
         FormCategoryOptions.Add(NoCategory);
         FilterCategoryOptions.Add(AllCategories);
+        SupplierOptions.Add(NoSupplier);
         ApplyPreset(PresetMonth);
         ResetForm();
     }
@@ -45,6 +47,7 @@ public sealed partial class LancamentosViewModel : ViewModelBase
     public ObservableCollection<string> FilterCategoryOptions { get; } = new();
     public ObservableCollection<string> FormCategoryOptions { get; } = new();
     public ObservableCollection<BankAccount> Accounts { get; } = new();
+    public ObservableCollection<string> SupplierOptions { get; } = new();
     public IReadOnlyList<string> DateBasisOptions { get; } = ["Data de vencimento", "Data de emissão", "Data de pagamento"];
     public IReadOnlyList<string> PaymentMethodOptions { get; } =
         ["Dinheiro", "PIX", "Boleto", "Transferência", "Cartão Débito", "Cartão Crédito"];
@@ -68,15 +71,28 @@ public sealed partial class LancamentosViewModel : ViewModelBase
     [ObservableProperty] private string balanceText = DriverSettlementRules.Money(0);
     [ObservableProperty] private bool balanceNegative;
 
-    // Formulário (abre pelo +)
+    // Menu "+" (Despesa / Receita / Transferência) e modal do lançamento
+    [ObservableProperty] private bool isMenuOpen;
     [ObservableProperty] private bool isFormOpen;
+
+    /// <summary>true = transferência entre contas (modal próprio: origem, destino, valor, data).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FormTitle), nameof(IsEntryForm))]
+    private bool isTransferForm;
+
+    /// <summary>"Detalhar": mostra emissão, vencimento e pagamento separados em vez de uma só data.</summary>
+    [ObservableProperty] private bool showDetails;
+    [ObservableProperty] private BankAccount? targetAccount;
+    [ObservableProperty] private string selectedSupplier = NoSupplier;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditing), nameof(FormTitle), nameof(SaveLabel))]
     private LedgerEntry? editing;
 
     /// <summary>true = despesa (a pagar); false = receita (a receber).</summary>
-    [ObservableProperty] private bool isExpense = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FormTitle))]
+    private bool isExpense = true;
     [ObservableProperty] private string selectedFormCategory = NoCategory;
     [ObservableProperty] private string descriptionText = "";
     [ObservableProperty] private string amountText = "";
@@ -88,8 +104,10 @@ public sealed partial class LancamentosViewModel : ViewModelBase
     [ObservableProperty] private string paymentMethodText = "";
 
     public bool IsEditing => Editing != null;
-    public string FormTitle => IsEditing ? $"Editando: {Editing!.Description}" : "Novo lançamento";
-    public string SaveLabel => IsEditing ? "Salvar alterações" : "Lançar";
+    public bool IsEntryForm => !IsTransferForm;
+    public string FormTitle => IsTransferForm ? "Nova Transferência"
+        : $"{(IsEditing ? "Editar" : "Nova")} {(IsExpense ? "Despesa" : "Receita")}";
+    public string SaveLabel => "SALVAR";
     public bool IsEmpty => Entries.Count == 0;
     public bool IsCustomPeriod => PeriodPreset == PresetCustom;
 
@@ -235,6 +253,11 @@ public sealed partial class LancamentosViewModel : ViewModelBase
         foreach (var a in accounts) Accounts.Add(a);
         SelectedAccount ??= Accounts.FirstOrDefault(a => a.IsDefault) ?? Accounts.FirstOrDefault();
 
+        var suppliers = await _api.GetSuppliersAsync();
+        SupplierOptions.Clear();
+        SupplierOptions.Add(NoSupplier);
+        foreach (var sp in suppliers.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)) SupplierOptions.Add(sp.Name);
+
         await SearchCoreAsync();
         _ready = true;
     });
@@ -284,6 +307,7 @@ public sealed partial class LancamentosViewModel : ViewModelBase
                 || e.Description.Contains(term, StringComparison.CurrentCultureIgnoreCase)
                 || e.BankAccountName.Contains(term, StringComparison.CurrentCultureIgnoreCase)
                 || e.Category.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+                || e.SupplierName.Contains(term, StringComparison.CurrentCultureIgnoreCase)
                 || e.PaymentMethod.Contains(term, StringComparison.CurrentCultureIgnoreCase))
                 Entries.Add(e);
         }
@@ -300,15 +324,33 @@ public sealed partial class LancamentosViewModel : ViewModelBase
         DescriptionText = AmountText = PaymentMethodText = "";
         DateText = DueDateText = PaidDateText = today;
         FormPaid = false;
+        ShowDetails = false;
+        IsTransferForm = false;
+        SelectedSupplier = NoSupplier;
+        TargetAccount = null;
         SelectedFormCategory = NoCategory;
         SelectedAccount = Accounts.FirstOrDefault(a => a.IsDefault) ?? Accounts.FirstOrDefault();
     }
 
     [RelayCommand]
-    private void New()
+    private void ToggleMenu() => IsMenuOpen = !IsMenuOpen;
+
+    [RelayCommand]
+    private void ToggleDetails() => ShowDetails = !ShowDetails;
+
+    /// <summary>kind: expense | income | transfer (itens do menu "+").</summary>
+    [RelayCommand]
+    private void New(string? kind)
     {
+        IsMenuOpen = false;
         ErrorMessage = null;
         ResetForm();
+        if (kind == "transfer")
+        {
+            IsTransferForm = true;
+            TargetAccount = Accounts.FirstOrDefault(a => a.Id != SelectedAccount?.Id);
+        }
+        else IsExpense = kind != "income";
         IsFormOpen = true;
     }
 
@@ -316,6 +358,7 @@ public sealed partial class LancamentosViewModel : ViewModelBase
     private void Edit(LedgerEntry? entry)
     {
         if (entry is null) return;
+        if (!entry.CanEdit) return;
         ErrorMessage = null;
         ResetForm();
         Editing = entry;
@@ -333,6 +376,8 @@ public sealed partial class LancamentosViewModel : ViewModelBase
         PaidDateText = entry.IsPaid && entry.PaidText.Length > 0 ? entry.PaidText : DateTime.Today.ToString(Fmt, PtBr);
         PaymentMethodText = entry.PaymentMethod;
         SelectedAccount = Accounts.FirstOrDefault(a => a.Id == entry.BankAccountId) ?? SelectedAccount;
+        SelectedSupplier = SupplierOptions.Contains(entry.SupplierName) ? entry.SupplierName : NoSupplier;
+        ShowDetails = DateText != DueDateText || (FormPaid && PaidDateText != DateText);
         IsFormOpen = true;
     }
 
@@ -340,47 +385,84 @@ public sealed partial class LancamentosViewModel : ViewModelBase
     private void Cancel()
     {
         ErrorMessage = null;
-        IsFormOpen = false;
-        ResetForm();
+        CloseForm();
     }
 
     [RelayCommand]
     private async Task SaveAsync()
     {
-        if (string.IsNullOrWhiteSpace(DescriptionText)) { ErrorMessage = "Informe a descrição do lançamento."; return; }
         if (!PriceAdjustment.TryParseAmount(AmountText, out var amount) || amount <= 0)
-        { ErrorMessage = "Informe o valor do lançamento."; return; }
-        if (!DriverSettlementRules.TryBrToIso(DateText, out var date)) { ErrorMessage = "Emissão inválida (use dd/mm/aaaa)."; return; }
-        if (!DriverSettlementRules.TryBrToIso(DueDateText, out var dueDate)) { ErrorMessage = "Vencimento inválido (use dd/mm/aaaa)."; return; }
-        string? paidDate = null;
-        if (FormPaid)
+        { ErrorMessage = "Informe o valor."; return; }
+        if (!DriverSettlementRules.TryBrToIso(DateText, out var date)) { ErrorMessage = "Data inválida (use dd/mm/aaaa)."; return; }
+
+        if (IsTransferForm)
         {
-            if (!DriverSettlementRules.TryBrToIso(PaidDateText, out var pd)) { ErrorMessage = "Data de pagamento inválida (use dd/mm/aaaa)."; return; }
-            if (SelectedAccount is null) { ErrorMessage = "Escolha a conta para lançar como pago."; return; }
-            paidDate = pd;
+            if (SelectedAccount is null || TargetAccount is null) { ErrorMessage = "Escolha a conta de origem e a de destino."; return; }
+            if (SelectedAccount.Id == TargetAccount.Id) { ErrorMessage = "Origem e destino devem ser contas diferentes."; return; }
+            var fromId = SelectedAccount.Id;
+            var toId = TargetAccount.Id;
+            var note = DescriptionText.Trim();
+            await RunBusyAsync(async () =>
+            {
+                await _api.CreateLedgerTransferAsync(fromId, toId, amount, date, note);
+                await LoadAccountsAsync();
+                await SearchCoreAsync();
+            });
+            if (ErrorMessage is null) CloseForm();
+            return;
         }
+
+        if (string.IsNullOrWhiteSpace(DescriptionText)) { ErrorMessage = "Informe a descrição do lançamento."; return; }
+
+        // Sem "Detalhar", a data única vale para emissão, vencimento e pagamento.
+        var dueDate = date;
+        string? paidDate = FormPaid ? date : null;
+        if (ShowDetails)
+        {
+            if (!DriverSettlementRules.TryBrToIso(DueDateText, out dueDate)) { ErrorMessage = "Vencimento inválido (use dd/mm/aaaa)."; return; }
+            if (FormPaid)
+            {
+                if (!DriverSettlementRules.TryBrToIso(PaidDateText, out var pd)) { ErrorMessage = "Data de pagamento inválida (use dd/mm/aaaa)."; return; }
+                paidDate = pd;
+            }
+        }
+        if (FormPaid && SelectedAccount is null) { ErrorMessage = "Escolha a conta para lançar como pago."; return; }
 
         var type = IsExpense ? LedgerEntry.ExpenseType : LedgerEntry.IncomeType;
         var category = SelectedFormCategory == NoCategory ? "" : SelectedFormCategory;
         var description = DescriptionText.Trim();
         var bankAccountId = SelectedAccount?.Id;
         var paymentMethod = PaymentMethodText.Trim();
+        var supplierName = SelectedSupplier == NoSupplier ? "" : SelectedSupplier;
         var paid = FormPaid;
         var editingId = Editing?.Id;
 
         await RunBusyAsync(async () =>
         {
             if (editingId is null)
-                await _api.CreateLedgerEntryAsync(new { type, amount, description, category, date, dueDate, paid, paidDate, bankAccountId, paymentMethod });
+                await _api.CreateLedgerEntryAsync(new { type, amount, description, category, date, dueDate, paid, paidDate, bankAccountId, paymentMethod, supplierName });
             else
-                await _api.UpdateLedgerEntryAsync(new { id = editingId, type, amount, description, category, date, dueDate, paid, paidDate, bankAccountId, paymentMethod });
+                await _api.UpdateLedgerEntryAsync(new { id = editingId, type, amount, description, category, date, dueDate, paid, paidDate, bankAccountId, paymentMethod, supplierName });
+            await LoadAccountsAsync();
             await SearchCoreAsync();
         });
-        if (ErrorMessage is null)
-        {
-            IsFormOpen = false;
-            ResetForm();
-        }
+        if (ErrorMessage is null) CloseForm();
+    }
+
+    private void CloseForm()
+    {
+        IsFormOpen = false;
+        ResetForm();
+    }
+
+    /// <summary>Recarrega as contas (o saldo muda ao pagar/transferir).</summary>
+    private async Task LoadAccountsAsync()
+    {
+        var keep = SelectedAccount?.Id;
+        var accounts = await _api.GetBankAccountsAsync();
+        Accounts.Clear();
+        foreach (var a in accounts) Accounts.Add(a);
+        SelectedAccount = Accounts.FirstOrDefault(a => a.Id == keep) ?? Accounts.FirstOrDefault(a => a.IsDefault) ?? Accounts.FirstOrDefault();
     }
 
     // —— Ações da linha ——

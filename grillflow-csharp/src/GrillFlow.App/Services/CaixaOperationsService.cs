@@ -33,7 +33,7 @@ public sealed class CaixaOperationsService
     public bool CanOperate()
     {
         var role = _auth.Session.User?.Role ?? _auth.Session.Context?.User?.Role;
-        if (GrillAccess.CanAccessModule(role, "Caixa")) return true;
+        if (GrillAccess.CanAccessModule(_auth.Session, "Caixa")) return true;
         _dialogs.Info("Seu perfil não tem permissão para mexer no caixa.");
         return false;
     }

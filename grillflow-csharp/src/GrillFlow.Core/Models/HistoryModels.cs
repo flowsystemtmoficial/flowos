@@ -37,6 +37,8 @@ public sealed class MesaSaleSummary
     public string? Notes { get; set; }
 
     [JsonIgnore] public string PedidoText => TableNumber is int t ? $"Mesa: {t}" : ComandaNumber is int c ? $"Comanda: {c}" : "Venda";
+    /// <summary>Só mesas canceladas têm motivo; vendas fechadas deixam vazio (a tabela é compartilhada).</summary>
+    [JsonIgnore] public string ReasonLine => "";
     [JsonIgnore] public string MesaText => TableNumber?.ToString(Pt) ?? "";
     [JsonIgnore] public string ComandaText => ComandaNumber?.ToString(Pt) ?? "";
     [JsonIgnore] public string DateText => HistoryFormat.DateTime(CreatedAt);
@@ -87,6 +89,9 @@ public sealed class CancelledTableOrder
     [JsonPropertyName("waiterName")]
     public string? WaiterName { get; set; }
 
+    [JsonPropertyName("cancelReason")]
+    public string? CancelReason { get; set; }
+
     [JsonPropertyName("createdAt")]
     public long? CreatedAt { get; set; }
 
@@ -102,12 +107,16 @@ public sealed class CancelledTableRow
     public int? TableNumber { get; init; }
     public string? Ident { get; init; }
     public string? WaiterName { get; init; }
+    public string? CancelReason { get; init; }
     public long? CancelledAt { get; init; }
     public int ItemCount { get; init; }
     public decimal Total { get; init; }
     public IReadOnlyList<OrderLineItem> Lines { get; init; } = [];
 
     public string PedidoText => TableNumber is int t ? $"Mesa: {t}" : "Mesa";
+
+    /// <summary>"Motivo: …" para a tabela; vazio quando o cancelamento não teve motivo.</summary>
+    public string ReasonLine => string.IsNullOrWhiteSpace(CancelReason) ? "" : $"Motivo: {CancelReason!.Trim()}";
     public string MesaText => TableNumber?.ToString(CultureInfo.InvariantCulture) ?? "";
     public string DateText => HistoryFormat.DateTime(CancelledAt);
     public string Consumidor => string.IsNullOrWhiteSpace(Ident) ? "Consumidor não identificado" : Ident!;
@@ -132,6 +141,7 @@ public sealed class CancelledTableRow
                     TableNumber = g.Key.TableNumber,
                     Ident = g.Select(o => o.Ident).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)),
                     WaiterName = first.WaiterName,
+                    CancelReason = g.Select(o => o.CancelReason).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r)),
                     CancelledAt = g.Max(o => o.CancelledAt),
                     ItemCount = lines.Sum(l => l.EffectiveQty),
                     Total = lines.Sum(l => l.LineTotal),

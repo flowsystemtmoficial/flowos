@@ -6,53 +6,67 @@
       <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" />
       <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource TextMutedBrush}"
                  TextWrapping="Wrap" Margin="0,4,0,10" />
-      <DockPanel Margin="0,0,0,4">
-        <CheckBox DockPanel.Dock="Right" Content="{Binding OnlyWithLabel}" IsChecked="{Binding OnlyWithGroups}"
-                  Foreground="White" VerticalAlignment="Center" Margin="12,0,0,0" />
-        <TextBlock DockPanel.Dock="Left" Text="Busca" VerticalAlignment="Center"
-                   Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,0" />
+      <DockPanel>
+        <Button DockPanel.Dock="Left" Width="44" Height="44" Margin="0,0,14,0" Cursor="Hand"
+                Command="{Binding NewCommand}" ToolTip="{Binding NewTooltip}">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <Grid>
+                <Ellipse Fill="{StaticResource AccentBrush}" />
+                <TextBlock Text="+" Foreground="White" FontSize="26" FontWeight="Bold"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-3,0,0" />
+              </Grid>
+            </ControlTemplate>
+          </Button.Template>
+        </Button>
         <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                 VerticalContentAlignment="Center" MinHeight="36" />
+                 VerticalContentAlignment="Center" MinHeight="40" ToolTip="Buscar" />
       </DockPanel>
-      <TextBlock Text="Para criar, desmarque o filtro, escolha o produto e clique em Editar."
-                 FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0" />
       <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
                  TextWrapping="Wrap" Margin="0,8,0,0" />
     </StackPanel>
 
+    <Grid DockPanel.Dock="Top" Background="#FF1B2A33" Height="36">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="120" />
+      </Grid.ColumnDefinitions>
+      <TextBlock Text="DESCRIÇÃO" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0" />
+      <TextBlock Grid.Column="1" Text="AÇÕES" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"
+                 HorizontalAlignment="Center" />
+    </Grid>
+
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <ItemsControl ItemsSource="{Binding Rows}">
+      <ItemsControl ItemsSource="{Binding Rows}" AlternationCount="2">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Border Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="1"
-                    CornerRadius="12" Padding="12,10" Margin="0,0,0,6">
-              <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Editar" Style="{StaticResource GhostButton}"
-                        VerticalAlignment="Center" Margin="12,0,0,0"
+            <Grid x:Name="RowRoot" Height="46" Background="#00000000">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="120" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                <TextBlock Text="{Binding Nome}" FontSize="14" />
+                <TextBlock x:Name="InactiveTag" Text="  (inativo)" Foreground="#FF9AA0A6" FontSize="12"
+                           VerticalAlignment="Center" Visibility="Collapsed" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Button Content="✎" ToolTip="Editar" Style="{StaticResource GhostButton}" Width="34" Height="30" Padding="0" Margin="0,0,6,0"
                         Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}" />
-                <StackPanel>
-                  <TextBlock FontWeight="SemiBold" FontSize="14">
-                    <Run Text="{Binding Nome, Mode=OneWay}" />
-                    <Run Text="  ·  " Foreground="#FF6B7078" />
-                    <Run Text="{Binding Categoria, Mode=OneWay}" Foreground="#FF9AA0A6" />
-                  </TextBlock>
-                  <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="#FFB4B9C0"
-                             TextWrapping="Wrap" Margin="0,3,0,0">
-                    <TextBlock.Style>
-                      <Style TargetType="TextBlock">
-                        <Setter Property="Visibility" Value="Visible" />
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding HasGroups}" Value="False">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </TextBlock.Style>
-                  </TextBlock>
-                </StackPanel>
-              </DockPanel>
-            </Border>
+                <Button Content="🗑" ToolTip="Excluir" Style="{StaticResource GhostButton}" Width="34" Height="30" Padding="0"
+                        Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
+              </StackPanel>
+            </Grid>
+            <DataTemplate.Triggers>
+              <Trigger Property="ItemsControl.AlternationIndex" Value="0">
+                <Setter TargetName="RowRoot" Property="Background" Value="#14FFFFFF" />
+              </Trigger>
+              <DataTrigger Binding="{Binding Ativo}" Value="False">
+                <Setter TargetName="InactiveTag" Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </DataTemplate.Triggers>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>

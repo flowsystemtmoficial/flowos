@@ -7,12 +7,19 @@ using GrillFlow.Core.Services;
 
 namespace GrillFlow.App.ViewModels;
 
-public sealed partial class EquipeViewModel : ViewModelBase
+public partial class EquipeViewModel : ViewModelBase
 {
-    private readonly GrillApiService _api;
-    private readonly IDialogService _dialogs;
+    protected readonly GrillApiService _api;
+    protected readonly IDialogService _dialogs;
 
     public ObservableCollection<Employee> Employees { get; } = new();
+
+    /// <summary>Título e texto de apoio da tela (Garçons e Usuários reaproveitam esta tela).</summary>
+    public virtual string Title => "Equipe";
+    public virtual string Subtitle => "";
+
+    /// <summary>Filtro da lista; telas derivadas restringem por cargo.</summary>
+    protected virtual bool Include(Employee employee) => true;
 
     public EquipeViewModel(GrillApiService api, IDialogService dialogs)
     {
@@ -36,7 +43,7 @@ public sealed partial class EquipeViewModel : ViewModelBase
     private async Task ReloadEmployeesAsync()
     {
         Employees.Clear();
-        foreach (var e in await _api.GetEmployeesAsync()) Employees.Add(e);
+        foreach (var e in await _api.GetEmployeesAsync()) if (Include(e)) Employees.Add(e);
     }
 
     private async Task OpenEditorAsync(Employee? employee)

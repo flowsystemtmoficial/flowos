@@ -45,12 +45,8 @@
           <CheckBox x:Name="AtivoBox" Content="Ativo no cardápio (aparece nas vendas)"
                     Foreground="White" IsChecked="True" Margin="0,4,0,0" />
 
-          <TextBlock Text="VARIAÇÕES E ADICIONAIS" FontWeight="Bold" FontSize="12" Margin="0,20,0,2" />
-          <TextBlock Foreground="#FF9AA0A6" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
-                     Text="Variação: escolha única (ex.: 300ml, 500ml); o preço da opção substitui o do item. Adicional: várias opções até o máximo; o preço da opção soma (vazio = grátis). Uma opção por linha: Nome ou Nome; preço." />
-          <StackPanel x:Name="GroupsPanel" />
-          <Button Content="＋ ADICIONAR GRUPO" Style="{StaticResource GhostButton}" Height="34" Margin="0,4,0,0"
-                  Click="AddGroup_Click" />
+          <TextBlock Foreground="#FF9AA0A6" FontSize="11" TextWrapping="Wrap" Margin="0,16,0,0"
+                     Text="Variações e adicionais agora são cadastrados nas telas Variações &amp; Tamanhos e Opções, onde você escolhe os produtos de cada grupo." />
         </StackPanel>
       </ScrollViewer>
     </DockPanel>

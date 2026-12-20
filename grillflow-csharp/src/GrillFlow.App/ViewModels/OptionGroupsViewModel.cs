@@ -8,26 +8,16 @@ using GrillFlow.Core.Services;
 
 namespace GrillFlow.App.ViewModels;
 
-/// <summary>Produto com o resumo dos grupos de opções do tipo em foco.</summary>
-public sealed class OptionItemRow
-{
-    public required MenuItem Item { get; init; }
-    public int GroupCount { get; init; }
-    public string Summary { get; init; } = "";
-    public string Nome => Item.Nome;
-    public string Categoria => Item.Categoria;
-    public bool HasGroups => GroupCount > 0;
-}
-
 /// <summary>
-/// Telas "Variações &amp; Tamanhos" e "Opções" (adicionais): lista os produtos com os grupos do tipo
-/// escolhido e abre o editor do produto. Os grupos continuam sendo por produto.
+/// Telas "Variações &amp; Tamanhos" e "Opções" (adicionais): lista de grupos de opções globais do tipo em foco,
+/// com criar, editar e excluir. Cada grupo vale para os produtos vinculados a ele.
 /// </summary>
 public sealed partial class OptionGroupsViewModel : ViewModelBase
 {
     private readonly GrillApiService _api;
     private readonly IDialogService _dialogs;
-    private List<MenuItem> _all = [];
+    private List<OptionGroupDef> _all = [];
+    private List<MenuItem> _products = [];
 
     public OptionGroupsViewModel(GrillApiService api, IDialogService dialogs)
     {
@@ -37,7 +27,7 @@ public sealed partial class OptionGroupsViewModel : ViewModelBase
 
     /// <summary><see cref="OptionGroup.VariationType"/> ou <see cref="OptionGroup.AddonType"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title), nameof(Subtitle), nameof(OnlyWithLabel))]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(Subtitle), nameof(NewTooltip))]
     private string mode = OptionGroup.VariationType;
 
     public bool IsVariation => string.Equals(Mode, OptionGroup.VariationType, StringComparison.OrdinalIgnoreCase);
@@ -47,74 +37,70 @@ public sealed partial class OptionGroupsViewModel : ViewModelBase
         ? "Tamanhos e sabores: o cliente escolhe uma opção e o preço dela substitui o do produto."
         : "Adicionais: o cliente marca até o máximo definido e o valor soma ao preço do produto.";
 
-    public string OnlyWithLabel => IsVariation ? "Só produtos com variações" : "Só produtos com adicionais";
+    public string NewTooltip => IsVariation ? "Nova variação" : "Nova opção";
 
-    public ObservableCollection<OptionItemRow> Rows { get; } = new();
-
-    [ObservableProperty]
-    private bool onlyWithGroups = true;
+    public ObservableCollection<OptionGroupDef> Rows { get; } = new();
 
     [ObservableProperty]
     private string searchText = "";
 
-    partial void OnOnlyWithGroupsChanged(bool value) => ApplyFilters();
-
     partial void OnSearchTextChanged(string value) => ApplyFilters();
 
     [RelayCommand]
-    private async Task LoadAsync() => await RunBusyAsync(async () =>
+    private async Task LoadAsync() => await RunBusyAsync(ReloadAsync);
+
+    private async Task ReloadAsync()
     {
-        _all = await _api.GetMenuItemsAsync(includeInactive: true);
+        _all = await _api.GetOptionGroupsAsync();
+        _products = await _api.GetMenuItemsAsync(includeInactive: true);
         ApplyFilters();
-    });
+    }
 
     private void ApplyFilters()
     {
-        var rows = _all.Select(ToRow);
-        if (OnlyWithGroups) rows = rows.Where(r => r.HasGroups);
+        var rows = _all.Where(g => g.IsVariation == IsVariation);
         if (!string.IsNullOrWhiteSpace(SearchText))
         {
             var term = SearchText.Trim();
-            rows = rows.Where(r => TextSearch.ContainsIgnoreDiacritics(r.Nome, term));
+            rows = rows.Where(g => TextSearch.ContainsIgnoreDiacritics(g.Nome, term));
         }
 
-        var list = rows.OrderBy(r => r.Categoria, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(r => r.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var list = rows.OrderBy(g => g.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();
         Rows.Clear();
-        foreach (var r in list) Rows.Add(r);
-    }
-
-    private OptionItemRow ToRow(MenuItem item)
-    {
-        var groups = item.OptionGroups.Where(g => g.IsVariation == IsVariation).ToList();
-        var summary = string.Join("  •  ", groups.Select(g =>
-            $"{g.Nome} ({string.Join(", ", g.Opcoes.Take(4).Select(o => o.Nome))}{(g.Opcoes.Count > 4 ? "…" : "")})"));
-        return new OptionItemRow { Item = item, GroupCount = groups.Count, Summary = summary };
+        foreach (var g in list) Rows.Add(g);
     }
 
     [RelayCommand]
-    private async Task EditAsync(OptionItemRow? row)
+    private Task NewAsync() => SaveFromEditorAsync(null);
+
+    [RelayCommand]
+    private Task EditAsync(OptionGroupDef? group) => group is null ? Task.CompletedTask : SaveFromEditorAsync(group);
+
+    private async Task SaveFromEditorAsync(OptionGroupDef? existing)
     {
-        if (row is null) return;
-        var item = row.Item;
-        var result = _dialogs.EditMenuItem(item);
-        if (result is null || !result.Saved) return;
+        ErrorMessage = null;
+        var result = _dialogs.EditOptionGroup(existing, Mode, _products);
+        if (result is null) return;
 
         await RunBusyAsync(async () =>
         {
-            await _api.UpdateMenuItemAsync(new
-            {
-                id = item.Id,
-                nome = result.Nome,
-                categoria = result.Categoria,
-                descricao = result.Descricao,
-                preco = result.Preco,
-                imageUrl = result.ImagemUrl,
-                ativo = result.Ativo,
-                optionGroups = result.OptionGroups,
-            });
-            _all = await _api.GetMenuItemsAsync(includeInactive: true);
-            ApplyFilters();
+            await _api.SaveOptionGroupAsync(result);
+            await ReloadAsync();
+        });
+    }
+
+    [RelayCommand]
+    private async Task DeleteAsync(OptionGroupDef? group)
+    {
+        if (group is null) return;
+        if (!_dialogs.Confirm(
+                $"Excluir \"{group.Nome}\"? Ele deixa de aparecer em {group.ProdutoIds.Count} produto(s). Vendas já feitas não mudam.",
+                "Excluir grupo de opções")) return;
+
+        await RunBusyAsync(async () =>
+        {
+            await _api.RemoveOptionGroupAsync(group.Id);
+            await ReloadAsync();
         });
     }
 }

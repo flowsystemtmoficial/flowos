@@ -277,6 +277,22 @@ public sealed class Employee
 
     [JsonPropertyName("corCargo")]
     public string? CorCargo { get; set; }
+
+    /// <summary>Login do colaborador (só vem para administradores).</summary>
+    [JsonPropertyName("email")]
+    public string? Email { get; set; }
+
+    [JsonPropertyName("username")]
+    public string? Username { get; set; }
+
+    [JsonPropertyName("hasAccount")]
+    public bool HasAccount { get; set; }
+
+    /// <summary>Módulos liberados para este usuário; null = padrão do cargo.</summary>
+    [JsonPropertyName("permissions")]
+    public List<string>? Permissions { get; set; }
+
+    public string EmailText => string.IsNullOrWhiteSpace(Email) ? "— sem login —" : Email!;
 }
 
 public sealed class FinanceData
@@ -542,6 +558,42 @@ public sealed class PaymentMethod
 
     [JsonPropertyName("sortOrder")]
     public int SortOrder { get; set; }
+
+    /// <summary>Taxa da operadora/maquininha, em %.</summary>
+    [JsonPropertyName("feePercent")] public decimal FeePercent { get; set; }
+
+    [JsonPropertyName("receiveDays")] public int ReceiveDays { get; set; }
+
+    [JsonPropertyName("bankAccountId")] public string? BankAccountId { get; set; }
+
+    [JsonPropertyName("bankAccountName")] public string? BankAccountName { get; set; }
+
+    /// <summary>Valor gravado; nulo (cadastro antigo, ou rota de sync com SELECT *) = padrão do tipo.</summary>
+    [JsonPropertyName("allowsChange")] public bool? AllowsChangeSetting { get; set; }
+
+    [JsonIgnore]
+    public bool AllowsChange
+    {
+        get => AllowsChangeSetting ?? string.Equals(Type, "cash", StringComparison.OrdinalIgnoreCase);
+        set => AllowsChangeSetting = value;
+    }
+
+    [JsonIgnore] public string ChangeText => AllowsChange ? "Com troco" : "Sem troco";
+
+    [JsonIgnore] public string FeeText => FeePercent == 0 ? "—" : $"{FeePercent:0.##}%".Replace('.', ',');
+
+    [JsonIgnore]
+    public string ReceiveText
+    {
+        get
+        {
+            var when = ReceiveDays <= 0 ? "No ato" : $"{ReceiveDays} dia{(ReceiveDays == 1 ? "" : "s")}";
+            return string.IsNullOrWhiteSpace(BankAccountName) ? when : $"{when} · {BankAccountName}";
+        }
+    }
+
+    /// <summary>Posição (1..n) na lista, só para exibição na tela de cadastro.</summary>
+    [JsonIgnore] public int Position { get; set; }
 
     public string TypeText => PaymentTypes.Label(Type);
 

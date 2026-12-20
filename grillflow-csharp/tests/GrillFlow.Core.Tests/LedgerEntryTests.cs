@@ -49,4 +49,14 @@ public sealed class LedgerEntryTests
         Assert.Equal("👎", e.PayGlyph);
         Assert.DoesNotContain("-", e.ValueText.Substring(0, 1));
     }
+
+    [Fact]
+    public void Transfer_leg_cannot_be_edited()
+    {
+        var e = JsonSerializer.Deserialize<LedgerEntry>("""{"id":"1","type":"expense","amount":10,"description":"T","isTransfer":true,"supplierName":"X"}""")!;
+        Assert.True(e.IsTransfer);
+        Assert.False(e.CanEdit);
+        Assert.Equal("X", e.SupplierName);
+        Assert.True(new LedgerEntry().CanEdit);
+    }
 }

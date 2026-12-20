@@ -1,0 +1,107 @@
+<UserControl x:Class="GrillFlow.App.Views.CategoriasProdutoView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <!-- Cabeçalho: botão "+" e título -->
+      <Border Style="{StaticResource GlassCard}" Padding="14,12">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <Button Command="{Binding NewCommand}" Width="40" Height="40" ToolTip="Nova categoria"
+                    Cursor="Hand" Focusable="False">
+              <Button.Template>
+                <ControlTemplate TargetType="Button">
+                  <Border x:Name="Chrome" Background="#FFFF4500" CornerRadius="20">
+                    <TextBlock Text="+" FontSize="24" FontWeight="Bold" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-3,0,0" />
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter TargetName="Chrome" Property="Background" Value="#FFFFB300" />
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Button.Template>
+            </Button>
+            <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+              <TextBlock Text="Categoria de produto" FontSize="16" FontWeight="SemiBold" />
+              <TextBlock Text="A ordem abaixo é a usada no cardápio. Categorias desativadas não aparecem nos filtros."
+                         FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0" />
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Formulário (só ao criar/editar) -->
+          <StackPanel Margin="0,14,0,0" Visibility="{Binding IsFormOpen, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding FormTitle}" FontWeight="SemiBold" Margin="0,0,0,8" />
+            <StackPanel Orientation="Horizontal">
+              <StackPanel Width="320" Margin="0,0,10,0">
+                <TextBlock Text="Descrição" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBox Text="{Binding NameText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                         VerticalContentAlignment="Center" MaxLength="60" Margin="0,2,0,0" />
+              </StackPanel>
+              <Button Content="SALVAR" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" VerticalAlignment="Bottom" />
+              <Button Content="CANCELAR" Style="{StaticResource GhostButton}" Margin="8,0,0,0" VerticalAlignment="Bottom"
+                      Command="{Binding CancelEditCommand}" />
+            </StackPanel>
+          </StackPanel>
+          <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <!-- Tabela -->
+    <DataGrid ItemsSource="{Binding Categories}" RowHeight="40" CanUserSortColumns="False"
+              SelectionMode="Single" SelectionUnit="FullRow">
+      <DataGrid.Columns>
+        <DataGridTemplateColumn Header="ORDEM" Width="110">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
+                <TextBlock Text="{Binding Position}" Width="26" VerticalAlignment="Center" />
+                <Button Content="▲" Style="{StaticResource GhostButton}" Padding="6,2" Margin="0,0,3,0" ToolTip="Subir"
+                        Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
+                <Button Content="▼" Style="{StaticResource GhostButton}" Padding="6,2" ToolTip="Descer"
+                        Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
+              </StackPanel>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Header="DESCRIÇÃO" Binding="{Binding Nome}" Width="*" />
+        <DataGridTemplateColumn Header="ATIVA" Width="80">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <!-- Botão transparente em volta do checkbox: o estado vem sempre do modelo (recarregado após o comando) -->
+              <Button Background="Transparent" BorderThickness="0" Cursor="Hand" Focusable="False"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="Ativar / desativar"
+                      Command="{Binding DataContext.ToggleActiveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                      CommandParameter="{Binding}">
+                <Button.Template>
+                  <ControlTemplate TargetType="Button">
+                    <ContentPresenter />
+                  </ControlTemplate>
+                </Button.Template>
+                <CheckBox IsChecked="{Binding Ativo, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" />
+              </Button>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="AÇÕES" Width="110">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Button Content="✎" Style="{StaticResource GhostButton}" Padding="9,3" Margin="0,0,6,0" ToolTip="Editar"
+                        Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
+                <Button Content="🗑" Style="{StaticResource GhostButton}" Padding="9,3" ToolTip="Desativar / ativar"
+                        Command="{Binding DataContext.ToggleActiveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
+              </StackPanel>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</UserControl>

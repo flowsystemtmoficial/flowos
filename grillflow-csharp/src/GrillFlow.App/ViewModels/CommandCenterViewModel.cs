@@ -141,12 +141,12 @@ public sealed partial class CommandCenterViewModel : ViewModelBase
 
         foreach (var card in AllModules().Where(m =>
                      m.IsPrimary &&
-                     GrillAccess.CanAccessModule(role, m.Key) &&
+                     GrillAccess.CanAccessModule(_auth.Session, m.Key) &&
                      (m.Key != "Delivery" || _orgSettings.DeliveryEnabled)))
             PrimaryModules.Add(card);
         foreach (var card in AllModules().Where(m =>
                      !m.IsPrimary &&
-                     GrillAccess.CanAccessModule(role, m.Key)))
+                     GrillAccess.CanAccessModule(_auth.Session, m.Key)))
             SecondaryModules.Add(card);
         HasSecondaryModules = SecondaryModules.Count > 0;
         DeliveryVisible = _orgSettings.DeliveryEnabled;

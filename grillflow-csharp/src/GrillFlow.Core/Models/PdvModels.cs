@@ -395,4 +395,11 @@ public sealed class MenuCategory
 
     [JsonPropertyName("ativo")]
     public bool Ativo { get; set; } = true;
+
+    [JsonPropertyName("ordem")]
+    public int Ordem { get; set; }
+
+    /// <summary>Posição (1..n) mostrada na tela de cadastro; preenchida pelo ViewModel.</summary>
+    [JsonIgnore]
+    public int Position { get; set; }
 }

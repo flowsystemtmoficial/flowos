@@ -17,20 +17,12 @@
         <TextBlock Text="Produtos - Alteração de preços" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
       </DockPanel>
 
-      <!-- Filtros -->
-      <Grid Margin="0,0,0,8">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="200" />
-        </Grid.ColumnDefinitions>
-        <DockPanel Grid.Column="0" Margin="0,0,8,0">
-          <TextBlock DockPanel.Dock="Left" Text="Busca" VerticalAlignment="Center"
-                     Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,0" />
-          <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                   VerticalContentAlignment="Center" MinHeight="36" />
-        </DockPanel>
-        <ComboBox Grid.Column="1" ItemsSource="{Binding Categories}" SelectedItem="{Binding FilterCategoria}" />
-      </Grid>
+      <!-- Categoria -->
+      <DockPanel Margin="0,0,0,8">
+        <TextBlock DockPanel.Dock="Left" Text="Categoria" VerticalAlignment="Center"
+                   Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,0" />
+        <ComboBox Width="220" HorizontalAlignment="Left" ItemsSource="{Binding Categories}" SelectedItem="{Binding FilterCategoria}" />
+      </DockPanel>
 
       <!-- Reajuste em lote nas linhas visíveis -->
       <Border Style="{StaticResource GlassCard}" Padding="12,10">
@@ -51,36 +43,38 @@
       <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
                  TextWrapping="Wrap" Margin="0,8,0,0" />
 
-      <!-- Cabeçalho da grade -->
+      <!-- Cabeçalho da grade + filtros -->
       <Grid Margin="12,10,12,4">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="180" />
-          <ColumnDefinition Width="120" />
-          <ColumnDefinition Width="140" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="130" />
         </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <TextBlock Grid.Column="0" Text="PRODUTO" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" />
-        <TextBlock Grid.Column="1" Text="CATEGORIA" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" />
-        <TextBlock Grid.Column="2" Text="PREÇO ATUAL" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Right" />
-        <TextBlock Grid.Column="3" Text="NOVO PREÇO" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Right" />
+        <TextBlock Grid.Column="1" Text="VARIAÇÃO" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="8,0,0,0" />
+        <TextBlock Grid.Column="2" Text="PREÇO" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Right" />
+        <TextBox Grid.Row="1" Grid.Column="0" Margin="0,4,8,0" MinHeight="30" VerticalContentAlignment="Center"
+                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Filtrar por produto" />
+        <TextBox Grid.Row="1" Grid.Column="1" Margin="8,4,8,0" MinHeight="30" VerticalContentAlignment="Center"
+                 Text="{Binding VariationFilter, UpdateSourceTrigger=PropertyChanged}" ToolTip="Filtrar por variação" />
       </Grid>
     </StackPanel>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <ItemsControl ItemsSource="{Binding Rows}">
+      <ItemsControl ItemsSource="{Binding Rows}" AlternationCount="2">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Border CornerRadius="10" Padding="12,6" Margin="0,0,0,4" BorderThickness="1">
+            <Border Padding="12,4" BorderThickness="0,0,0,1" BorderBrush="#14FFFFFF" ToolTip="{Binding SharedTip}">
               <Border.Style>
                 <Style TargetType="Border">
                   <Setter Property="Background" Value="#CC121218" />
-                  <Setter Property="BorderBrush" Value="#28FFFFFF" />
                   <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsChanged}" Value="True">
-                      <Setter Property="BorderBrush" Value="#99FFB300" />
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding IsInvalid}" Value="True">
-                      <Setter Property="BorderBrush" Value="#FFE53935" />
+                    <DataTrigger Binding="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource TemplatedParent}}" Value="1">
+                      <Setter Property="Background" Value="#CC1B1B24" />
                     </DataTrigger>
                   </Style.Triggers>
                 </Style>
@@ -88,19 +82,43 @@
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="180" />
-                  <ColumnDefinition Width="120" />
-                  <ColumnDefinition Width="140" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="130" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="{Binding Nome}" FontWeight="SemiBold"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="1" Text="{Binding Categoria}" VerticalAlignment="Center"
-                           Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="2" Text="{Binding PrecoAtualText}" VerticalAlignment="Center"
-                           HorizontalAlignment="Right" />
-                <TextBox Grid.Column="3" Text="{Binding NovoPrecoText, UpdateSourceTrigger=PropertyChanged}"
-                         Width="120" HorizontalAlignment="Right" HorizontalContentAlignment="Right"
-                         VerticalContentAlignment="Center" MinHeight="32" />
+                <TextBlock Grid.Column="0" Text="{Binding Nome}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding Variacao}" VerticalAlignment="Center" Margin="8,0,0,0"
+                           Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <Grid Grid.Column="2" Width="110" HorizontalAlignment="Right">
+                  <TextBox x:Name="PriceBox" Text="{Binding NovoPrecoText, UpdateSourceTrigger=PropertyChanged}"
+                           HorizontalContentAlignment="Right" VerticalContentAlignment="Center" MinHeight="28">
+                    <TextBox.Style>
+                      <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsChanged}" Value="True">
+                            <Setter Property="BorderBrush" Value="#99FFB300" />
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding IsInvalid}" Value="True">
+                            <Setter Property="BorderBrush" Value="#FFE53935" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBox.Style>
+                  </TextBox>
+                  <!-- Preço atual como sugestão enquanto o campo está vazio -->
+                  <TextBlock Text="{Binding PrecoAtualInput}" IsHitTestVisible="False" HorizontalAlignment="Right"
+                             VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextMutedBrush}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Text, ElementName=PriceBox}" Value="">
+                            <Setter Property="Visibility" Value="Visible" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </Grid>
               </Grid>
             </Border>
           </DataTemplate>

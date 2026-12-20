@@ -44,12 +44,12 @@ public sealed class GrillApiService : IGrillSyncApi
             ? new { tableNumber }
             : payment, ct);
 
-    public Task CancelTableAsync(int tableNumber, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:cancelTable", new { tableNumber }, ct);
+    public Task CancelTableAsync(int tableNumber, string? reason = null, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:cancelTable", new { tableNumber, reason }, ct);
 
     /// <summary>Cancela a mesa descartando os pagamentos parciais (o servidor recusa sem essa confirmação).</summary>
-    public Task CancelTableDiscardingPaymentsAsync(int tableNumber, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:cancelTable", new { tableNumber, discardPayments = true }, ct);
+    public Task CancelTableDiscardingPaymentsAsync(int tableNumber, string? reason = null, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:cancelTable", new { tableNumber, discardPayments = true, reason }, ct);
 
     // —— Pagamento parcial / dividido da mesa (sempre online: dinheiro já recebido) ——
     public Task<List<TablePaymentRecord>> GetTablePaymentsAsync(int tableNumber, CancellationToken ct = default) =>
@@ -137,8 +137,55 @@ public sealed class GrillApiService : IGrillSyncApi
         _client.MutationAsync("grill:menuItems:bulkPrice",
             new { prices = prices.Select(p => new { id = p.Id, preco = p.Preco }).ToList() }, ct);
 
+    /// <summary>
+    /// Versão com variações: além do preço-base dos produtos, altera o preço de opções de grupos globais
+    /// (vale para todos os produtos vinculados ao grupo).
+    /// </summary>
+    public Task BulkUpdateMenuPricesAsync(
+        IEnumerable<(string Id, decimal Preco)> items,
+        IEnumerable<(string GroupId, string OptionNome, decimal Preco)> options,
+        CancellationToken ct = default)
+    {
+        var prices = new List<object>();
+        prices.AddRange(items.Select(p => (object)new { id = p.Id, preco = p.Preco }));
+        prices.AddRange(options.Select(o => (object)new { groupId = o.GroupId, optionNome = o.OptionNome, preco = o.Preco }));
+        return _client.MutationAsync("grill:menuItems:bulkPrice", new { prices }, ct);
+    }
+
     public Task RemoveMenuItemAsync(string id, CancellationToken ct = default) =>
         _client.MutationAsync("grill:removeMenuItem", new { id }, ct);
+
+    /// <summary>Grupos de opções globais (adicionais e variações) com os produtos vinculados.</summary>
+    public Task<List<OptionGroupDef>> GetOptionGroupsAsync(CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<OptionGroupDef>>("grill:getOptionGroups", new { }, ct));
+
+    /// <summary>Cria (Id vazio) ou atualiza o grupo; o servidor atualiza as opções dos produtos vinculados.</summary>
+    public Task SaveOptionGroupAsync(OptionGroupDef group, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:saveOptionGroup", new
+        {
+            id = string.IsNullOrWhiteSpace(group.Id) ? null : group.Id,
+            nome = group.Nome,
+            tipo = group.Tipo,
+            obrigatorio = group.Obrigatorio,
+            min = group.Min,
+            max = group.Max,
+            ativo = group.Ativo,
+            opcoes = group.Opcoes,
+            produtoIds = group.ProdutoIds,
+        }, ct);
+
+    public Task RemoveOptionGroupAsync(string id, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:removeOptionGroup", new { id }, ct);
+
+    /// <summary>Cadastro: todas as categorias (ativas e inativas) na ordem definida pelo usuário.</summary>
+    public Task<List<MenuCategory>> GetMenuCategoriesAdminAsync(CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<MenuCategory>>("grill:getMenuCategoriesAdmin", new { }, ct));
+
+    public Task SetMenuCategoryActiveAsync(string id, bool ativo, CancellationToken ct = default) =>
+        _client.QueryAsync<object>("grill:setMenuCategoryActive", new { id, ativo }, ct);
+
+    public Task ReorderMenuCategoriesAsync(IReadOnlyList<string> ids, CancellationToken ct = default) =>
+        _client.QueryAsync<object>("grill:reorderMenuCategories", new { ids }, ct);
 
     public Task CreateMenuCategoryAsync(string nome, CancellationToken ct = default) =>
         _client.QueryAsync<object>("grill:createMenuCategory", new { nome }, ct);
@@ -364,6 +411,11 @@ public sealed class GrillApiService : IGrillSyncApi
     public Task UpdateLedgerEntryAsync(object entry, CancellationToken ct = default) =>
         _client.MutationAsync("grill:ledger:update", entry, ct);
 
+    /// <summary>Transferência entre contas: despesa na origem + receita no destino, ambas pagas.</summary>
+    public Task CreateLedgerTransferAsync(string fromAccountId, string toAccountId, decimal amount, string date, string description,
+        CancellationToken ct = default) =>
+        _client.MutationAsync("grill:ledger:transfer", new { fromAccountId, toAccountId, amount, date, description }, ct);
+
     /// <summary>Marca como pago (na conta informada) ou desfaz o pagamento.</summary>
     public Task SetLedgerPaidAsync(string id, bool paid, string? bankAccountId, string? paidDate, string? paymentMethod,
         CancellationToken ct = default) =>
@@ -516,6 +568,43 @@ public sealed class GrillApiService : IGrillSyncApi
     public Task<List<Customer>> SearchCustomersAsync(string query, CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<Customer>>("grill:customers:search", new { query }, ct));
 
+    // —— Cadastros da loja: motivos de cancelamento, status da venda, turnos ——
+    public Task<List<CancelReason>> GetCancelReasonsAsync(CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<CancelReason>>("grill:cancelReasons:list", new { }, ct));
+
+    public Task CreateCancelReasonAsync(string name, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:cancelReasons:create", new { name = name.Trim() }, ct);
+
+    public Task UpdateCancelReasonAsync(string id, string name, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:cancelReasons:update", new { id, name = name.Trim() }, ct);
+
+    public Task RemoveCancelReasonAsync(string id, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:cancelReasons:remove", new { id }, ct);
+
+    public Task<List<SaleStatus>> GetSaleStatusesAsync(CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<SaleStatus>>("grill:saleStatuses:list", new { }, ct));
+
+    public Task CreateSaleStatusAsync(string name, string color, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:saleStatuses:create", new { name = name.Trim(), color }, ct);
+
+    public Task UpdateSaleStatusAsync(string id, string name, string color, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:saleStatuses:update", new { id, name = name.Trim(), color }, ct);
+
+    public Task RemoveSaleStatusAsync(string id, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:saleStatuses:remove", new { id }, ct);
+
+    public Task<List<Shift>> GetShiftsAsync(CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<Shift>>("grill:shifts:list", new { }, ct));
+
+    public Task CreateShiftAsync(string name, string startTime, string endTime, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:shifts:create", new { name = name.Trim(), startTime, endTime }, ct);
+
+    public Task UpdateShiftAsync(string id, string name, string startTime, string endTime, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:shifts:update", new { id, name = name.Trim(), startTime, endTime }, ct);
+
+    public Task RemoveShiftAsync(string id, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:shifts:remove", new { id }, ct);
+
     // —— Equipe ——
     public Task<List<Employee>> GetEmployeesAsync(CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<Employee>>("grill:getEmployees", new { }, ct));
@@ -543,6 +632,14 @@ public sealed class GrillApiService : IGrillSyncApi
 
     public Task ChangeEmployeePasswordAsync(object args, CancellationToken ct = default) =>
         _client.ActionAsync<object>("adminAuth:changeEmployeePassword", args, ct);
+
+    /// <summary>Admin redefine a senha de um colaborador (ele troca no próximo login).</summary>
+    public Task ResetEmployeePasswordAsync(string employeeId, string newPassword, CancellationToken ct = default) =>
+        _client.ActionAsync<object>("adminAuth:resetEmployeePassword", new { employeeId, newPassword }, ct);
+
+    /// <summary>Grava os módulos liberados; <c>null</c> volta ao padrão do cargo.</summary>
+    public Task SetEmployeePermissionsAsync(string employeeId, IReadOnlyCollection<string>? permissions, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:setEmployeePermissions", new { employeeId, permissions }, ct);
 
     // —— Financeiro / Ops ——
     public Task<StrategicData?> GetStrategicDataAsync(CancellationToken ct = default) =>
@@ -607,6 +704,26 @@ public sealed class GrillApiService : IGrillSyncApi
 
     public Task CreatePaymentMethodAsync(string name, string type, CancellationToken ct = default) =>
         _client.MutationAsync("grill:paymentMethods:create", new { name, type }, ct);
+
+    /// <summary>Cria com todos os campos (tipo, troco, taxa, prazo e conta de recebimento).</summary>
+    public Task CreatePaymentMethodAsync(PaymentMethod m, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:paymentMethods:create", PaymentMethodArgs(null, m), ct);
+
+    /// <summary>Atualiza todos os campos. Já o overload com (id, name, type, active) mantém os demais valores gravados.</summary>
+    public Task UpdatePaymentMethodAsync(PaymentMethod m, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:paymentMethods:update", PaymentMethodArgs(m.Id, m), ct);
+
+    private static object PaymentMethodArgs(string? id, PaymentMethod m) => new
+    {
+        id,
+        name = m.Name,
+        type = m.Type,
+        active = m.Active,
+        feePercent = m.FeePercent,
+        receiveDays = m.ReceiveDays,
+        bankAccountId = string.IsNullOrWhiteSpace(m.BankAccountId) ? null : m.BankAccountId,
+        allowsChange = m.AllowsChange,
+    };
 
     public Task UpdatePaymentMethodAsync(string id, string name, string type, bool active, CancellationToken ct = default) =>
         _client.MutationAsync("grill:paymentMethods:update", new { id, name, type, active }, ct);

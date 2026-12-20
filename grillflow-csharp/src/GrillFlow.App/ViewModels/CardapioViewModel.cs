@@ -26,6 +26,23 @@ public sealed partial class CardapioViewModel : ViewModelBase
     [ObservableProperty]
     private string searchText = "";
 
+    [ObservableProperty]
+    private bool showInactive;
+
+    [ObservableProperty]
+    private int inactiveCount;
+
+    public string InactiveToggleText => ShowInactive ? "Ocultar inativos" : "visualizá-los?";
+
+    partial void OnShowInactiveChanged(bool value)
+    {
+        OnPropertyChanged(nameof(InactiveToggleText));
+        ApplyFilters();
+    }
+
+    [RelayCommand]
+    private void ToggleShowInactive() => ShowInactive = !ShowInactive;
+
     private bool _suppressFilterReload;
 
     partial void OnFilterCategoriaChanged(string value)
@@ -69,7 +86,9 @@ public sealed partial class CardapioViewModel : ViewModelBase
 
     private void ApplyFilters()
     {
+        InactiveCount = _allItems.Count(i => !i.Ativo);
         IEnumerable<MenuItem> query = _allItems;
+        if (!ShowInactive) query = query.Where(i => i.Ativo);
         if (!string.IsNullOrWhiteSpace(FilterCategoria) &&
             !string.Equals(FilterCategoria, "Todos", StringComparison.OrdinalIgnoreCase))
         {
@@ -85,7 +104,7 @@ public sealed partial class CardapioViewModel : ViewModelBase
                 TextSearch.ContainsIgnoreDiacritics(i.Descricao, term));
         }
 
-        var filtered = query.ToList();
+        var filtered = query.OrderBy(i => i.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();
         Items.Clear();
         foreach (var i in filtered) Items.Add(i);
     }
@@ -107,7 +126,6 @@ public sealed partial class CardapioViewModel : ViewModelBase
                 preco = result.Preco,
                 imageUrl = result.ImagemUrl,
                 ativo = result.Ativo,
-                optionGroups = result.OptionGroups,
             });
             await LoadAsync();
             _dialogs.Info("Item salvo.");
@@ -142,10 +160,21 @@ public sealed partial class CardapioViewModel : ViewModelBase
                 preco = result.Preco,
                 imageUrl = result.ImagemUrl,
                 ativo = result.Ativo,
-                optionGroups = result.OptionGroups,
             });
             await LoadAsync();
             _dialogs.Info("Item salvo.");
+        });
+    }
+
+    [RelayCommand]
+    private async Task DeleteItemAsync(MenuItem? item)
+    {
+        if (item is null) return;
+        if (!_dialogs.Confirm($"Excluir \"{item.Nome}\"?", "Excluir produto")) return;
+        await RunBusyAsync(async () =>
+        {
+            await _api.RemoveMenuItemAsync(item.Id);
+            await LoadAsync();
         });
     }
 

@@ -90,7 +90,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         GestaoCards.Clear();
         foreach (var def in AllGestaoModules())
         {
-            if (!GrillAccess.CanAccessModule(Role, def.Key)) continue;
+            if (!GrillAccess.CanAccessModule(_auth.Session, def.Key)) continue;
             GestaoCards.Add(def);
         }
         CanShowGestaoCards = GestaoCards.Count > 0;
@@ -200,7 +200,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private void OpenModule(string key)
     {
-        if (!GrillAccess.CanAccessModule(Role, key))
+        if (!GrillAccess.CanAccessModule(_auth.Session, key))
         {
             ErrorMessage = "Sem permissão para este módulo.";
             return;

@@ -12,6 +12,46 @@ public sealed class OptionChoice
     [JsonPropertyName("preco")]
     [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleDecimalConverter))]
     public decimal Preco { get; set; }
+
+    /// <summary>Opção desligada some do PDV sem apagar o cadastro.</summary>
+    [JsonPropertyName("ativo")]
+    public bool Ativo { get; set; } = true;
+}
+
+/// <summary>Grupo de opções global (tela Opções / Variações): vale para todos os produtos em <see cref="ProdutoIds"/>.</summary>
+public sealed class OptionGroupDef
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("nome")]
+    public string Nome { get; set; } = "";
+
+    [JsonPropertyName("tipo")]
+    public string Tipo { get; set; } = OptionGroup.AddonType;
+
+    [JsonPropertyName("obrigatorio")]
+    public bool Obrigatorio { get; set; }
+
+    [JsonPropertyName("min")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleIntConverter))]
+    public int Min { get; set; }
+
+    [JsonPropertyName("max")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleIntConverter))]
+    public int Max { get; set; }
+
+    [JsonPropertyName("ativo")]
+    public bool Ativo { get; set; } = true;
+
+    [JsonPropertyName("opcoes")]
+    public List<OptionChoice> Opcoes { get; set; } = [];
+
+    [JsonPropertyName("produtoIds")]
+    public List<string> ProdutoIds { get; set; } = [];
+
+    [JsonIgnore]
+    public bool IsVariation => string.Equals(Tipo, OptionGroup.VariationType, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Grupo de opções do item: variações (escolha única) ou adicionais (até <see cref="Max"/>).</summary>

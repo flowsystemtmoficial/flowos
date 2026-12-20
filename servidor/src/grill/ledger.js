@@ -21,6 +21,8 @@ const METHOD_MAX = 100;
 
 /** Linha legada (sem due_date) conta como paga; as novas dependem de paid_at. */
 export const LEDGER_PAID_SQL = '(due_date IS NULL OR paid_at IS NOT NULL)';
+/** Transferência entre contas (as duas pernas) não é receita nem despesa: fica fora do DRE e dos totais. */
+export const LEDGER_NOT_TRANSFER_SQL = 'transfer_id IS NULL';
 
 function optionalText(value, max, label) {
   const t = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
@@ -51,6 +53,25 @@ export function normalizeLedgerEntry(args) {
     paidDate: args?.paidDate ? normalizeDay(args.paidDate, 'Pagamento') : null,
     bankAccountId,
     paymentMethod: optionalText(args?.paymentMethod, METHOD_MAX, 'O método de pagamento'),
+    supplierName: optionalText(args?.supplierName, 100, 'O fornecedor'),
+  };
+}
+
+/** Transferência entre duas contas da loja: gera uma despesa na origem e uma receita no destino, ambas pagas. */
+export function normalizeLedgerTransfer(args) {
+  const fromAccountId = String(args?.fromAccountId ?? '').trim();
+  const toAccountId = String(args?.toAccountId ?? '').trim();
+  if (!fromAccountId) throw new Error('Informe a conta de origem');
+  if (!toAccountId) throw new Error('Informe a conta de destino');
+  if (fromAccountId === toAccountId) throw new Error('Origem e destino devem ser contas diferentes');
+  const amount = normalizeMoney(args?.amount, 'Valor');
+  if (amount <= 0) throw new Error('O valor da transferência deve ser maior que zero');
+  return {
+    fromAccountId,
+    toAccountId,
+    amount,
+    date: args?.date ? normalizeDay(args.date, 'Data') : null,
+    description: optionalText(args?.description, LIMITS.description, 'A descrição'),
   };
 }
 
@@ -86,7 +107,7 @@ export function normalizeLedgerFilter(args) {
 export function withRunningBalance(rows) {
   let acc = 0;
   return rows.map((r) => {
-    const a = Number(r.amount) || 0;
+    const a = r.is_transfer ? 0 : Number(r.amount) || 0; // transferência não move o saldo do período
     acc = roundMoney(acc + (r.type === 'income' ? a : -a));
     return { ...r, balance: acc };
   });

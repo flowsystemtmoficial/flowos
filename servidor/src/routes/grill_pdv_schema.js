@@ -18,6 +18,8 @@ export async function ensureLedgerColumns() {
       'ALTER TABLE grill_transactions ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP',
       'ALTER TABLE grill_transactions ADD COLUMN IF NOT EXISTS bank_account_id UUID',
       'ALTER TABLE grill_transactions ADD COLUMN IF NOT EXISTS payment_method VARCHAR(100)',
+      'ALTER TABLE grill_transactions ADD COLUMN IF NOT EXISTS supplier_name VARCHAR(100)',
+      'ALTER TABLE grill_transactions ADD COLUMN IF NOT EXISTS transfer_id UUID',
     ]) {
       await grillPool.query(sql);
     }
@@ -182,6 +184,10 @@ export async function ensureGrillPdvSchema() {
     // Cliente com vários endereços (lista JSON) e documento. Só adiciona colunas, com default.
     `ALTER TABLE grill_customers ADD COLUMN IF NOT EXISTS addresses JSONB NOT NULL DEFAULT '[]'::jsonb`,
     `ALTER TABLE grill_customers ADD COLUMN IF NOT EXISTS document VARCHAR(30)`,
+    `ALTER TABLE grill_payment_methods ADD COLUMN IF NOT EXISTS fee_percent DECIMAL(5,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE grill_payment_methods ADD COLUMN IF NOT EXISTS receive_days INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE grill_payment_methods ADD COLUMN IF NOT EXISTS bank_account_id UUID`,
+    `ALTER TABLE grill_payment_methods ADD COLUMN IF NOT EXISTS allows_change BOOLEAN`, // NULL = padrão do tipo (dinheiro dá troco)
     // Quadro de pedidos (delivery / balcão / ficha). Só adiciona colunas: código antigo continua funcionando.
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS order_type VARCHAR(20) NOT NULL DEFAULT 'delivery'`,
     `ALTER TABLE grill_delivery_orders ADD COLUMN IF NOT EXISTS comanda_id UUID`,
@@ -467,6 +473,22 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_menu_items ADD COLUMN IF NOT EXISTS estoque_minimo DECIMAL(10,2) DEFAULT 0`,
     `ALTER TABLE grill_menu_items ADD COLUMN IF NOT EXISTS custo DECIMAL(10,2) DEFAULT 0`,
     `ALTER TABLE grill_menu_items ADD COLUMN IF NOT EXISTS option_groups JSONB DEFAULT '[]'::jsonb`,
+    // Grupos de opções globais (fonte da verdade); grill_menu_items.option_groups é só a projeção lida pelo PDV.
+    `CREATE TABLE IF NOT EXISTS grill_option_groups (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      nome VARCHAR(255) NOT NULL,
+      tipo VARCHAR(20) NOT NULL DEFAULT 'adicional',
+      obrigatorio BOOLEAN NOT NULL DEFAULT false,
+      min INTEGER NOT NULL DEFAULT 0,
+      max INTEGER NOT NULL DEFAULT 0,
+      ativo BOOLEAN NOT NULL DEFAULT true,
+      opcoes JSONB NOT NULL DEFAULT '[]'::jsonb,
+      produto_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+      created_at TIMESTAMP DEFAULT NOW(),
+      updated_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_option_groups_org ON grill_option_groups(organization_slug)`,
     // Variações/adicionais escolhidos na linha (snapshot): alimenta o painel "Opções" de Itens vendidos.
     `ALTER TABLE grill_sale_items ADD COLUMN IF NOT EXISTS options JSONB DEFAULT '[]'::jsonb`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closing_summary JSONB`,
@@ -498,6 +520,7 @@ export async function ensureGrillPdvSchema() {
     )`,
     `ALTER TABLE grill_tables ADD COLUMN IF NOT EXISTS version INTEGER DEFAULT 0`,
     `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()`,
+    `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS cancel_reason VARCHAR(200)`,
     `CREATE TABLE IF NOT EXISTS grill_print_jobs (
       id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
       organization_slug VARCHAR(100) NOT NULL,
@@ -541,6 +564,43 @@ export async function ensureGrillPdvSchema() {
       created_at TIMESTAMP DEFAULT NOW()
     )`,
     `CREATE INDEX IF NOT EXISTS idx_grill_sale_payments_sale ON grill_sale_payments(sale_id)`,
+    // Cadastros da loja: motivos de cancelamento, status da venda e turnos (aditivo).
+    `CREATE TABLE IF NOT EXISTS grill_cancel_reasons (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      name VARCHAR(60) NOT NULL,
+      active BOOLEAN NOT NULL DEFAULT true,
+      is_default BOOLEAN NOT NULL DEFAULT false,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_cancel_reasons_org_name
+       ON grill_cancel_reasons(organization_slug, lower(name))`,
+    `CREATE TABLE IF NOT EXISTS grill_sale_statuses (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      name VARCHAR(40) NOT NULL,
+      color VARCHAR(7) NOT NULL DEFAULT '#6B7280',
+      active BOOLEAN NOT NULL DEFAULT true,
+      is_default BOOLEAN NOT NULL DEFAULT false,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_sale_statuses_org_name
+       ON grill_sale_statuses(organization_slug, lower(name))`,
+    `CREATE TABLE IF NOT EXISTS grill_shifts (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      name VARCHAR(40) NOT NULL,
+      start_time VARCHAR(5) NOT NULL,
+      end_time VARCHAR(5) NOT NULL,
+      active BOOLEAN NOT NULL DEFAULT true,
+      is_default BOOLEAN NOT NULL DEFAULT false,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_shifts_org_name
+       ON grill_shifts(organization_slug, lower(name))`,
   ];
 
   for (const sql of statements) {

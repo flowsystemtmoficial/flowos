@@ -126,7 +126,12 @@ public sealed partial class FinanceiroViewModel : ViewModelBase
     {
         var saleId = _dialogs.Prompt("ID da venda (UUID):", "Cancelar venda");
         if (string.IsNullOrWhiteSpace(saleId)) return;
-        var reason = _dialogs.Prompt("Motivo do cancelamento:", "Cancelar venda", "Cancelamento manual");
+        // Motivos cadastrados em Opções da loja; se a lista não carregar, segue com texto livre.
+        var reasons = new List<string>();
+        try { reasons = (await _api.GetCancelReasonsAsync()).Select(r => r.Name).ToList(); }
+        catch { /* sem motivos cadastrados: o operador digita */ }
+        var reason = _dialogs.PickOrType("Motivo do cancelamento (escolha ou digite outro):", "Cancelar venda",
+            reasons, reasons.Count > 0 ? null : "Cancelamento manual");
         if (string.IsNullOrWhiteSpace(reason)) return;
         var refund = _dialogs.Confirm("Estornar valor no caixa aberto?", "Estorno");
         if (!_dialogs.Confirm($"Confirmar cancelamento da venda {saleId.Trim()}?")) return;

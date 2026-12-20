@@ -219,7 +219,7 @@ public sealed partial class ShellViewModel : ViewModelBase
                  })
         {
             if (item.Key == "Delivery" && !_orgSettings.DeliveryEnabled) continue;
-            if (GrillAccess.CanAccessModule(role, item.Key))
+            if (GrillAccess.CanAccessModule(_auth.Session, item.Key))
                 PrimaryNav.Add(item);
         }
 
@@ -261,6 +261,13 @@ public sealed partial class ShellViewModel : ViewModelBase
                     Item("Cupons", "Cupons de desconto", "\uE8EF"),
                     Item("DadosLoja", "Dados da loja", "\uE80F"),
                     Item("DadosFiscais", "Dados fiscais", "\uE8A1"),
+                    Item("Entregadores", "Entregadores", "\uE7EE"),
+                    Item("Garcons", "Garçons", "\uE77B"),
+                    Item("MesasCadastro", "Mesas", "\uE80F"),
+                    Item("MotivosCancelamento", "Motivos de cancelamento", "\uE711"),
+                    Item("StatusVenda", "Status da venda", "\uE73E"),
+                    Item("Turnos", "Turnos", "\uE823"),
+                    Item("Usuarios", "Usuários e permissões", "\uE72E"),
                 ],
             },
             new NavGroup
@@ -323,7 +330,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         foreach (var group in groups)
         {
             if (group.Title == "Dashboard Franquia" && !_orgSettings.IsFranchisor) continue;
-            group.Items.RemoveAll(i => !GrillAccess.CanAccessModule(role, i.Key) ||
+            group.Items.RemoveAll(i => !GrillAccess.CanAccessModule(_auth.Session, i.Key) ||
                                        (i.Key == "Clientes" && !_orgSettings.DeliveryEnabled));
             if (group.Items.Count == 0) continue;
             // Financeiro, Estoque e Relatórios começam recolhidos (a gaveta fica longa), exceto se a tela atual é de um deles.
@@ -364,7 +371,7 @@ public sealed partial class ShellViewModel : ViewModelBase
             ErrorMessage = "Delivery está desativado nas configurações.";
             return;
         }
-        if (!GrillAccess.CanAccessModule(role, key))
+        if (!GrillAccess.CanAccessModule(_auth.Session, key))
         {
             ErrorMessage = "Sem permissão para este módulo.";
             return;

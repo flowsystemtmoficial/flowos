@@ -109,7 +109,21 @@
                       <ColumnDefinition Width="1.1*" />
                       <ColumnDefinition Width="72" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="{Binding PedidoText}" Style="{StaticResource HistCellText}" FontWeight="SemiBold" />
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="{Binding PedidoText}" Style="{StaticResource HistCellText}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding ReasonLine}" FontSize="10" Foreground="#FFFFB300"
+                                 TextTrimming="CharacterEllipsis" ToolTip="{Binding ReasonLine}">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                              <Trigger Property="Text" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                              </Trigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding DateText}" Style="{StaticResource HistCellText}" />
                     <TextBlock Grid.Column="2" Text="{Binding Consumidor}" Style="{StaticResource HistCellText}" />
                     <TextBlock Grid.Column="3" Text="{Binding SubtotalText}" Style="{StaticResource HistCellText}" />

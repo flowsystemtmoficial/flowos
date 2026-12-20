@@ -81,9 +81,27 @@ public sealed partial class MesasViewModel
         if (!_dialogs.Confirm(message))
             return;
 
+        // Motivos cadastrados em Opções da loja; sem lista (offline/servidor antigo) cancela sem motivo.
+        string? reason = null;
+        try
+        {
+            var reasons = (await _api.GetCancelReasonsAsync()).Select(r => r.Name).ToList();
+            if (reasons.Count > 0)
+            {
+                reason = _dialogs.PickOrType($"Motivo do cancelamento da mesa {tableNo} (escolha ou digite outro):",
+                    "Cancelar mesa", reasons);
+                if (reason == null) return;
+                reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+            }
+        }
+        catch
+        {
+            // segue sem motivo
+        }
+
         await RunBusyAsync(async () =>
         {
-            var payload = new { tableNumber = tableNo, discardPayments = discard };
+            var payload = new { tableNumber = tableNo, discardPayments = discard, reason };
             var result = await _sync.MutateAsync(
                 "grill:cancelTable",
                 payload,
@@ -91,8 +109,8 @@ public sealed partial class MesasViewModel
                 {
                     try
                     {
-                        if (discard) await _api.CancelTableDiscardingPaymentsAsync(tableNo, ct);
-                        else await _api.CancelTableAsync(tableNo, ct);
+                        if (discard) await _api.CancelTableDiscardingPaymentsAsync(tableNo, reason, ct);
+                        else await _api.CancelTableAsync(tableNo, reason, ct);
                     }
                     catch
                     {

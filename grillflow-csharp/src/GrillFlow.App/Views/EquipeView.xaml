@@ -3,9 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <DockPanel Margin="8">
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-      <TextBlock Text="Equipe" FontSize="22" FontWeight="Bold" Margin="0,0,12,0" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" Margin="0,0,12,0" VerticalAlignment="Center" />
       <Button Content="Novo" Style="{StaticResource PrimaryButton}" Command="{Binding NewCommand}" />
     </StackPanel>
+
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Subtitle}" FontSize="12"
+               Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
 
     <TextBlock DockPanel.Dock="Bottom" Text="{Binding ErrorMessage}"
                Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />

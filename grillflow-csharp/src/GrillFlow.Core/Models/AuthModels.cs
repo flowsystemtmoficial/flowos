@@ -79,6 +79,10 @@ public sealed class GrillUserInfo
     [JsonPropertyName("photoUrl")]
     public string? PhotoUrl { get; set; }
 
+    /// <summary>Módulos liberados para o usuário; null = padrão do cargo.</summary>
+    [JsonPropertyName("permissions")]
+    public List<string>? Permissions { get; set; }
+
     [JsonPropertyName("grillOsPlan")]
     public string? GrillOsPlan { get; set; }
 

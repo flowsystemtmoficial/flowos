@@ -33,3 +33,17 @@ test('resumo por forma junta nomes iguais e calcula percentuais', () => {
   assert.equal(s.rows.at(-1).method, 'Não informado');
   assert.deepEqual(summarizePayments([]), { total: 0, count: 0, rows: [] });
 });
+
+test('taxa, prazo, conta e troco: validados quando presentes, ausentes ficam undefined', () => {
+  const m = normalizePaymentMethod({ name: 'Visa', type: 'debit', feePercent: '1,5'.replace(',', '.'), receiveDays: 1, bankAccountId: ' abc ', allowsChange: false });
+  assert.equal(m.feePercent, 1.5);
+  assert.equal(m.receiveDays, 1);
+  assert.equal(m.bankAccountId, 'abc');
+  assert.equal(m.allowsChange, false);
+  assert.equal(normalizePaymentMethod({ name: 'X', bankAccountId: '' }).bankAccountId, null);
+  assert.equal(normalizePaymentMethod({ name: 'X' }).feePercent, undefined);
+  assert.throws(() => normalizePaymentMethod({ name: 'X', feePercent: 101 }), /taxa/);
+  assert.throws(() => normalizePaymentMethod({ name: 'X', feePercent: -1 }), /taxa/);
+  assert.throws(() => normalizePaymentMethod({ name: 'X', receiveDays: 1.5 }), /dias/);
+  assert.throws(() => normalizePaymentMethod({ name: 'X', receiveDays: 400 }), /dias/);
+});

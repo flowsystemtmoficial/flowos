@@ -1,0 +1,47 @@
+<UserControl x:Class="GrillFlow.App.Views.UsuarioPermissoesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" Margin="0,0,16,0" VerticalAlignment="Center" />
+        <Button Content="SALVAR" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" IsEnabled="{Binding IsEditable}" />
+        <Button Content="PADRÃO DO CARGO" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                Command="{Binding RestoreDefaultCommand}" IsEnabled="{Binding IsEditable}" />
+        <Button Content="VOLTAR" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Command="{Binding BackCommand}" />
+      </StackPanel>
+      <TextBlock Text="{Binding Notice}" FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                 TextWrapping="Wrap" Margin="0,8,0,0" />
+      <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
+                 TextWrapping="Wrap" Margin="0,6,0,0" />
+    </StackPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" IsEnabled="{Binding IsEditable}">
+      <ItemsControl ItemsSource="{Binding Groups}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Columns="3" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Style="{StaticResource GlassCard}" Margin="0,0,10,10" Padding="12,10">
+              <StackPanel>
+                <CheckBox IsChecked="{Binding AllChecked, Mode=TwoWay}" Margin="0,0,0,8">
+                  <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="14" />
+                </CheckBox>
+                <ItemsControl ItemsSource="{Binding Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Content="{Binding Label}" Margin="0,3" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

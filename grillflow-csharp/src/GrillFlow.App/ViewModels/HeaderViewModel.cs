@@ -167,7 +167,7 @@ public sealed partial class HeaderViewModel : ViewModelBase
     private async Task OpenCaixaAsync()
     {
         var role = _auth.Session.User?.Role ?? _auth.Session.Context?.User?.Role;
-        if (!GrillAccess.CanAccessModule(role, "Caixa"))
+        if (!GrillAccess.CanAccessModule(_auth.Session, "Caixa"))
         {
             _dialogs.Info("Seu perfil não tem permissão para abrir o caixa.");
             return;

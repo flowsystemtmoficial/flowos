@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  categoryTypeFor, ledgerTotals, normalizeLedgerEntry, normalizeLedgerFilter, normalizeLedgerPayment, withRunningBalance, bankAccountBalance,
+  categoryTypeFor, ledgerTotals, normalizeLedgerEntry, normalizeLedgerFilter, normalizeLedgerPayment, normalizeLedgerTransfer, withRunningBalance, bankAccountBalance,
 } from '../src/grill/ledger.js';
 
 test('normaliza o lançamento', () => {
   const e = normalizeLedgerEntry({ type: 'Expense', amount: '45.5', description: '  Conta  de luz ', category: ' Energia e água ', date: '2026-12-10' });
   assert.deepEqual(e, {
     type: 'expense', amount: 45.5, description: 'Conta de luz', category: 'Energia e água', date: '2026-12-10',
-    dueDate: '2026-12-10', paid: false, paidDate: null, bankAccountId: null, paymentMethod: '',
+    dueDate: '2026-12-10', paid: false, paidDate: null, bankAccountId: null, paymentMethod: '', supplierName: '',
   });
   assert.equal(normalizeLedgerEntry({ type: 'income', amount: 10, description: 'A' }).date, null);
 });
@@ -69,4 +69,23 @@ test('saldo acumulado e saldo da conta', () => {
   assert.deepEqual(withRunningBalance(rows).map((r) => r.balance), [100, 69.5, 60]);
   assert.equal(bankAccountBalance(rows), 60);
   assert.equal(bankAccountBalance([]), 0);
+});
+
+test('fornecedor é opcional e limitado', () => {
+  const base = { type: 'expense', amount: 10, description: 'A' };
+  assert.equal(normalizeLedgerEntry({ ...base, supplierName: ' Ambev  S/A ' }).supplierName, 'Ambev S/A');
+  assert.throws(() => normalizeLedgerEntry({ ...base, supplierName: 'x'.repeat(101) }), /fornecedor/);
+});
+
+test('transferência exige contas diferentes e valor positivo', () => {
+  const ok = normalizeLedgerTransfer({ fromAccountId: 'a', toAccountId: 'b', amount: '25,50'.replace(',', '.'), date: '2026-12-10' });
+  assert.deepEqual(ok, { fromAccountId: 'a', toAccountId: 'b', amount: 25.5, date: '2026-12-10', description: '' });
+  assert.throws(() => normalizeLedgerTransfer({ fromAccountId: 'a', toAccountId: 'a', amount: 5 }), /diferentes/);
+  assert.throws(() => normalizeLedgerTransfer({ fromAccountId: '', toAccountId: 'b', amount: 5 }), /origem/);
+  assert.throws(() => normalizeLedgerTransfer({ fromAccountId: 'a', toAccountId: 'b', amount: 0 }), /maior que zero/);
+});
+
+test('saldo acumulado ignora transferências', () => {
+  const rows = [{ type: 'income', amount: 100 }, { type: 'expense', amount: 40, is_transfer: true }, { type: 'income', amount: 40, is_transfer: true }];
+  assert.deepEqual(withRunningBalance(rows).map((r) => r.balance), [100, 100, 100]);
 });

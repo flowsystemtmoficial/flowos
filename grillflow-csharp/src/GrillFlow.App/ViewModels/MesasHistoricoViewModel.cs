@@ -136,6 +136,7 @@ public sealed partial class MesasCanceladasViewModel : MesasHistoricoViewModel<C
         if (row is null) return;
         var lines = new List<string> { row.PedidoText, row.DateText };
         if (!string.IsNullOrWhiteSpace(row.WaiterName)) lines.Add($"Garçom: {row.WaiterName}");
+        if (!string.IsNullOrEmpty(row.ReasonLine)) lines.Add(row.ReasonLine);
         lines.Add("");
         lines.AddRange(row.Lines.Select(l => $"{l.EffectiveQty}× {l.Nome} — {HistoryFormat.Money(l.LineTotal)}"));
         lines.Add("");

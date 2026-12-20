@@ -36,6 +36,7 @@
     </Style>
   </UserControl.Resources>
 
+  <Grid>
   <DockPanel Margin="8">
     <StackPanel DockPanel.Dock="Top">
       <!-- Cabeçalho: botão + e título -->
@@ -45,89 +46,37 @@
             <TextBlock Text="Data de referência do período" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
             <ComboBox ItemsSource="{Binding DateBasisOptions}" SelectedItem="{Binding SelectedDateBasis}" MinHeight="30" MinWidth="170" Margin="0,2,0,0" />
           </StackPanel>
-          <Button DockPanel.Dock="Left" Command="{Binding NewCommand}" Width="44" Height="44"
-                  Background="#FFE53935" Foreground="White" BorderThickness="0" Cursor="Hand"
-                  ToolTip="Novo lançamento" Margin="0,0,12,0">
-            <Button.Template>
-              <ControlTemplate TargetType="Button">
-                <Grid>
-                  <Ellipse Fill="{TemplateBinding Background}" />
-                  <TextBlock Text="+" FontSize="26" FontWeight="Bold" Foreground="White"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-3,0,0" />
-                </Grid>
-              </ControlTemplate>
-            </Button.Template>
-          </Button>
+          <Grid DockPanel.Dock="Left" Margin="0,0,12,0">
+            <Button x:Name="PlusButton" Command="{Binding ToggleMenuCommand}" Width="44" Height="44"
+                    Background="#FFE53935" Foreground="White" BorderThickness="0" Cursor="Hand" ToolTip="Novo lançamento">
+              <Button.Template>
+                <ControlTemplate TargetType="Button">
+                  <Grid>
+                    <Ellipse Fill="{TemplateBinding Background}" />
+                    <TextBlock Text="+" FontSize="26" FontWeight="Bold" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-3,0,0" />
+                  </Grid>
+                </ControlTemplate>
+              </Button.Template>
+            </Button>
+            <!-- Menu do +: Despesa / Receita / Transferência -->
+            <Popup PlacementTarget="{Binding ElementName=PlusButton}" Placement="Bottom" StaysOpen="False"
+                   AllowsTransparency="True" IsOpen="{Binding IsMenuOpen, Mode=TwoWay}">
+              <Border Background="#FF1B1B23" BorderBrush="#40FFFFFF" BorderThickness="1" CornerRadius="6" Padding="4" Margin="0,4,12,12" MinWidth="170">
+                <Border.Effect><DropShadowEffect BlurRadius="12" Opacity="0.5" ShadowDepth="2" /></Border.Effect>
+                <StackPanel>
+                  <Button Content="Despesa" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Padding="14,9" BorderThickness="0"
+                          Command="{Binding NewCommand}" CommandParameter="expense" />
+                  <Button Content="Receita" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Padding="14,9" BorderThickness="0"
+                          Command="{Binding NewCommand}" CommandParameter="income" />
+                  <Button Content="Transferência" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Padding="14,9" BorderThickness="0"
+                          Command="{Binding NewCommand}" CommandParameter="transfer" />
+                </StackPanel>
+              </Border>
+            </Popup>
+          </Grid>
           <TextBlock Text="Lançamentos Financeiros" FontSize="16" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
         </DockPanel>
-      </Border>
-
-      <!-- Formulário (abre pelo +) -->
-      <Border Style="{StaticResource GlassCard}" Padding="14,12" Margin="0,8,0,0"
-              Visibility="{Binding IsFormOpen, Converter={StaticResource BoolToVis}}">
-        <StackPanel>
-          <TextBlock Text="{Binding FormTitle}" FontWeight="SemiBold" Margin="0,0,0,8" />
-          <StackPanel Orientation="Horizontal">
-            <StackPanel Margin="0,0,14,0">
-              <TextBlock Text="Tipo" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
-                <RadioButton Content="Despesa (a pagar)" IsChecked="{Binding IsExpense}" GroupName="LedgerKind" Foreground="White" Margin="0,0,12,0" />
-                <RadioButton Content="Receita (a receber)" GroupName="LedgerKind" Foreground="White" />
-              </StackPanel>
-            </StackPanel>
-            <StackPanel Margin="0,0,8,0" Width="260">
-              <TextBlock Text="Descrição" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <TextBox Text="{Binding DescriptionText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
-                       VerticalContentAlignment="Center" MaxLength="120" Margin="0,2,0,0" />
-            </StackPanel>
-            <StackPanel Margin="0,0,8,0" Width="190">
-              <TextBlock Text="Categoria" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <ComboBox ItemsSource="{Binding FormCategoryOptions}" SelectedItem="{Binding SelectedFormCategory}" MinHeight="34" Margin="0,2,0,0" />
-            </StackPanel>
-            <StackPanel Width="110">
-              <TextBlock Text="Valor (R$)" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <TextBox Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
-                       VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Margin="0,2,0,0" />
-            </StackPanel>
-          </StackPanel>
-
-          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-            <StackPanel Margin="0,0,8,0" Width="110">
-              <TextBlock Text="Emissão" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <TextBox Text="{Binding DateText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
-                       VerticalContentAlignment="Center" ToolTip="dd/mm/aaaa" Margin="0,2,0,0" />
-            </StackPanel>
-            <StackPanel Margin="0,0,8,0" Width="110">
-              <TextBlock Text="Vencimento" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <TextBox Text="{Binding DueDateText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
-                       VerticalContentAlignment="Center" ToolTip="dd/mm/aaaa" Margin="0,2,0,0" />
-            </StackPanel>
-            <StackPanel Margin="0,0,8,0" Width="190">
-              <TextBlock Text="Conta" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DisplayMemberPath="Name"
-                        MinHeight="34" Margin="0,2,0,0" />
-            </StackPanel>
-            <StackPanel Margin="0,0,14,0" Width="170">
-              <TextBlock Text="Método de pagamento" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <ComboBox ItemsSource="{Binding PaymentMethodOptions}" Text="{Binding PaymentMethodText, UpdateSourceTrigger=PropertyChanged}"
-                        IsEditable="True" MinHeight="34" Margin="0,2,0,0" />
-            </StackPanel>
-            <StackPanel Margin="0,0,8,0">
-              <TextBlock Text="Situação" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <CheckBox Content="Já pago" IsChecked="{Binding FormPaid}" Foreground="White" Margin="0,10,0,0" />
-            </StackPanel>
-            <StackPanel Width="110" Visibility="{Binding FormPaid, Converter={StaticResource BoolToVis}}">
-              <TextBlock Text="Data do pagamento" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-              <TextBox Text="{Binding PaidDateText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
-                       VerticalContentAlignment="Center" ToolTip="dd/mm/aaaa" Margin="0,2,0,0" />
-            </StackPanel>
-          </StackPanel>
-
-          <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-            <Button Content="{Binding SaveLabel}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" />
-            <Button Content="Cancelar" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Command="{Binding CancelCommand}" />
-          </StackPanel>
-        </StackPanel>
       </Border>
 
       <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
@@ -308,10 +257,12 @@
                            TextAlignment="Right" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="8" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                   <Button Content="{Binding PayGlyph}" ToolTip="{Binding PayToolTip}" Style="{StaticResource GhostButton}"
+                          Visibility="{Binding CanEdit, Converter={StaticResource BoolToVis}}"
                           Width="34" Height="30" Padding="0" Margin="0,0,4,0"
                           Command="{Binding DataContext.TogglePaidCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding}" />
-                  <Button Content="✎" ToolTip="Editar" Style="{StaticResource GhostButton}" Width="34" Height="30" Padding="0" Margin="0,0,4,0"
+                  <Button Content="✎" ToolTip="Editar" Style="{StaticResource GhostButton}"
+                          Visibility="{Binding CanEdit, Converter={StaticResource BoolToVis}}" Width="34" Height="30" Padding="0" Margin="0,0,4,0"
                           Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding}" />
                   <Button Content="🗑" ToolTip="Apagar" Style="{StaticResource GhostButton}" Width="34" Height="30" Padding="0"
@@ -330,4 +281,171 @@
       </ItemsControl>
     </ScrollViewer>
   </DockPanel>
+  <!-- Modal de novo lançamento / transferência -->
+  <Grid Panel.ZIndex="10" Background="#B3000000" Visibility="{Binding IsFormOpen, Converter={StaticResource BoolToVis}}">
+    <Border Width="640" MaxHeight="700" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+            Background="#FF16161C" BorderBrush="#40FFFFFF" BorderThickness="1" CornerRadius="10" Padding="24,20">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock Text="{Binding FormTitle}" FontSize="18" FontWeight="SemiBold" />
+
+          <!-- Lançamento (despesa / receita) -->
+          <StackPanel Visibility="{Binding IsEntryForm, Converter={StaticResource BoolToVis}}">
+            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+              <RadioButton Content="Receita" GroupName="LedgerKind" Foreground="White" Margin="0,0,24,0" />
+              <RadioButton Content="Despesa" IsChecked="{Binding IsExpense}" GroupName="LedgerKind" Foreground="White" />
+            </StackPanel>
+            <Grid Margin="0,12,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Margin="0,0,10,0">
+                <TextBlock Text="Conta" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DisplayMemberPath="Name" MinHeight="34" Margin="0,2,0,0" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                <TextBlock Text="Método de pagamento" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <ComboBox ItemsSource="{Binding PaymentMethodOptions}" Text="{Binding PaymentMethodText, UpdateSourceTrigger=PropertyChanged}"
+                          IsEditable="True" MinHeight="34" Margin="0,2,0,0" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Margin="0,12,0,0">
+              <TextBlock Text="Descrição" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <TextBox Text="{Binding DescriptionText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                       VerticalContentAlignment="Center" MaxLength="120" Margin="0,2,0,0" />
+            </StackPanel>
+            <Grid Margin="0,12,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Margin="0,0,10,0">
+                <TextBlock Text="Valor (R$)" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBox Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                         VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Margin="0,2,0,0" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Text" Value="Data" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding ShowDetails}" Value="True">
+                          <Setter Property="Text" Value="Emissão" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+                <TextBox Text="{Binding DateText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                         VerticalContentAlignment="Center" ToolTip="dd/mm/aaaa" Margin="0,2,0,0" />
+              </StackPanel>
+              <Button Grid.Column="2" Content="Detalhar ›" Command="{Binding ToggleDetailsCommand}" Style="{StaticResource GhostButton}"
+                      VerticalAlignment="Bottom" Margin="12,0,0,2" BorderThickness="0" />
+            </Grid>
+            <TextBlock Text="Data de emissão, vencimento e pagamento." FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Visibility" Value="Visible" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding ShowDetails}" Value="True">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0" Visibility="{Binding ShowDetails, Converter={StaticResource BoolToVis}}">
+              <StackPanel Width="150" Margin="0,0,10,0">
+                <TextBlock Text="Vencimento" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBox Text="{Binding DueDateText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                         VerticalContentAlignment="Center" ToolTip="dd/mm/aaaa" Margin="0,2,0,0" />
+              </StackPanel>
+              <StackPanel Width="150" Visibility="{Binding FormPaid, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="Pagamento" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBox Text="{Binding PaidDateText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                         VerticalContentAlignment="Center" ToolTip="dd/mm/aaaa" Margin="0,2,0,0" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Margin="0,12,0,0">
+              <TextBlock Text="Categoria" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <ComboBox ItemsSource="{Binding FormCategoryOptions}" SelectedItem="{Binding SelectedFormCategory}" MinHeight="34" Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,12,0,0">
+              <TextBlock Text="Fornecedor" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <ComboBox ItemsSource="{Binding SupplierOptions}" SelectedItem="{Binding SelectedSupplier}" MinHeight="34" Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
+              <ToggleButton IsChecked="{Binding FormPaid}" Width="44" Height="44" Cursor="Hand"
+                            ToolTip="Marcar como pago">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Grid>
+                      <Ellipse x:Name="Ring" Fill="Transparent" Stroke="#66FFFFFF" StrokeThickness="2" />
+                      <TextBlock Text="👍" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="Ring" Property="Fill" Value="#FF2E7D32" />
+                        <Setter TargetName="Ring" Property="Stroke" Value="#FF81C784" />
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Transferência entre contas -->
+          <StackPanel Visibility="{Binding IsTransferForm, Converter={StaticResource BoolToVis}}">
+            <Grid Margin="0,14,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Margin="0,0,10,0">
+                <TextBlock Text="Conta de origem" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DisplayMemberPath="Name" MinHeight="34" Margin="0,2,0,0" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                <TextBlock Text="Conta de destino" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding TargetAccount}" DisplayMemberPath="Name" MinHeight="34" Margin="0,2,0,0" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Margin="0,12,0,0">
+              <TextBlock Text="Descrição (opcional)" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+              <TextBox Text="{Binding DescriptionText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                       VerticalContentAlignment="Center" MaxLength="120" Margin="0,2,0,0" />
+            </StackPanel>
+            <Grid Margin="0,12,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Margin="0,0,10,0">
+                <TextBlock Text="Valor (R$)" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBox Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                         VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Margin="0,2,0,0" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                <TextBlock Text="Data" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBox Text="{Binding DateText, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                         VerticalContentAlignment="Center" ToolTip="dd/mm/aaaa" Margin="0,2,0,0" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+
+          <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,12,0,0" />
+
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Content="SALVAR" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" />
+            <Button Content="CANCELAR" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Command="{Binding CancelCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Grid>
+  </Grid>
 </UserControl>

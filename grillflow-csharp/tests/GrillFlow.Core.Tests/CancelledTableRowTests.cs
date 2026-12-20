@@ -41,4 +41,18 @@ public class CancelledTableRowTests
         });
         Assert.Equal(2, rows.Count);
     }
+
+    [Fact]
+    public void Group_CarregaOMotivoDoCancelamento()
+    {
+        var t = 1_700_000_000_000L;
+        var comMotivo = Order(5, t, "[]");
+        comMotivo.CancelReason = "  Desistência do cliente ";
+        var semMotivo = Order(6, t, "[]");
+
+        var rows = CancelledTableRow.Group(new[] { semMotivo, comMotivo });
+
+        Assert.Equal("Motivo: Desistência do cliente", rows.Single(r => r.TableNumber == 5).ReasonLine);
+        Assert.Equal("", rows.Single(r => r.TableNumber == 6).ReasonLine);
+    }
 }

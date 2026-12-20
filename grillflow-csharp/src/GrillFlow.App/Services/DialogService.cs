@@ -35,9 +35,15 @@ public interface IDialogService
     void Info(string message, string title = "GrillFlow");
     bool Confirm(string message, string title = "Confirmar");
     string? Prompt(string message, string title = "Entrada", string defaultValue = "");
+
+    /// <summary>Escolhe uma opção da lista ou digita outra (combo editável); null se cancelou.</summary>
+    string? PickOrType(string message, string title, IReadOnlyList<string> options, string? defaultValue = null);
     void ShowReceiptPreview(string title, IEnumerable<string> lines);
     PaymentSelection? PickPayment(IReadOnlyList<PaymentMethod> methods, string title = "Pagamento");
     MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item = null);
+
+    /// <summary>Editor de grupo de opções global; devolve null se cancelado.</summary>
+    OptionGroupDef? EditOptionGroup(OptionGroupDef? existing, string defaultTipo, IReadOnlyList<GrillFlow.Core.Models.MenuItem> products);
 
     /// <summary>Diálogo de grupo de ingrediente (descrição, subgrupo de, compõe CMV); null se cancelou.</summary>
     IngredientGroupEditorResult? EditIngredientGroup(IngredientGroup? existing, string? parentId, IReadOnlyList<IngredientGroupRow> options);
@@ -97,6 +103,42 @@ public sealed class DialogService : IDialogService
     public bool Confirm(string message, string title = "Confirmar") =>
         MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question)
         == MessageBoxResult.Yes;
+
+    public string? PickOrType(string message, string title, IReadOnlyList<string> options, string? defaultValue = null)
+    {
+        var window = new Window
+        {
+            Title = title,
+            Width = 420,
+            Height = 190,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            Owner = Application.Current?.MainWindow,
+            Background = new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x16)),
+        };
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = message,
+            Foreground = Brushes.White,
+            Margin = new Thickness(0, 0, 0, 8),
+            TextWrapping = TextWrapping.Wrap,
+        });
+        var combo = new ComboBox { IsEditable = true, ItemsSource = options, Margin = new Thickness(0, 0, 0, 12) };
+        combo.Text = defaultValue ?? (options.Count > 0 ? options[0] : "");
+        panel.Children.Add(combo);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        string? result = null;
+        var ok = new Button { Style = (Style)Application.Current.FindResource("PrimaryButton"), Content = "OK", Width = 80, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        var cancel = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Cancelar", Width = 90, IsCancel = true };
+        ok.Click += (_, _) => { result = combo.Text; window.DialogResult = true; };
+        cancel.Click += (_, _) => { window.DialogResult = false; };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        panel.Children.Add(buttons);
+        window.Content = panel;
+        return window.ShowDialog() == true ? result : null;
+    }
 
     public string? Prompt(string message, string title = "Entrada", string defaultValue = "")
     {
@@ -450,6 +492,15 @@ public sealed class DialogService : IDialogService
 
         window.Content = root;
         return window.ShowDialog() == true ? result : null;
+    }
+
+    public OptionGroupDef? EditOptionGroup(OptionGroupDef? existing, string defaultTipo, IReadOnlyList<GrillFlow.Core.Models.MenuItem> products)
+    {
+        var window = new OptionGroupEditorWindow(existing, defaultTipo, products)
+        {
+            Owner = Application.Current?.MainWindow,
+        };
+        return window.ShowDialog() == true ? window.Result : null;
     }
 
     public MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item = null)

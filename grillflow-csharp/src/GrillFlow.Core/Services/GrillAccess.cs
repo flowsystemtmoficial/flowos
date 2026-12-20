@@ -21,6 +21,7 @@ public static class GrillAccess
     [
         "Categorias", "Variacoes", "Opcoes", "Produtos", "PrecosLote",
         "AreasEntrega", "CanaisVenda", "Configuracoes", "Cupons", "DadosLoja", "DadosFiscais",
+        "Entregadores", "Garcons", "MesasCadastro", "MotivosCancelamento", "StatusVenda", "Turnos", "Usuarios",
         // Financeiro
         "AcertoEntregadores", "AcertoGarcons", "Contas", "CategoriasFin", "Lancamentos", "Fornecedores", "FrentesCaixa", "FormasPagamento", "MetodosPagamento",
         // Estoque
@@ -30,6 +31,30 @@ public static class GrillAccess
         "RelCupons", "RelItensConsumidos", "RelListaCompras", "RelVendasEntrega",
         // Dashboard Franquia
         "FranFaturamento", "FranCanais",
+    ];
+
+    /// <summary>Catálogo da tela de permissões (mesmas chaves do servidor: grill/employee_access.js).</summary>
+    public static readonly IReadOnlyList<PermissionGroup> PermissionGroups =
+    [
+        new("Vendas", [("Caixa", "Caixa & Balcão"), ("Mesas", "Mesas"), ("Comandas", "Comandas"), ("Delivery", "Delivery"), ("Clientes", "Clientes")]),
+        new("Produtos", [("Categorias", "Categorias"), ("Variacoes", "Variações & Tamanhos"), ("Opcoes", "Opções"), ("Produtos", "Produtos"), ("PrecosLote", "Alteração rápida de preços")]),
+        new("Financeiro", [
+            ("AcertoEntregadores", "Acerto de entregadores"), ("AcertoGarcons", "Acerto de garçons"), ("Contas", "Contas"),
+            ("CategoriasFin", "Categorias financeiras"), ("Lancamentos", "Lançamentos financeiros"), ("Fornecedores", "Fornecedores"),
+            ("FrentesCaixa", "Frentes de caixas"), ("FormasPagamento", "Formas de pagamento"), ("MetodosPagamento", "Métodos de pagamento")]),
+        new("Relatórios", [
+            ("RelCupons", "Cupons gerados"), ("RelDre", "DRE"), ("RelFluxoCaixa", "Fluxo de caixa"), ("RelItensConsumidos", "Itens consumidos"),
+            ("RelItensVendidos", "Itens vendidos"), ("RelListaCompras", "Lista de compras"), ("RelPosicaoEstoque", "Posição de estoque"),
+            ("RelVendasEntrega", "Vendas por área de entrega"), ("RelVendasPagamento", "Vendas por forma de pagamento"), ("RelVendasPeriodo", "Vendas por período")]),
+        new("Controle de estoque", [
+            ("GruposIngrediente", "Grupos de ingrediente"), ("MovEstoque", "Movimentações de estoque"), ("FichaTecnica", "Ficha técnica"),
+            ("Ingredientes", "Ingredientes e insumos"), ("NotasEntrada", "Notas de entrada"), ("OrdemCompra", "Ordem de compra")]),
+        new("Opções da loja", [
+            ("AreasEntrega", "Áreas de entrega"), ("CanaisVenda", "Canais de venda"), ("Configuracoes", "Configurações"), ("Cupons", "Cupons de desconto"),
+            ("DadosLoja", "Dados da loja"), ("DadosFiscais", "Dados fiscais"), ("Entregadores", "Entregadores"), ("Garcons", "Garçons"),
+            ("MesasCadastro", "Cadastro de mesas"), ("MotivosCancelamento", "Motivos de cancelamento"), ("StatusVenda", "Status das vendas"),
+            ("Turnos", "Turnos"), ("Usuarios", "Gerenciamento de usuários")]),
+        new("Dashboard Franquia", [("FranFaturamento", "Faturamento"), ("FranCanais", "Canais")]),
     ];
 
     public static bool IsStoreAdminModule(string moduleKey) =>
@@ -79,6 +104,30 @@ public static class GrillAccess
         };
     }
 
+    /// <summary>
+    /// Como <see cref="CanAccessModule(string?, string)"/>, mas respeitando a lista de permissões do usuário:
+    /// administrador sempre tem tudo; lista presente libera só o que está nela; null mantém o padrão do cargo.
+    /// </summary>
+    public static bool CanAccessModule(string? role, string moduleKey, IReadOnlyCollection<string>? permissions)
+    {
+        if (permissions == null || IsAdmin(role)) return CanAccessModule(role, moduleKey);
+        if (IsAlwaysAllowed(moduleKey)) return true;
+        return permissions.Contains(moduleKey, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Atalho para a sessão atual (papel + permissões do usuário logado).</summary>
+    public static bool CanAccessModule(ISessionStore session, string moduleKey)
+    {
+        var role = session.User?.Role ?? session.Context?.User?.Role;
+        return CanAccessModule(role, moduleKey, session.Context?.User?.Permissions);
+    }
+
+    private static bool IsAlwaysAllowed(string moduleKey) =>
+        moduleKey.Equals("CommandCenter", StringComparison.OrdinalIgnoreCase) ||
+        moduleKey.Equals("Login", StringComparison.OrdinalIgnoreCase) ||
+        moduleKey.Equals("Support", StringComparison.OrdinalIgnoreCase) ||
+        moduleKey.Equals("ChangePassword", StringComparison.OrdinalIgnoreCase);
+
     public static string FormatDisplayName(string? username, string? email)
     {
         if (!string.IsNullOrWhiteSpace(username))
@@ -93,3 +142,5 @@ public static class GrillAccess
         return "Usuário";
     }
 }
+
+public sealed record PermissionGroup(string Title, IReadOnlyList<(string Key, string Label)> Items);

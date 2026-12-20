@@ -112,6 +112,7 @@ public partial class App : Application
         services.AddTransient<OrdemCompraViewModel>();
         services.AddTransient<MovimentacoesEstoqueViewModel>();
         services.AddTransient<FormasPagamentoViewModel>();
+        services.AddTransient<CategoriasProdutoViewModel>();
         services.AddTransient<MetodosPagamentoViewModel>();
         services.AddTransient<FrentesCaixaViewModel>();
         services.AddTransient<RelatorioViewModel>();
@@ -121,6 +122,14 @@ public partial class App : Application
         services.AddTransient<FluxoCaixaViewModel>();
         services.AddTransient<DreViewModel>();
         services.AddTransient<CuponsGeradosViewModel>();
+        services.AddTransient<EntregadoresViewModel>();
+        services.AddTransient<GarconsViewModel>();
+        services.AddTransient<UsuariosViewModel>();
+        services.AddTransient<UsuarioPermissoesViewModel>();
+        services.AddTransient<MesasCadastroViewModel>();
+        services.AddTransient<MotivosCancelamentoViewModel>();
+        services.AddTransient<StatusVendaViewModel>();
+        services.AddTransient<TurnosViewModel>();
         services.AddSingleton<WaiterDetailsDialog>();
 
         services.AddTransient<LoginView>();
@@ -132,6 +141,8 @@ public partial class App : Application
         services.AddTransient<ComandasView>();
         services.AddTransient<DeliveryView>();
         services.AddTransient<EquipeView>();
+        services.AddTransient<UsuariosView>();
+        services.AddTransient<UsuarioPermissoesView>();
         services.AddTransient<FinanceiroView>();
         services.AddTransient<EstoqueView>();
         services.AddTransient<FiadoView>();
@@ -160,6 +171,7 @@ public partial class App : Application
         services.AddTransient<OrdemCompraView>();
         services.AddTransient<MovimentacoesEstoqueView>();
         services.AddTransient<FormasPagamentoView>();
+        services.AddTransient<CategoriasProdutoView>();
         services.AddTransient<MetodosPagamentoView>();
         services.AddTransient<FrentesCaixaView>();
         services.AddTransient<RelatorioView>();
@@ -169,6 +181,11 @@ public partial class App : Application
         services.AddTransient<FluxoCaixaView>();
         services.AddTransient<DreView>();
         services.AddTransient<CuponsGeradosView>();
+        services.AddTransient<EntregadoresView>();
+        services.AddTransient<MesasCadastroView>();
+        services.AddTransient<MotivosCancelamentoView>();
+        services.AddTransient<StatusVendaView>();
+        services.AddTransient<TurnosView>();
 
         services.AddSingleton<ShellViewModel>(sp =>
         {
@@ -257,7 +274,8 @@ public partial class App : Application
         "ChangePassword" => Bind(sp.GetRequiredService<ChangePasswordView>(), sp.GetRequiredService<ChangePasswordViewModel>()),
         "CommandCenter" => Bind(sp.GetRequiredService<CommandCenterView>(), sp.GetRequiredService<CommandCenterViewModel>()),
         "Mesas" => Bind(sp.GetRequiredService<MesasView>(), sp.GetRequiredService<MesasViewModel>(), vm => vm.LoadCommand.Execute(null)),
-        "Produtos" or "Categorias" => ResolveContent(sp, "Cardapio"),
+        "Produtos" => ResolveContent(sp, "Cardapio"),
+        "Categorias" => Bind(sp.GetRequiredService<CategoriasProdutoView>(), sp.GetRequiredService<CategoriasProdutoViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "Clientes" => ResolveContent(sp, "Delivery"),
         "Configuracoes" => ResolveContent(sp, "Retaguarda"),
         "Lancamentos" => Bind(sp.GetRequiredService<LancamentosView>(), sp.GetRequiredService<LancamentosViewModel>(), vm => vm.LoadCommand.Execute(null)),
@@ -297,6 +315,14 @@ public partial class App : Application
         "Cupons" => Bind(sp.GetRequiredService<CuponsView>(), sp.GetRequiredService<CuponsViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "DadosLoja" => Bind(sp.GetRequiredService<DadosLojaView>(), sp.GetRequiredService<DadosLojaViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "DadosFiscais" => Bind(sp.GetRequiredService<DadosFiscaisView>(), sp.GetRequiredService<DadosFiscaisViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "Entregadores" => Bind(sp.GetRequiredService<EntregadoresView>(), sp.GetRequiredService<EntregadoresViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "Garcons" => Bind(sp.GetRequiredService<EquipeView>(), sp.GetRequiredService<GarconsViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "MesasCadastro" => Bind(sp.GetRequiredService<MesasCadastroView>(), sp.GetRequiredService<MesasCadastroViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "MotivosCancelamento" => Bind(sp.GetRequiredService<MotivosCancelamentoView>(), sp.GetRequiredService<MotivosCancelamentoViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "StatusVenda" => Bind(sp.GetRequiredService<StatusVendaView>(), sp.GetRequiredService<StatusVendaViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "Turnos" => Bind(sp.GetRequiredService<TurnosView>(), sp.GetRequiredService<TurnosViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "Usuarios" => Bind(sp.GetRequiredService<UsuariosView>(), sp.GetRequiredService<UsuariosViewModel>(), vm => vm.LoadCommand.Execute(null)),
+        "UsuarioPermissoes" => Bind(sp.GetRequiredService<UsuarioPermissoesView>(), sp.GetRequiredService<UsuarioPermissoesViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "Cardapio" => Bind(sp.GetRequiredService<CardapioView>(), sp.GetRequiredService<CardapioViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "Caixa" => Bind(sp.GetRequiredService<CaixaView>(), sp.GetRequiredService<CaixaViewModel>(), vm => vm.LoadCommand.Execute(null)),
         "Comandas" => Bind(sp.GetRequiredService<ComandasView>(), sp.GetRequiredService<ComandasViewModel>(), vm => vm.LoadCommand.Execute(null)),

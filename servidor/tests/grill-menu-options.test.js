@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeOptionGroups, normalizeChosenOptions, parseOptionGroups } from '../src/grill/menu_options.js';
+import {
+  normalizeOptionGroups, normalizeChosenOptions, parseOptionGroups,
+  normalizeOptionGroupDef, buildItemProjection, importLegacyGroups,
+} from '../src/grill/menu_options.js';
 import { normalizeDeliveryCreate } from '../src/grill/delivery_rules.js';
 
 test('variação é escolha única e obrigatória por padrão', () => {
@@ -51,4 +54,45 @@ test('pedido guarda as opções escolhidas e usa o preço final da linha', () =>
 
 test('opções escolhidas inválidas viram lista vazia', () => {
   assert.deepEqual(normalizeChosenOptions('x'), []);
+});
+
+test('grupo global: exige nome e opção, guarda ativo e produtos sem duplicar', () => {
+  assert.throws(() => normalizeOptionGroupDef({ nome: '', opcoes: [{ nome: 'a' }] }), /nome/i);
+  assert.throws(() => normalizeOptionGroupDef({ nome: 'X', opcoes: [] }), /opção/i);
+  const g = normalizeOptionGroupDef({
+    nome: ' Adicionais ', tipo: 'adicional', max: 99, ativo: false, produtoIds: ['1', '1', ' 2 ', ''],
+    opcoes: [{ nome: 'Bacon', preco: 3 }, { nome: 'Ovo', ativo: false }],
+  });
+  assert.equal(g.nome, 'Adicionais');
+  assert.equal(g.max, 2);
+  assert.equal(g.ativo, false);
+  assert.deepEqual(g.produtoIds, ['1', '2']);
+  assert.equal(g.opcoes[1].ativo, false);
+});
+
+test('projeção do produto usa só grupos ativos vinculados e opções ativas', () => {
+  const groups = [
+    { nome: 'A', tipo: 'adicional', obrigatorio: false, min: 0, max: 2, ativo: true, produtoIds: ['p1'],
+      opcoes: [{ nome: 'x', preco: 1, ativo: true }, { nome: 'y', preco: 2, ativo: false }] },
+    { nome: 'B', tipo: 'variacao', obrigatorio: true, min: 1, max: 1, ativo: false, produtoIds: ['p1'], opcoes: [{ nome: 'z', preco: 1, ativo: true }] },
+    { nome: 'C', tipo: 'adicional', obrigatorio: false, min: 0, max: 1, ativo: true, produtoIds: ['p2'], opcoes: [{ nome: 'w', preco: 0, ativo: true }] },
+  ];
+  const proj = buildItemProjection(groups, 'p1');
+  assert.equal(proj.length, 1);
+  assert.equal(proj[0].nome, 'A');
+  assert.deepEqual(proj[0].opcoes, [{ nome: 'x', preco: 1 }]);
+  assert.equal(proj[0].max, 1);
+  assert.deepEqual(buildItemProjection(groups, 'p3'), []);
+});
+
+test('importação do legado junta grupos iguais de vários produtos', () => {
+  const g = { nome: 'Molhos', tipo: 'adicional', max: 2, opcoes: [{ nome: 'a', preco: 0 }, { nome: 'b', preco: 1 }] };
+  const out = importLegacyGroups([
+    { id: 'p1', option_groups: [g] },
+    { id: 'p2', option_groups: JSON.stringify([g]) },
+    { id: 'p3', option_groups: [{ ...g, opcoes: [{ nome: 'a', preco: 5 }] }] },
+  ]);
+  assert.equal(out.length, 2);
+  const shared = out.find((x) => x.produtoIds.length === 2);
+  assert.deepEqual(shared.produtoIds, ['p1', 'p2']);
 });
