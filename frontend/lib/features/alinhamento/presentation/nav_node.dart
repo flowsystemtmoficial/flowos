@@ -727,6 +727,7 @@ List<NavSecao> triforceNavSecoes({
               cor: ciano,
               ecosystem: InfraWorkspaceConfig.imobgrowth.brandEcosystem,
               filhos: [
+                _imob('visao-geral', 'Visão geral', Icons.insights_rounded),
                 _imob('mercado', 'Mercado', Icons.public_rounded),
                 _imob('nichos', 'Nichos', Icons.hub_rounded, prefixo: true),
                 _imob('dores', 'Dores', Icons.healing_rounded),

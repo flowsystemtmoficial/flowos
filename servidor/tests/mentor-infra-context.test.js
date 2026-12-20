@@ -30,6 +30,11 @@ test('growth-restaurante traz a operação do GrillFlow (sem tabelas ig_*) e usa
   assert.deepEqual(snap.mercado.details.niches_json, [{ name: 'Pizzarias' }]);
   assert.equal(snap.operacaoProduto.resumo.restaurantesTotal, 0);
   assert.equal(snap.operacaoProduto.clientesWhiteLabel, undefined);
+  // KPIs, metas e DRE da BU entram no dossiê do Jarvis
+  assert.equal(snap.metricasBU.key, 'growth-restaurante');
+  assert.equal(snap.metricasBU.kpis.mrr, 0);
+  assert.deepEqual(snap.metricasBU.metas, []);
+  assert.equal(snap.metricasBU.dre.length, 6);
 });
 
 test('chave desconhecida não gera snapshot', async () => {

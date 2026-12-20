@@ -168,6 +168,7 @@ import '../../features/alinhamento/presentation/posicionamento_jarvis_screen.dar
 import '../../features/alinhamento/presentation/infra_grill_pdv_screen.dart';
 import '../../features/alinhamento/presentation/infra_grill_app_screen.dart';
 import '../../features/alinhamento/presentation/infra_site_screen.dart';
+import '../../features/alinhamento/presentation/infra_overview_screen.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -180,6 +181,13 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
   Widget host(Widget child) => InfraWorkspaceHost(config: cfg, child: child);
 
   List<RouteBase> routesOf(InfraScreen s) => switch (s) {
+        InfraScreen.visaoGeral => [
+            GoRoute(
+              path: '$base/visao-geral',
+              name: name('visao_geral'),
+              builder: (context, state) => host(const InfraOverviewScreen()),
+            ),
+          ],
         InfraScreen.mercado => [
             GoRoute(
               path: '$base/mercado',
@@ -1118,6 +1126,11 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     path: '/alinhamento/operacao/infra-ia',
     name: 'alinhamento_operacao_infra_ia',
     redirect: (context, state) => '/alinhamento/operacao/clientes',
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/visao-geral',
+    name: 'alinhamento_operacao_imobgrowth_visao_geral',
+    builder: (context, state) => const InfraOverviewScreen(),
   ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/mercado',

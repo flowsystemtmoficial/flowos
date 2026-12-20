@@ -8,6 +8,8 @@ import '../data/infra_sector.dart';
 /// Telas padrão de uma infra gerada por config. Rotas, menu lateral e árvore do Triforce leem
 /// esta lista: para uma infra ter uma tela, basta listá-la em [InfraWorkspaceConfig.screens].
 enum InfraScreen {
+  /// KPIs e DRE mensal da BU (MRR, clientes, custo, margem, tarefas).
+  visaoGeral('visao-geral', 'Visão geral', Icons.insights_rounded),
   mercado('mercado', 'Mercado', Icons.public_rounded),
   nichos('nichos', 'Nichos', Icons.hub_rounded, prefix: true),
   dores('dores', 'Dores', Icons.healing_rounded),
@@ -71,6 +73,7 @@ String infraApplicationLabel(String infraName, String suffix) => '$infraName $su
 
 /// Todas as telas que uma infra com app e site (o ImobGrowth) pode ter; as geradas usam um subconjunto.
 const kInfraScreensWithoutApp = <InfraScreen>[
+  InfraScreen.visaoGeral,
   InfraScreen.mercado,
   InfraScreen.nichos,
   InfraScreen.dores,
@@ -89,6 +92,7 @@ const kInfraScreensWithoutApp = <InfraScreen>[
 
 /// As mesmas telas de [kInfraScreensWithoutApp] mais "Clientes": infra cujo app é o GrillFlow.
 const kInfraScreensWithGrillApp = <InfraScreen>[
+  InfraScreen.visaoGeral,
   InfraScreen.mercado,
   InfraScreen.nichos,
   InfraScreen.dores,

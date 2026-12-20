@@ -2,6 +2,7 @@ import { createBusinessService } from '../business/service.js';
 import { IMOBGROWTH_KEY, GROWTH_RESTAURANTE_KEY, SYSTEM_WORKSPACES, isSystemWorkspaceKey } from '../business/system-workspace.js';
 import { buildGrillOperation } from './grill-operation.js';
 import { fetchInfraSite } from './infra-site-content.js';
+import { buildBuMetrics } from '../business/bu-metrics.js'; // ciclo seguro: ambos só se usam dentro de funções
 
 // Camada "Infraestrutura de IA" do dossiê do Jarvis, para qualquer workspace de `SYSTEM_WORKSPACES`:
 // tudo que as telas Triforce › Infraestruturas de IA › <infra> mostram. A operação real do produto
@@ -100,7 +101,11 @@ export const buildInfraSnapshot = async (pools, owner, key) => {
         fetchInfraSite(key).catch(() => null),
     ]);
 
+    // KPIs padrão, metas (realizado × alvo), DRE e perfil da BU; reaproveita a operação já lida acima.
+    const metricasBU = await buildBuMetrics(pools, owner, key, new Date(), { operacao: operacaoProduto }).catch(() => null);
+
     return slim({
+        metricasBU,
         infraestrutura: infra ? {
             ...(business?.infrastructures || []).find(i => String(i.id) === infraId) || infra,
             rotaTriforce: infraRoute(key),
@@ -167,7 +172,7 @@ const buildImobOperation = async ({ guardian: guard }) => {
 };
 
 // Operação do app de cada infra: ImobGrowth (tabelas ig_*) e Growth Restaurante (GrillFlow).
-const APP_OPERATION = {
+export const APP_OPERATION = {
     [IMOBGROWTH_KEY]: buildImobOperation,
     [GROWTH_RESTAURANTE_KEY]: buildGrillOperation,
 };
@@ -182,7 +187,7 @@ export const buildInfraLayers = async (pools, owner, only = null) => {
         const name = SYSTEM_WORKSPACES[key].infraSeed.name;
         layers.push({
             source: `triforce:infra_ia_${key.replace(/-/g, '_')}`,
-            label: `Infraestrutura de IA · ${name} (mercado, nichos, dores, personas, marca, oferta, camadas, módulos, precificação, financeiro, tarefas${data.siteDaInfra ? ', texto do site público (todas as páginas)' : ''}${data.operacaoProduto ? ' e operação real: clientes white-label, imóveis, leads e suporte' : ''})`,
+            label: `Infraestrutura de IA · ${name} (mercado, nichos, dores, personas, marca, oferta, camadas, módulos, precificação, financeiro, tarefas, KPIs, metas e DRE da BU${data.siteDaInfra ? ', texto do site público (todas as páginas)' : ''}${data.operacaoProduto ? ' e operação real: clientes white-label, imóveis, leads e suporte' : ''})`,
             route: `${infraRoute(key)}/mercado`,
             data,
         });

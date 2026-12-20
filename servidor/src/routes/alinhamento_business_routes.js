@@ -12,6 +12,10 @@ import {createSystemWorkspaceService} from '../business/system-workspace.js';
 import {createAgentInsightsService} from '../business/agent-insights.js';
 import {createLeadService} from '../business/lead-service.js';
 import {createContentService} from '../business/content-service.js';
+import {buildBuMetrics,buildBuOverview} from '../business/bu-metrics.js';
+import {createBuTargetsService} from '../business/bu-targets.js';
+import {pool} from '../db.js';
+import {grillPool} from '../db_grill.js';
 import {communicationsPool} from '../communications/database.js';
 import {gemini} from '../ai/gemini.js';
 import {sanitizarFluxos} from '../ai/tri_router.js';
@@ -23,6 +27,8 @@ const company=createCompanyService(alinhamentoPool);
 const opportunities=createOpportunityService(alinhamentoPool);
 const markets=createMarketService(alinhamentoPool);
 const systemWorkspace=createSystemWorkspaceService(alinhamentoPool);
+const buTargets=createBuTargetsService(alinhamentoPool);
+const buPools=()=>({alinhamento:alinhamentoPool,guardian:pool,grillflow:grillPool});
 const leads=createLeadService(alinhamentoPool);
 const contents=createContentService(alinhamentoPool);
 const agentInsights=createAgentInsightsService({alignmentDb:alinhamentoPool,communicationsDb:communicationsPool});
@@ -63,6 +69,8 @@ const ready = () => {
     .then(()=>readFile(new URL('../../scripts/migrations/business_module_bank.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>readFile(new URL('../../scripts/migrations/business_connection_layer.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_bu_targets.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>alinhamentoPool.query(`
       CREATE TABLE IF NOT EXISTS aln_business_products (
@@ -208,6 +216,17 @@ export const alinhamentoBusinessQueries = {
   'alinhamento:listSocialAccounts':socialHandler('list'),
   'alinhamento:getWhatsappConfig':socialHandler('getWhatsappConfig'),
   'alinhamento:listBusiness': handler('list'),
+  'alinhamento:getBuMetrics':async(req,args={})=>{
+    const owner=await requireOwner(req);await ready();
+    const key=String(args.key||'');
+    await systemWorkspace.ensureWorkspace(owner,key); // valida a chave e garante a infra
+    return buildBuMetrics(buPools(),owner,key);
+  },
+  'alinhamento:getBuOverview':async(req)=>{
+    const owner=await requireOwner(req);await ready();
+    for(const key of ['imobgrowth','growth-restaurante'])await systemWorkspace.ensureWorkspace(owner,key);
+    return buildBuOverview(buPools(),owner);
+  },
   'alinhamento:getCompanyMap':companyHandler('get'),
   'alinhamento:getOpportunityMatrix':opportunityHandler('get'),
   'alinhamento:listBusinessMarkets':marketHandler('list'),
@@ -360,6 +379,9 @@ export const alinhamentoBusinessMutations = {
   'alinhamento:removeBusinessMarket':marketHandler('remove'),
   'alinhamento:ensureImobGrowthWorkspace':systemWorkspaceHandler('ensureImobGrowth'),
   'alinhamento:ensureInfraWorkspace':async(req,args={})=>{const owner=await requireOwner(req);await ready();return systemWorkspace.ensureWorkspace(owner,String(args.key||''));},
+  'alinhamento:saveBuTarget':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buTargets.saveTarget(owner,String(args.key||''),args);},
+  'alinhamento:removeBuTarget':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buTargets.removeTarget(owner,String(args.key||''),args.id);},
+  'alinhamento:saveBuProfile':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buTargets.saveProfile(owner,String(args.key||''),args);},
   'alinhamento:saveBusinessLead':leadHandler('save'),
   'alinhamento:removeBusinessLead':leadHandler('remove'),
   'alinhamento:saveBusinessContent':contentHandler('save'),

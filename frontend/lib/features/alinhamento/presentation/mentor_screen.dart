@@ -413,14 +413,18 @@ class _JarvisRosterSidebarState extends ConsumerState<_JarvisRosterSidebar> {
           // Filter Tabs: Todos | Plataformas
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                _rosterTab('Todos', 0),
-                const SizedBox(width: 14),
-                _rosterTab('Plataformas', 1, count: kPlatformRoles.length),
-                const SizedBox(width: 14),
-                _rosterTab('Infra IA', 2, count: kInfraIaRoles.length),
-              ],
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                children: [
+                  _rosterTab('Todos', 0),
+                  const SizedBox(width: 14),
+                  _rosterTab('Plataformas', 1, count: kPlatformRoles.length),
+                  const SizedBox(width: 14),
+                  _rosterTab('Infra IA', 2, count: kInfraIaRoles.length),
+                ],
+              ),
             ),
           ),
           Container(height: 1, color: kAlnBorder),
@@ -558,11 +562,14 @@ class _JarvisRosterSidebarState extends ConsumerState<_JarvisRosterSidebar> {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         child: Row(
           children: [
-            Text(
-              label,
-              style: alnText(11.5, weight: FontWeight.w800, color: kAlnTextSec),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: alnText(11.5, weight: FontWeight.w800, color: kAlnTextSec),
+              ),
             ),
-            const Spacer(),
             Icon(
               expanded ? Icons.folder_open_rounded : Icons.folder_rounded,
               size: 15,

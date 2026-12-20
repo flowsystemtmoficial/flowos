@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flow_os/core/network/convex_client.dart';
 import 'package:flow_os/features/alinhamento/data/alinhamento_repository.dart';
 import 'package:flow_os/features/alinhamento/data/mentor_repository.dart';
 import 'package:flow_os/features/alinhamento/presentation/aln_page_widgets.dart';
@@ -13,6 +14,16 @@ import 'package:flow_os/features/alinhamento/presentation/mentor_route.dart';
 import 'package:flow_os/features/alinhamento/presentation/mentor_screen.dart';
 import 'helpers/inter_stand_in.dart';
 import 'mentor_test.dart' show FakeMentorRepository;
+
+/// Evita rede real: as telas largas (sidebar) disparam dezenas de consultas que,
+/// no CI, demoravam e deixavam o teste instável.
+class _OfflineConvexClient extends ConvexClient {
+  _OfflineConvexClient() : super('https://example.invalid');
+
+  @override
+  Future<dynamic> query(String apiRoute, Map<String, dynamic> args) async =>
+      throw Exception('offline no teste');
+}
 
 void main() {
   setUp(() async {
@@ -57,6 +68,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              convexClientProvider.overrideWithValue(_OfflineConvexClient()),
               mentorRepositoryProvider.overrideWithValue(repository),
               comeceConcluidoProvider.overrideWith((ref) async => true),
               perfilProvider.overrideWith(
