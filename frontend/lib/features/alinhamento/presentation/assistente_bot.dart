@@ -1538,6 +1538,17 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
           ),
         );
       }
+      Widget registrarAlgo() => Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: _CartaoOpcao(
+          rotulo: '✍️ Registrar algo',
+          sub: 'Veja todas as opções: tarefas, hábitos, finanças, estudos…',
+          onTap: () {
+            _eu('Registrar algo');
+            setState(() => _registrar = true);
+          },
+        ),
+      );
       final rotaLower = widget.rotaAtual.toLowerCase();
       final bool isTelaMercados = rotaLower.contains('aba=8') ||
           (rotaLower.contains('mercado') && !rotaLower.contains('cerebro'));
@@ -1565,6 +1576,8 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
                   _iniciar('business_niche');
                 },
               ),
+              const SizedBox(height: 8),
+              registrarAlgo(),
             ],
           ),
         );
@@ -1589,6 +1602,7 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
               const SizedBox(height: 6),
               for (final chave in sugeridos) acao(chave, destaque: true),
             ],
+            registrarAlgo(),
           ],
         ),
       );

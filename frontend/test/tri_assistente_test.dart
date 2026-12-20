@@ -207,7 +207,7 @@ void main() {
   ) async {
     await _abrir(tester, _Repo());
     expect(find.text('⚔️ Tarefa vital'), findsNothing);
-    await _digitar(tester, 'registrar algo');
+    await _toque(tester, '✍️ Registrar algo');
     expect(find.text('O que você quer registrar?'), findsOneWidget);
     expect(find.text('⚔️ Tarefa vital'), findsOneWidget);
     expect(find.text('💡 Ideia ou nota'), findsOneWidget);
@@ -215,6 +215,7 @@ void main() {
     await _toque(tester, 'Voltar');
     expect(find.text('O que você quer registrar?'), findsNothing);
     expect(find.text('⚔️ Tarefa vital'), findsNothing);
+    expect(find.text('✍️ Registrar algo'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -501,6 +502,15 @@ void main() {
     expect(find.text('Qual é o custo? (ex.: VPS Contabo, API Gemini, Domínio .com.br)'), findsNothing);
     expect(find.textContaining('Algum outro SaaS divide esse custo?'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Botão Registrar algo aparece também na tela de custos e de mercados', (tester) async {
+    await _abrir(
+      tester,
+      _Repo(),
+      rota: '/alinhamento/operacao/infra-ia/growth-restaurante/financeiro',
+    );
+    expect(find.text('✍️ Registrar algo'), findsOneWidget);
   });
 
   testWidgets('Fora da tela de custos o Novo custo não existe', (tester) async {
