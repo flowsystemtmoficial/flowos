@@ -3,7 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/alinhamento_repository.dart';
+import '../data/bu_odisseia_ai.dart';
+import '../data/bu_odisseia_io.dart';
+import '../data/meses.dart' show AnoRegistro;
 import 'alinhamento_theme.dart';
+import 'imob_ai_io_dialogs.dart';
 import 'odisseia_prompt_dialog.dart';
 
 const _corHorizonte = Color(0xFF7C3AED);
@@ -37,21 +41,66 @@ const _mesesNomes = [
 /// Mapa mental único e unificado do Plano Odisseia (Horizontes -> Anos -> Trimestres -> Estratégia & Meses/Semanas).
 class OdisseiaAnoCard extends ConsumerStatefulWidget {
   final bool fullScreen;
-  const OdisseiaAnoCard({super.key, this.fullScreen = false});
+
+  /// Nulo = Odisseia pessoal. Com escopo, é a Odisseia de uma BU/produto (2027–2031).
+  final OdisseiaEscopo? escopo;
+  const OdisseiaAnoCard({super.key, this.fullScreen = false, this.escopo});
 
   @override
   ConsumerState<OdisseiaAnoCard> createState() => _OdisseiaAnoCardState();
 }
 
 class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
-  int _inicio = DateTime.now().year;
+  late int _inicio = widget.escopo == null ? DateTime.now().year : kOdisseiaBuAnoInicio;
   int? _selecionado;
   int? _trimestreAberto;
   bool _estrategiaAberta = true;
   bool _planejamentoAberto = true;
 
+  bool get _bu => widget.escopo != null;
+
+  // Pessoal: o provider de sempre (`anoProvider`, também invalidado por outras telas). BU: o provider do escopo.
+  AutoDisposeFutureProvider<AnoRegistro> _ano(int ano) =>
+      widget.escopo == null ? anoProvider(ano) : anoOdisseiaProvider(odisseiaChave(ano, widget.escopo));
+
+  Future<void> _salvar(String acao, Map<String, dynamic> data) => salvarOdisseia(ref, widget.escopo, acao, data);
+
+  // Odisseia de BU/produto: prompt para a IA montar o mapa e importação da resposta em JSON.
+  Future<void> _gerarPromptBu() async {
+    final e = widget.escopo!;
+    final anos = <AnoRegistro?>[];
+    for (var i = 0; i < kOdisseiaBuAnos; i++) {
+      try {
+        anos.add(await ref.read(anoOdisseiaProvider(odisseiaChave(kOdisseiaBuAnoInicio + i, e)).future));
+      } catch (_) {
+        anos.add(null);
+      }
+    }
+    if (!mounted) return;
+    await showImobPrompt(context, title: 'Prompt IA · Odisseia ${e.titulo}', prompt: buildOdisseiaBuPrompt(e, anos: anos));
+  }
+
+  Future<void> _importarBu() async {
+    final e = widget.escopo!;
+    final result = await showImobImport<OdisseiaImport>(
+      context,
+      title: 'Importar Odisseia · ${e.titulo}',
+      parse: OdisseiaImport.fromAiText,
+      counts: (v) => v.counts,
+    );
+    if (result == null) return;
+    final (imp, replace) = result;
+    final msg = ScaffoldMessenger.of(context);
+    try {
+      await importarOdisseia(ref, e, imp, replace: replace);
+      msg.showSnackBar(SnackBar(content: Text(replace ? 'Odisseia substituída pela importação.' : 'Odisseia mesclada com a importação.')));
+    } catch (err) {
+      msg.showSnackBar(SnackBar(backgroundColor: Colors.redAccent, content: Text('Falha ao importar: ${'$err'.replaceFirst('Exception: ', '')}')));
+    }
+  }
+
   Future<void> _editarTema(int ano, String temaAtual, {int? trimestre}) async {
-    final temasMap = ref.read(anoProvider(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
+    final temasMap = ref.read(_ano(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
     final controller = TextEditingController(text: temaAtual);
     final dirCtrl = TextEditingController(
       text: '${temasMap['dir_ano'] ?? ''}',
@@ -152,7 +201,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
 
     if (confirmed != true || !mounted) return;
     try {
-      await ref.read(alinhamentoRepositoryProvider).acaoDia(
+      await _salvar(
             trimestre == null ? 'salvarAnoRegistro' : 'salvarTemaTrimestre',
             trimestre == null
                 ? {
@@ -168,7 +217,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
                     'focoDominante': novoFoco,
                   },
           );
-      ref.invalidate(anoProvider(ano));
+      ref.invalidate(_ano(ano));
       ref.invalidate(anosProvider);
     } catch (_) {
       if (mounted) {
@@ -183,7 +232,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
 
   Future<void> _editarMes(int ano, int mesNum, String mesNome) async {
     final temasMap =
-        ref.read(anoProvider(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
+        ref.read(_ano(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
     final temaCtrl = TextEditingController(
       text: '${temasMap['mes_${mesNum}_tema'] ?? ''}',
     );
@@ -266,14 +315,14 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
 
     if (confirmed != true || !mounted) return;
     try {
-      await ref.read(alinhamentoRepositoryProvider).acaoDia('salvarMesOdisseia', {
+      await _salvar('salvarMesOdisseia', {
         'ano': ano,
         'mes': mesNum,
         'tema': tema,
         'marco': marco,
         'revisao': revisao,
       });
-      ref.invalidate(anoProvider(ano));
+      ref.invalidate(_ano(ano));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -287,7 +336,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
 
   Future<void> _editarSemana(int ano, int semanaGlobal, String tituloSemana) async {
     final temasMap =
-        ref.read(anoProvider(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
+        ref.read(_ano(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
     final alvoCtrl = TextEditingController(
       text: '${temasMap['sem_${semanaGlobal}_alvo'] ?? ''}',
     );
@@ -334,12 +383,12 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
 
     if (confirmed != true || !mounted) return;
     try {
-      await ref.read(alinhamentoRepositoryProvider).acaoDia('salvarSemanaOdisseia', {
+      await _salvar('salvarSemanaOdisseia', {
         'ano': ano,
         'semana': semanaGlobal,
         'alvo': alvo,
       });
-      ref.invalidate(anoProvider(ano));
+      ref.invalidate(_ano(ano));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -358,7 +407,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
             .toList() ??
         [];
     final temasMap =
-        ref.read(anoProvider(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
+        ref.read(_ano(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
 
     await showDialog<void>(
       context: context,
@@ -484,15 +533,13 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
                               );
                               ctrl.dispose();
                               if (ok != true) return;
-                              await ref
-                                  .read(alinhamentoRepositoryProvider)
-                                  .acaoDia('salvarMetaTrimestre', {
+                              await _salvar('salvarMetaTrimestre', {
                                 'ano': ano,
                                 'trimestre': q + 1,
                                 'metaId': m.id,
                                 'alvoTrimestral': val,
                               });
-                              ref.invalidate(anoProvider(ano));
+                              ref.invalidate(_ano(ano));
                               if (ctx.mounted) Navigator.pop(ctx);
                             },
                           ),
@@ -567,19 +614,25 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
               width: 260,
               height: 46,
               child: TextButton(
-                onPressed: () => context.push('/alinhamento/horizontes'),
+                onPressed: _bu ? null : () => context.push('/alinhamento/horizontes'),
                 child: Text(
-                  'Visualização dos Horizontes 👁',
+                  _bu ? 'Horizontes da ${widget.escopo!.titulo} 👁' : 'Visualização dos Horizontes 👁',
                   style: alnText(13, weight: FontWeight.w800),
                 ),
               ),
             ),
             if (!hasYear)
-              for (final (i, pergunta) in [
-                'Como minha vida será daqui 1 ano? Como eu vou me sentir quando o ano acabar?',
-                'Como minha vida será daqui 3 anos? Como eu vou me sentir quando o ciclo acabar?',
-                'Como minha vida será daqui 5 anos? Como eu vou me sentir quando a odisseia acabar?',
-              ].indexed)
+              for (final (i, pergunta) in (_bu
+                      ? [
+                          'Onde a ${widget.escopo!.titulo} estará em 1 ano? Que resultado terá provado quando o ano acabar?',
+                          'Onde a ${widget.escopo!.titulo} estará em 3 anos? Que posição terá conquistado no mercado?',
+                          'Onde a ${widget.escopo!.titulo} estará em 5 anos? O que terá se tornado quando a odisseia acabar?',
+                        ]
+                      : [
+                          'Como minha vida será daqui 1 ano? Como eu vou me sentir quando o ano acabar?',
+                          'Como minha vida será daqui 3 anos? Como eu vou me sentir quando o ciclo acabar?',
+                          'Como minha vida será daqui 5 anos? Como eu vou me sentir quando a odisseia acabar?',
+                        ]).indexed)
                 Positioned(
                   left: 565,
                   top: 38 + i * 56,
@@ -589,7 +642,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
                     style: TextButton.styleFrom(
                       alignment: Alignment.centerLeft,
                     ),
-                    onPressed: () => context.push('/alinhamento/horizontes'),
+                    onPressed: _bu ? null : () => context.push('/alinhamento/horizontes'),
                     child: Text(
                       pergunta,
                       style: alnText(12, weight: FontWeight.w600),
@@ -617,7 +670,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
         runSpacing: 8,
         children: [
           Text(
-            'Toque em um ano para expandir os trimestres e em um trimestre para ver Estratégia, Meses e Semanas. Arraste ou dê zoom para explorar.',
+            '${_bu ? 'Odisseia · ${widget.escopo!.titulo}. ' : ''}Toque em um ano para expandir os trimestres e em um trimestre para ver Estratégia, Meses e Semanas. Arraste ou dê zoom para explorar.',
             style: alnText(11.5, color: kAlnTextSec),
           ),
           Wrap(
@@ -625,7 +678,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FilledButton.icon(
+              if (!_bu) FilledButton.icon(
                 onPressed: () => abrirGeradorPromptOdisseia(
                   context,
                   ref,
@@ -642,8 +695,10 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              IconButton(
+              if (_bu) ImobAiButtons(onPrompt: _gerarPromptBu, onImport: _importarBu),
+              if (_bu) const SizedBox(width: 8),
+              if (!_bu) const SizedBox(width: 8),
+              if (!_bu) IconButton(
                 tooltip: 'Ano anterior',
                 onPressed: () => setState(() {
                   _inicio--;
@@ -653,10 +708,10 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
                 icon: const Icon(Icons.chevron_left, color: kAlnTextSec),
               ),
               Text(
-                '$_inicio–${_inicio + 4}',
+                '$_inicio–${_inicio + kOdisseiaBuAnos - 1}',
                 style: alnText(12, color: kAlnTextSec),
               ),
-              IconButton(
+              if (!_bu) IconButton(
                 tooltip: 'Próximo ano',
                 onPressed: () => setState(() {
                   _inicio++;
@@ -704,7 +759,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
   }
 
   Widget _anoNode(int ano, int indice) {
-    final registro = ref.watch(anoProvider(ano));
+    final registro = ref.watch(_ano(ano));
     final selected = _selecionado == ano;
     return Positioned(
       left: 250,
@@ -719,7 +774,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
             style: alnText(13, color: kAlnTextSec),
           ),
           error: (_, _) => TextButton(
-            onPressed: () => ref.invalidate(anoProvider(ano)),
+            onPressed: () => ref.invalidate(_ano(ano)),
             child: const Text('Tentar novamente'),
           ),
           data: (a) {
@@ -800,7 +855,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
   }
 
   Widget _trimestreNode(int ano, int q) {
-    final registro = ref.watch(anoProvider(ano)).valueOrNull;
+    final registro = ref.watch(_ano(ano)).valueOrNull;
     final tema = registro?.m('temasTrimestres')['${q + 1}'] as String? ??
         _temasPadrao[q];
     final open = _trimestreAberto == q;
@@ -869,7 +924,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
   List<Widget> _quarterDetailNodes(int ano, int q) {
     final baseMes = q * 3;
     final temasMap =
-        ref.watch(anoProvider(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
+        ref.watch(_ano(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
 
     return [
       _mapNode(

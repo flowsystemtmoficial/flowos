@@ -188,6 +188,20 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               builder: (context, state) => host(const InfraOverviewScreen()),
             ),
           ],
+        InfraScreen.odisseia => [
+            GoRoute(
+              path: '$base/odisseia',
+              name: name('odisseia'),
+              builder: (context, state) => host(const InfraOdisseiaScreen()),
+            ),
+            GoRoute(
+              path: '$base/odisseia/:produto',
+              name: name('odisseia_produto'),
+              redirect: (context, state) =>
+                  cfg.odisseiaProducts.any((p) => p.$1 == state.pathParameters['produto']) ? null : '$base/odisseia',
+              builder: (context, state) => host(InfraOdisseiaScreen(produto: state.pathParameters['produto'] ?? '')),
+            ),
+          ],
         InfraScreen.mercado => [
             GoRoute(
               path: '$base/mercado',
@@ -1127,67 +1141,7 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     name: 'alinhamento_operacao_infra_ia',
     redirect: (context, state) => '/alinhamento/operacao/clientes',
   ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/visao-geral',
-    name: 'alinhamento_operacao_imobgrowth_visao_geral',
-    builder: (context, state) => const InfraOverviewScreen(),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/mercado',
-    name: 'alinhamento_operacao_imobgrowth_mercado',
-    builder: (context, state) => const TriforceImobGrowthMarketScreen(),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/nichos',
-    name: 'alinhamento_operacao_imobgrowth_nichos',
-    builder: (context, state) => const TriforceImobGrowthNichesScreen(),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/nichos/:nicheId',
-    name: 'alinhamento_operacao_imobgrowth_nicho',
-    builder: (context, state) => TriforceImobGrowthNicheFocusScreen(nicheId: state.pathParameters['nicheId'] ?? ''),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/nichos/:nicheId/editar',
-    name: 'alinhamento_operacao_imobgrowth_nicho_editar',
-    builder: (context, state) => TriforceImobGrowthNicheScreen(nicheId: state.pathParameters['nicheId'] ?? ''),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/dores',
-    name: 'alinhamento_operacao_imobgrowth_dores',
-    builder: (context, state) => const TriforceImobGrowthPainsScreen(),
-  ),
   ...buildInfraWorkspaceRoutes(),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/personas',
-    name: 'alinhamento_operacao_imobgrowth_personas',
-    builder: (context, state) => const TriforceImobGrowthPersonasScreen(),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/marca',
-    name: 'alinhamento_operacao_imobgrowth_marca',
-    builder: (context, state) => const TriforceImobGrowthBrandScreen(),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/oferta',
-    name: 'alinhamento_operacao_imobgrowth_oferta',
-    builder: (context, state) => const TriforceImobGrowthOfferScreen(),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura',
-    name: 'alinhamento_operacao_imobgrowth_infraestrutura',
-    redirect: (context, state) => '/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/dados',
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/:camada',
-    name: 'alinhamento_operacao_imobgrowth_infraestrutura_camada',
-    redirect: (context, state) {
-      const valid = {'dados', 'inteligencia', 'orquestracao', 'interface', 'governanca'};
-      return valid.contains(state.pathParameters['camada']) ? null : '/alinhamento/operacao/infra-ia/imobgrowth/infraestrutura/dados';
-    },
-    builder: (context, state) =>
-        TriforceImobGrowthInfraLayerScreen(layerId: state.pathParameters['camada'] ?? 'dados'),
-  ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/logs-erros',
     name: 'alinhamento_operacao_imobgrowth_logs_erros',
@@ -1199,26 +1153,6 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     builder: (context, state) => const TriforceImobGrowthSitesScreen(),
   ),
   GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/modulos',
-    name: 'alinhamento_operacao_imobgrowth_modulos',
-    builder: (context, state) => const BusinessScreen(initialTab: 1),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/precificacao',
-    name: 'alinhamento_operacao_imobgrowth_precificacao',
-    builder: (context, state) => const TriforceImobGrowthPricingScreen(),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/relatorios',
-    name: 'alinhamento_operacao_imobgrowth_relatorios',
-    builder: (context, state) => const BusinessReportsScreen(onlyImob: true),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/infra-ia/imobgrowth/tarefas',
-    name: 'alinhamento_operacao_imobgrowth_tarefas',
-    builder: (context, state) => const TriforceAgendaTasksScreen.imobgrowth(),
-  ),
-  GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/app',
     name: 'alinhamento_operacao_imobgrowth_app',
     builder: (context, state) => const TriforceImobGrowthAppScreen(),
@@ -1228,21 +1162,6 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     name: 'alinhamento_operacao_imobgrowth_versoes',
     redirect: (context, state) => '/alinhamento/operacao/infra-ia/imobgrowth/app',
   ),
-  for (final (i, seg) in const [(0, ''), (1, '/investimentos'), (2, '/estoque')])
-    GoRoute(
-      path: '/alinhamento/operacao/infra-ia/imobgrowth/financeiro$seg',
-      name: 'alinhamento_operacao_imobgrowth_financeiro${seg.replaceAll('/', '_')}',
-      builder: (context, state) => TriforcePlatformCostsScreen(
-        platformSlug: 'imobgrowth',
-        platformTitle: 'ImobGrowth',
-        abaInicial: i,
-        abaRotas: const [
-          '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
-          '/alinhamento/operacao/infra-ia/imobgrowth/financeiro/investimentos',
-          '/alinhamento/operacao/infra-ia/imobgrowth/financeiro/estoque',
-        ],
-      ),
-    ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/kpis',
     name: 'alinhamento_operacao_imobgrowth_kpis',
@@ -1539,6 +1458,11 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     path: '/alinhamento/operacao/plataformas/sentinela/financeiro',
     name: 'alinhamento_operacao_sentinela_financeiro',
     builder: (context, state) => const TriforceSentinelaFinanceiroScreen(),
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/empresa/odisseia',
+    name: 'alinhamento_operacao_empresa_odisseia',
+    builder: (context, state) => const EmpresaOdisseiaScreen(),
   ),
   GoRoute(
     path: '/alinhamento/operacao/empresa/cultura',

@@ -222,6 +222,30 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
       );
     }
     if (s == InfraScreen.financeiro) return _infraFinanceiro(cfg);
+    if (s == InfraScreen.odisseia) {
+      return NavNode(
+        id: '${cfg.key}-odisseia',
+        label: s.label,
+        icon: s.icon,
+        cor: cfg.accent,
+        filhos: [
+          NavNode(
+            id: '${cfg.key}-odisseia-geral',
+            label: 'Geral',
+            icon: Icons.public_rounded,
+            rota: '${cfg.basePath}/odisseia',
+            match: _igual('${cfg.basePath}/odisseia'),
+          ),
+          for (final (seg, nome) in cfg.odisseiaProducts)
+            NavNode(
+              id: '${cfg.key}-odisseia-$seg',
+              label: '${cfg.label} $nome',
+              icon: Icons.layers_outlined,
+              rota: '${cfg.basePath}/odisseia/$seg',
+            ),
+        ],
+      );
+    }
     if (s != InfraScreen.infraestrutura) {
       return _imob(s.seg, s.label, s.icon, prefixo: s.prefix, infra: cfg);
     }
@@ -259,9 +283,44 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
     icon: cfg.icon,
     cor: cfg.accent,
     ecosystem: cfg.brandEcosystem,
-    filhos: [for (final s in cfg.screens) screen(s)],
+    filhos: [
+      for (final s in cfg.screens) ...[
+        screen(s),
+        // Telas exclusivas do ImobGrowth entram logo depois de Mercado/Oferta e das Aplicações.
+        if (cfg.hasImobApp && s == InfraScreen.oferta) _imobExtracaoMaps(),
+      ],
+      if (cfg.hasImobApp) _imobAplicacoes(cfg),
+    ],
   );
 }
+
+/// Extração Maps: prospecção de leads no Google Maps (só ImobGrowth).
+NavNode _imobExtracaoMaps() => NavNode(
+      id: 'op-maps',
+      label: 'Extração Maps',
+      icon: Icons.travel_explore_rounded,
+      rota: '${InfraWorkspaceConfig.imobgrowth.basePath}/extracao-maps',
+    );
+
+/// Aplicações do ImobGrowth: o app do corretor e os sites (no lugar do PDV/App do GrillFlow).
+NavNode _imobAplicacoes(InfraWorkspaceConfig cfg) => NavNode(
+      id: 'imob-apps',
+      label: 'Aplicações',
+      icon: Icons.apps_rounded,
+      filhos: [
+        NavNode(
+          id: 'imob-app',
+          label: '${cfg.label} App',
+          icon: Icons.phone_iphone_rounded,
+          rota: '${cfg.basePath}/app',
+          match: _qualquer([
+            _prefixo('${cfg.basePath}/app'),
+            _igual('${cfg.basePath}/logs-erros'),
+          ]),
+        ),
+        _imob('sites', '${cfg.label} Sites', Icons.language_rounded, infra: cfg),
+      ],
+    );
 
 /// Árvore completa de navegação do Triforce.
 ///
@@ -720,73 +779,6 @@ List<NavSecao> triforceNavSecoes({
           cor: ciano,
           badge: 'IA',
           filhos: [
-            NavNode(
-              id: 'imobgrowth',
-              label: 'ImobGrowth',
-              icon: Icons.real_estate_agent_rounded,
-              cor: ciano,
-              ecosystem: InfraWorkspaceConfig.imobgrowth.brandEcosystem,
-              filhos: [
-                _imob('visao-geral', 'Visão geral', Icons.insights_rounded),
-                _imob('mercado', 'Mercado', Icons.public_rounded),
-                _imob('nichos', 'Nichos', Icons.hub_rounded, prefixo: true),
-                _imob('dores', 'Dores', Icons.healing_rounded),
-                _imob('personas', 'Persona', Icons.person_search_rounded),
-                _imob('marca', 'Marca', Icons.palette_outlined),
-                _imob('oferta', 'Mecanismo / Oferta', Icons.diamond_rounded),
-                NavNode(
-                  id: 'op-maps',
-                  label: 'Extração Maps',
-                  icon: Icons.travel_explore_rounded,
-                  rota: '$infraBase/extracao-maps',
-                ),
-                NavNode(
-                  id: 'imob-infra',
-                  label: 'Infraestrutura',
-                  icon: Icons.layers_rounded,
-                  cor: const Color(0xFF0EA5E9),
-                  filhos: [
-                    for (final (seg, label, icon) in const [
-                      ('dados', 'Dados', Icons.storage_rounded),
-                      ('inteligencia', 'Inteligência', Icons.psychology_rounded),
-                      ('orquestracao', 'Orquestração', Icons.account_tree_rounded),
-                      ('interface', 'Interface', Icons.forum_rounded),
-                      ('governanca', 'Governança', Icons.verified_user_rounded),
-                    ])
-                      NavNode(
-                        id: 'imob-infra-$seg',
-                        label: label,
-                        icon: icon,
-                        rota: '$infraBase/infraestrutura/$seg',
-                      ),
-                  ],
-                ),
-                _imob('modulos', 'Banco de Módulos', Icons.extension_rounded),
-                _imob('precificacao', 'Precificação',
-                    Icons.price_change_outlined),
-                _imob('relatorios', 'Relatórios', Icons.assignment_outlined),
-                _imob('tarefas', 'Tarefas', Icons.task_alt_rounded),
-                _infraFinanceiro(InfraWorkspaceConfig.imobgrowth),
-                NavNode(
-                  id: 'imob-apps',
-                  label: 'Aplicações',
-                  icon: Icons.apps_rounded,
-                  filhos: [
-                    NavNode(
-                      id: 'imob-app',
-                      label: 'ImobGrowth App',
-                      icon: Icons.phone_iphone_rounded,
-                      rota: '$infraBase/app',
-                      match: _qualquer([
-                        _prefixo('$infraBase/app'),
-                        _igual('$infraBase/logs-erros'),
-                      ]),
-                    ),
-                    _imob('sites', 'ImobGrowth Sites', Icons.language_rounded),
-                  ],
-                ),
-              ],
-            ),
             for (final c in InfraWorkspaceConfig.generated) _infraNode(c),
           ],
         ),
@@ -995,6 +987,13 @@ List<NavSecao> triforceNavSecoes({
             rota: '$opBase/empresa/posicionamento/jarvis',
           ),
         ],
+      ),
+      NavNode(
+        id: 'op-empresa-odisseia',
+        label: 'Odisseia',
+        icon: Icons.explore_rounded,
+        cor: ciano,
+        rota: '$opBase/empresa/odisseia',
       ),
   ]);
 

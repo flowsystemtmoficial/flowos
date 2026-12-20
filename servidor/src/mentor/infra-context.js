@@ -2,6 +2,7 @@ import { createBusinessService } from '../business/service.js';
 import { IMOBGROWTH_KEY, GROWTH_RESTAURANTE_KEY, SYSTEM_WORKSPACES, isSystemWorkspaceKey } from '../business/system-workspace.js';
 import { buildGrillOperation } from './grill-operation.js';
 import { fetchInfraSite } from './infra-site-content.js';
+import { createBuOdisseiaService } from '../business/bu-odisseia.js';
 import { buildBuMetrics } from '../business/bu-metrics.js'; // ciclo seguro: ambos só se usam dentro de funções
 
 // Camada "Infraestrutura de IA" do dossiê do Jarvis, para qualquer workspace de `SYSTEM_WORKSPACES`:
@@ -104,8 +105,12 @@ export const buildInfraSnapshot = async (pools, owner, key) => {
     // KPIs padrão, metas (realizado × alvo), DRE e perfil da BU; reaproveita a operação já lida acima.
     const metricasBU = await buildBuMetrics(pools, owner, key, new Date(), { operacao: operacaoProduto }).catch(() => null);
 
+    // Plano Odisseia da BU e de cada produto (2027–2031): tema do ano, direção e temas dos trimestres.
+    const odisseia = aln ? await createBuOdisseiaService(aln).resumo(owner, key).catch(() => []) : [];
+
     return slim({
         metricasBU,
+        odisseia,
         infraestrutura: infra ? {
             ...(business?.infrastructures || []).find(i => String(i.id) === infraId) || infra,
             rotaTriforce: infraRoute(key),

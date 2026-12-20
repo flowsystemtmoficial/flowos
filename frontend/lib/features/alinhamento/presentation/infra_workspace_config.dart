@@ -10,6 +10,9 @@ import '../data/infra_sector.dart';
 enum InfraScreen {
   /// KPIs e DRE mensal da BU (MRR, clientes, custo, margem, tarefas).
   visaoGeral('visao-geral', 'Visão geral', Icons.insights_rounded),
+
+  /// Plano Odisseia da BU e de cada produto (2027–2031): grupo com "Geral" e um item por [InfraWorkspaceConfig.odisseiaProducts].
+  odisseia('odisseia', 'Odisseia', Icons.explore_rounded, prefix: true),
   mercado('mercado', 'Mercado', Icons.public_rounded),
   nichos('nichos', 'Nichos', Icons.hub_rounded, prefix: true),
   dores('dores', 'Dores', Icons.healing_rounded),
@@ -74,6 +77,7 @@ String infraApplicationLabel(String infraName, String suffix) => '$infraName $su
 /// Todas as telas que uma infra com app e site (o ImobGrowth) pode ter; as geradas usam um subconjunto.
 const kInfraScreensWithoutApp = <InfraScreen>[
   InfraScreen.visaoGeral,
+  InfraScreen.odisseia,
   InfraScreen.mercado,
   InfraScreen.nichos,
   InfraScreen.dores,
@@ -93,6 +97,7 @@ const kInfraScreensWithoutApp = <InfraScreen>[
 /// As mesmas telas de [kInfraScreensWithoutApp] mais "Clientes": infra cujo app é o GrillFlow.
 const kInfraScreensWithGrillApp = <InfraScreen>[
   InfraScreen.visaoGeral,
+  InfraScreen.odisseia,
   InfraScreen.mercado,
   InfraScreen.nichos,
   InfraScreen.dores,
@@ -148,8 +153,15 @@ class InfraWorkspaceConfig {
   /// Ícone da infra no menu.
   final IconData icon;
 
-  /// Telas geradas (rotas + menu). Vazio = infra legada com rotas e menu escritos à mão (ImobGrowth).
+  /// Telas geradas (rotas + menu). Vazio = infra sem menu nem rotas gerados.
   final List<InfraScreen> screens;
+
+  /// Palavras extras que ligam uma tarefa a esta infra (além do nome e da chave).
+  final List<String> extraTaskKeywords;
+
+  /// Produtos da infra que têm Odisseia própria (segmento da URL, nome). Mantenha igual a `BU_PRODUCTS`
+  /// em `servidor/src/business/bu-odisseia.js`: o servidor recusa produto fora dessa lista.
+  final List<(String, String)> odisseiaProducts;
 
   const InfraWorkspaceConfig({
     required this.key,
@@ -163,6 +175,8 @@ class InfraWorkspaceConfig {
     this.brandAppLabel,
     this.appKind = InfraAppKind.none,
     this.hasSitePlans = false,
+    this.extraTaskKeywords = const [],
+    this.odisseiaProducts = const [],
   });
 
   /// Mesma infra com outro nome de exibição (o salvo em Marca › Nome da infraestrutura).
@@ -180,7 +194,12 @@ class InfraWorkspaceConfig {
           brandAppLabel: brandAppLabel,
           appKind: appKind,
           hasSitePlans: hasSitePlans,
+          extraTaskKeywords: extraTaskKeywords,
+          odisseiaProducts: odisseiaProducts,
         );
+
+  /// Nome do produto (`app` → "App") ou o próprio segmento se não for conhecido.
+  String productLabel(String seg) => odisseiaProducts.firstWhere((p) => p.$1 == seg, orElse: () => (seg, seg)).$2;
 
   /// Existe um app com operação real por trás da infra (qualquer tipo).
   bool get hasApp => appKind != InfraAppKind.none;
@@ -197,7 +216,7 @@ class InfraWorkspaceConfig {
   String screenPath(InfraScreen s) => '$basePath/${s.seg}';
 
   /// Palavras que ligam uma tarefa/plano a esta infra (Tarefas).
-  List<String> get taskKeywords => [label.toLowerCase(), key];
+  List<String> get taskKeywords => [label.toLowerCase(), key, ...extraTaskKeywords];
 
   /// Tag de nota rápida das tarefas ("#growthrestaurante").
   String get taskTag => '#${key.replaceAll('-', '')}';
@@ -216,6 +235,9 @@ class InfraWorkspaceConfig {
     brandAppLabel: 'ImobGrowth',
     appKind: InfraAppKind.imob,
     hasSitePlans: true,
+    screens: kInfraScreensWithoutApp,
+    extraTaskKeywords: ['imob growth', 'corretorlink'],
+    odisseiaProducts: [('app', 'App'), ('sites', 'Sites')],
   );
 
   static const growthRestaurante = InfraWorkspaceConfig(
@@ -229,6 +251,7 @@ class InfraWorkspaceConfig {
     appKind: InfraAppKind.grill,
     brandEcosystem: 'growth_restaurante',
     brandAppLabel: 'Growth Restaurante',
+    odisseiaProducts: [('pdv', 'PDV'), ('app', 'App')],
   );
 
   static const all = [imobgrowth, growthRestaurante];

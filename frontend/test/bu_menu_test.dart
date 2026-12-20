@@ -1,0 +1,45 @@
+import 'package:flow_os/features/alinhamento/data/bu_odisseia_io.dart';
+import 'package:flow_os/features/alinhamento/presentation/infra_workspace_config.dart';
+import 'package:flow_os/features/alinhamento/presentation/nav_node.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final folhas = [for (final s in triforceNavSecoes()) for (final n in s.nos) ...n.folhas()];
+  const imob = '/alinhamento/operacao/infra-ia/imobgrowth';
+  const rest = '/alinhamento/operacao/infra-ia/growth-restaurante';
+
+  test('ImobGrowth: menu gerado por config mantém as telas exclusivas e não repete ids', () {
+    final ids = folhas.map((f) => f.id).toList();
+    expect(ids.toSet().length, ids.length, reason: 'ids de menu duplicados');
+    expect(ids, containsAll(['imob-visao-geral', 'imob-mercado', 'imob-financeiro', 'imob-tarefas', 'op-maps', 'imob-app', 'imob-sites']));
+    expect(folhas.firstWhere((f) => f.id == 'op-maps').rota, '$imob/extracao-maps');
+    expect(folhas.firstWhere((f) => f.id == 'imob-sites').rota, '$imob/sites');
+    expect(InfraWorkspaceConfig.imobgrowth.taskKeywords, containsAll(['imobgrowth', 'imob growth', 'corretorlink']));
+  });
+
+  test('Odisseia: Geral + um item por produto, nas duas BUs', () {
+    expect(
+      folhas.where((f) => f.id.startsWith('imobgrowth-odisseia')).map((f) => f.rota),
+      ['$imob/odisseia', '$imob/odisseia/app', '$imob/odisseia/sites'],
+    );
+    expect(
+      folhas.where((f) => f.id.startsWith('growth-restaurante-odisseia')).map((f) => f.rota),
+      ['$rest/odisseia', '$rest/odisseia/pdv', '$rest/odisseia/app'],
+    );
+  });
+
+  test('Odisseia da Empresa está no menu EMPRESA', () {
+    final f = folhas.firstWhere((f) => f.id == 'op-empresa-odisseia');
+    expect(f.rota, '/alinhamento/operacao/empresa/odisseia');
+  });
+
+  test('Odisseia das BUs: 2027 a 2031 e chave separada da pessoal', () {
+    expect(kOdisseiaBuAnoInicio, 2027);
+    expect(kOdisseiaBuAnoInicio + kOdisseiaBuAnos - 1, 2031);
+    const e = OdisseiaEscopo(key: 'imobgrowth', produto: 'app', titulo: 'ImobGrowth · App');
+    expect(odisseiaChave(2027, e), (ano: 2027, bu: 'imobgrowth', produto: 'app'));
+    expect(odisseiaChave(2027, null), (ano: 2027, bu: '', produto: ''));
+    expect(odisseiaChave(2027, OdisseiaEscopo.empresa), (ano: 2027, bu: 'empresa', produto: ''));
+    expect(InfraWorkspaceConfig.imobgrowth.productLabel('sites'), 'Sites');
+  });
+}
