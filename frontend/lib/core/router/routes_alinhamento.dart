@@ -169,6 +169,7 @@ import '../../features/alinhamento/presentation/infra_grill_pdv_screen.dart';
 import '../../features/alinhamento/presentation/infra_grill_app_screen.dart';
 import '../../features/alinhamento/presentation/infra_site_screen.dart';
 import '../../features/alinhamento/presentation/infra_overview_screen.dart';
+import '../../features/alinhamento/presentation/infra_competitors_screen.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -207,6 +208,13 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               path: '$base/mercado',
               name: name('mercado'),
               builder: (context, state) => host(const TriforceImobGrowthMarketScreen()),
+            ),
+          ],
+        InfraScreen.concorrentes => [
+            GoRoute(
+              path: '$base/concorrentes',
+              name: name('concorrentes'),
+              builder: (context, state) => host(const InfraCompetitorsScreen()),
             ),
           ],
         InfraScreen.nichos => [

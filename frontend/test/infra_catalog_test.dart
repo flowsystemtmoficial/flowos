@@ -5,6 +5,7 @@ import 'package:flow_os/features/alinhamento/data/business_market.dart';
 import 'package:flow_os/features/alinhamento/data/imob_market_map.dart';
 import 'package:flow_os/features/alinhamento/data/imob_niche_io.dart';
 import 'package:flow_os/features/alinhamento/data/imob_niche_map.dart';
+import 'package:flow_os/features/alinhamento/data/infra_competitors.dart';
 import 'package:flow_os/features/alinhamento/data/infra_sector.dart';
 import 'package:flow_os/features/alinhamento/presentation/infra_workspace_config.dart';
 import 'package:flow_os/features/alinhamento/presentation/nav_node.dart';
@@ -97,6 +98,7 @@ void main() {
       const niche = MarketNiche(id: 'n', name: 'Nicho de teste', status: 'foco');
       final prompts = [
         buildImobMarketPrompt(sector: c.sector),
+        buildCompetitorsPrompt(infraName: c.label, sector: c.sector),
         buildImobNichesPrompt(infraName: c.label, sector: c.sector),
         buildImobNichePrompt(niche, infraName: c.label, sector: c.sector),
         buildImobPainsPrompt(niche, infraName: c.label, sector: c.sector),

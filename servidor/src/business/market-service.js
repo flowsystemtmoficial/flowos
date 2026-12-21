@@ -7,8 +7,10 @@ export const marketFields={
   ddra_dor:10,ddra_dinheiro:10,ddra_repeticao:10,ddra_acesso:10,
   tese_mercado:1000,tese_problema:2000,tese_causa:2000,tese_mecanismo:2000,tese_resultado:2000,
   sector_context_json:20000,value_chain_json:20000,niches_json:1000000,
-  market_map_json:120000,ai_journey_json:60000,
+  market_map_json:120000,ai_journey_json:60000,competitors_map_json:400000,
 };
+// Mapeamentos das telas do Triforce: o editor genérico do mercado não os envia, então a ausência não pode apagá-los.
+const preservedWhenAbsent=['market_map_json','ai_journey_json','competitors_map_json'];
 const text=(value,max,allowJson=false)=>{
   if(value==null)return '';
   const normalized=allowJson&&typeof value==='object'?JSON.stringify(value):value;
@@ -61,6 +63,7 @@ export const createMarketService=pool=>{
   const details=Object.fromEntries(Object.entries(marketFields).map(([key,max])=>[key,text(args.details?.[key],max,key.endsWith('_json'))]));
   return transaction(async db=>{
    if(args.id){const current=await record(db,'aln_business_markets',args.id,owner,true);if(current.revision!==revision)throw businessError('O mercado mudou em outra sessão. Reabra para revisar.',409);
+    for(const key of preservedWhenAbsent)if(args.details?.[key]===undefined&&current.details?.[key])details[key]=current.details[key];
     return (await db.query('UPDATE aln_business_markets SET name=$1,details=$2,status=$3,revision=revision+1,updated_at=now() WHERE id=$4 AND owner_email=$5 RETURNING *',[name,JSON.stringify(details),status,current.id,owner])).rows[0];}
    if(revision!==0)throw businessError('Revisão inválida.',409);
    return (await db.query('INSERT INTO aln_business_markets(owner_email,name,details,status) VALUES($1,$2,$3,$4) RETURNING *',[owner,name,JSON.stringify(details),status])).rows[0];

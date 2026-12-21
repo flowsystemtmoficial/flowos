@@ -14,6 +14,7 @@ enum InfraScreen {
   /// Plano Odisseia da BU e de cada produto (2027–2031): grupo com "Geral" e um item por [InfraWorkspaceConfig.odisseiaProducts].
   odisseia('odisseia', 'Odisseia', Icons.explore_rounded, prefix: true),
   mercado('mercado', 'Mercado', Icons.public_rounded),
+  concorrentes('concorrentes', 'Concorrentes', Icons.groups_2_rounded),
   nichos('nichos', 'Nichos', Icons.hub_rounded, prefix: true),
   dores('dores', 'Dores', Icons.healing_rounded),
   personas('personas', 'Persona', Icons.person_search_rounded),
@@ -79,6 +80,7 @@ const kInfraScreensWithoutApp = <InfraScreen>[
   InfraScreen.visaoGeral,
   InfraScreen.odisseia,
   InfraScreen.mercado,
+  InfraScreen.concorrentes,
   InfraScreen.nichos,
   InfraScreen.dores,
   InfraScreen.personas,
@@ -99,6 +101,7 @@ const kInfraScreensWithGrillApp = <InfraScreen>[
   InfraScreen.visaoGeral,
   InfraScreen.odisseia,
   InfraScreen.mercado,
+  InfraScreen.concorrentes,
   InfraScreen.nichos,
   InfraScreen.dores,
   InfraScreen.personas,
