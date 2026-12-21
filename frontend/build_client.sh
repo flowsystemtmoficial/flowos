@@ -144,10 +144,7 @@ LOGIN_VIDEO_URL_ORIGINAL=$(read_config "login_video_url")
 fix_vps_url() {
   local url="$1"
   if [[ "$url" =~ "167.172.136.42" ]]; then
-    if [[ ! "$url" =~ ":4000" ]]; then
-      url="${url/167.172.136.42/167.172.136.42:4000}"
-    fi
-    url="${url/https:\/\//http:\/\/}"
+    url=$(echo "$url" | sed -E 's#https?://167\.172\.136\.42(:4000)?#https://api.fgaos.com.br#')
   fi
   echo "$url"
 }

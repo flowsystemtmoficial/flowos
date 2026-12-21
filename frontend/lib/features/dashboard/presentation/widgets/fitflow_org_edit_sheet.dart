@@ -192,7 +192,7 @@ class _FitflowOrgEditSheetState extends ConsumerState<_FitflowOrgEditSheet> {
         'packageId': _packageIdCtrl.text.trim(),
         'versionName': widget.org['versionName']?.toString() ?? '1.0.0',
         'versionCode': widget.org['versionCode'] ?? 1,
-        'serverUrl': 'http://167.172.136.42:4000',
+        'serverUrl': 'https://api.fgaos.com.br',
         'loginVideoUrl': _loginVideoCtrl.text.trim(),
       });
       if (!mounted) return;

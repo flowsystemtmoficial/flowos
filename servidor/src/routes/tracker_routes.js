@@ -117,7 +117,7 @@ export const trackerQueries = {
     const keysToTry = ecosystem === 'fitflow' || ecosystem === 'fit_flow'
       ? ['fit_flow', 'fitflow']
       : [ecosystem];
-    const host = req.headers.host || '167.172.136.42:4000';
+    const host = req.headers.host || 'api.fgaos.com.br';
     const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
     const baseUrl = `${protocol}://${host}`;
     const envMapsKey = process.env.GOOGLE_MAPS_API_KEY || null;

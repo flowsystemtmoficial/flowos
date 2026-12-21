@@ -1329,7 +1329,7 @@ class _TriforceFitflowVersionsScreenState
                             'packageId': org['packageId']?.toString() ?? '',
                             'versionName': vName,
                             'versionCode': res['versionCode'] ?? vCode,
-                            'serverUrl': 'http://167.172.136.42:4000',
+                            'serverUrl': 'https://api.fgaos.com.br',
                             'loginVideoUrl': org['loginVideoUrl']?.toString() ?? '',
                           }).catchError((_) {});
                         }
@@ -1420,7 +1420,7 @@ class _TriforceFitflowVersionsScreenState
                           'packageId': org['packageId']?.toString() ?? '',
                           'versionName': vNameCtrl.text.trim(),
                           'versionCode': int.tryParse(vCodeCtrl.text.trim()) ?? 1,
-                          'serverUrl': 'http://167.172.136.42:4000',
+                          'serverUrl': 'https://api.fgaos.com.br',
                           'loginVideoUrl': org['loginVideoUrl']?.toString() ?? '',
                         });
                         await _loadAll(silent: true);

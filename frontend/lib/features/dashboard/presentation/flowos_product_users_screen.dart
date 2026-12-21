@@ -795,7 +795,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                               'packageId': packageIdController.text.trim(),
                               'versionName': versionNameController.text.trim(),
                               'versionCode': int.tryParse(versionCodeController.text.trim()) ?? 1,
-                              'serverUrl': 'http://167.172.136.42:4000',
+                              'serverUrl': 'https://api.fgaos.com.br',
                               'loginVideoUrl': loginVideoUrlController.text.trim(),
                             });
                             

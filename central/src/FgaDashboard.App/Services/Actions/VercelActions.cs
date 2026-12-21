@@ -201,9 +201,9 @@ public sealed class VercelActions
         {
           "version": 3,
           "routes": [
-            { "src": "/api/(.*)", "dest": "http://167.172.136.42:4000/api/$1" },
-            { "src": "/auth/(.*)", "dest": "http://167.172.136.42:4000/auth/$1" },
-            { "src": "/uploads/(.*)", "dest": "http://167.172.136.42:4000/uploads/$1" },
+            { "src": "/api/(.*)", "dest": "https://api.fgaos.com.br/api/$1" },
+            { "src": "/auth/(.*)", "dest": "https://api.fgaos.com.br/auth/$1" },
+            { "src": "/uploads/(.*)", "dest": "https://api.fgaos.com.br/uploads/$1" },
             { "handle": "filesystem" },
             { "src": "/(.*)", "dest": "/index.html" }
           ]

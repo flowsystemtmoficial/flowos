@@ -48,6 +48,7 @@ import {
   listTraccarDevices,
 } from './traccar_commands.js';
 import { requireLocalhost } from './require_localhost.js';
+import { authRateLimit } from './auth_rate_limit.js';
 import { handleMercadoPagoWebhook } from './mercadopago.js';
 import { runAutoflowInstallmentReminders } from './routes/autoflow_routes.js';
 import { runAlinhamentoLembretes } from './routes/alinhamento_config_routes.js';
@@ -152,13 +153,7 @@ app.use(rateLimit({
   message: { error: 'Muitas requisições. Tente novamente em instantes.' },
 }));
 // Limite mais estrito nas rotas de autenticação (força bruta / enumeração).
-app.use('/auth', rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 60,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  message: { error: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' },
-}));
+app.use('/auth', authRateLimit({ secret: JWT_SECRET }));
 
 // Ignora o parsing de JSON e URL-encoded para a rota do MCP (/mcp),
 app.use(instagramRouter);
@@ -555,7 +550,7 @@ app.get('/api/barberflow/whitelabel/config', async (req, res) => {
       primary_color: (org.primary_color || '00F0FF').replace('#', ''),
       secondary_color: (org.secondary_color || '0B0C10').replace('#', ''),
       logo_url: org.logo_url || '',
-      server_url: 'http://167.172.136.42:4000',
+      server_url: 'https://api.fgaos.com.br',
       version_name: org.version_name || '1.0.0',
       version_code: String(org.version_code || 1),
       login_video_url: org.login_video_url || ''

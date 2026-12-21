@@ -62,9 +62,9 @@ export function buildUnifiedVercelConfig() {
   }
 
   rewrites.push(
-    { source: '/api/:path*', destination: 'http://167.172.136.42:4000/api/:path*' },
-    { source: '/auth/:path*', destination: 'http://167.172.136.42:4000/auth/:path*' },
-    { source: '/uploads/:path*', destination: 'http://167.172.136.42:4000/uploads/:path*' },
+    { source: '/api/:path*', destination: 'https://api.fgaos.com.br/api/:path*' },
+    { source: '/auth/:path*', destination: 'https://api.fgaos.com.br/auth/:path*' },
+    { source: '/uploads/:path*', destination: 'https://api.fgaos.com.br/uploads/:path*' },
   );
 
   for (const item of UNIFIED_SUBDOMAINS) {

@@ -50,7 +50,7 @@ $ApiUrl = $ApiUrl.TrimEnd("/")
 $ApiFallbacks = @(
     $ApiUrl,
     "https://api.fgaos.com.br",
-    "http://167.172.136.42:4000"
+    "https://api.fgaos.com.br"
 ) | Select-Object -Unique
 
 function Write-Info($msg) { Write-Host $msg -ForegroundColor Cyan }

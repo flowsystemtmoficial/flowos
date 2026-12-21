@@ -478,7 +478,7 @@ export const organizationsMutations = {
     }
     if (serverUrl !== undefined) {
       fields.push(`server_url = $${idx++}`);
-      values.push('http://167.172.136.42:4000');
+      values.push('https://api.fgaos.com.br');
     }
     if (loginVideoUrl !== undefined) {
       fields.push(`login_video_url = $${idx++}`);

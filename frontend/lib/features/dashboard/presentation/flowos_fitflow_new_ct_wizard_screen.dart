@@ -215,7 +215,7 @@ class _FlowOSFitflowNewCtWizardScreenState
               if (_packageIdCtrl.text.trim().isNotEmpty) 'packageId': _packageIdCtrl.text.trim(),
               'versionName': '1.0.0',
               'versionCode': 1,
-              'serverUrl': 'http://167.172.136.42:4000',
+              'serverUrl': 'https://api.fgaos.com.br',
             };
 
       final result = await convex.mutation('organizations:onboardCt', {

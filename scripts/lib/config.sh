@@ -4,7 +4,7 @@ FGAOS_STATE_DIR="${HOME}/.config/fgaos"
 FGAOS_STATE_FILE="${FGAOS_STATE_DIR}/last.json"
 
 VPS_API_URL="${VPS_API_URL:-https://api.fgaos.com.br}"
-VPS_API_URL_LEGACY="${VPS_API_URL_LEGACY:-http://167.172.136.42:4000}"
+VPS_API_URL_LEGACY="${VPS_API_URL_LEGACY:-https://api.fgaos.com.br}"
 LOCAL_API_URL="${LOCAL_API_URL:-http://localhost:4000}"
 
 declare -A APP_ENTRYPOINT=(
