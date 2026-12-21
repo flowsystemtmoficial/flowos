@@ -1,75 +1,103 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../data/autoflow_providers.dart';
-import '../widgets/autoflow_scaffold.dart';
+import 'package:go_router/go_router.dart';
 
-class ClientsScreen extends ConsumerWidget {
+import '../data/autoflow_providers.dart';
+import '../data/models.dart';
+import '../widgets/autoflow_scaffold.dart';
+import '../widgets/common.dart';
+import 'clients/client_form_dialog.dart';
+
+class ClientsScreen extends ConsumerStatefulWidget {
   const ClientsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final clientsAsync = ref.watch(clientsProvider);
+  ConsumerState<ClientsScreen> createState() => _ClientsScreenState();
+}
+
+class _ClientsScreenState extends ConsumerState<ClientsScreen> {
+  static const _pageSize = 20;
+  int _limit = _pageSize;
+  String _search = '';
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _onSearch(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) {
+        setState(() {
+          _search = value.trim();
+          _limit = _pageSize;
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final page = ref.watch(clientPageProvider((search: _search, limit: _limit)));
 
     return AutoflowScaffold(
       title: 'Clientes',
-      currentIndex: 1,
+      section: AutoflowSection.clients,
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _newClientDialog(context, ref),
+        onPressed: () => showDialog<void>(context: context, builder: (_) => const ClientFormDialog()),
         icon: const Icon(Icons.add),
         label: const Text('Cliente'),
       ),
-      body: clientsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erro: $e')),
-        data: (clients) {
-          if (clients.isEmpty) return const Center(child: Text('Nenhum cliente cadastrado ainda.'));
-          return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(clientsProvider),
-            child: ListView.builder(
-              itemCount: clients.length,
-              itemBuilder: (context, index) {
-                final c = clients[index];
-                return ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                  title: Text(c.name),
-                  subtitle: Text(c.phone ?? c.email ?? ''),
-                );
-              },
+      body: PageList(
+        children: [
+          Text('Compradores e controle de pagamentos', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
+          TextField(
+            onChanged: _onSearch,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Buscar por nome, e-mail ou telefone...',
+              border: OutlineInputBorder(),
             ),
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _newClientDialog(BuildContext context, WidgetRef ref) async {
-    final nameController = TextEditingController();
-    final phoneController = TextEditingController();
-    final emailController = TextEditingController();
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Novo cliente'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Nome *')),
-            TextField(controller: phoneController, decoration: const InputDecoration(labelText: 'Telefone')),
-            TextField(controller: emailController, decoration: const InputDecoration(labelText: 'E-mail')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Salvar')),
+          ),
+          const SizedBox(height: 12),
+          AsyncView(
+            page,
+            builder: (data) => Column(
+              children: [
+                if (data.items.isEmpty)
+                  EmptyState(_search.isEmpty ? 'Nenhum cliente cadastrado.' : 'Nenhum cliente encontrado.'),
+                for (final client in data.items)
+                  Card(
+                    child: ListTile(
+                      onTap: () => context.push('/autoflow/clientes/${client.id}'),
+                      leading: CircleAvatar(child: Text(client.name.isEmpty ? '?' : client.name[0].toUpperCase())),
+                      title: Text(client.name),
+                      subtitle: Text([
+                        clientTypeLabels[client.type] ?? client.type,
+                        if (client.phone?.isNotEmpty ?? false) client.phone!,
+                        if (client.email?.isNotEmpty ?? false) client.email!,
+                      ].join(' · ')),
+                      trailing: client.hasOverdue
+                          ? Chip(
+                              label: const Text('Em atraso'),
+                              backgroundColor: Theme.of(context).colorScheme.errorContainer,
+                            )
+                          : const Icon(Icons.chevron_right),
+                    ),
+                  ),
+                if (data.hasMore)
+                  TextButton(onPressed: () => setState(() => _limit += _pageSize), child: const Text('Carregar mais')),
+              ],
+            ),
+          ),
         ],
       ),
     );
-    if (result != true || nameController.text.trim().isEmpty) return;
-    await ref.read(autoflowApiProvider).createClient({
-      'name': nameController.text.trim(),
-      'phone': phoneController.text.trim().isEmpty ? null : phoneController.text.trim(),
-      'email': emailController.text.trim().isEmpty ? null : emailController.text.trim(),
-    });
-    ref.invalidate(clientsProvider);
   }
 }

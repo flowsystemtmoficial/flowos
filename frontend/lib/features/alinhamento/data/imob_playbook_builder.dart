@@ -387,7 +387,7 @@ ImobPlaybook buildImobPlaybook({
       ImobPlaybookSection('persona', 'Persona', personaBody),
       ImobPlaybookSection('marca', 'Marca', brandBody),
       ImobPlaybookSection('manuais', 'Manuais', manualBody),
-      ImobPlaybookSection('oferta', 'Mecanismo / Oferta', offerFinal),
+      ImobPlaybookSection('oferta', 'Oferta', offerFinal),
       ImobPlaybookSection('infra', 'Infraestrutura', infraBody),
       ImobPlaybookSection('precificacao', 'Precificação', pricingBody),
     ],

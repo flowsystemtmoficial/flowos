@@ -104,11 +104,8 @@ class _Content extends StatelessWidget {
     final cfg = InfraWorkspaceScope.of(context);
     final map = ImobMarketMap.fromDetails(details);
     final competitors = CompetitorMap.fromDetails(details).concorrentes;
-    final niches = [for (final e in imobNichesOf(market)) e.$2]
-      ..sort((a, b) => a.isEmFoco != b.isEmFoco
-          ? (a.isEmFoco ? -1 : 1)
-          : b.score.totalScore.compareTo(a.score.totalScore));
-    final focus = niches.where((n) => n.isEmFoco).firstOrNull;
+    final niches = imobNichesOf(market);
+    final focus = imobFocusNiche(market);
     final pains = focus?.painMap.pains ?? const <MarketPainItem>[];
     final loss = focus?.account.additionalContributionPerMonth ?? 0;
     final sizes = [('TAM', map.tam), ('SAM', map.sam), ('SOM', map.som)].where((s) => !s.$2.isEmpty).toList();
@@ -160,7 +157,7 @@ class _Content extends StatelessWidget {
                   ? const ImobEmptyHint('Nenhum concorrente levantado.')
                   : imobGrid([
                       for (final c in competitors)
-                        _card(_kCompetitors, c.nome, [
+                        imobFieldsCard(_kCompetitors, c.nome, [
                           ('Brecha', c.brecha),
                           ('Ponto fraco', c.fraqueza),
                           ('A partir de', c.menorPreco),
@@ -169,14 +166,14 @@ class _Content extends StatelessWidget {
             ),
             ImobChapter(
               number: 3,
-              title: 'Nichos',
-              subtitle: 'O foco primeiro, depois os de maior nota',
+              title: 'Nicho em foco',
+              subtitle: 'Onde a energia está concentrada agora',
               color: _kNiches,
               editLabel: 'Abrir',
               onEdit: () => open('nichos'),
-              child: niches.isEmpty
-                  ? const ImobEmptyHint('Nenhum nicho cadastrado.')
-                  : imobGrid([for (final n in niches) _niche(n, () => open('nichos/${n.id}'))]),
+              child: focus == null
+                  ? const ImobEmptyHint('Nenhum nicho em foco.')
+                  : _niche(focus, () => open('nichos/${focus.id}')),
             ),
             ImobChapter(
               number: 4,
@@ -190,7 +187,7 @@ class _Content extends StatelessWidget {
                   : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       imobGrid([
                         for (final p in pains)
-                          _card(_kPains, p.title, [
+                          imobFieldsCard(_kPains, p.title, [
                             ('Quando acontece', p.moment),
                             ('Como resolve hoje', p.today),
                             ('O que se perde', p.loss),
@@ -223,7 +220,7 @@ class _Content extends StatelessWidget {
                         ('Canais', persona!.channels),
                         ('Custo da inação', persona!.inactionCost),
                       ])
-                        if (text.trim().isNotEmpty) _card(_kPersona, title, [('', text)]),
+                        if (text.trim().isNotEmpty) imobFieldsCard(_kPersona, title, [('', text)]),
                     ]),
             ),
             if (missing.isNotEmpty) ...[
@@ -323,13 +320,13 @@ class _Content extends StatelessWidget {
           const SizedBox(height: 14),
         ],
         if (sizes.isNotEmpty) ...[
-          imobGrid([for (final (name, size) in sizes) _card(_kMarket, '$name · ${size.valor}', [('', size.conta)])], min: 220),
+          imobGrid([for (final (name, size) in sizes) imobFieldsCard(_kMarket, '$name · ${size.valor}', [('', size.conta)])], min: 220),
           const SizedBox(height: 12),
         ],
         if (map.segmentos.isNotEmpty) ...[
           imobGrid([
             for (final s in map.segmentos)
-              _card(_kMarket, s.nome, [
+              imobFieldsCard(_kMarket, s.nome, [
                 ('Quantidade', s.quantidade),
                 ('Ticket', s.ticket),
                 ('Dor principal', s.dorPrincipal),
@@ -338,42 +335,34 @@ class _Content extends StatelessWidget {
           ]),
           const SizedBox(height: 12),
         ],
-        if (map.tendencias.isNotEmpty) _card(_kMarket, 'Tendências', [('', map.tendencias.map((t) => '• $t').join('\n'))]),
+        if (map.tendencias.isNotEmpty) imobFieldsCard(_kMarket, 'Tendências', [('', map.tendencias.map((t) => '• $t').join('\n'))]),
       ]);
 
   Widget _niche(MarketNiche n, VoidCallback onTap) => InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: imobPanel(_kNiches, border: n.isEmFoco ? 0.9 : 0.25),
-          child: Row(children: [
-            ImobScoreRing(total: n.score.totalScore, size: 56, showLabel: false),
-            const SizedBox(width: 12),
+          padding: const EdgeInsets.all(18),
+          decoration: imobPanel(_kNiches, border: 0.9),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ImobScoreRing(total: n.score.totalScore, size: 72, showLabel: false),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (n.isEmFoco) imobLabel('Em foco', _kNiches),
-                Text(n.name.isEmpty ? 'Sem nome' : n.name, style: alnText(14.5, weight: FontWeight.w800)),
-                if (n.description.isNotEmpty)
-                  Text(n.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: alnText(11.5, color: kAlnTextSec)),
+                Text(n.name.isEmpty ? 'Sem nome' : n.name, style: alnText(18, weight: FontWeight.w900)),
+                for (final (label, text) in [
+                  ('', n.description),
+                  ('Por que este mercado', n.whyMarket),
+                  ('Por que agora', n.whyNow),
+                ])
+                  if (text.trim().isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    if (label.isNotEmpty) imobLabel(label, _kNiches),
+                    Text(text.trim(), style: alnText(13, color: kAlnTextSec).copyWith(height: 1.5)),
+                  ],
               ]),
             ),
           ]),
         ),
-      );
-
-  /// Cartão com título e pares rótulo/texto; pares vazios somem.
-  Widget _card(Color color, String title, List<(String, String)> fields) => Container(
-        padding: const EdgeInsets.all(14),
-        decoration: imobPanel(color),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: alnText(14.5, weight: FontWeight.w800)),
-          for (final (label, text) in fields)
-            if (text.trim().isNotEmpty) ...[
-              const SizedBox(height: 8),
-              if (label.isNotEmpty) imobLabel(label, color),
-              Text(text.trim(), style: alnText(12.5, color: kAlnTextSec).copyWith(height: 1.45)),
-            ],
-        ]),
       );
 }

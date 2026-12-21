@@ -238,6 +238,20 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
         ],
       );
     }
+    if (s == InfraScreen.posicionamento) {
+      return NavNode(
+        id: '${cfg.key}-posicionamento-grupo',
+        label: s.label,
+        icon: s.icon,
+        cor: cfg.accent,
+        rota: cfg.screenPath(s),
+        filhos: [
+          _imob(s.seg, 'Visão geral', Icons.dashboard_rounded, infra: cfg),
+          for (final p in kInfraPositioningScreens)
+            if (cfg.screens.contains(p)) screen(p),
+        ],
+      );
+    }
     if (s == InfraScreen.odisseia) {
       return NavNode(
         id: '${cfg.key}-odisseia',
@@ -300,11 +314,13 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
     cor: cfg.accent,
     ecosystem: cfg.brandEcosystem,
     filhos: [
-      // As telas do mapeamento entram pelo grupo "Mapeamento", não soltas.
-      for (final s in cfg.screens.where((s) => !cfg.screens.contains(InfraScreen.mapeamento) || !kInfraMappingScreens.contains(s))) ...[
+      // As telas do mapeamento e do posicionamento entram pelos grupos, não soltas.
+      for (final s in cfg.screens.where((s) =>
+          (!cfg.screens.contains(InfraScreen.mapeamento) || !kInfraMappingScreens.contains(s)) &&
+          (!cfg.screens.contains(InfraScreen.posicionamento) || !kInfraPositioningScreens.contains(s)))) ...[
         screen(s),
-        // Telas exclusivas do ImobGrowth entram logo depois de Mercado/Oferta e das Aplicações.
-        if (cfg.hasImobApp && s == InfraScreen.oferta) _imobExtracaoMaps(),
+        // Telas exclusivas do ImobGrowth entram logo depois de Posicionamento e das Aplicações.
+        if (cfg.hasImobApp && s == InfraScreen.posicionamento) _imobExtracaoMaps(),
         // Mesma posição das Aplicações do ChefGrowth: depois do Jarvis.
         if (cfg.key == InfraWorkspaceConfig.fightGrowth.key && s == InfraScreen.jarvis) _fightAplicacoes(cfg),
       ],

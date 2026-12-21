@@ -157,6 +157,21 @@ BoxDecoration imobPanel(Color color, {double fill = 0.06, double border = 0.35})
       border: Border.all(color: color.withValues(alpha: border)),
     );
 
+/// Cartão com título e pares rótulo/texto; pares vazios somem.
+Widget imobFieldsCard(Color color, String title, List<(String, String)> fields) => Container(
+      padding: const EdgeInsets.all(14),
+      decoration: imobPanel(color),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: alnText(14.5, weight: FontWeight.w800)),
+        for (final (label, text) in fields)
+          if (text.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            if (label.isNotEmpty) imobLabel(label, color),
+            Text(text.trim(), style: alnText(12.5, color: kAlnTextSec).copyWith(height: 1.45)),
+          ],
+      ]),
+    );
+
 /// Grade que reparte a largura em colunas de pelo menos [min] pixels, com entrada escalonada.
 Widget imobGrid(List<Widget> items, {double min = 300, double gap = 12}) => LayoutBuilder(builder: (context, c) {
       final cols = (c.maxWidth / min).floor().clamp(1, 4);

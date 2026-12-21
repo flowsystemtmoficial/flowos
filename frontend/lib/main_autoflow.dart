@@ -26,7 +26,7 @@ void main() {
       final autoflowConfig = AppConfig(
         flavor: Flavor.autoflow,
         appName: ClientConfig.appName,
-        initialRoute: '/autoflow/veiculos',
+        initialRoute: '/autoflow/inicio',
         primaryColor: ClientConfig.primaryColor,
         isWhiteLabel: ClientConfig.isCustomClient,
         orgSlug: ClientConfig.orgSlug,

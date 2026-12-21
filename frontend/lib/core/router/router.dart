@@ -13,6 +13,7 @@ import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/grillflow/core/grill_access.dart';
 
 import 'route_registry.dart';
+import 'routes_autoflow.dart' show autoflowPublicPaths;
 export 'route_pages.dart' show buildGrillPage, buildTransparentPage;
 
 // O hasWorkspaceProvider agora reside no clerk_service.dart
@@ -82,7 +83,8 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // 1. Não autenticado → login
       if (!isAuth) {
-        return (isGoingToLogin || isGoingToAutoflowSignup) ? null : '/login';
+        final isPublicAutoflow = autoflowPublicPaths.contains(state.uri.path);
+        return (isGoingToLogin || isGoingToAutoflowSignup || isPublicAutoflow) ? null : '/login';
       }
 
       // Proteção de planejamento FGA

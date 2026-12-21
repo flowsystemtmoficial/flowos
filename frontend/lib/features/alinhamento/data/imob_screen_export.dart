@@ -146,7 +146,13 @@ String _blocks(List<(String, String)> blocks) =>
 ImobExportDoc? imobOfferExport(BizInfra infra, List<BizOffer> offers, {required String label}) {
   final o = offers.firstOrNull;
   if (o == null) return null;
-  final body = _blocks([
+  final body = _offerSheet(o);
+  if (body.isEmpty) return null;
+  final title = o.name.isEmpty ? infra.name : o.name;
+  return ImobExportDoc(title: title, name: '${label}_oferta', markdown: '# $title\n\n$body\n', json: '');
+}
+
+String _offerSheet(BizOffer o) => _blocks([
     (
       'Para quem é',
       [o.offerTarget, if (o.offerProblem.isNotEmpty) 'O problema: ${o.offerProblem}']
@@ -165,10 +171,6 @@ ImobExportDoc? imobOfferExport(BizInfra infra, List<BizOffer> offers, {required 
     ('A conta de uma venda por ano', o.oneSaleMath),
     ('Como começar', _bullets(o.howToStart)),
   ]);
-  if (body.isEmpty) return null;
-  final title = o.name.isEmpty ? infra.name : o.name;
-  return ImobExportDoc(title: title, name: '${label}_oferta', markdown: '# $title\n\n$body\n', json: '');
-}
 
 /// Documento interno: custos, lógica dos planos, premissas, mecanismo e piloto.
 /// O JSON é o completo, que volta pelo "Importar" da tela.
@@ -457,12 +459,18 @@ ImobExportDoc? imobMappingExport(CompanyRow market, BizPersona? persona, {requir
   final map = ImobMarketMap.fromDetails(details);
   final marketJson = map.toJson()..['jornada'] = [for (final s in map.jornada) if (!s.isEmpty) s.toJson()];
   final competitors = CompetitorMap.fromDetails(details);
-  final niches = MarketStructuredData.fromDetails(details).niches.where((n) => !n.isArquivado).toList();
-  final playbook = buildImobPlaybook(market: market, infra: null, personas: [if (persona != null) persona]);
+  // Como na tela: só o nicho em foco entra.
+  final structured = MarketStructuredData.fromDetails(details);
+  final focus = structured.niches.where((n) => n.isEmFoco).toList();
+  final playbook = buildImobPlaybook(
+    market: {...market, 'details': {...details, ...structured.copyWith(niches: focus).toDetailsFields()}},
+    infra: null,
+    personas: [if (persona != null) persona],
+  );
   final sections = [
     ('Mercado', imobJsonMarkdown(marketJson)),
     ('Concorrentes', competitors.concorrentes.isEmpty ? '' : imobJsonMarkdown(competitors.toJson())),
-    ('Nichos', _section(playbook, 'nichos')),
+    ('Nicho em foco', _section(playbook, 'nichos')),
     ('Dores', _section(playbook, 'dores')),
     ('Persona', _section(playbook, 'persona')),
   ];
@@ -474,8 +482,33 @@ ImobExportDoc? imobMappingExport(CompanyRow market, BizPersona? persona, {requir
     {
       'mercado': marketJson,
       'concorrentes': competitors.toJson(),
-      'nichos': [for (final n in niches) n.toJson()],
+      if (focus.isNotEmpty) 'nicho_em_foco': focus.first.toJson(),
       if (persona != null) 'persona': _personaJson(persona),
     },
+  );
+}
+
+/// Visão geral do Posicionamento: marca, manuais e a folha da oferta num documento só (sem custo, margem
+/// ou premissa). As partes vazias saem marcadas como não preenchidas; sem nenhuma, devolve null.
+/// O JSON é para leitura (ou IA): a tela não reimporta.
+ImobExportDoc? imobPositioningExport(BizInfra infra, BizBrand? brand, BizManual? manual, BizOffer? offer,
+    {required String label}) {
+  final playbook = buildImobPlaybook(
+    market: null,
+    infra: infra,
+    brands: [if (brand != null) brand],
+    manuals: [if (manual != null) manual],
+  );
+  final sections = [
+    ('Marca', _section(playbook, 'marca')),
+    ('Manuais', _section(playbook, 'manuais')),
+    ('Oferta', offer == null ? '' : _offerSheet(offer)),
+  ];
+  if (sections.every((s) => s.$2.trim().isEmpty)) return null;
+  return _doc(
+    '$label · Posicionamento',
+    '${label}_posicionamento',
+    [for (final s in sections) '## ${s.$1}\n\n${s.$2.trim().isEmpty ? '_Ainda não preenchido._' : s.$2.trim()}'].join('\n\n'),
+    {for (final s in sections) s.$1.toLowerCase(): s.$2.trim()},
   );
 }

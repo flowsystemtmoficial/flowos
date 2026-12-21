@@ -173,6 +173,7 @@ import '../../features/alinhamento/presentation/infra_site_screen.dart';
 import '../../features/alinhamento/presentation/infra_overview_screen.dart';
 import '../../features/alinhamento/presentation/infra_competitors_screen.dart';
 import '../../features/alinhamento/presentation/triforce_infra_mapping_screen.dart';
+import '../../features/alinhamento/presentation/triforce_infra_positioning_screen.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -258,6 +259,13 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               path: '$base/personas',
               name: name('personas'),
               builder: (context, state) => host(const TriforceImobGrowthPersonasScreen()),
+            ),
+          ],
+        InfraScreen.posicionamento => [
+            GoRoute(
+              path: '$base/posicionamento',
+              name: name('posicionamento'),
+              builder: (context, state) => host(const InfraPositioningScreen()),
             ),
           ],
         InfraScreen.marca => [

@@ -1,9 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../data/autoflow_providers.dart';
 import '../data/models.dart';
 import '../widgets/autoflow_scaffold.dart';
+import '../widgets/common.dart';
+
+const _tabs = [
+  (id: 'cars', label: 'Carros', description: 'Controle de carros — compra, custos e venda', empty: 'Nenhum carro cadastrado.'),
+  (id: 'motos', label: 'Motos', description: 'Controle de motos — compra, custos e venda', empty: 'Nenhuma moto cadastrada.'),
+  (id: 'sold', label: 'Vendidos', description: 'Histórico de vendas — motos e carros', empty: 'Nenhum veículo vendido.'),
+];
 
 class VehiclesScreen extends ConsumerStatefulWidget {
   const VehiclesScreen({super.key});
@@ -13,66 +23,78 @@ class VehiclesScreen extends ConsumerStatefulWidget {
 }
 
 class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
-  String? _statusFilter;
+  static const _pageSize = 20;
+  int _tab = 0;
+  int _limit = _pageSize;
+  String _search = '';
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _onSearch(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) {
+        setState(() {
+          _search = value.trim();
+          _limit = _pageSize;
+        });
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final vehiclesAsync = ref.watch(vehiclesProvider(_statusFilter));
+    final tab = _tabs[_tab];
+    final page = ref.watch(vehiclePageProvider((tab: tab.id, search: _search, limit: _limit)));
 
     return AutoflowScaffold(
-      title: 'Estoque',
-      currentIndex: 0,
+      title: 'Veículos',
+      section: AutoflowSection.vehicles,
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/autoflow/veiculos/novo'),
+        onPressed: () => context.push('/autoflow/veiculos/novo?tipo=${tab.id == 'motos' ? 'motorcycle' : 'car'}'),
         icon: const Icon(Icons.add),
         label: const Text('Veículo'),
       ),
-      body: Column(
+      body: PageList(
         children: [
+          SegmentedButton<int>(
+            segments: [for (var i = 0; i < _tabs.length; i++) ButtonSegment(value: i, label: Text(_tabs[i].label))],
+            selected: {_tab},
+            onSelectionChanged: (s) => setState(() {
+              _tab = s.first;
+              _limit = _pageSize;
+            }),
+          ),
           Padding(
-            padding: const EdgeInsets.all(12),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  ChoiceChip(
-                    label: const Text('Todos'),
-                    selected: _statusFilter == null,
-                    onSelected: (_) => setState(() => _statusFilter = null),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Em estoque'),
-                    selected: _statusFilter == 'stock',
-                    onSelected: (_) => setState(() => _statusFilter = 'stock'),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Vendidos'),
-                    selected: _statusFilter == 'sold',
-                    onSelected: (_) => setState(() => _statusFilter = 'sold'),
-                  ),
-                ],
-              ),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(tab.description, style: Theme.of(context).textTheme.bodySmall),
+          ),
+          TextField(
+            onChanged: _onSearch,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Buscar por nome, placa ou origem...',
+              border: OutlineInputBorder(),
             ),
           ),
-          Expanded(
-            child: vehiclesAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, _) => Center(child: Text('Erro ao carregar veículos: $err')),
-              data: (vehicles) {
-                if (vehicles.isEmpty) {
-                  return const Center(child: Text('Nenhum veículo cadastrado ainda.'));
-                }
-                return RefreshIndicator(
-                  onRefresh: () async => ref.invalidate(vehiclesProvider(_statusFilter)),
-                  child: ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    itemCount: vehicles.length,
-                    itemBuilder: (context, index) => _VehicleCard(vehicle: vehicles[index]),
+          const SizedBox(height: 12),
+          AsyncView(
+            page,
+            builder: (data) => Column(
+              children: [
+                if (data.items.isEmpty) EmptyState(_search.isEmpty ? tab.empty : 'Nenhum veículo encontrado.'),
+                for (final vehicle in data.items) _VehicleCard(vehicle),
+                if (data.hasMore)
+                  TextButton(
+                    onPressed: () => setState(() => _limit += _pageSize),
+                    child: const Text('Carregar mais'),
                   ),
-                );
-              },
+              ],
             ),
           ),
         ],
@@ -82,24 +104,28 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
 }
 
 class _VehicleCard extends StatelessWidget {
-  const _VehicleCard({required this.vehicle});
+  const _VehicleCard(this.vehicle);
   final AutoVehicle vehicle;
 
   @override
   Widget build(BuildContext context) {
+    final profit = vehicle.profit;
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
       child: ListTile(
         onTap: () => context.push('/autoflow/veiculos/${vehicle.id}'),
-        leading: CircleAvatar(
-          child: Icon(vehicle.vehicleType == 'motorcycle' ? Icons.two_wheeler : Icons.directions_car),
+        leading: RemotePhoto(
+          vehicle.photoUrl,
+          width: 56,
+          height: 56,
+          icon: vehicle.vehicleType == 'motorcycle' ? Icons.two_wheeler : Icons.directions_car,
         ),
         title: Text(vehicle.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(vehicle.plateOrChassis ?? vehicle.statusLabel),
-        trailing: Text(
-          formatCurrency(vehicle.status == 'sold' ? (vehicle.salePrice ?? 0) : (vehicle.fipeValue ?? 0)),
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
+        subtitle: Text([
+          vehicle.plateOrChassis ?? vehicle.statusLabel,
+          'Custo ${formatCurrency(vehicle.totalCost)}',
+          if (profit != null) 'Lucro ${formatCurrency(profit)}',
+        ].join(' · ')),
+        trailing: const Icon(Icons.chevron_right),
       ),
     );
   }

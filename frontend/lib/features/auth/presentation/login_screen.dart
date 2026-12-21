@@ -1044,6 +1044,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               if (config.flavor == Flavor.autoflow)
                 TextButton(
+                  onPressed: () => context.push('/autoflow/convite'),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 30),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    'Tenho um convite',
+                    style: TextStyle(color: config.primaryColor, fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              if (config.flavor == Flavor.autoflow)
+                TextButton(
                   onPressed: () => context.push('/autoflow/cadastro'),
                   style: TextButton.styleFrom(
                     padding: EdgeInsets.zero,

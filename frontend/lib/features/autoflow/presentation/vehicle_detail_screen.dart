@@ -1,137 +1,187 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../data/autoflow_providers.dart';
 import '../data/models.dart';
+import '../widgets/common.dart';
+import '../widgets/sale_card.dart';
 
 class VehicleDetailScreen extends ConsumerWidget {
   const VehicleDetailScreen({super.key, required this.vehicleId});
   final String vehicleId;
 
+  Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    if (!await confirm(context, 'Excluir este veículo e todos os custos?')) return;
+    if (!context.mounted) return;
+    final ok = await guard(context, () => ref.read(autoflowApiProvider).run('vehicles:remove', {'id': vehicleId}));
+    if (ok && context.mounted) context.pop();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final vehicleAsync = ref.watch(vehicleDetailProvider(vehicleId));
-    final costsAsync = ref.watch(vehicleCostsProvider(vehicleId));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Detalhes do veículo')),
-      body: vehicleAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erro: $e')),
-        data: (vehicle) {
-          if (vehicle == null) return const Center(child: Text('Veículo não encontrado.'));
-          final costsTotal = costsAsync.maybeWhen(
-            data: (costs) => costs.fold<num>(0, (sum, c) => sum + ((c['amount'] as num?) ?? 0)),
-            orElse: () => 0,
-          );
-
-          return ListView(
-            padding: const EdgeInsets.all(16),
+      appBar: AppBar(
+        title: const Text('Detalhes do veículo'),
+        actions: [
+          IconButton(
+            tooltip: 'Editar',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => context.push('/autoflow/veiculos/$vehicleId/editar'),
+          ),
+          IconButton(tooltip: 'Excluir', icon: const Icon(Icons.delete_outline), onPressed: () => _remove(context, ref)),
+        ],
+      ),
+      body: AsyncView(
+        vehicleAsync,
+        builder: (vehicle) {
+          if (vehicle == null) return const EmptyState('Veículo não encontrado.');
+          final profit = vehicle.profit;
+          return PageList(
             children: [
-              Text(vehicle.name, style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 4),
-              Text(vehicle.plateOrChassis ?? '—'),
-              const SizedBox(height: 4),
-              Chip(label: Text(vehicle.statusLabel)),
-              const SizedBox(height: 20),
-              _InfoRow(label: 'Valor FIPE', value: formatCurrency(vehicle.fipeValue ?? 0)),
-              _InfoRow(label: 'Custos adicionais', value: formatCurrency(costsTotal)),
-              if (vehicle.status == 'sold')
-                _InfoRow(label: 'Valor de venda', value: formatCurrency(vehicle.salePrice ?? 0)),
-              if (vehicle.notes != null && vehicle.notes!.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text('Observações', style: Theme.of(context).textTheme.titleSmall),
-                Text(vehicle.notes!),
+              if (vehicle.photoUrl != null) ...[
+                RemotePhoto(vehicle.photoUrl, height: 220, width: double.infinity, icon: Icons.directions_car),
+                const SizedBox(height: 12),
               ],
-              const Divider(height: 32),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Text(vehicle.name, style: Theme.of(context).textTheme.headlineSmall),
+              Text('${vehicle.plateOrChassis ?? 'Sem placa'} · ${vehicle.statusLabel}'),
+              const SizedBox(height: 12),
+              StatGrid([
+                (label: 'FIPE', value: vehicle.fipeValue == null ? '—' : formatCurrency(vehicle.fipeValue!), hint: null),
+                (label: 'Custo total', value: formatCurrency(vehicle.totalCost), hint: null),
+                (label: 'Preço de venda', value: vehicle.salePrice == null ? '—' : formatCurrency(vehicle.salePrice!), hint: null),
+                (
+                  label: 'Lucro',
+                  value: profit == null ? '—' : formatCurrency(profit),
+                  hint: vehicle.marginPercent == null ? null : 'Margem ${vehicle.marginPercent}%',
+                ),
+              ]),
+              const SizedBox(height: 12),
+              SectionCard(
+                title: 'Identificação',
                 children: [
-                  Text('Custos', style: Theme.of(context).textTheme.titleMedium),
-                  TextButton.icon(
-                    onPressed: () => _addCostDialog(context, ref),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Adicionar'),
-                  ),
+                  InfoRow('Origem', sourceTypeLabels[vehicle.sourceType] ?? '—'),
+                  InfoRow(vehicle.sourceType == 'leilao' ? 'Leilão' : 'Fornecedor', vehicle.sourceName ?? '—'),
+                  InfoRow('Compra', formatDate(vehicle.purchaseDate)),
+                  InfoRow('Venda', formatDate(vehicle.saleDate)),
                 ],
               ),
-              costsAsync.when(
-                loading: () => const LinearProgressIndicator(),
-                error: (e, _) => Text('Erro: $e'),
-                data: (costs) => costs.isEmpty
-                    ? const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Nenhum custo lançado.'))
-                    : Column(
-                        children: costs
-                            .map((c) => ListTile(
-                                  dense: true,
-                                  title: Text(c['description']?.toString() ?? c['category']?.toString() ?? 'Custo'),
-                                  trailing: Text(formatCurrency((c['amount'] as num?) ?? 0)),
-                                ))
-                            .toList(),
-                      ),
-              ),
-              const SizedBox(height: 24),
-              if (vehicle.status == 'stock')
-                FilledButton.icon(
-                  onPressed: () => context.push('/autoflow/vendas/nova?vehicleId=${vehicle.id}'),
-                  icon: const Icon(Icons.sell_outlined),
-                  label: const Text('Registrar venda'),
-                ),
+              _Costs(vehicleId: vehicleId),
+              if (vehicle.notes?.isNotEmpty ?? false)
+                SectionCard(title: 'Observações', children: [Text(vehicle.notes!)]),
+              VehicleSaleSection(vehicle: vehicle),
             ],
           );
         },
       ),
     );
   }
+}
 
-  Future<void> _addCostDialog(BuildContext context, WidgetRef ref) async {
-    final descController = TextEditingController();
-    final amountController = TextEditingController();
-    final result = await showDialog<bool>(
+class _Costs extends ConsumerWidget {
+  const _Costs({required this.vehicleId});
+  final String vehicleId;
+
+  Future<void> _add(BuildContext context, WidgetRef ref) async {
+    final description = TextEditingController();
+    final amount = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    var category = 'custos';
+    final saved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Adicionar custo'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: descController, decoration: const InputDecoration(labelText: 'Descrição')),
-            TextField(
-              controller: amountController,
-              decoration: const InputDecoration(labelText: 'Valor (R\$)'),
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            ),
-          ],
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: category,
+                decoration: const InputDecoration(labelText: 'Categoria', border: OutlineInputBorder()),
+                items: [for (final e in costCategoryLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                onChanged: (v) => category = v ?? category,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: description,
+                decoration: const InputDecoration(labelText: 'Descrição', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              MoneyField(controller: amount, label: 'Valor', required: true),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Salvar')),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) Navigator.pop(context, true);
+            },
+            child: const Text('Salvar'),
+          ),
         ],
       ),
     );
-    if (result != true) return;
-    final amount = double.tryParse(amountController.text.replaceAll(',', '.'));
-    if (amount == null) return;
-    await ref.read(autoflowApiProvider).addCostItem(vehicleId, description: descController.text.trim(), amount: amount);
-    ref.invalidate(vehicleCostsProvider(vehicleId));
+    if (saved != true || !context.mounted) return;
+    await guard(
+      context,
+      () => ref.read(autoflowApiProvider).run('vehicleCosts:add', {
+        'vehicleId': vehicleId,
+        'category': category,
+        'description': description.text.trim(),
+        'amount': parseMoney(amount.text),
+      }),
+    );
   }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
-  final String label;
-  final String value;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
-        ],
-      ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    return SectionCard(
+      title: 'Custos',
+      action: TextButton.icon(onPressed: () => _add(context, ref), icon: const Icon(Icons.add), label: const Text('Adicionar')),
+      children: [
+        AsyncView(
+          ref.watch(vehicleCostsProvider(vehicleId)),
+          builder: (costs) => Column(
+            children: [
+              if (costs.isEmpty) const Text('Nenhum custo lançado.'),
+              for (final category in costCategoryLabels.entries)
+                if (costs.any((c) => c['category'] == category.key)) ...[
+                  InfoRow(
+                    category.value,
+                    formatCurrency(costs
+                        .where((c) => c['category'] == category.key)
+                        .fold<num>(0, (sum, c) => sum + (c['amount'] as num))),
+                  ),
+                  for (final cost in costs.where((c) => c['category'] == category.key))
+                    ListTile(
+                      dense: true,
+                      title: Text(cost['description'] as String? ?? category.value),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(formatCurrency(cost['amount'] as num)),
+                          IconButton(
+                            tooltip: 'Remover',
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () async {
+                              if (!await confirm(context, 'Remover este custo?', action: 'Remover')) return;
+                              if (!context.mounted) return;
+                              await guard(context,
+                                  () => ref.read(autoflowApiProvider).run('vehicleCosts:remove', {'id': cost['_id']}));
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

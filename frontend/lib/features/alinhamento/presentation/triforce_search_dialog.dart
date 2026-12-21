@@ -162,7 +162,7 @@ const triforceScreens = <TriforceScreenItem>[
     description: 'Os 4 modelos de monetização aplicados a cada infraestrutura',
   ),
   TriforceScreenItem(
-    title: 'ImobGrowth · Mecanismo / Oferta',
+    title: 'ImobGrowth · Oferta',
     route: '/alinhamento/operacao/infra-ia/imobgrowth/oferta',
     category: 'Operação',
     icon: Icons.diamond_rounded,
@@ -286,6 +286,15 @@ const triforceScreens = <TriforceScreenItem>[
     color: Color(0xFF0EA5E9),
     keywords: ['imobgrowth', 'imob', 'mapeamento', 'visao geral', 'visão geral', 'estrategia', 'estratégia', 'exportar'],
     description: 'Visão estratégica do mercado, concorrentes, nichos, dores e persona, com exportação',
+  ),
+  TriforceScreenItem(
+    title: 'ImobGrowth · Posicionamento',
+    route: '/alinhamento/operacao/infra-ia/imobgrowth/posicionamento',
+    category: 'Operação',
+    icon: Icons.track_changes_rounded,
+    color: Color(0xFF0EA5E9),
+    keywords: ['imobgrowth', 'imob', 'posicionamento', 'visao geral', 'visão geral', 'marca', 'manuais', 'oferta', 'exportar'],
+    description: 'Visão estratégica da marca, manuais e oferta, com exportação',
   ),
   TriforceScreenItem(
     title: 'ImobGrowth · Mercado',

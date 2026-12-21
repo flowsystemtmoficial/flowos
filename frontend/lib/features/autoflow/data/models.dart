@@ -1,211 +1,117 @@
+export 'format.dart';
+
+typedef Json = Map<String, dynamic>;
+
+Json asJson(dynamic value) => Map<String, dynamic>.from(value as Map);
+List<Json> asJsonList(dynamic value) => ((value as List?) ?? const []).map(asJson).toList();
+num _num(dynamic value) => value as num? ?? 0;
+
+const vehicleTypeLabels = {'car': 'Carro', 'motorcycle': 'Moto', 'truck': 'Caminhão'};
+const sourceTypeLabels = {'fornecedor': 'Fornecedor', 'leilao': 'Leilão'};
+const costCategoryLabels = {'custos': 'Custos', 'pecas': 'Peças', 'outros': 'Outros'};
+const clientTypeLabels = {'buyer': 'Comprador', 'seller': 'Vendedor', 'tenant': 'Locatário', 'landlord': 'Proprietário'};
+const saleStatusLabels = {'active': 'Ativo', 'completed': 'Quitado', 'cancelled': 'Cancelado'};
+const installmentStatusLabels = {'pending': 'Pendente', 'overdue': 'Atrasada', 'paid': 'Paga', 'cancelled': 'Cancelada'};
+const paymentMethodLabels = {
+  'pix': 'Pix',
+  'credit_card': 'Cartão de crédito',
+  'debit_card': 'Cartão de débito',
+  'cash': 'Dinheiro',
+  'bank_transfer': 'Transferência',
+  'other': 'Outro',
+};
+
+String installmentLabel(int number) => number == 0 ? 'Entrada' : 'Parcela $number';
+
 class AutoVehicle {
-  final String id;
-  final String name;
-  final String vehicleType;
-  final String? plateOrChassis;
-  final String? sourceType;
-  final String? sourceName;
-  final num? fipeValue;
-  final String? fipeBrandCode;
-  final String? fipeModelCode;
-  final String? fipeYearCode;
-  final num? salePrice;
-  final String status;
-  final String? notes;
-  final String? photoStorageId;
-  final int createdAt;
+  AutoVehicle.fromJson(this.json);
+  final Json json;
 
-  AutoVehicle({
-    required this.id,
-    required this.name,
-    required this.vehicleType,
-    this.plateOrChassis,
-    this.sourceType,
-    this.sourceName,
-    this.fipeValue,
-    this.fipeBrandCode,
-    this.fipeModelCode,
-    this.fipeYearCode,
-    this.salePrice,
-    required this.status,
-    this.notes,
-    this.photoStorageId,
-    required this.createdAt,
-  });
+  String get id => json['_id'] as String;
+  String get name => json['name'] as String? ?? '';
+  String get vehicleType => json['vehicleType'] as String? ?? 'car';
+  String? get plateOrChassis => json['plateOrChassis'] as String?;
+  String? get sourceType => json['sourceType'] as String?;
+  String? get sourceName => json['sourceName'] as String?;
+  String? get purchaseDate => json['purchaseDate'] as String?;
+  String? get saleDate => json['saleDate'] as String?;
+  num? get fipeValue => json['fipeValue'] as num?;
+  num? get salePrice => json['salePrice'] as num?;
+  String get status => json['status'] as String? ?? 'stock';
+  String? get notes => json['notes'] as String?;
+  String? get photoStorageId => json['photoStorageId'] as String?;
+  String? get photoUrl => json['photoUrl'] as String?;
+  num get totalCost => _num((json['finance'] as Map?)?['totalCost']);
+  num? get profit => (json['finance'] as Map?)?['profit'] as num?;
+  num? get marginPercent => (json['finance'] as Map?)?['marginPercent'] as num?;
 
-  factory AutoVehicle.fromJson(Map<String, dynamic> json) => AutoVehicle(
-        id: json['_id'] as String,
-        name: json['name'] ?? '',
-        vehicleType: json['vehicleType'] ?? 'car',
-        plateOrChassis: json['plateOrChassis'],
-        sourceType: json['sourceType'],
-        sourceName: json['sourceName'],
-        fipeValue: json['fipeValue'] as num?,
-        fipeBrandCode: json['fipeBrandCode'],
-        fipeModelCode: json['fipeModelCode'],
-        fipeYearCode: json['fipeYearCode'],
-        salePrice: json['salePrice'] as num?,
-        status: json['status'] ?? 'stock',
-        notes: json['notes'],
-        photoStorageId: json['photoStorageId'],
-        createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
-      );
-
-  String get statusLabel {
-    switch (status) {
-      case 'sold':
-        return 'Vendido';
-      case 'reserved':
-        return 'Reservado';
-      default:
-        return 'Em estoque';
-    }
-  }
+  String get statusLabel => status == 'sold' ? 'Vendido' : 'Em estoque';
 }
 
 class AutoClient {
-  final String id;
-  final String name;
-  final String? email;
-  final String? phone;
-  final String? cpf;
-  final String? notes;
+  AutoClient.fromJson(this.json);
+  final Json json;
 
-  AutoClient({required this.id, required this.name, this.email, this.phone, this.cpf, this.notes});
+  String get id => json['_id'] as String;
+  String get name => json['name'] as String? ?? '';
+  String? get email => json['email'] as String?;
+  String? get phone => json['phone'] as String?;
+  String? get cpf => json['cpf'] as String?;
+  String? get notes => json['notes'] as String?;
+  String get type => json['type'] as String? ?? 'buyer';
+  bool get hasOverdue => json['hasOverdue'] == true;
+}
 
-  factory AutoClient.fromJson(Map<String, dynamic> json) => AutoClient(
-        id: json['_id'] as String,
-        name: json['name'] ?? '',
-        email: json['email'],
-        phone: json['phone'],
-        cpf: json['cpf'],
-        notes: json['notes'],
-      );
+class SaleSummary {
+  SaleSummary.fromJson(this.json);
+  final Json json;
+
+  num get totalExpected => _num(json['totalExpected']);
+  num get totalPaid => _num(json['totalPaid']);
+  num get balance => _num(json['balance']);
+  int get pendingCount => _num(json['pendingCount']).toInt();
+  int get overdueCount => _num(json['overdueCount']).toInt();
+  int get progressPercent => _num(json['progressPercent']).toInt();
 }
 
 class AutoSale {
-  final String id;
-  final String vehicleId;
-  final String clientId;
-  final num totalAmount;
-  final num downPayment;
-  final int installmentCount;
-  final String status;
-  final String? vehicleName;
-  final String? clientName;
+  AutoSale.fromJson(this.json);
+  final Json json;
 
-  AutoSale({
-    required this.id,
-    required this.vehicleId,
-    required this.clientId,
-    required this.totalAmount,
-    required this.downPayment,
-    required this.installmentCount,
-    required this.status,
-    this.vehicleName,
-    this.clientName,
-  });
-
-  factory AutoSale.fromJson(Map<String, dynamic> json) => AutoSale(
-        id: json['_id'] as String,
-        vehicleId: json['vehicleId'] as String,
-        clientId: json['clientId'] as String,
-        totalAmount: json['totalAmount'] as num? ?? 0,
-        downPayment: json['downPayment'] as num? ?? 0,
-        installmentCount: (json['installmentCount'] as num?)?.toInt() ?? 1,
-        status: json['status'] ?? 'active',
-        vehicleName: json['vehicleName'],
-        clientName: json['clientName'],
-      );
+  String get id => json['_id'] as String;
+  String? get vehicleId => json['vehicleId'] as String?;
+  String get clientId => json['clientId'] as String;
+  num get totalAmount => _num(json['totalAmount']);
+  num get downPayment => _num(json['downPayment']);
+  int get installmentCount => _num(json['installmentCount']).toInt();
+  String? get saleDate => json['saleDate'] as String?;
+  String? get notes => json['notes'] as String?;
+  String get status => json['status'] as String? ?? 'active';
+  String get vehicleName => json['vehicleName'] as String? ?? 'Veículo removido';
+  bool get vehicleMissing => json['vehicleMissing'] == true;
+  String get clientName => json['clientName'] as String? ?? '';
+  SaleSummary get summary => SaleSummary.fromJson(json['summary'] == null ? {} : asJson(json['summary']));
 }
 
 class AutoInstallment {
-  final String id;
-  final String saleId;
-  final int installmentNumber;
-  final String dueDate;
-  final num expectedAmount;
-  final num paidAmount;
-  final String status;
-  final String? clientName;
-  final String? vehicleName;
+  AutoInstallment.fromJson(this.json);
+  final Json json;
 
-  AutoInstallment({
-    required this.id,
-    required this.saleId,
-    required this.installmentNumber,
-    required this.dueDate,
-    required this.expectedAmount,
-    required this.paidAmount,
-    required this.status,
-    this.clientName,
-    this.vehicleName,
-  });
+  String get id => json['_id'] as String;
+  String get saleId => json['saleId'] as String;
+  int get number => _num(json['installmentNumber']).toInt();
+  String get dueDate => json['dueDate'] as String? ?? '';
+  num get expectedAmount => _num(json['expectedAmount']);
+  num get paidAmount => _num(json['paidAmount']);
+  String get status => json['status'] as String? ?? 'pending';
+  String? get paymentMethod => json['paymentMethod'] as String?;
+  String? get paidDate => json['paidDate'] as String?;
+  String? get notes => json['notes'] as String?;
+  String get clientName => json['clientName'] as String? ?? '';
+  String? get clientPhone => json['clientPhone'] as String?;
+  String get vehicleName => json['vehicleName'] as String? ?? 'Veículo removido';
+  String? get proofUrl => json['proofUrl'] as String?;
 
-  factory AutoInstallment.fromJson(Map<String, dynamic> json) => AutoInstallment(
-        id: json['_id'] as String,
-        saleId: json['saleId'] as String,
-        installmentNumber: (json['installmentNumber'] as num?)?.toInt() ?? 1,
-        dueDate: json['dueDate']?.toString() ?? '',
-        expectedAmount: json['expectedAmount'] as num? ?? 0,
-        paidAmount: json['paidAmount'] as num? ?? 0,
-        status: json['status'] ?? 'pending',
-        clientName: json['clientName'],
-        vehicleName: json['vehicleName'],
-      );
-
-  String get statusLabel {
-    switch (status) {
-      case 'paid':
-        return 'Paga';
-      case 'overdue':
-        return 'Atrasada';
-      case 'cancelled':
-        return 'Cancelada';
-      default:
-        return 'Pendente';
-    }
-  }
-}
-
-class AutoDashboard {
-  final int stockCount;
-  final num stockValue;
-  final int soldCount;
-  final num soldValue;
-  final num receivable;
-  final num overdue;
-  final num due30d;
-  final num dueLater;
-  final List<Map<String, dynamic>> cashFlow;
-
-  AutoDashboard({
-    required this.stockCount,
-    required this.stockValue,
-    required this.soldCount,
-    required this.soldValue,
-    required this.receivable,
-    required this.overdue,
-    required this.due30d,
-    required this.dueLater,
-    required this.cashFlow,
-  });
-
-  factory AutoDashboard.fromJson(Map<String, dynamic> json) => AutoDashboard(
-        stockCount: (json['stock']?['count'] as num?)?.toInt() ?? 0,
-        stockValue: json['stock']?['totalValue'] as num? ?? 0,
-        soldCount: (json['sold']?['count'] as num?)?.toInt() ?? 0,
-        soldValue: json['sold']?['totalValue'] as num? ?? 0,
-        receivable: json['receivable'] as num? ?? 0,
-        overdue: json['aging']?['overdue'] as num? ?? 0,
-        due30d: json['aging']?['due30d'] as num? ?? 0,
-        dueLater: json['aging']?['dueLater'] as num? ?? 0,
-        cashFlow: (json['cashFlow'] as List<dynamic>? ?? [])
-            .map((e) => e as Map<String, dynamic>)
-            .toList(),
-      );
-}
-
-String formatCurrency(num value) {
-  return 'R\$ ${value.toStringAsFixed(2).replaceAll('.', ',')}';
+  bool get isOpen => status == 'pending' || status == 'overdue';
+  String get label => installmentLabel(number);
 }

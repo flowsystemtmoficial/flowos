@@ -21,7 +21,6 @@ Exceção: as checagens que protegem a produção na seção "Deploy" continuam 
 | `frontend/` | App Flutter único com vários flavors (`lib/main_*.dart`). Riverpod + GoRouter. Builds white-label por cliente em `frontend/clients/<slug>/`. |
 | `servidor/` | API Node.js/Express (ESM) + PostgreSQL/PostGIS + Traccar. Roda na VPS em `/root/servidor_tcp/` via PM2 (`server`). |
 | `pagina/` | Next.js 16 + Prisma + shadcn. Landing page e **sites de clientes** em `app/<slug>/` (ex.: `johntopteam`, `crush-burger`, `on-itapipoca`). `proxy.ts` desliga sites via `api.fgaos.com.br/api/pagina/sites` e reescreve o domínio openitapipoca.com.br. |
-| `autoflow/` | AutoFlow standalone em React 19 + Vite + **Convex** (pnpm). Stack e deploy próprios (Vercel + Convex Cloud). Não confundir com o flavor Flutter `autoflow` + `servidor/src/routes/autoflow_routes.js`. |
 | `conectaplay/` | App Flutter separado (streaming, MVP em modo demo). |
 | `grillflow-csharp/` | PDV desktop Windows (WPF/.NET 8, offline com SQLite, auto-update Velopack). |
 | `central/` | Dashboard nativo Windows (antigo `dashboard-csharp/`) para rodar flavors, gerar builds e publicar na Vercel. Catálogo em `src/FgaDashboard.App/Services/CatalogService.cs`. |
@@ -57,8 +56,6 @@ npm test               # tests/*.test.js, exceto *.integration.test.js (esses ex
 ```
 
 **Página (Next.js)**, em `pagina/`: `npm run dev`, `npm run build` (roda `prisma generate`), `npm run lint`. Esta versão do Next tem mudanças que quebram APIs: consulte `node_modules/next/dist/docs/` antes de escrever código (ver `pagina/AGENTS.md`). Sem acesso ao banco da VPS, cai num "Local Demo Mode" ao receber `ECONNREFUSED`.
-
-**AutoFlow standalone**, em `autoflow/`: `pnpm install`, `npx convex dev`, `pnpm dev`, `pnpm check:all`, `pnpm test`.
 
 **GrillFlow desktop**, em `grillflow-csharp/`: `./run.sh` (ou `run.cmd`/`run.ps1`); testes com `dotnet test`.
 

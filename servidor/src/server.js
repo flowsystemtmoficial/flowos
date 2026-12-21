@@ -50,7 +50,7 @@ import {
 import { requireLocalhost } from './require_localhost.js';
 import { authRateLimit } from './auth_rate_limit.js';
 import { handleMercadoPagoWebhook } from './mercadopago.js';
-import { runAutoflowInstallmentReminders } from './routes/autoflow_routes.js';
+import { runAutoflowInstallmentReminders, handleInfinityPayEvent } from './routes/autoflow_routes.js';
 import { runAlinhamentoLembretes } from './routes/alinhamento_config_routes.js';
 import { isValidInfinityPayWebhook } from './infinitypay.js';
 import { autoPool } from './db_auto.js';
@@ -822,44 +822,13 @@ app.post('/api/webhooks/infinitypay', async (req, res) => {
     return res.status(401).json({ status: 'error', message: 'Token inválido.' });
   }
 
-  const event = req.body || {};
-  const eventId = event.id || event.event_id || null;
-
   try {
-    if (eventId) {
-      const existing = await autoPool.query('SELECT 1 FROM auto_payment_webhook_events WHERE event_id = $1', [eventId]);
-      if (existing.rows.length > 0) {
-        return res.status(200).json({ status: 'duplicate' });
-      }
-    }
-
-    await autoPool.query(
-      `INSERT INTO auto_payment_webhook_events (provider, event_id, status, raw, processed_at)
-       VALUES ('infinitypay', $1, 'processed', $2, NOW())`,
-      [eventId, JSON.stringify(event)]
-    );
-
-    const externalReference = event.external_reference || event.data?.external_reference || null;
-    const status = event.status || event.data?.status || null;
-    if (externalReference && status === 'paid') {
-      const installmentRes = await autoPool.query('SELECT * FROM auto_vehicle_installments WHERE id = $1', [externalReference]);
-      const installment = installmentRes.rows[0];
-      if (installment && installment.status !== 'paid') {
-        await autoPool.query(
-          `UPDATE auto_vehicle_installments SET status = 'paid', paid_amount = expected_amount, payment_method = 'pix', paid_at = NOW(), updated_at = NOW() WHERE id = $1`,
-          [installment.id]
-        );
-      }
-      await autoPool.query(
-        `UPDATE auto_payment_charges SET status = 'paid', paid_at = NOW(), updated_at = NOW() WHERE installment_id = $1`,
-        [externalReference]
-      );
-    }
-
-    res.status(200).json({ status: 'ok' });
+    const result = await handleInfinityPayEvent(req.body);
+    // Fora do 200, a InfinityPay reenvia o aviso (pagamento ainda não confirmado).
+    res.status(result.status === 'not_paid' ? 400 : 200).json(result);
   } catch (err) {
     console.error('[Webhook InfinityPay] Erro ao processar evento:', err.message);
-    res.status(500).json({ status: 'error', message: err.message });
+    res.status(500).json({ status: 'error', message: 'Erro ao processar evento.' });
   }
 });
 

@@ -20,10 +20,12 @@ enum InfraScreen {
   nichos('nichos', 'Nichos', Icons.hub_rounded, prefix: true),
   dores('dores', 'Dores', Icons.healing_rounded),
   personas('personas', 'Persona', Icons.person_search_rounded),
+  /// Visão estratégica do posicionamento; no menu, abre o grupo com [kInfraPositioningScreens].
+  posicionamento('posicionamento', 'Posicionamento', Icons.track_changes_rounded),
   marca('marca', 'Marca', Icons.palette_outlined),
   /// Vendas, onboarding, suporte e jurídico da infra.
   manuais('manuais', 'Manuais', Icons.library_books_outlined),
-  oferta('oferta', 'Mecanismo / Oferta', Icons.diamond_rounded),
+  oferta('oferta', 'Oferta', Icons.diamond_rounded),
 
   /// Grupo com as 5 camadas ([kInfraLayers]); a rota raiz redireciona para `dados`.
   infraestrutura('infraestrutura', 'Infraestrutura', Icons.layers_rounded, prefix: true),
@@ -88,6 +90,13 @@ const kInfraMappingScreens = <InfraScreen>[
   InfraScreen.personas,
 ];
 
+/// Telas que o menu agrupa dentro de "Posicionamento", depois da Visão geral dele.
+const kInfraPositioningScreens = <InfraScreen>[
+  InfraScreen.marca,
+  InfraScreen.manuais,
+  InfraScreen.oferta,
+];
+
 /// Todas as telas que uma infra com app e site (o ImobGrowth) pode ter; as geradas usam um subconjunto.
 const kInfraScreensWithoutApp = <InfraScreen>[
   InfraScreen.visaoGeral,
@@ -98,6 +107,7 @@ const kInfraScreensWithoutApp = <InfraScreen>[
   InfraScreen.nichos,
   InfraScreen.dores,
   InfraScreen.personas,
+  InfraScreen.posicionamento,
   InfraScreen.marca,
   InfraScreen.manuais,
   InfraScreen.oferta,
@@ -121,6 +131,7 @@ const kInfraScreensWithGrillApp = <InfraScreen>[
   InfraScreen.nichos,
   InfraScreen.dores,
   InfraScreen.personas,
+  InfraScreen.posicionamento,
   InfraScreen.marca,
   InfraScreen.manuais,
   InfraScreen.oferta,

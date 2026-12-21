@@ -47,7 +47,7 @@ class _AgencySignupScreenState extends ConsumerState<AgencySignupScreen> {
       final authNotifier = ref.read(authStateProvider.notifier);
       await authNotifier.login(_emailController.text.trim(), _passwordController.text);
 
-      if (mounted) context.go('/autoflow/veiculos');
+      if (mounted) context.go('/autoflow/inicio');
     } catch (e) {
       setState(() => _error = 'Erro ao criar revenda: $e');
     } finally {

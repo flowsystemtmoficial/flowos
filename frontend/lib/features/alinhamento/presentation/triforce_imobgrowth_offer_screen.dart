@@ -268,7 +268,7 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
         title: Row(children: [
           Icon(Icons.diamond_rounded, color: InfraWorkspaceScope.of(context).accent),
           const SizedBox(width: 10),
-          Flexible(child: Text('${InfraWorkspaceScope.of(context).label} · Mecanismo / Oferta', style: alnText(18, weight: FontWeight.w800))),
+          Flexible(child: Text('${InfraWorkspaceScope.of(context).label} · Oferta', style: alnText(18, weight: FontWeight.w800))),
         ]),
       ),
       body: async.when(
