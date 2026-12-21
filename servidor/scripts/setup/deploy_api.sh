@@ -57,3 +57,27 @@ healthcheck
 restart_running_workers
 pm2 save
 echo 'API deployed and healthy.'
+
+# Keeps the 10 newest GitHub Actions directories (<run>-<attempt>) of $1; $2 (the current
+# one) is one of them and is never removed. Manual backups, symlinks and files are ignored.
+prune_old_deploys() {
+  local root="$1" current="$2" kept=1 removed=0 entry dir
+  while IFS= read -r -d '' entry; do
+    dir="${entry#* }"
+    [[ "$dir" -ef "$current" ]] && continue
+    [[ "${dir##*/}" =~ ^[0-9]+-[0-9]+$ ]] || continue
+    if (( kept < 10 )); then
+      kept=$((kept + 1))
+    elif rm -rf --one-file-system -- "$dir"; then
+      removed=$((removed + 1))
+    else
+      echo "WARNING: could not remove $dir" >&2
+    fi
+  done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\0' | sort -z -rn)
+  echo "Removed $removed old directories from $root."
+}
+
+# The deploy has already succeeded: a cleanup error must not fail it or roll it back.
+trap - ERR
+prune_old_deploys /root/flowos-deploy-incoming "$FLOWOS_RELEASE" || echo 'WARNING: release cleanup failed.' >&2
+prune_old_deploys /root/flowos-deploy-backups "$FLOWOS_BACKUP" || echo 'WARNING: backup cleanup failed.' >&2
