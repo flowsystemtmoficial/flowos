@@ -37,14 +37,17 @@ cd ../servidor; npm test
 
 | Onde | O quê |
 |---|---|
-| `triforce_platform_costs_screen.dart` (`_saasOptions`) | Incluir `('<key>', '<Label>')` para o nome aparecer no seletor do Financeiro |
+| `triforce_platform_costs_screen.dart` (`kCustoSaasOpcoes`) | Incluir `('<key>', '<Label>')` para o nome aparecer no seletor do Financeiro |
+| `core/config/dynamic_config_service.dart` e `triforce_brand_studio_screen.dart` (`_AppBrandTarget`) | Só se a config tiver `brandEcosystem`: registrar o ecossistema para ter logo e renomear a infra na tela Marca |
+| `servidor/src/business/bu-odisseia.js` (`BU_PRODUCTS`) | Só se a infra tiver `odisseiaProducts`: repetir os mesmos produtos, senão o servidor recusa |
+| `assistente_bot.dart` (`_montarFluxos`) | Fluxo "tarefa" do Tri específico da infra, hoje fixo em ImobGrowth e ChefGrowth (opcional) |
 | `triforce_search_dialog.dart` | Entradas da busca global (opcional) |
 | Tarefas | Funcionam por palavra no título do plano (`label` em minúsculas, ou a `key`) ou pela tag `#<key sem hífen>` |
 | Jarvis da infra | Automático: `InfraScreen.jarvis` entra no menu e na rota da infra. O prompt vem do `InfraSector` (`infraJarvisSpecialist` em `infra_jarvis_screen.dart`) e o servidor monta o contexto por `system_key` (`servidor/src/mentor/infra-context.js`). Ações liberadas em `infra-actions.js` (`infra_salvar_nicho`, `infra_salvar_dor`, `infra_salvar_persona`, e as sensíveis `infra_salvar_oferta`, `infra_salvar_camada`, `infra_conectar_modulo`, que exigem confirmação do usuário via `INFRA_RISKY_TYPES`) e `infra_criar_tarefa` em `triforce_mentor_routes.js`. Marca e criação de módulo novo continuam manuais. Operação real (`ig_*`) só existe no ImobGrowth |
 | Mercado/Nicho | O texto das telas vem do `InfraSector`; o cadastro do mercado é pelo seed |
 
 ## Limites conhecidos
-- **Banco de Módulos é global**, compartilhado por todas as infras.
+- Cada infra tem o seu **Banco de Módulos** (filtrado por `product` = chave da infra).
 - Versões, Logs de Erros e Sites dependem de um app; ficam de fora até existir.
 - Algumas cores internas das telas de nicho ainda usam o azul do ImobGrowth.
 - O primeiro acesso a Mercado cria infra e mercado no banco do dono logado: teste com banco local isolado, nunca na VPS (ver `docs/produtos/triforce/GROWTH-RESTAURANTE-ROTEIRO-TESTE.md`).

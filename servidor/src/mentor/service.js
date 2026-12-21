@@ -2,6 +2,7 @@ import {researchTopic} from './research.js';
 import {mentorFocus} from './catalog.js';
 import {isSystemWorkspaceKey} from '../business/system-workspace.js';
 import {splitHeldActions,CONFIRM_BUTTON_PREFIX} from './action-guard.js';
+import {parseRole,isPositioning,rolePrefix} from './role-scope.js';
 export const MAX_QUESTION_CHARS=9000;
 export const createMentorService=({db,storage,budget,context,provider,dailyRollover})=>({
  async ask(owner,args,extras=async()=>[],executeActions=async()=>[],onPartialAnswer=null){
@@ -20,10 +21,14 @@ export const createMentorService=({db,storage,budget,context,provider,dailyRollo
   }
   try{
    await db.query("INSERT INTO tri_mentor_messages(session_id,owner_email,request_id,role,body,research) VALUES($1,$2,$3,'user',$4,$5)",[session.id,owner,args.requestId,question,topic?JSON.stringify({topic}):null]);
-   // Histórico unificado contínuo de toda a conta (últimas 30 mensagens) para nunca perder o contexto.
-   const history=(await db.query("SELECT role,body FROM tri_mentor_messages WHERE owner_email=$1 AND request_id<>$2 AND (role='assistant' OR request_id IN (SELECT id FROM tri_mentor_requests WHERE status='success')) ORDER BY id DESC LIMIT 30",[owner,args.requestId])).rows.reverse().map(row=>({...row,body:row.body.slice(0,6000)}));
+   // Últimas 30 mensagens. O Jarvis Supremo vê a conta toda; um especialista vê só as conversas do próprio papel,
+   // para o assunto de outro Jarvis (ex.: uma infra) não puxar a resposta.
+   const {role}=parseRole(question);
+   const sameRole=role?" AND request_id IN (SELECT request_id FROM tri_mentor_messages WHERE owner_email=$1 AND role='user' AND starts_with(body,$3))":'';
+   const history=(await db.query(`SELECT role,body FROM tri_mentor_messages WHERE owner_email=$1 AND request_id<>$2 AND (role='assistant' OR request_id IN (SELECT id FROM tri_mentor_requests WHERE status='success'))${sameRole} ORDER BY id DESC LIMIT 30`,role?[owner,args.requestId,rolePrefix(role)]:[owner,args.requestId])).rows.reverse().map(row=>({...row,body:row.body.slice(0,6000)}));
    const infraKey=isSystemWorkspaceKey(args.infraKey)?args.infraKey:null;
-  const prepared=await context(owner,question,focus,await extras(focus),{infraKey});
+  // Posicionamento não leva o resumo financeiro nem o pulso das plataformas.
+   const prepared=await context(owner,question,focus,isPositioning(role)?[]:await extras(focus),{infraKey});
    const result=await provider.answer({question,history,context:prepared,researchTopic:topic,deepMode:Boolean(args.deepMode),attachments,onPartialAnswer});
    // Trava de segurança: ações de dinheiro/cliente/bloqueio/exclusão só executam com confirmação explícita do usuário nesta mensagem.
    const {allowed,held}=splitHeldActions(question,result.actions);

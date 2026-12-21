@@ -28,6 +28,7 @@ import { imobQueries, imobMutations } from './routes/imobgrowth_routes.js';
 import { financeiroQueries, financeiroMutations } from './routes/financeiro_routes.js';
 import { cerebroQueries, cerebroMutations } from './routes/cerebro_routes.js';
 import { cerebroCursosQueries, cerebroCursosMutations } from './routes/cerebro_cursos_routes.js';
+import { cerebroComunidadesQueries, cerebroComunidadesMutations } from './routes/cerebro_comunidades_routes.js';
 import { cerebroConhecimentoQueries, cerebroConhecimentoMutations } from './routes/cerebro_conhecimento_routes.js';
 import { cerebroAcervoQueries, cerebroAcervoMutations } from './routes/cerebro_acervo_routes.js';
 import { cerebroCadernosQueries, cerebroCadernosMutations } from './routes/cerebro_cadernos_routes.js';
@@ -376,6 +377,7 @@ const queryHandlers = {
   ...financeiroQueries,
   ...cerebroQueries,
   ...cerebroCursosQueries,
+  ...cerebroComunidadesQueries,
   ...cerebroConhecimentoQueries,
   ...cerebroAcervoQueries,
   ...cerebroCadernosQueries,
@@ -487,6 +489,7 @@ const mutationHandlers = {
   ...financeiroMutations,
   ...cerebroMutations,
   ...cerebroCursosMutations,
+  ...cerebroComunidadesMutations,
   ...cerebroConhecimentoMutations,
   ...cerebroAcervoMutations,
   ...cerebroCadernosMutations,

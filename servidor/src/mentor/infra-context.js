@@ -1,6 +1,7 @@
 import { createBusinessService } from '../business/service.js';
-import { IMOBGROWTH_KEY, GROWTH_RESTAURANTE_KEY, SYSTEM_WORKSPACES, isSystemWorkspaceKey } from '../business/system-workspace.js';
+import { IMOBGROWTH_KEY, GROWTH_RESTAURANTE_KEY, FIGHTGROWTH_KEY, SYSTEM_WORKSPACES, isSystemWorkspaceKey } from '../business/system-workspace.js';
 import { buildGrillOperation } from './grill-operation.js';
+import { buildFitflowOperation } from './fitflow-operation.js';
 import { fetchInfraSite } from './infra-site-content.js';
 import { createBuOdisseiaService } from '../business/bu-odisseia.js';
 import { buildBuMetrics } from '../business/bu-metrics.js'; // ciclo seguro: ambos só se usam dentro de funções
@@ -176,10 +177,11 @@ const buildImobOperation = async ({ guardian: guard }) => {
     };
 };
 
-// Operação do app de cada infra: ImobGrowth (tabelas ig_*) e Growth Restaurante (GrillFlow).
+// Operação do app de cada infra: ImobGrowth (tabelas ig_*), Growth Restaurante (GrillFlow) e FightGrowth (FitFlow).
 export const APP_OPERATION = {
     [IMOBGROWTH_KEY]: buildImobOperation,
     [GROWTH_RESTAURANTE_KEY]: buildGrillOperation,
+    [FIGHTGROWTH_KEY]: buildFitflowOperation,
 };
 
 /** Camadas do dossiê, uma por infra (`triforce:infra_ia_<key>`). `only` limita a uma infra. */
@@ -192,7 +194,7 @@ export const buildInfraLayers = async (pools, owner, only = null) => {
         const name = SYSTEM_WORKSPACES[key].infraSeed.name;
         layers.push({
             source: `triforce:infra_ia_${key.replace(/-/g, '_')}`,
-            label: `Infraestrutura de IA · ${name} (mercado, nichos, dores, personas, marca, oferta, camadas, módulos, precificação, financeiro, tarefas, KPIs, metas e DRE da BU${data.siteDaInfra ? ', texto do site público (todas as páginas)' : ''}${data.operacaoProduto ? ' e operação real: clientes white-label, imóveis, leads e suporte' : ''})`,
+            label: `Infraestrutura de IA · ${name} (mercado, nichos, dores, personas, marca, oferta, camadas, módulos, precificação, financeiro, tarefas, KPIs, metas e DRE da BU${data.siteDaInfra ? ', texto do site público (todas as páginas)' : ''}${data.operacaoProduto ? ' e operação real do app (clientes e receita)' : ''})`,
             route: `${infraRoute(key)}/mercado`,
             data,
         });

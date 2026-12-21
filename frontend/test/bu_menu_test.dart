@@ -17,7 +17,15 @@ void main() {
     expect(InfraWorkspaceConfig.imobgrowth.taskKeywords, containsAll(['imobgrowth', 'imob growth', 'corretorlink']));
   });
 
-  test('Odisseia: Geral + um item por produto, nas duas BUs', () {
+  test('FightGrowth: menu gerado com Odisseia do app', () {
+    const fight = '/alinhamento/operacao/infra-ia/fightgrowth';
+    expect(
+      folhas.where((f) => f.id.startsWith('fightgrowth-odisseia')).map((f) => f.rota),
+      ['$fight/odisseia', '$fight/odisseia/app'],
+    );
+  });
+
+  test('Odisseia: Geral + um item por produto, no ImobGrowth e no ChefGrowth', () {
     expect(
       folhas.where((f) => f.id.startsWith('imobgrowth-odisseia')).map((f) => f.rota),
       ['$imob/odisseia', '$imob/odisseia/app', '$imob/odisseia/sites'],

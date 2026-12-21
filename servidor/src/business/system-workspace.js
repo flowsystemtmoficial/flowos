@@ -45,10 +45,33 @@ export const GROWTH_RESTAURANTE_SECTOR_STATS=[
   {value:'—',label:'Janela ideal de resposta ao cliente'},
 ];
 
+export const FIGHTGROWTH_KEY='fightgrowth';
+// Textos preliminares (hipóteses a validar com academias); o dono edita tudo depois pelas telas do Triforce.
+export const FIGHTGROWTH_INFRA_SEED={
+  name:'FightGrowth',
+  description:'Infraestrutura de IA do FightGrowth para academias de artes marciais.',
+  environment:'producao',
+  status:'planejada',
+  market:'Fitness e performance',
+  niche:'Academias de Artes Marciais',
+  pains:'Mensalidade atrasada cobrada à mão; aluno que some e cancela sem aviso; interessado no WhatsApp que não recebe retorno para a aula experimental.',
+  mechanism:'FitFlow (alunos, turmas, graduação, mensalidades e app da academia) como app, com infraestrutura comercial, financeira e de retenção white-label no WhatsApp.',
+  offer_definition:'FightGrowth: implantação e gestão mensal da operação comercial, financeira e de retenção da academia, sobre o FitFlow. Pacote e preço a definir.',
+};
+// Precisa ser o nome exato do mercado já cadastrado, para ele ser adotado sem duplicar.
+export const FIGHTGROWTH_MARKET_NAME='Fitness e performance';
+export const FIGHTGROWTH_SECTOR_STATS=[
+  {value:'—',label:'Academias de artes marciais no Brasil'},
+  {value:'—',label:'Mensalidade média por aluno'},
+  {value:'—',label:'Evasão mensal de alunos'},
+  {value:'—',label:'Inadimplência média'},
+];
+
 // `legacyInfraLike`: padrão ILIKE para adotar uma infra criada à mão antes do workspace existir.
 export const SYSTEM_WORKSPACES={
   [IMOBGROWTH_KEY]:{key:IMOBGROWTH_KEY,infraSeed:IMOBGROWTH_INFRA_SEED,marketName:IMOBGROWTH_MARKET_NAME,sectorStats:IMOBGROWTH_SECTOR_STATS,legacyInfraLike:'%imob%'},
   [GROWTH_RESTAURANTE_KEY]:{key:GROWTH_RESTAURANTE_KEY,infraSeed:GROWTH_RESTAURANTE_INFRA_SEED,marketName:GROWTH_RESTAURANTE_MARKET_NAME,sectorStats:GROWTH_RESTAURANTE_SECTOR_STATS,legacyInfraLike:'%growth restaurante%'},
+  [FIGHTGROWTH_KEY]:{key:FIGHTGROWTH_KEY,infraSeed:FIGHTGROWTH_INFRA_SEED,marketName:FIGHTGROWTH_MARKET_NAME,sectorStats:FIGHTGROWTH_SECTOR_STATS,legacyInfraLike:'%fight%growth%'},
 };
 export const isSystemWorkspaceKey=key=>Object.hasOwn(SYSTEM_WORKSPACES,key);
 

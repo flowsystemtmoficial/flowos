@@ -180,3 +180,33 @@ test('mercado aceita market_map_json e ai_journey_json como objeto e respeita o 
   await assert.rejects(service.save(OWNER,{name:'Imobiliário',revision:0,details:{market_map_json:{big:'x'.repeat(120000)}}}),/até 120000/);
   await assert.rejects(service.save(OWNER,{name:'Imobiliário',revision:0,details:{ai_journey_json:'x'.repeat(60001)}}),/até 60000/);
 });
+
+test('FightGrowth adota o mercado "Fitness e performance" já cadastrado, sem duplicar', async () => {
+  const { state, pool } = fakeDb({ markets: [{ id: ID_A, owner_email: OWNER, name: 'Fitness e performance', details: { niches_json: '[]' } }] });
+  const service = createSystemWorkspaceService(pool);
+  const first = await service.ensureWorkspace(OWNER, 'fightgrowth');
+  const second = await service.ensureWorkspace(OWNER, 'fightgrowth');
+  assert.equal(first.market_id, ID_A);
+  assert.deepEqual(second, first);
+  assert.equal(state.markets.length, 1);
+  assert.equal(state.markets[0].system_key, 'fightgrowth');
+  assert.equal(state.infras.length, 1);
+  assert.equal(state.infras[0].name, 'FightGrowth');
+});
+
+test('competitors_map_json é aceito e um save sem o campo não apaga os mapeamentos',async()=>{
+  const details={market_map_json:'{"resumo":"x"}',ai_journey_json:'[]',competitors_map_json:'{"competitors":[{"nome":"A"}]}'};
+  const market={id:ID_B,owner_email:OWNER,revision:1,system_key:IMOBGROWTH_KEY,status:'ativo',details};
+  let written;
+  const query=async(sql,p=[])=>{
+    if(sql.startsWith('SELECT * FROM aln_business_markets'))return {rows:[market]};
+    if(sql.startsWith('UPDATE aln_business_markets')){written=JSON.parse(p[1]);return {rows:[{...market,details:written}]};}
+    return {rows:[]};
+  };
+  const service=createMarketService({connect:async()=>({query,release(){}}),query});
+  await service.save(OWNER,{id:ID_B,revision:1,name:'Imobiliário',details:{description:'novo'}});
+  for(const key of Object.keys(details))assert.equal(written[key],details[key],key);
+  await service.save(OWNER,{id:ID_B,revision:1,name:'Imobiliário',details:{competitors_map_json:''}});
+  assert.equal(written.competitors_map_json,'');
+  assert.equal(marketFields.competitors_map_json,400000);
+});

@@ -41,6 +41,7 @@ const _kPlatformEcosystems = [
   'corretor_link',
   'imobgrowth',
   'growth_restaurante',
+  'fightgrowth',
   'bioflow',
 ];
 

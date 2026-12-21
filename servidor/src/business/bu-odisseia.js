@@ -6,6 +6,7 @@ import { businessError } from './catalog.js';
 export const BU_PRODUCTS = {
     imobgrowth: ['app', 'sites'],
     'growth-restaurante': ['pdv', 'app'],
+    fightgrowth: ['app'],
 };
 export const ODISSEIA_ANOS = [2027, 2028, 2029, 2030, 2031];
 // Nível mais alto: a Odisseia da Empresa (acima das BUs). Não é uma infra e não tem produtos.

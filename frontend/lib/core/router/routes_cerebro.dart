@@ -9,6 +9,7 @@ import '../../features/cerebro/presentation/cadernos_screen.dart';
 import '../../features/cerebro/presentation/caderno_editor_screen.dart';
 import '../../features/cerebro/presentation/livro_form_screen.dart';
 import '../../features/cerebro/presentation/livro_detail_screen.dart';
+import '../../features/cerebro/presentation/comunidades_screen.dart';
 import '../../features/cerebro/presentation/cursos_screen.dart';
 import '../../features/cerebro/presentation/pesquisas_screen.dart';
 import '../../features/cerebro/presentation/topicos_screen.dart';
@@ -262,7 +263,32 @@ List<RouteBase> buildCerebroRoutes(AppConfig config) => [
       GoRoute(
         path: '/cerebro/cursos/novo',
         name: 'cerebro_curso_novo',
-        redirect: (context, state) => '/cerebro/cursos',
+        builder: (context, state) => CursoFormScreen(
+          id: 'novo',
+          comunidadeId: state.uri.queryParameters['comunidade'],
+        ),
+      ),
+      GoRoute(
+        path: '/cerebro/comunidades',
+        name: 'cerebro_comunidades',
+        builder: (context, state) => const ComunidadesScreen(),
+      ),
+      GoRoute(
+        path: '/cerebro/comunidades/novo/editar',
+        name: 'cerebro_comunidade_nova',
+        builder: (context, state) => const ComunidadeFormScreen(id: 'novo'),
+      ),
+      GoRoute(
+        path: '/cerebro/comunidades/:id/editar',
+        name: 'cerebro_comunidade_editar',
+        builder: (context, state) =>
+            ComunidadeFormScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/cerebro/comunidades/:id',
+        name: 'cerebro_comunidade',
+        builder: (context, state) =>
+            ComunidadeDetailScreen(id: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/cerebro/cursos/:id/editar',

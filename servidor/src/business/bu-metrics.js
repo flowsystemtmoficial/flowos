@@ -21,6 +21,16 @@ export const normalizeOperation = (key, resumo) => {
             leads30d: null, // GrillFlow não registra leads de venda do produto
         };
     }
+    if (key === 'fightgrowth') {
+        return {
+            mrr: round2(r.mrr),
+            clientesAtivos: num(r.academiasPagantes),
+            clientesTotal: num(r.academiasTotal),
+            emTeste: num(r.emTeste),
+            inadimplentes: num(r.inadimplentes),
+            leads30d: null, // FitFlow não registra leads de venda do produto
+        };
+    }
     return {
         mrr: round2(r.mrr),
         clientesAtivos: num(r.clientesAtivos),

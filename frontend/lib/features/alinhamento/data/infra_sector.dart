@@ -166,3 +166,36 @@ const kRestauranteSector = InfraSector(
   exampleOpportunities: 600,
   exampleSaleMargin: 15,
 );
+
+/// FightGrowth (academias de artes marciais, app FitFlow): os textos são hipóteses a validar.
+const kFightSector = InfraSector(
+  sectorBr: 'setor de academias de artes marciais brasileiro',
+  sectorLine: 'academias, centros de treinamento e escolas de artes marciais no Brasil',
+  customer: 'dono de academia',
+  customerSmall: 'academia de artes marciais de pequeno e médio porte',
+  productDoes:
+      'FitFlow: app da academia (PWA e APK) com alunos, turmas, graduação, mensalidades por Pix e cobrança automática no WhatsApp.',
+  nicheExample: 'Academia de jiu-jitsu de bairro',
+  marketScope: 'de academias de artes marciais no Brasil (jiu-jitsu, muay thai, karatê, judô e similares)',
+  marketAnalyst: 'mercado brasileiro de academias de artes marciais',
+  statExamples:
+      'academias e centros de treinamento ativos, praticantes, mensalidade média, evasão mensal de alunos, inadimplência, alunos por academia',
+  competitors: 'sistemas de gestão de academia, controle em planilha, ferramentas de cobrança e de atendimento',
+  regulation: 'LGPD (inclusive dados de menores), federações e confederações das modalidades, regras de educação física',
+  journeyOwner: 'aluno da academia',
+  exampleStatLabel: 'academias de artes marciais no Brasil',
+  exampleSegment: 'Academia de bairro',
+  touchpoints: ['Instagram', 'Indicação', 'Google Maps'],
+  playerKinds: 'gestão | cobrança | app do aluno | outro',
+  nichePlayerKinds: 'gestão | cobrança | app do aluno | agência | outro',
+  nicheTools: 'o que ele já usa hoje (planilha, caderno, sistema de academia...)',
+  nichePlayersLine: 'sistemas de gestão, apps de cobrança, agências, ferramentas',
+  inputExample: 'alunos, mensalidades, presenças, conversas',
+  volumeUnit: 'alunos ativos',
+  performanceExample: 'matrículas vindas do WhatsApp da academia',
+  projectSetupRange: 'R\$ 500 a R\$ 5 mil',
+  opportunityUnit: 'interessados em aula experimental',
+  saleMarginHint: 'margem por aluno matriculado',
+  exampleOpportunities: 30,
+  exampleSaleMargin: 600,
+);

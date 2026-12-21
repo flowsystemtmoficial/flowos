@@ -104,6 +104,13 @@ const List<_AppBrandTarget> _kBrandTargets = [
     icon: Icons.restaurant_rounded,
   ),
   _AppBrandTarget(
+    ecosystem: 'fightgrowth',
+    label: 'FightGrowth',
+    subtitle: 'Infraestrutura de Growth para Artes Marciais',
+    defaultHex: 'E11D48',
+    icon: Icons.sports_martial_arts_rounded,
+  ),
+  _AppBrandTarget(
     ecosystem: 'bioflow',
     label: 'BioFlow',
     subtitle: 'BioSites, Links & NFC',

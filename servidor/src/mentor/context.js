@@ -3,6 +3,7 @@ import { selectMemoryContext } from './memory-context.js';
 import { selectMarketContext } from './market-context.js';
 import { buildInfraLayers } from './infra-context.js';
 import { ecosystemPortfolioRecord } from './portfolio.js';
+import { parseRole, isPositioning, buildPositioningContext } from './role-scope.js';
 const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const qSafe = async (pool, sql, params) => pool ? pool.query(sql, params).then(r => r.rows).catch(() => []) : [];
 
@@ -292,7 +293,10 @@ export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance =
 // Camadas do dossiê que o Jarvis travado numa infra ainda enxerga além da própria infra.
 const INFRA_LOCKED_SOURCES = new Set(['triforce:business_cerebro']);
 
-export const buildMentorContext = async (pools, owner, question, focus = 'geral', extras = [], { infraKey = null } = {}) => {
+export const buildMentorContext = async (pools, owner, fullQuestion, focus = 'geral', extras = [], { infraKey = null } = {}) => {
+    // Busca e filtros por palavra olham só o que o usuário escreveu, não o prompt do papel.
+    const { role, question } = parseRole(fullQuestion);
+    if (!infraKey && isPositioning(role)) return buildPositioningContext(pools, owner, question);
     const coverage = [], candidates = [], records = [], omitted = [];
     let partial = false;
     const search = String(question).slice(0, 1500);

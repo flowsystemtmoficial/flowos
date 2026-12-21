@@ -254,7 +254,20 @@ class InfraWorkspaceConfig {
     odisseiaProducts: [('pdv', 'PDV'), ('app', 'App')],
   );
 
-  static const all = [imobgrowth, growthRestaurante];
+  static const fightGrowth = InfraWorkspaceConfig(
+    key: 'fightgrowth',
+    label: 'FightGrowth',
+    accent: Color(0xFFE11D48),
+    nicheHint: 'Ex.: Academias de jiu-jitsu',
+    sector: kFightSector,
+    icon: Icons.sports_martial_arts_rounded,
+    screens: kInfraScreensWithoutApp,
+    brandEcosystem: 'fightgrowth',
+    brandAppLabel: 'FightGrowth',
+    odisseiaProducts: [('app', 'App')],
+  );
+
+  static const all = [imobgrowth, growthRestaurante, fightGrowth];
 
   static InfraWorkspaceConfig? byKey(String key) {
     for (final c in all) {

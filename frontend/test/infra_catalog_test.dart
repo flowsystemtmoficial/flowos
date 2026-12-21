@@ -73,7 +73,9 @@ void main() {
         final rota = n.rota!;
         final existe = paths.contains(rota) ||
             // camada: .../infraestrutura/<seg> casa com .../infraestrutura/:camada
-            (rota.startsWith('${c.basePath}/infraestrutura/') && paths.contains('${c.basePath}/infraestrutura/:camada'));
+            (rota.startsWith('${c.basePath}/infraestrutura/') && paths.contains('${c.basePath}/infraestrutura/:camada')) ||
+            // Odisseia por produto: .../odisseia/<produto> casa com .../odisseia/:produto
+            c.odisseiaProducts.any((p) => rota == '${c.basePath}/odisseia/${p.$1}' && paths.contains('${c.basePath}/odisseia/:produto'));
         expect(existe, isTrue, reason: 'menu aponta para rota inexistente: $rota');
       }
       // Grupos (infraestrutura, aplicações) não têm folha própria: as folhas são as camadas/apps do grupo.

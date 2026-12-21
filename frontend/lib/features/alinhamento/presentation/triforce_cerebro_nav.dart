@@ -37,6 +37,7 @@ const triforceCerebroLinks = <({String titulo, String rota, IconData icone})>[
     icone: Icons.auto_awesome_outlined,
   ),
   (titulo: 'Cursos', rota: '/cerebro/cursos', icone: Icons.school_outlined),
+  (titulo: 'Comunidades', rota: '/cerebro/comunidades', icone: Icons.groups_outlined),
   (
     titulo: 'Pesquisas',
     rota: '/cerebro/pesquisas',
@@ -150,6 +151,7 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
   static const _bancoDadosRotas = {
     '/cerebro/biblioteca',
     '/cerebro/cursos',
+    '/cerebro/comunidades',
     '/cerebro/fontes',
     '/cerebro/pesquisas',
   };

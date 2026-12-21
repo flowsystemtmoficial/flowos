@@ -27,6 +27,7 @@ enum StatusCurso {
 
 typedef HabilidadeRef = ({String id, String nome, String? tipo, String? status});
 typedef TarefaRef = ({String id, String titulo, bool vital, bool feita});
+typedef ComunidadeRef = ({String id, String nome, String? emailId});
 typedef EmailRef = ({String id, String endereco, String? nomeRotulo, String? senha, String? plataformas});
 
 class Curso {
@@ -54,6 +55,9 @@ class Curso {
   final String? emailId;
   final String? emailEndereco;
   final EmailRef? emailConta;
+  final bool emailHerdado;
+  final String? comunidadeId;
+  final String? comunidadeNome;
 
   const Curso({
     required this.id,
@@ -80,6 +84,9 @@ class Curso {
     this.emailId,
     this.emailEndereco,
     this.emailConta,
+    this.emailHerdado = false,
+    this.comunidadeId,
+    this.comunidadeNome,
   });
 
   factory Curso.fromJson(Map<String, dynamic> j) => Curso(
@@ -122,6 +129,9 @@ class Curso {
     tarefasAbertas: _int(j['tarefasAbertas']),
     emailId: j['emailId'] as String?,
     emailEndereco: j['emailEndereco'] as String?,
+    emailHerdado: j['emailHerdado'] == true,
+    comunidadeId: j['comunidadeId'] as String?,
+    comunidadeNome: j['comunidade'] is Map ? (j['comunidade']['nome'] as String?) : null,
     emailConta: j['emailConta'] is Map
         ? (
             id: (j['emailConta']['_id'] ?? j['emailConta']['id'] ?? '').toString(),
@@ -138,7 +148,8 @@ class OpcoesCurso {
   final List<HabilidadeRef> habilidades;
   final List<({String id, String titulo, bool vital})> tarefas;
   final List<EmailRef> emails;
-  const OpcoesCurso(this.habilidades, this.tarefas, [this.emails = const []]);
+  final List<ComunidadeRef> comunidades;
+  const OpcoesCurso(this.habilidades, this.tarefas, [this.emails = const [], this.comunidades = const []]);
 
   factory OpcoesCurso.fromJson(Map<String, dynamic> j) => OpcoesCurso(
     [
@@ -163,6 +174,10 @@ class OpcoesCurso {
           senha: e['senha'] as String?,
           plataformas: e['plataformas'] as String?,
         ),
+    ],
+    [
+      for (final c in _lista(j['comunidades']))
+        (id: c['_id'] as String, nome: (c['nome'] as String?) ?? '', emailId: c['emailId'] as String?),
     ],
   );
 }

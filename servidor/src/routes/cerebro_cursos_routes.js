@@ -37,15 +37,18 @@ const schemaReady = (async () => {
       CREATE INDEX IF NOT EXISTS idx_cer_cursos_owner ON cer_cursos(owner_email, updated_at DESC);
       ALTER TABLE cer_cursos ADD COLUMN IF NOT EXISTS email_id UUID;
       ALTER TABLE cer_cursos ADD COLUMN IF NOT EXISTS email_endereco VARCHAR(255);
+      ALTER TABLE cer_cursos ADD COLUMN IF NOT EXISTS comunidade_id UUID;
+      CREATE INDEX IF NOT EXISTS idx_cer_cursos_comunidade ON cer_cursos(comunidade_id);
     `);
   } catch (err) {
     console.error('[Cerebro] Erro ao criar cer_cursos:', err.message);
   }
 })();
 
+export const COLS_CURSO_SQL = () => COLS;
 export const STATUS_CURSO = ['quero_fazer', 'fazendo', 'pausado', 'concluido', 'abandonado'];
 const COLS = `id, titulo, criador, plataforma, link, status, feito, aulas_assistidas, total_aulas, valor::float8 AS valor,
-  email_id, email_endereco,
+  email_id, email_endereco, comunidade_id,
   skill_ids, task_ids, topicos, notas, data_inicio::text AS data_inicio, data_conclusao::text AS data_conclusao,
   created_at, updated_at`;
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -96,10 +99,20 @@ function decorar(row) {
 }
 
 // Resolve as conexões com o Triforce (habilidades e tarefas) e E-mails para uma lista de cursos.
-async function comConexoes(owner, rows) {
+export async function comConexoes(owner, rows) {
   const skillIds = [...new Set(rows.flatMap((r) => r.skill_ids || []).filter((x) => UUID.test(x)))];
   const taskIds = [...new Set(rows.flatMap((r) => r.task_ids || []).filter((x) => UUID.test(x)))];
-  const emailIds = [...new Set(rows.map((r) => r.email_id).filter((x) => x && UUID.test(x)))];
+  const comIds = [...new Set(rows.map((r) => r.comunidade_id).filter((x) => x && UUID.test(x)))];
+  const comunidades = comIds.length
+    ? await cerebroPool
+        .query('SELECT id, nome, email_id FROM cer_comunidades WHERE owner_email = $1 AND id = ANY($2::uuid[])', [owner, comIds])
+        .then((r) => r.rows)
+        .catch(() => [])
+    : [];
+  const C = new Map(comunidades.map((c) => [c.id, c]));
+  // E-mail efetivo: o do curso ou, na falta, o herdado da comunidade.
+  const emailEfetivo = (r) => r.email_id || (r.comunidade_id ? C.get(r.comunidade_id)?.email_id : null) || null;
+  const emailIds = [...new Set(rows.map(emailEfetivo).filter((x) => x && UUID.test(x)))];
   const [skills, tasks, emails] = await Promise.all([
     skillIds.length
       ? alinhamentoPool
@@ -133,9 +146,12 @@ async function comConexoes(owner, rows) {
   const E = new Map(emails.map((e) => [e.id, e]));
   return rows.map((r) => {
     const tarefas = (r.task_ids || []).map((id) => T.get(id)).filter(Boolean);
-    const em = r.email_id ? E.get(r.email_id) : null;
+    const em = emailEfetivo(r) ? E.get(emailEfetivo(r)) : null;
+    const com = r.comunidade_id ? C.get(r.comunidade_id) : null;
     return {
       ...decorar(r),
+      comunidade: com ? { _id: com.id, nome: com.nome } : null,
+      emailHerdado: !r.email_id && !!em,
       emailConta: em
         ? {
             _id: em.id,
@@ -160,7 +176,7 @@ async function carregar(owner, id) {
 
 // Habilidades, tarefas e e-mails do dono para escolher nas conexões.
 async function opcoes(owner) {
-  const [skills, tasks, emails] = await Promise.all([
+  const [skills, tasks, emails, comunidades] = await Promise.all([
     alinhamentoPool
       .query(`SELECT id, nome, tipo, status FROM aln_skills WHERE owner_email = $1 ORDER BY (status = 'ativa') DESC, nome`, [owner])
       .then((r) => r.rows)
@@ -181,8 +197,13 @@ async function opcoes(owner) {
       )
       .then((r) => r.rows)
       .catch(() => []),
+    cerebroPool
+      .query('SELECT id, nome, email_id FROM cer_comunidades WHERE owner_email = $1 ORDER BY nome', [owner])
+      .then((r) => r.rows)
+      .catch(() => []),
   ]);
   return {
+    comunidades: comunidades.map((c) => ({ _id: c.id, nome: c.nome, emailId: c.email_id })),
     habilidades: skills.map((s) => ({ _id: s.id, nome: s.nome, tipo: s.tipo, status: s.status })),
     tarefas: tasks.map((t) => ({ _id: t.id, titulo: t.titulo, vital: t.vital })),
     emails: emails.map((e) => ({
@@ -258,6 +279,15 @@ export const cerebroCursosMutations = {
     const emailIdRaw = args.emailId !== undefined ? args.emailId : cur?.email_id;
     const emailId = emailIdRaw && UUID.test(String(emailIdRaw)) ? String(emailIdRaw) : null;
     const emailEndereco = texto(pick('emailEndereco', 'email_endereco'), 255);
+    const comRaw = args.comunidadeId !== undefined ? args.comunidadeId : cur?.comunidade_id;
+    const comunidadeId = comRaw && UUID.test(String(comRaw)) ? String(comRaw) : null;
+    if (comunidadeId) {
+      const ok = await cerebroPool
+        .query('SELECT 1 FROM cer_comunidades WHERE id = $1 AND owner_email = $2', [comunidadeId, owner])
+        .then((r) => r.rowCount > 0)
+        .catch(() => false);
+      if (!ok) throw httpError('Comunidade não encontrada.', 404);
+    }
     const skillIds = args.habilidades !== undefined ? lista(args.habilidades, 64).filter((x) => UUID.test(x)) : cur?.skill_ids || [];
     const taskIds = args.tarefas !== undefined ? lista(args.tarefas, 64).filter((x) => UUID.test(x)) : cur?.task_ids || [];
     const hoje = todayStr();
@@ -275,6 +305,7 @@ export const cerebroCursosMutations = {
       valor,
       emailId,
       emailEndereco,
+      comunidadeId,
       skillIds,
       taskIds,
       args.topicos !== undefined ? lista(args.topicos) : cur?.topicos || [],
@@ -288,9 +319,9 @@ export const cerebroCursosMutations = {
         await cerebroPool.query(
           `UPDATE cer_cursos SET titulo = $1, criador = $2, plataforma = $3, link = $4, status = $5, feito = $6,
              aulas_assistidas = $7, total_aulas = $8, valor = $9, email_id = $10, email_endereco = $11,
-             skill_ids = $12, task_ids = $13, topicos = $14, notas = $15,
-             data_inicio = $16, data_conclusao = $17, updated_at = NOW()
-           WHERE id = $18 AND owner_email = $19 RETURNING ${COLS}`,
+             comunidade_id = $12, skill_ids = $13, task_ids = $14, topicos = $15, notas = $16,
+             data_inicio = $17, data_conclusao = $18, updated_at = NOW()
+           WHERE id = $19 AND owner_email = $20 RETURNING ${COLS}`,
           [...vals, cur.id, owner]
         )
       ).rows[0];
@@ -298,8 +329,8 @@ export const cerebroCursosMutations = {
       row = (
         await cerebroPool.query(
           `INSERT INTO cer_cursos (titulo, criador, plataforma, link, status, feito, aulas_assistidas, total_aulas, valor,
-             email_id, email_endereco, skill_ids, task_ids, topicos, notas, data_inicio, data_conclusao, owner_email)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING ${COLS}`,
+             email_id, email_endereco, comunidade_id, skill_ids, task_ids, topicos, notas, data_inicio, data_conclusao, owner_email)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING ${COLS}`,
           [...vals, owner]
         )
       ).rows[0];

@@ -10,6 +10,7 @@ import 'aprendizado.dart';
 import 'caderno.dart';
 import 'camadas.dart';
 import 'conhecimento.dart';
+import 'comunidade.dart';
 import 'curso.dart';
 import 'hierarquia.dart';
 import 'livro.dart';
@@ -335,6 +336,18 @@ class CerebroRepository {
   Future<void> criarTarefaCurso(String id, String titulo, {bool vital = false}) =>
       _client.mutation('cerebro:criarTarefaCurso', {'id': id, 'titulo': titulo, 'vital': vital});
 
+  // ── Comunidades ──
+
+  Future<ComunidadesPayload> listComunidades() async =>
+      ComunidadesPayload.fromJson(Map<String, dynamic>.from(await _client.query('cerebro:listComunidades', {}) as Map));
+
+  Future<ComunidadeDetalhe> getComunidade(String id) async =>
+      ComunidadeDetalhe.fromJson(Map<String, dynamic>.from(await _client.query('cerebro:getComunidade', {'id': id}) as Map));
+
+  Future<void> salvarComunidade(Map<String, dynamic> data) => _client.mutation('cerebro:salvarComunidade', data);
+
+  Future<void> excluirComunidade(String id) => _client.mutation('cerebro:excluirComunidade', {'id': id});
+
   Future<String?> arquivoUrl(String storageId) async {
     final url = await _client.query('files:getUrl', {'storageId': storageId});
     return url as String?;
@@ -413,6 +426,14 @@ final cadernosProvider = FutureProvider.autoDispose<List<CadernoResumo>>((ref) {
 
 final cursosProvider = FutureProvider.autoDispose<CursosPayload>((ref) {
   return ref.watch(cerebroRepositoryProvider).listCursos();
+});
+
+final comunidadesProvider = FutureProvider.autoDispose<ComunidadesPayload>((ref) {
+  return ref.watch(cerebroRepositoryProvider).listComunidades();
+});
+
+final comunidadeProvider = FutureProvider.autoDispose.family<ComunidadeDetalhe, String>((ref, id) {
+  return ref.watch(cerebroRepositoryProvider).getComunidade(id);
 });
 
 final cursoProvider = FutureProvider.autoDispose.family<({Curso curso, OpcoesCurso opcoes}), String>((ref, id) {
@@ -606,6 +627,8 @@ class CerEmailConta {
   final String? plataformas;
   final String? observacoes;
   final bool principal;
+  final List<({String id, String nome})> comunidades;
+  final List<({String id, String nome})> cursos;
 
   const CerEmailConta({
     required this.id,
@@ -620,6 +643,8 @@ class CerEmailConta {
     this.plataformas,
     this.observacoes,
     required this.principal,
+    this.comunidades = const [],
+    this.cursos = const [],
   });
 
   factory CerEmailConta.fromJson(Map<String, dynamic> j) => CerEmailConta(
@@ -635,6 +660,14 @@ class CerEmailConta {
     plataformas: j['plataformas'] as String?,
     observacoes: j['observacoes'] as String?,
     principal: j['principal'] == true,
+    comunidades: [
+      for (final c in (j['comunidades'] as List? ?? const []))
+        (id: (c as Map)['id'].toString(), nome: (c['nome'] ?? '').toString()),
+    ],
+    cursos: [
+      for (final c in (j['cursos'] as List? ?? const []))
+        (id: (c as Map)['id'].toString(), nome: (c['titulo'] ?? '').toString()),
+    ],
   );
 }
 

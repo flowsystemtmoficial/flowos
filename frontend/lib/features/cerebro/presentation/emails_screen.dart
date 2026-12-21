@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../data/cerebro_repository.dart';
 import 'cerebro_theme.dart';
@@ -378,6 +379,29 @@ class _EmailsScreenState extends ConsumerState<EmailsScreen> {
                   _tag(plat, const Color(0xFFA855F7)),
             ],
           ),
+          if (conta.comunidades.isNotEmpty || conta.cursos.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final x in conta.comunidades)
+                  ActionChip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: const Icon(Icons.groups_rounded, size: 14),
+                    label: Text(x.nome, style: const TextStyle(fontSize: 11.5)),
+                    onPressed: () => context.push('/cerebro/comunidades/${x.id}'),
+                  ),
+                for (final x in conta.cursos)
+                  ActionChip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: const Icon(Icons.school_rounded, size: 14),
+                    label: Text(x.nome, style: const TextStyle(fontSize: 11.5)),
+                    onPressed: () => context.push('/cerebro/cursos/${x.id}'),
+                  ),
+              ],
+            ),
+          ],
           if ((conta.emailRecuperacao != null && conta.emailRecuperacao!.isNotEmpty) ||
               (conta.telefoneVinculado != null && conta.telefoneVinculado!.isNotEmpty)) ...[
             const SizedBox(height: 10),

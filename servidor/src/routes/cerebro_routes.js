@@ -425,7 +425,16 @@ export const cerebroQueries = {
                  updated_at DESC`,
       [owner]
     );
-    const emails = res.rows;
+    // Comunidades e cursos ligados a cada conta (tabelas criadas por cerebro_comunidades/cursos_routes).
+    const [com, cur] = await Promise.all([
+      cerebroPool.query('SELECT id, nome, email_id FROM cer_comunidades WHERE owner_email = $1 AND email_id IS NOT NULL', [owner]).then((r) => r.rows).catch(() => []),
+      cerebroPool.query('SELECT id, titulo, email_id FROM cer_cursos WHERE owner_email = $1 AND email_id IS NOT NULL', [owner]).then((r) => r.rows).catch(() => []),
+    ]);
+    const emails = res.rows.map((e) => ({
+      ...e,
+      comunidades: com.filter((c) => c.email_id === e.id).map((c) => ({ id: c.id, nome: c.nome })),
+      cursos: cur.filter((c) => c.email_id === e.id).map((c) => ({ id: c.id, titulo: c.titulo })),
+    }));
     return {
       emails,
       resumo: {

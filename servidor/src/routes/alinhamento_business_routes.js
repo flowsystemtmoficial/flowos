@@ -8,7 +8,7 @@ import {businessDataProjection} from '../infrastructure/data/runtime.js';
 import {createCompanyService} from '../business/company-service.js';
 import {createOpportunityService} from '../business/opportunity-service.js';
 import {createMarketService} from '../business/market-service.js';
-import {createSystemWorkspaceService} from '../business/system-workspace.js';
+import {createSystemWorkspaceService,SYSTEM_WORKSPACES} from '../business/system-workspace.js';
 import {createAgentInsightsService} from '../business/agent-insights.js';
 import {createLeadService} from '../business/lead-service.js';
 import {createContentService} from '../business/content-service.js';
@@ -17,6 +17,7 @@ import {createBuTargetsService} from '../business/bu-targets.js';
 import {createBuOdisseiaService} from '../business/bu-odisseia.js';
 import {pool} from '../db.js';
 import {grillPool} from '../db_grill.js';
+import {fitflowPool} from '../db_fitflow.js';
 import {communicationsPool} from '../communications/database.js';
 import {gemini} from '../ai/gemini.js';
 import {sanitizarFluxos} from '../ai/tri_router.js';
@@ -30,7 +31,7 @@ const markets=createMarketService(alinhamentoPool);
 const systemWorkspace=createSystemWorkspaceService(alinhamentoPool);
 const buTargets=createBuTargetsService(alinhamentoPool);
 const buOdisseia=createBuOdisseiaService(alinhamentoPool);
-const buPools=()=>({alinhamento:alinhamentoPool,guardian:pool,grillflow:grillPool});
+const buPools=()=>({alinhamento:alinhamentoPool,guardian:pool,grillflow:grillPool,fitflow:fitflowPool});
 const leads=createLeadService(alinhamentoPool);
 const contents=createContentService(alinhamentoPool);
 const agentInsights=createAgentInsightsService({alignmentDb:alinhamentoPool,communicationsDb:communicationsPool});
@@ -229,7 +230,7 @@ export const alinhamentoBusinessQueries = {
   'alinhamento:getBuOdisseia':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buOdisseia.get(owner,args);},
   'alinhamento:getBuOverview':async(req)=>{
     const owner=await requireOwner(req);await ready();
-    for(const key of ['imobgrowth','growth-restaurante'])await systemWorkspace.ensureWorkspace(owner,key);
+    for(const key of Object.keys(SYSTEM_WORKSPACES))await systemWorkspace.ensureWorkspace(owner,key);
     return buildBuOverview(buPools(),owner);
   },
   'alinhamento:getCompanyMap':companyHandler('get'),

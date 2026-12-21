@@ -31,6 +31,7 @@ const kCustoSaasOpcoes = [
   ('corretorlink', 'CorretorLink'),
   ('imobgrowth', 'ImobGrowth'),
   ('growth-restaurante', 'Growth Restaurante'),
+  ('fightgrowth', 'FightGrowth'),
   ('bioflow', 'BioFlow'),
 ];
 

@@ -613,11 +613,17 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
               top: 96,
               width: 260,
               height: 46,
-              child: TextButton(
-                onPressed: _bu ? null : () => context.push('/alinhamento/horizontes'),
-                child: Text(
-                  _bu ? 'Horizontes da ${widget.escopo!.titulo} 👁' : 'Visualização dos Horizontes 👁',
-                  style: alnText(13, weight: FontWeight.w800),
+              child: _caixaNo(
+                cor: _corHorizonte,
+                child: TextButton(
+                  style: _estiloNo,
+                  onPressed: _bu ? null : () => context.push('/alinhamento/horizontes'),
+                  child: Text(
+                    _bu ? 'Horizontes da ${widget.escopo!.titulo} 👁' : 'Visualização dos Horizontes 👁',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: alnText(13, weight: FontWeight.w800),
+                  ),
                 ),
               ),
             ),
@@ -733,7 +739,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
           headerBar,
           Expanded(
             child: Container(
-              color: const Color(0xFF0A1016),
+              color: kAlnBackground,
               child: mapCanvas,
             ),
           ),
@@ -744,7 +750,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFF0F181F),
+        color: kAlnBackground,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: kAlnBorder),
       ),
@@ -754,6 +760,38 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
           headerBar,
           SizedBox(height: canvasHeight, child: mapCanvas),
         ],
+      ),
+    );
+  }
+
+  /// Texto do nó sem área extra de toque, para caber na caixa.
+  static final _estiloNo = TextButton.styleFrom(
+    alignment: Alignment.centerLeft,
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    minimumSize: const Size.fromHeight(40),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+  );
+
+  /// Caixa de um nó que solta linhas: ocupa toda a largura da coluna, porque o
+  /// painter desenha a saída a partir da borda direita dela.
+  Widget _caixaNo({required Color cor, required Widget child, bool aberta = false, List<Widget> acoes = const []}) {
+    return Container(
+      height: 42,
+      decoration: BoxDecoration(
+        color: aberta ? cor.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: aberta ? cor : kAlnBorder),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          children: [
+            Expanded(child: child),
+            ...acoes,
+            if (acoes.isNotEmpty) const SizedBox(width: 4),
+          ],
+        ),
       ),
     );
   }
@@ -779,66 +817,58 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
           ),
           data: (a) {
             final tema = a.s('palavra') ?? 'Tema do Ano';
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      backgroundColor: selected
-                          ? _corAno.withValues(alpha: 0.14)
-                          : Colors.transparent,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
+            return _caixaNo(
+              cor: _corAno,
+              aberta: selected,
+              child: TextButton(
+                style: _estiloNo,
+                onPressed: () => setState(() {
+                  if (selected) {
+                    _selecionado = null;
+                    _trimestreAberto = null;
+                  } else {
+                    _selecionado = ano;
+                    _trimestreAberto = null;
+                  }
+                }),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Ano $ano: $tema',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: alnText(13.5, weight: FontWeight.w800),
                       ),
                     ),
-                    onPressed: () => setState(() {
-                      if (selected) {
-                        _selecionado = null;
-                        _trimestreAberto = null;
-                      } else {
-                        _selecionado = ano;
-                        _trimestreAberto = null;
-                      }
-                    }),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            'Ano $ano: $tema',
-                            style: alnText(13.5, weight: FontWeight.w800),
-                          ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _corAno.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '4',
+                        style: alnText(
+                          10,
+                          weight: FontWeight.w800,
+                          color: kAlnBackground,
                         ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _corAno.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            '4',
-                            style: alnText(
-                              10,
-                              weight: FontWeight.w800,
-                              color: kAlnBackground,
-                            ),
-                          ),
-                        ),
-                        Icon(
-                          selected ? Icons.expand_less : Icons.expand_more,
-                          size: 16,
-                          color: _corAno,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                    Icon(
+                      selected ? Icons.expand_less : Icons.expand_more,
+                      size: 16,
+                      color: _corAno,
+                    ),
+                  ],
                 ),
+              ),
+              acoes: [
                 IconButton(
                   tooltip: 'Editar tema de $ano',
                   icon: const Icon(Icons.edit_outlined, size: 15, color: kAlnTextSec),
@@ -865,58 +895,50 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
       top: 160 + q * 68,
       width: 390,
       height: 50,
-      child: Row(
-        children: [
-          Expanded(
-            child: TextButton(
-              style: TextButton.styleFrom(
-                alignment: Alignment.centerLeft,
-                backgroundColor: open
-                    ? _corTrimestre.withValues(alpha: 0.16)
-                    : Colors.white.withValues(alpha: 0.04),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: BorderSide(
-                    color: open ? _corTrimestre : kAlnBorder,
+      child: Center(
+        child: _caixaNo(
+          cor: _corTrimestre,
+          aberta: open,
+          child: TextButton(
+            style: _estiloNo,
+            onPressed: () => setState(
+              () => _trimestreAberto = open ? null : q,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${q + 1}º Trimestre: $tema',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: alnText(12.5, weight: FontWeight.w700),
                   ),
                 ),
-              ),
-              onPressed: () => setState(
-                () => _trimestreAberto = open ? null : q,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${q + 1}º Trimestre: $tema',
-                      style: alnText(12.5, weight: FontWeight.w700),
-                    ),
-                  ),
-                  Icon(
-                    open ? Icons.chevron_left : Icons.chevron_right,
-                    size: 16,
-                    color: _corTrimestre,
-                  ),
-                ],
-              ),
+                Icon(
+                  open ? Icons.chevron_left : Icons.chevron_right,
+                  size: 16,
+                  color: _corTrimestre,
+                ),
+              ],
             ),
           ),
-          IconButton(
-            tooltip: 'Editar tema do ${q + 1}º trimestre',
-            icon: const Icon(Icons.edit_outlined, size: 15, color: kAlnTextSec),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            onPressed: () => _editarTema(ano, tema, trimestre: q),
-          ),
-          IconButton(
-            tooltip: 'Abrir ciclo de 12 semanas',
-            icon: const Icon(Icons.loop_rounded, size: 15, color: _corTrimestre),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            onPressed: () => context.push('/alinhamento/ciclos'),
-          ),
-        ],
+          acoes: [
+            IconButton(
+              tooltip: 'Editar tema do ${q + 1}º trimestre',
+              icon: const Icon(Icons.edit_outlined, size: 15, color: kAlnTextSec),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              onPressed: () => _editarTema(ano, tema, trimestre: q),
+            ),
+            IconButton(
+              tooltip: 'Abrir ciclo de 12 semanas',
+              icon: const Icon(Icons.loop_rounded, size: 15, color: _corTrimestre),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              onPressed: () => context.push('/alinhamento/ciclos'),
+            ),
+          ],
+        ),
       ),
     );
   }

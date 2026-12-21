@@ -199,6 +199,16 @@ class _CursosScreenState extends ConsumerState<CursosScreen> {
     return Scaffold(
       backgroundColor: kCerBg,
       bottomNavigationBar: const CerBottomNav(index: 2),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: kCerPrimary,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Novo curso'),
+        onPressed: () async {
+          await context.push('/cerebro/cursos/novo');
+          invalidarCursos(ref);
+        },
+      ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
         error: (e, _) => Center(
@@ -290,7 +300,7 @@ class _CursosScreenState extends ConsumerState<CursosScreen> {
                         ),
                         const SizedBox(height: 6),
                         const Text(
-                          'Adicione novos cursos conversando com o chatbot Tri.',
+                          'Toque em "Novo curso" ou converse com o chatbot Tri.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: kCerTextSec, fontSize: 13),
                         ),
@@ -347,6 +357,10 @@ class _CursosScreenState extends ConsumerState<CursosScreen> {
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                     ),
+                                    if (curso.comunidadeNome != null) ...[
+                                      const SizedBox(height: 3),
+                                      Text('👥 ${curso.comunidadeNome}', style: const TextStyle(color: kCerPrimary, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                    ],
                                     if (curso.criador != null || curso.plataforma != null) ...[
                                       const SizedBox(height: 3),
                                       Text(
@@ -537,6 +551,8 @@ class CursoDetailScreen extends ConsumerWidget {
                 c.titulo,
                 style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800),
               ),
+              if (c.comunidadeNome != null)
+                Text('👥 ${c.comunidadeNome}', style: const TextStyle(color: kCerPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
               if (c.criador != null || c.plataforma != null)
                 Text(
                   [if (c.criador != null) 'por ${c.criador}', if (c.plataforma != null) c.plataforma!].join(' · '),
@@ -630,9 +646,11 @@ class CursoDetailScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              c.emailConta?.nomeRotulo?.isNotEmpty == true
-                                  ? 'E-mail de Acesso · ${c.emailConta!.nomeRotulo}'
-                                  : 'E-mail de Acesso',
+                              c.emailHerdado
+                                  ? 'E-mail de Acesso · da comunidade'
+                                  : (c.emailConta?.nomeRotulo?.isNotEmpty == true
+                                        ? 'E-mail de Acesso · ${c.emailConta!.nomeRotulo}'
+                                        : 'E-mail de Acesso'),
                               style: const TextStyle(color: kCerTextSec, fontSize: 11.5),
                             ),
                             SelectableText(
@@ -765,14 +783,15 @@ class CursoDetailScreen extends ConsumerWidget {
 // ── Formulário ───────────────────────────────────────────────────────────────
 
 class CursoFormScreen extends ConsumerWidget {
-  final String id;
-  const CursoFormScreen({super.key, required this.id});
+  final String id; // 'novo' cria um curso.
+  final String? comunidadeId;
+  const CursoFormScreen({super.key, required this.id, this.comunidadeId});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lista = ref.watch(cursosProvider);
-    final detalhe = ref.watch(cursoProvider(id));
-    if (lista.isLoading || detalhe.isLoading) {
+    final detalhe = id == 'novo' ? null : ref.watch(cursoProvider(id));
+    if (lista.isLoading || (detalhe?.isLoading ?? false)) {
       return const Scaffold(
         backgroundColor: kCerBg,
         body: Center(child: CircularProgressIndicator(color: kCerPrimary)),
@@ -780,8 +799,9 @@ class CursoFormScreen extends ConsumerWidget {
     }
     final d = lista.valueOrNull;
     return _CursoForm(
-      curso: detalhe.valueOrNull?.curso,
-      opcoes: detalhe.valueOrNull?.opcoes ?? d?.opcoes ?? const OpcoesCurso([], []),
+      curso: detalhe?.valueOrNull?.curso,
+      comunidadeInicial: comunidadeId,
+      opcoes: detalhe?.valueOrNull?.opcoes ?? d?.opcoes ?? const OpcoesCurso([], []),
       criadores: d?.criadores ?? const [],
       topicosSugeridos: d?.topicos ?? const [],
     );
@@ -793,8 +813,10 @@ class _CursoForm extends ConsumerStatefulWidget {
   final OpcoesCurso opcoes;
   final List<String> criadores;
   final List<String> topicosSugeridos;
+  final String? comunidadeInicial;
   const _CursoForm({
     required this.curso,
+    this.comunidadeInicial,
     required this.opcoes,
     required this.criadores,
     required this.topicosSugeridos,
@@ -820,6 +842,7 @@ class _CursoFormState extends ConsumerState<_CursoForm> {
   late StatusCurso _status = c?.status ?? StatusCurso.queroFazer;
   late bool _feito = c?.feito ?? false;
   late String? _emailId = c?.emailId;
+  late String? _comunidadeId = c?.comunidadeId ?? widget.comunidadeInicial;
   late String? _emailEndereco = c?.emailEndereco ?? c?.emailConta?.endereco;
   late final Set<String> _habilidades = {for (final h in c?.habilidades ?? const <HabilidadeRef>[]) h.id};
   late final Set<String> _tarefas = {for (final t in c?.tarefas ?? const <TarefaRef>[]) t.id};
@@ -843,7 +866,6 @@ class _CursoFormState extends ConsumerState<_CursoForm> {
   }
 
   Future<void> _salvar() async {
-    if (c == null) return;
     if (_titulo.text.trim().isEmpty) {
       showCerSnack(context, 'Dê um nome ao curso.', erro: true);
       return;
@@ -862,6 +884,7 @@ class _CursoFormState extends ConsumerState<_CursoForm> {
         'totalAulas': int.tryParse(_total.text.trim()),
         'valor': _valor.text.trim().replaceAll('.', '').replaceAll(',', '.'),
         'emailId': _emailId,
+        'comunidadeId': _comunidadeId,
         'emailEndereco': _emailEndereco,
         'habilidades': _habilidades.toList(),
         'tarefas': _tarefas.toList(),
@@ -909,7 +932,7 @@ class _CursoFormState extends ConsumerState<_CursoForm> {
         backgroundColor: kCerBg,
         surfaceTintColor: Colors.transparent,
         iconTheme: const IconThemeData(color: Colors.white),
-        title: Text('Editar curso', style: const TextStyle(color: Colors.white)),
+        title: Text(c == null ? 'Novo curso' : 'Editar curso', style: const TextStyle(color: Colors.white)),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
@@ -957,7 +980,24 @@ class _CursoFormState extends ConsumerState<_CursoForm> {
             style: _txt,
             decoration: _dec('Link (opcional)', hint: 'https://…'),
           ),
+          _secao('Comunidade'),
+          DropdownButtonFormField<String?>(
+            initialValue: widget.opcoes.comunidades.any((x) => x.id == _comunidadeId) ? _comunidadeId : null,
+            dropdownColor: kCerSurface,
+            style: _txt,
+            decoration: _dec('Comunidade (opcional)'),
+            items: [
+              const DropdownMenuItem<String?>(value: null, child: Text('Curso avulso (sem comunidade)')),
+              for (final x in widget.opcoes.comunidades) DropdownMenuItem<String?>(value: x.id, child: Text(x.nome, overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) => setState(() => _comunidadeId = v),
+          ),
           _secao('E-mail vinculado (conta da plataforma)'),
+          if (_emailId == null && widget.opcoes.comunidades.any((x) => x.id == _comunidadeId && x.emailId != null))
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('Sem e-mail próprio: usa o e-mail da comunidade.', style: TextStyle(color: kCerTextSec, fontSize: 12.5)),
+            ),
           if (widget.opcoes.emails.isEmpty)
             const Text(
               'Nenhum e-mail cadastrado ainda em Segundo Cérebro → E-mails.',

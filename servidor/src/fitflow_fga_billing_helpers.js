@@ -3,33 +3,12 @@ import { fitflowPool } from './db_fitflow.js';
 import { pool } from './db.js';
 import { JWT_SECRET } from './routes/convex_emu_core.js';
 import { createPixPayment } from './mercadopago.js';
+import { FGA_LATE_GRACE_DAYS, getFgaExcludedOrgSlugs, isFgaManagedCt } from './fitflow_ct_rules.js';
 
-export const FGA_LATE_GRACE_DAYS = 3;
+export { FGA_LATE_GRACE_DAYS, getFgaExcludedOrgSlugs, isFgaManagedCt };
 export const FGA_SETUP_GRACE_DAYS = 7;
 
 const ECOSYSTEM_KEYS = ['fitflow', 'fit_flow'];
-
-export function getFgaExcludedOrgSlugs() {
-  const slugs = new Set(['padrao']);
-  const opem = (process.env.OPEM_ORGANIZATION_SLUG || 'opemitapipoca').toLowerCase().trim();
-  if (opem) slugs.add(opem);
-  for (const raw of (process.env.FGA_EXCLUDED_ORG_SLUGS || '').split(',')) {
-    const slug = raw.trim().toLowerCase();
-    if (slug) slugs.add(slug);
-  }
-  return slugs;
-}
-
-export function isFgaManagedCt(org) {
-  if (!org) return false;
-  const slug = String(org.slug || org.subdomain || '').toLowerCase();
-  if (getFgaExcludedOrgSlugs().has(slug)) return false;
-  const businessType = String(org.business_type || '').toLowerCase();
-  const lifecycle = String(org.lifecycle_status || '').toLowerCase();
-  if (businessType === 'event' || businessType === 'system') return false;
-  if (lifecycle === 'event' || lifecycle === 'system') return false;
-  return true;
-}
 
 export function isFgaBillableCt(org) {
   if (!isFgaManagedCt(org)) return false;
