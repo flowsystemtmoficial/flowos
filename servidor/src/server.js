@@ -43,11 +43,11 @@ import { mentorStreamHandler } from './routes/triforce_mentor_routes.js';
 import desktopReleasesRouter from './routes/desktop_releases.js';
 import {
   sendPendingCommandsViaTraccar,
-  forceBlockEngine,
   sendCommandViaTraccar,
   registerImeiInTraccar,
   listTraccarDevices,
 } from './traccar_commands.js';
+import { requireLocalhost } from './require_localhost.js';
 import { handleMercadoPagoWebhook } from './mercadopago.js';
 import { runAutoflowInstallmentReminders } from './routes/autoflow_routes.js';
 import { runAlinhamentoLembretes } from './routes/alinhamento_config_routes.js';
@@ -681,25 +681,7 @@ app.use('/mcp', createMcpRouter());
 
 // ── Webhook do Traccar ────────────────────────────────────────────────────────
 // O Traccar posta aqui a cada posição recebida de um rastreador.
-// Só aceita chamadas do próprio container do Traccar (localhost).
-function requireLocalhost(req, res, next) {
-  const rawIp = req.socket.remoteAddress || req.ip || '';
-  // Limpa o mapeamento IPv6 de IPv4 (ex: ::ffff:172.18.0.1 -> 172.18.0.1)
-  const ip = rawIp.replace(/^::ffff:/, '');
-
-  const isLocal =
-    ip === '::1' ||
-    ip === '127.0.0.1' ||
-    ip.startsWith('172.') || // range Docker bridge
-    ip.startsWith('192.168.') ||
-    ip.startsWith('10.');
-  if (!isLocal) {
-    console.warn(`[Server] Webhook bloqueado: IP de origem ${rawIp} (limpo: ${ip}) não é local.`);
-    return res.status(403).json({ error: 'Acesso restrito ao localhost/Docker' });
-  }
-  next();
-}
-
+// Só aceita chamadas do próprio container do Traccar (ver require_localhost.js).
 app.use('/internal/traccar-webhook', requireLocalhost, traccarWebhookRouter);
 
 // ── Endpoint Interno: Envio Imediato de Comandos Pendentes ───────────────────
@@ -717,21 +699,6 @@ app.post('/internal/traccar-send-command/:imei', requireLocalhost, async (req, r
     });
   } catch (err) {
     console.error(`[Server] Erro no envio de comandos para ${imei}:`, err.message);
-    res.status(500).json({ status: 'error', message: err.message });
-  }
-});
-
-// ── Endpoint de Teste: Bloqueio Forçado ──────────────────────────────────────
-app.get('/internal/test-force-block/:imei', requireLocalhost, async (req, res) => {
-  const { imei } = req.params;
-  try {
-    const result = await forceBlockEngine(imei);
-    if (result.success) {
-      res.json({ status: 'ok', command: 'engineStop', imei });
-    } else {
-      res.status(500).json({ status: 'error', message: result.reason });
-    }
-  } catch (err) {
     res.status(500).json({ status: 'error', message: err.message });
   }
 });
