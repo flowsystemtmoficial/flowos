@@ -216,6 +216,15 @@ const triforceScreens = <TriforceScreenItem>[
     description: 'Camada Governança da infraestrutura ImobGrowth: inventário, plano e módulos',
   ),
   TriforceScreenItem(
+    title: 'ImobGrowth · Manuais',
+    route: '/alinhamento/operacao/infra-ia/imobgrowth/manuais',
+    category: 'Operação',
+    icon: Icons.library_books_outlined,
+    color: Color(0xFF0EA5E9),
+    keywords: ['imobgrowth', 'imob', 'manuais', 'vendas', 'roteiro', 'onboarding', 'suporte', 'juridico', 'jurídico', 'lgpd', 'creci'],
+    description: 'Roteiro de vendas, onboarding, suporte e checklist jurídico do ImobGrowth',
+  ),
+  TriforceScreenItem(
     title: 'ImobGrowth · Marca',
     route: '/alinhamento/operacao/infra-ia/imobgrowth/marca',
     category: 'Operação',
@@ -268,6 +277,15 @@ const triforceScreens = <TriforceScreenItem>[
     color: Color(0xFFE11D48),
     keywords: ['fightgrowth', 'concorrentes', 'concorrencia', 'competidores', 'precos', 'prints'],
     description: 'Mapeamento dos concorrentes: planos, funcionalidades, marketing, reclamações e prints',
+  ),
+  TriforceScreenItem(
+    title: 'ImobGrowth · Mapeamento',
+    route: '/alinhamento/operacao/infra-ia/imobgrowth/mapeamento',
+    category: 'Operação',
+    icon: Icons.map_rounded,
+    color: Color(0xFF0EA5E9),
+    keywords: ['imobgrowth', 'imob', 'mapeamento', 'visao geral', 'visão geral', 'estrategia', 'estratégia', 'exportar'],
+    description: 'Visão estratégica do mercado, concorrentes, nichos, dores e persona, com exportação',
   ),
   TriforceScreenItem(
     title: 'ImobGrowth · Mercado',

@@ -35,13 +35,16 @@ Map<String, String> _personaValues(BizPersona p) => {
       'transformation': p.transformation,
       'language_quotes': p.languageQuotes,
       'objections': p.objections,
+      'triggers': p.triggers,
+      'channels': p.channels,
+      'communication_care': p.communicationCare,
       'notes': p.notes,
     };
 
 /// Triforce › Operação › Infraestruturas de IA › ImobGrowth › Persona
 ///
-/// A persona única da infraestrutura ImobGrowth, como uma ficha: quem é, o antes e o depois,
-/// como fala e o que objeta. Pode ser gerada numa IA externa e importada.
+/// A persona única da infraestrutura ImobGrowth, como uma ficha curta: quem é, como pensa, o que
+/// trava a compra, como chegar até ela, o que quer e como fala. Pode ser gerada numa IA externa e importada.
 class TriforceImobGrowthPersonasScreen extends ConsumerStatefulWidget {
   const TriforceImobGrowthPersonasScreen({super.key});
 
@@ -232,38 +235,55 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
                   if (persona == null)
                     const _EmptyState()
                   else ...[
-                    if (_hasAny([persona.mindsetPains, persona.centralProblem, persona.inactionCost,
-                        persona.desires, persona.aspirations, persona.transformation]))
+                    if (_hasAny([persona.mindsetPains, persona.centralProblem, persona.inactionCost]))
                       ImobChapter(
                         number: 1,
-                        title: 'Do ponto A ao ponto B',
-                        subtitle: 'Onde ela está hoje e para onde quer chegar',
+                        title: 'Mentalidade',
+                        subtitle: 'Como pensa hoje e o que está em jogo',
                         color: _kBefore,
                         collapsible: true,
-                        child: _BeforeAfter(persona: persona),
-                      ),
-                    if (_lines(persona.languageQuotes).isNotEmpty)
-                      ImobChapter(
-                        number: 2,
-                        title: 'Como ela fala',
-                        subtitle: 'Frases reais que ela diria',
-                        color: _kVoice,
-                        collapsible: true,
-                        child: _Voice(persona: persona),
+                        child: _Mindset(persona: persona),
                       ),
                     if (_lines(persona.objections).isNotEmpty)
                       ImobChapter(
-                        number: 3,
+                        number: 2,
                         title: 'O que trava a compra',
                         subtitle: 'As objeções que aparecem antes do sim',
                         color: _kObjection,
                         collapsible: true,
                         child: _Objections(persona: persona),
                       ),
-                    if (niches.isNotEmpty || persona.notes.isNotEmpty)
+                    if (_hasAny([persona.triggers, persona.channels, persona.communicationCare]))
+                      ImobChapter(
+                        number: 3,
+                        title: 'Como chegar até a persona',
+                        subtitle: 'O que faz comprar, onde encontrar e o que cuidar ao falar',
+                        color: _kAccent,
+                        collapsible: true,
+                        child: _Outreach(persona: persona),
+                      ),
+                    if (_hasAny([persona.desires, persona.aspirations]))
                       ImobChapter(
                         number: 4,
-                        title: 'Onde ela aparece',
+                        title: 'O que quer',
+                        subtitle: 'Os desejos práticos e a ambição maior',
+                        color: _kAfter,
+                        collapsible: true,
+                        child: _Wants(persona: persona),
+                      ),
+                    if (_lines(persona.languageQuotes).isNotEmpty)
+                      ImobChapter(
+                        number: 5,
+                        title: 'Como fala',
+                        subtitle: 'Frases reais que diria',
+                        color: _kVoice,
+                        collapsible: true,
+                        child: _Voice(persona: persona),
+                      ),
+                    if (niches.isNotEmpty || persona.notes.isNotEmpty)
+                      ImobChapter(
+                        number: 6,
+                        title: 'Onde aparece',
                         subtitle: 'Nichos que usam esta persona e observações',
                         color: _kAccent,
                         collapsible: true,
@@ -288,7 +308,7 @@ List<String> _lines(String s) => imobLines(s.replaceAll(RegExp(r'^\s*[-•*]\s*'
 double _completeness(BizPersona p) {
   final fields = [
     p.name, p.profile, p.characteristics, p.mindsetPains, p.centralProblem, p.inactionCost,
-    p.desires, p.aspirations, p.transformation, p.languageQuotes, p.objections,
+    p.desires, p.aspirations, p.languageQuotes, p.objections, p.triggers, p.channels, p.communicationCare,
   ];
   return fields.where((e) => e.trim().isNotEmpty).length / fields.length;
 }
@@ -469,7 +489,7 @@ class _EmptyState extends StatelessWidget {
       );
 }
 
-// ───────────────────────────── 1 · Ponto A → Ponto B ─────────────────────────────
+// ───────────────────────────── Blocos ─────────────────────────────
 
 class _Side extends StatelessWidget {
   final String title;
@@ -494,8 +514,10 @@ class _Side extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 18),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(label.toUpperCase(), style: alnText(10.5, weight: FontWeight.w800, color: color, spacing: 1.2)),
-                  const SizedBox(height: 6),
+                  if (label.isNotEmpty) ...[
+                    Text(label.toUpperCase(), style: alnText(10.5, weight: FontWeight.w800, color: color, spacing: 1.2)),
+                    const SizedBox(height: 6),
+                  ],
                   for (final line in _lines(value))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
@@ -508,49 +530,87 @@ class _Side extends StatelessWidget {
       );
 }
 
-class _BeforeAfter extends StatelessWidget {
-  final BizPersona persona;
-  const _BeforeAfter({required this.persona});
+/// Colunas lado a lado na tela larga, empilhadas na estreita.
+class _Columns extends StatelessWidget {
+  final List<Widget> children;
+  const _Columns({required this.children});
 
   @override
-  Widget build(BuildContext context) {
-    final before = _Side(title: 'Hoje (Ponto A)', icon: Icons.sentiment_dissatisfied_rounded, color: _kBefore, items: [
-      ('Mentalidade e dores', persona.mindsetPains),
-      ('Problema central', persona.centralProblem),
-      ('Custo da inação', persona.inactionCost),
-    ]);
-    final after = _Side(title: 'Depois (Ponto B)', icon: Icons.sentiment_very_satisfied_rounded, color: _kAfter, items: [
-      ('Desejos', persona.desires),
-      ('Aspirações', persona.aspirations),
-      ('Transformação', persona.transformation),
-    ]);
-    return ImobReveal(
-      child: LayoutBuilder(builder: (context, c) {
-        if (c.maxWidth < 760) {
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            before,
-            const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Icon(Icons.arrow_downward_rounded, color: kAlnTextSec)),
-            after,
-          ]);
-        }
-        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: before),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(shape: BoxShape.circle, color: _kAccent.withValues(alpha: 0.15)),
-              child: const Icon(Icons.arrow_forward_rounded, color: _kAccent),
-            ),
-          ),
-          Expanded(child: after),
-        ]);
-      }),
-    );
-  }
+  Widget build(BuildContext context) => ImobReveal(
+        child: LayoutBuilder(builder: (context, c) {
+          final narrow = c.maxWidth < 760;
+          return Flex(
+            direction: narrow ? Axis.vertical : Axis.horizontal,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: narrow ? CrossAxisAlignment.stretch : CrossAxisAlignment.start,
+            spacing: 18,
+            children: [for (final child in children) narrow ? child : Expanded(child: child)],
+          );
+        }),
+      );
 }
 
-// ───────────────────────────── 2 · Como ela fala ─────────────────────────────
+// ───────────────────────────── 1 · Mentalidade ─────────────────────────────
+
+class _Mindset extends StatelessWidget {
+  final BizPersona persona;
+  const _Mindset({required this.persona});
+
+  @override
+  Widget build(BuildContext context) => ImobReveal(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final line in _lines(persona.mindsetPains))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 820),
+                child: Text(line, style: alnText(14, color: Colors.white70).copyWith(height: 1.55)),
+              ),
+            ),
+          for (final (label, value) in [
+            ('Problema central', persona.centralProblem),
+            ('Custo da inação', persona.inactionCost),
+          ])
+            if (value.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text.rich(TextSpan(children: [
+                  TextSpan(text: '$label: ', style: alnText(13.5, weight: FontWeight.w800, color: _kBefore)),
+                  TextSpan(text: _lines(value).join(' '), style: alnText(13.5).copyWith(height: 1.5)),
+                ])),
+              ),
+        ]),
+      );
+}
+
+// ───────────────────────────── 3 · Como chegar ─────────────────────────────
+
+class _Outreach extends StatelessWidget {
+  final BizPersona persona;
+  const _Outreach({required this.persona});
+
+  @override
+  Widget build(BuildContext context) => _Columns(children: [
+        _Side(title: 'Gatilhos', icon: Icons.bolt_rounded, color: _kAfter, items: [('', persona.triggers)]),
+        _Side(title: 'Canais', icon: Icons.campaign_rounded, color: _kAccent, items: [('', persona.channels)]),
+        _Side(title: 'Cuidados', icon: Icons.shield_outlined, color: _kObjection, items: [('', persona.communicationCare)]),
+      ]);
+}
+
+// ───────────────────────────── 4 · O que quer ─────────────────────────────
+
+class _Wants extends StatelessWidget {
+  final BizPersona persona;
+  const _Wants({required this.persona});
+
+  @override
+  Widget build(BuildContext context) => _Columns(children: [
+        _Side(title: 'Desejos práticos', icon: Icons.check_circle_outline_rounded, color: _kAfter, items: [('', persona.desires)]),
+        _Side(title: 'Ambição maior', icon: Icons.flag_rounded, color: _kVoice, items: [('', persona.aspirations)]),
+      ]);
+}
+
+// ───────────────────────────── 5 · Como fala ─────────────────────────────
 
 class _Voice extends StatelessWidget {
   final BizPersona persona;
@@ -591,7 +651,7 @@ class _Voice extends StatelessWidget {
   }
 }
 
-// ───────────────────────────── 3 · Objeções ─────────────────────────────
+// ───────────────────────────── 2 · Objeções ─────────────────────────────
 
 class _Objections extends StatelessWidget {
   final BizPersona persona;
@@ -628,7 +688,7 @@ class _Objections extends StatelessWidget {
   }
 }
 
-// ───────────────────────────── 4 · Onde ela aparece ─────────────────────────────
+// ───────────────────────────── 6 · Onde aparece ─────────────────────────────
 
 class _Where extends StatelessWidget {
   final List<MarketNiche> niches;

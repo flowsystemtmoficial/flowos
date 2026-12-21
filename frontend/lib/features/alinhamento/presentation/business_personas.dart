@@ -124,6 +124,7 @@ class _PersonaDialogState extends ConsumerState<PersonaDialog> {
     'mindset_pains': TextEditingController(), 'central_problem': TextEditingController(), 'inaction_cost': TextEditingController(),
     'desires': TextEditingController(), 'aspirations': TextEditingController(), 'transformation': TextEditingController(),
     'language_quotes': TextEditingController(), 'objections': TextEditingController(), 'notes': TextEditingController(),
+    'triggers': TextEditingController(), 'channels': TextEditingController(), 'communication_care': TextEditingController(),
   };
 
   @override
@@ -133,7 +134,7 @@ class _PersonaDialogState extends ConsumerState<PersonaDialog> {
     _infrastructureId = p?.infrastructureId ?? widget.infrastructures.first.id;
     _status = p?.status ?? 'ativa';
     if (p == null) return;
-    final values = {'name': p.name, 'profile': p.profile, 'characteristics': p.characteristics, 'mindset_pains': p.mindsetPains, 'central_problem': p.centralProblem, 'inaction_cost': p.inactionCost, 'desires': p.desires, 'aspirations': p.aspirations, 'transformation': p.transformation, 'language_quotes': p.languageQuotes, 'objections': p.objections, 'notes': p.notes};
+    final values = {'name': p.name, 'profile': p.profile, 'characteristics': p.characteristics, 'mindset_pains': p.mindsetPains, 'central_problem': p.centralProblem, 'inaction_cost': p.inactionCost, 'desires': p.desires, 'aspirations': p.aspirations, 'transformation': p.transformation, 'language_quotes': p.languageQuotes, 'objections': p.objections, 'notes': p.notes, 'triggers': p.triggers, 'channels': p.channels, 'communication_care': p.communicationCare};
     values.forEach((key, value) => _fields[key]!.text = value);
   }
 
@@ -177,6 +178,7 @@ class _PersonaDialogState extends ConsumerState<PersonaDialog> {
       _section('Ponto A · Mentalidade e dores', 'A realidade atual, o problema central e o custo de não agir.', [_field('mindset_pains', 'Mentalidade e dores', lines: 6), _field('central_problem', 'Problema central', lines: 3), _field('inaction_cost', 'Custo da inação', lines: 3)]),
       _section('Ponto B · Desejos e aspirações', 'O resultado que a pessoa realmente quer viver.', [_field('desires', 'Desejos', lines: 5), _field('aspirations', 'Aspirações', lines: 4), _field('transformation', 'Transformação aspiracional', lines: 4)]),
       _section('Linguagem e objeções', 'Falas reais para orientar comunicação e respostas estratégicas.', [_field('language_quotes', 'Frases que representam a realidade', hint: 'Uma frase por linha', lines: 5), _field('objections', 'Objeções comerciais e respostas estratégicas', hint: 'Objeção + resposta por linha', lines: 7)]),
+      _section('Como chegar até a pessoa', 'O que faz comprar, onde encontrar e o que cuidar ao falar.', [_field('triggers', 'Gatilhos de compra', hint: 'Um por linha', lines: 4), _field('channels', 'Canais', hint: 'Um por linha', lines: 4), _field('communication_care', 'Cuidados de comunicação', hint: 'Um por linha', lines: 4)]),
       _field('notes', 'Observações internas', lines: 3),
       bizDropdown(label: 'Status', value: _status, items: const ['ativa','rascunho','arquivada'], labelOf: (item) => item == 'ativa' ? 'Ativa' : item == 'rascunho' ? 'Rascunho' : 'Arquivada', onChanged: (value) => setState(() => _status = value!)),
     ])))),

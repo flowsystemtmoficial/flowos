@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/config/dynamic_config_service.dart';
 import '../../../core/network/convex_client.dart';
@@ -31,6 +32,7 @@ Map<String, String> _brandValues(BizBrand b) => {
       'voice_tone': b.voiceTone,
       'personality': b.personality,
       'keywords': b.keywords,
+      'service_terms': b.serviceTerms,
       'avoid_terms': b.avoidTerms,
       'master_message': b.masterMessage,
       'commercial_message': b.commercialMessage,
@@ -360,7 +362,8 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
                   _Vocabulary(
                     brand: brand,
                     onEdit: () => _editFields(infra, brand, 'Vocabulário', const [
-                      ('keywords', 'Palavras a usar (uma por linha)'),
+                      ('keywords', 'Palavras que falam com o cliente (uma por linha)'),
+                      ('service_terms', 'Palavras que descrevem o serviço (uma por linha)'),
                       ('avoid_terms', 'Palavras a evitar (uma por linha)'),
                     ]),
                   ),
@@ -656,6 +659,7 @@ class _Vocabulary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final use = _lines(brand.keywords);
+    final service = _lines(brand.serviceTerms);
     final avoid = _lines(brand.avoidTerms);
     return ImobChapter(
       number: 2,
@@ -664,12 +668,14 @@ class _Vocabulary extends StatelessWidget {
       color: _kUse,
       onEdit: onEdit,
       collapsible: true,
-      child: use.isEmpty && avoid.isEmpty
+      child: use.isEmpty && service.isEmpty && avoid.isEmpty
           ? const ImobChapterHint('Vocabulário ainda não definido.')
           : ImobReveal(
-              child: imobGrid(min: 420, [
-                _side('Dizemos', 'Palavras que elevam a percepção de valor', Icons.thumb_up_alt_rounded, _kUse, use,
-                    avoid: false),
+              child: imobGrid(min: 320, [
+                _side('Falam com o ${InfraWorkspaceScope.of(context).sector.customer}', 'O que só a marca diz',
+                    Icons.thumb_up_alt_rounded, _kUse, use, avoid: false),
+                _side('Descrevem o serviço', 'O que é entregue, sem ser assinatura da marca', Icons.sell_outlined, _kNotes,
+                    service, avoid: false),
                 _side('Nunca dizemos', 'Termos que barateiam a marca ou geram desconfiança', Icons.block_rounded, _kAvoid,
                     avoid, avoid: true),
               ]),
@@ -773,24 +779,35 @@ class _Backstage extends StatelessWidget {
     return ImobChapter(
       number: 4,
       title: 'Bastidores',
-      subtitle: 'Diretrizes internas para vendas, onboarding e suporte',
+      subtitle: 'Princípios que a marca não quebra',
       color: _kNotes,
       onEdit: onEdit,
       collapsible: true,
-      child: notes.isEmpty
-          ? const ImobChapterHint('Sem observações internas.')
-          : imobGrid(min: 340, [
-              for (final n in notes)
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: imobPanel(_kNotes, fill: 0.07),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Icon(Icons.push_pin_outlined, size: 16, color: _kNotes),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(n, style: alnText(13, color: Colors.white70).copyWith(height: 1.45))),
-                  ]),
-                ),
-            ]),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        notes.isEmpty
+            ? const ImobChapterHint('Sem princípios registrados.')
+            : imobGrid(min: 340, [
+                for (final n in notes)
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: imobPanel(_kNotes, fill: 0.07),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Icon(Icons.push_pin_outlined, size: 16, color: _kNotes),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(n, style: alnText(13, color: Colors.white70).copyWith(height: 1.45))),
+                    ]),
+                  ),
+              ]),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => context.go(infraPath(context, 'manuais')),
+            icon: const Icon(Icons.library_books_outlined, size: 16),
+            label: const Text('Vendas, onboarding, suporte e jurídico ficam nos Manuais'),
+          ),
+        ),
+      ]),
     );
   }
 }

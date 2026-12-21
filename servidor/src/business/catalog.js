@@ -11,8 +11,9 @@ export const BUSINESS_FIELDS = {
   strategy: ['name','niche','icp_description','buying_triggers','objections','limiting_beliefs','communication_channels','conversion_points','notes','status'],
   offer: ['strategy_id','market_id','infrastructure_id','name','description','category','positioning','personality','headline','expanded_promise','price','pricing_model','plans','deliverables','guarantee','bonuses','status','notes','one_sentence_offer'],
   agent: ['name','role_description','functions','performance_metrics','context_inputs','strategy_id','module_id','status','notes'],
-  persona: ['infrastructure_id','name','profile','characteristics','mindset_pains','central_problem','inaction_cost','desires','aspirations','transformation','language_quotes','objections','status','notes'],
-  brand: ['infrastructure_id','name','logo_url','voice_tone','personality','keywords','avoid_terms','master_message','commercial_message','status','notes'],
+  persona: ['infrastructure_id','name','profile','characteristics','mindset_pains','central_problem','inaction_cost','desires','aspirations','transformation','language_quotes','objections','triggers','channels','communication_care','status','notes'],
+  brand: ['infrastructure_id','name','logo_url','voice_tone','personality','keywords','service_terms','avoid_terms','master_message','commercial_message','status','notes'],
+  manual: ['infrastructure_id','sales_script','onboarding_plan','support_manual','legal_checklist'],
 };
 export const BUSINESS_TABLES = {
   system: 'aln_business_systems',
@@ -21,6 +22,7 @@ export const BUSINESS_TABLES = {
   agent: 'aln_business_agents',
   persona: 'aln_business_personas',
   brand: 'aln_business_brands',
+  manual: 'aln_business_manuals',
 };
 const enums = {
   layer: BUSINESS_LAYERS.map(layer=>layer.id),
@@ -240,10 +242,18 @@ export const validateBusiness = (entity, input) => {
       transformation: 10000,
       language_quotes: 10000,
       objections: 10000,
+      triggers: 10000,
+      channels: 10000,
+      communication_care: 10000,
       voice_tone: 10000,
       personality: entity === 'offer' ? 1000 : 10000,
       positioning: 1000,
       keywords: 10000,
+      service_terms: 10000,
+      sales_script: 10000,
+      onboarding_plan: 10000,
+      support_manual: 10000,
+      legal_checklist: 10000,
       avoid_terms: 10000,
       master_message: 10000,
       commercial_message: 10000,

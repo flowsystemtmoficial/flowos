@@ -5,8 +5,8 @@ import 'business.dart';
 import 'business_layers.dart';
 import 'business_market.dart';
 import 'company_map.dart';
+import 'imob_market_map.dart';
 import 'imob_niche_export.dart';
-import 'imob_niche_io.dart';
 import 'imob_niche_map.dart';
 import 'imob_playbook_builder.dart';
 import 'infra_competitors.dart';
@@ -49,9 +49,35 @@ ImobExportDoc? imobPainsExport(CompanyRow market, MarketNiche niche, {required S
     '$label · Dores · ${niche.name}',
     '${niche.name}_dores',
     _section(buildImobPlaybook(market: market, infra: null), 'dores'),
-    {for (final k in kImobPainSections) k: base[k]},
+    {
+      // Só o que a tela mostra; o restante do nicho não entra.
+      'pain_map': base['pain_map'],
+      'account': base['account'],
+      'opportunity': {'stakeholders': (base['opportunity'] as Map)['stakeholders']},
+      'solution': {
+        'first_conversation_questions': (base['solution'] as Map)['first_conversation_questions'],
+      },
+    },
   );
 }
+
+Map<String, dynamic> _personaJson(BizPersona persona) => {
+  'name': persona.name,
+  'profile': persona.profile,
+  'characteristics': persona.characteristics,
+  'mindset_pains': persona.mindsetPains,
+  'central_problem': persona.centralProblem,
+  'inaction_cost': persona.inactionCost,
+  'desires': persona.desires,
+  'aspirations': persona.aspirations,
+  'transformation': persona.transformation,
+  'language_quotes': persona.languageQuotes,
+  'objections': persona.objections,
+  'triggers': persona.triggers,
+  'channels': persona.channels,
+  'communication_care': persona.communicationCare,
+  'notes': persona.notes,
+};
 
 ImobExportDoc? imobPersonaExport(BizInfra infra, BizPersona? persona, {required String label}) {
   if (persona == null) return null;
@@ -60,20 +86,7 @@ ImobExportDoc? imobPersonaExport(BizInfra infra, BizPersona? persona, {required 
     '${label}_persona',
     _section(buildImobPlaybook(market: null, infra: infra, personas: [persona]), 'persona'),
     {
-      'persona': {
-        'name': persona.name,
-        'profile': persona.profile,
-        'characteristics': persona.characteristics,
-        'mindset_pains': persona.mindsetPains,
-        'central_problem': persona.centralProblem,
-        'inaction_cost': persona.inactionCost,
-        'desires': persona.desires,
-        'aspirations': persona.aspirations,
-        'transformation': persona.transformation,
-        'language_quotes': persona.languageQuotes,
-        'objections': persona.objections,
-        'notes': persona.notes,
-      },
+      'persona': _personaJson(persona),
     },
   );
 }
@@ -90,6 +103,7 @@ ImobExportDoc? imobBrandExport(BizInfra infra, BizBrand? brand, {required String
         'voice_tone': brand.voiceTone,
         'personality': brand.personality,
         'keywords': brand.keywords,
+        'service_terms': brand.serviceTerms,
         'avoid_terms': brand.avoidTerms,
         'master_message': brand.masterMessage,
         'commercial_message': brand.commercialMessage,
@@ -99,33 +113,139 @@ ImobExportDoc? imobBrandExport(BizInfra infra, BizBrand? brand, {required String
   );
 }
 
-/// [offers] já na ordem da tela: o JSON leva a primeira (a principal).
+String imobSheetBrl(Object? v) {
+  final n = v is num ? v : num.tryParse('${v ?? ''}') ?? 0;
+  final parts = n.toStringAsFixed(n % 1 == 0 ? 0 : 2).split('.');
+  final intPart = parts[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+  return 'R\$ $intPart${parts.length > 1 ? ',${parts[1]}' : ''}';
+}
+
+/// Preço da folha do corretor: o do plano oferecido ou, sem plano, o da oferta.
+String imobSheetPrice(BizOffer o) {
+  final plan = o.sheetPlan;
+  if (plan == null) return o.price > 0 ? '${imobSheetBrl(o.price)} por mês' : '';
+  final setup = num.tryParse('${plan['setup_price'] ?? 0}') ?? 0;
+  final monthly = num.tryParse('${plan['monthly_price'] ?? 0}') ?? 0;
+  return [
+    if (setup > 0) '${imobSheetBrl(setup)} de entrada',
+    if (monthly > 0) '${imobSheetBrl(monthly)} por mês',
+  ].join(' + ');
+}
+
+String _bullets(Iterable<String> items) => items.map((i) => '- $i').join('\n');
+
+String _labeled(List<(String, String)> pairs) =>
+    [for (final (label, v) in pairs) if (v.trim().isNotEmpty) '- **$label:** ${v.trim()}'].join('\n');
+
+/// Só `###`: `##` abre página nova no PDF, e a folha do corretor precisa caber em uma.
+String _blocks(List<(String, String)> blocks) =>
+    [for (final (title, body) in blocks) if (body.trim().isNotEmpty) '### $title\n\n${body.trim()}'].join('\n\n');
+
+/// Folha de uma página que o corretor lê. Nada de custo, margem, CAC ou premissa; sem JSON.
+/// [offers] já na ordem da tela: vale a primeira (a principal).
 ImobExportDoc? imobOfferExport(BizInfra infra, List<BizOffer> offers, {required String label}) {
   final o = offers.firstOrNull;
-  return _doc(
-    '$label · Mecanismo / Oferta',
-    '${label}_oferta',
-    _section(buildImobPlaybook(market: null, infra: infra, offers: offers), 'oferta'),
-    {
-      'mecanismo': infra.uniqueMechanismData,
-      if (o != null)
-        'oferta': {
-          'name': o.name,
-          'description': o.description,
-          'positioning': o.positioning,
-          'personality': o.personality,
-          'headline': o.headline,
-          'expanded_promise': o.expandedPromise,
-          'guarantee': o.guarantee,
-          'pricing_model': o.pricingModel,
-          'price': o.price,
-          'deliverables': o.deliverables,
-          'bonuses': o.bonuses,
-          'one_sentence_offer': o.oneSentenceOffer,
-          'plans': o.plans,
-        },
-    },
-  );
+  if (o == null) return null;
+  final body = _blocks([
+    (
+      'Para quem é',
+      [o.offerTarget, if (o.offerProblem.isNotEmpty) 'O problema: ${o.offerProblem}']
+          .where((s) => s.isNotEmpty)
+          .join('\n\n'),
+    ),
+    ('A promessa', [o.headline, o.differentiator].where((s) => s.isNotEmpty).join('\n\n')),
+    (
+      'O que está incluído',
+      [_bullets(o.sheetItems), _labeled([('Bônus', o.sheetBonus)])].where((s) => s.isNotEmpty).join('\n'),
+    ),
+    (
+      'Preço e garantia',
+      _labeled([('Preço', imobSheetPrice(o)), ('Garantia', o.guarantee), ('Limite de uso', o.usageLimit)]),
+    ),
+    ('A conta de uma venda por ano', o.oneSaleMath),
+    ('Como começar', _bullets(o.howToStart)),
+  ]);
+  if (body.isEmpty) return null;
+  final title = o.name.isEmpty ? infra.name : o.name;
+  return ImobExportDoc(title: title, name: '${label}_oferta', markdown: '# $title\n\n$body\n', json: '');
+}
+
+/// Documento interno: custos, lógica dos planos, premissas, mecanismo e piloto.
+/// O JSON é o completo, que volta pelo "Importar" da tela.
+ImobExportDoc? imobOfferEconomicsExport(BizInfra infra, List<BizOffer> offers,
+    {MarketNiche? niche, required String label}) {
+  final o = offers.firstOrNull;
+  final solution = niche == null ? '' : imobSolutionMarkdown(niche);
+  final mech = infra.uniqueMechanismData;
+  String m(String k) => '${mech[k] ?? ''}';
+  final body = [
+    _blocks([
+      if (o != null) ...[
+        (
+          'Custo, margem e aquisição',
+          _labeled([
+            ('Custo de entrega', o.fulfillmentCost),
+            ('Margem bruta', o.grossMargin),
+            ('CAC alvo', o.targetCac),
+            ('Setup', o.setupFee),
+            ('Mensalidade', o.managementRetainer),
+          ]),
+        ),
+        (
+          'A conta do retorno',
+          _labeled([
+            ('Resultados para se pagar', o.resultsToBreakeven),
+            ('Quanto vale um novo cliente', o.newClientValue),
+            ('Por que o retorno é óbvio', o.whyObvious),
+          ]),
+        ),
+        (
+          'Lógica dos planos',
+          [
+            for (final p in o.plans)
+              '- **${p['name']}** (${p['model']}): ${imobSheetBrl(p['setup_price'])} de setup + '
+                  '${imobSheetBrl(p['monthly_price'])} por mês. ${p['headline'] ?? ''}'
+                  '${identical(p, o.sheetPlan) ? ' **Na oferta.**' : ''}',
+          ].join('\n'),
+        ),
+        ('Premissas a validar', _bullets(o.assumptions)),
+      ],
+      (
+        'Mecanismo',
+        _labeled([
+          ('Usa', m('one_liner_what')),
+          ('Entra', m('one_liner_input')),
+          ('Sai', m('one_liner_output')),
+          ('Sem depender de', m('one_liner_old_way')),
+        ]),
+      ),
+    ]),
+    solution,
+  ].where((s) => s.isNotEmpty).join('\n\n');
+  return _doc('$label · Economia da oferta', '${label}_oferta_economia', body, {
+    if (solution.isNotEmpty)
+      'solucao': {
+        for (final k in const ['what_to_sell', 'operation_steps', 'start_with_cut', 'track_result'])
+          k: niche!.solution.toJson()[k],
+      },
+    'mecanismo': mech,
+    if (o != null)
+      'oferta': {
+        'name': o.name,
+        'description': o.description,
+        'positioning': o.positioning,
+        'personality': o.personality,
+        'headline': o.headline,
+        'expanded_promise': o.expandedPromise,
+        'guarantee': o.guarantee,
+        'pricing_model': o.pricingModel,
+        'price': o.price,
+        'deliverables': o.deliverables,
+        'bonuses': o.bonuses,
+        'one_sentence_offer': o.oneSentenceOffer,
+        'plans': o.plans,
+      },
+  });
 }
 
 /// Modelo de cobrança salvo, mais "A conta" e os "Custos" do nicho em foco. Sem modelo salvo não há o que exportar.
@@ -321,4 +441,41 @@ ImobExportDoc? imobOdisseiaExport(List<AnoRegistro?> anos, {required int anoInic
   if (out.isEmpty) return null;
   final body = [for (final a in out) '## ${a['ano']}\n\n${imobJsonMarkdown({...a}..remove('ano'))}'].join('\n\n');
   return _doc('Odisseia · $label', 'odisseia_$label', body, {'anos': out});
+}
+
+/// Visão geral do Mapeamento: mercado, concorrentes, nichos, dores e persona num documento só.
+/// As partes vazias saem marcadas como não preenchidas; sem nenhuma, devolve null.
+/// O JSON é para leitura (ou IA): a tela não reimporta.
+ImobExportDoc? imobMappingExport(CompanyRow market, BizPersona? persona, {required String label}) {
+  final raw = market['details'];
+  var details = <String, dynamic>{};
+  try {
+    details = companyRow(raw is String ? jsonDecode(raw) : raw);
+  } catch (_) {
+    // Sem detalhes legíveis: o documento sai só com a persona.
+  }
+  final map = ImobMarketMap.fromDetails(details);
+  final marketJson = map.toJson()..['jornada'] = [for (final s in map.jornada) if (!s.isEmpty) s.toJson()];
+  final competitors = CompetitorMap.fromDetails(details);
+  final niches = MarketStructuredData.fromDetails(details).niches.where((n) => !n.isArquivado).toList();
+  final playbook = buildImobPlaybook(market: market, infra: null, personas: [if (persona != null) persona]);
+  final sections = [
+    ('Mercado', imobJsonMarkdown(marketJson)),
+    ('Concorrentes', competitors.concorrentes.isEmpty ? '' : imobJsonMarkdown(competitors.toJson())),
+    ('Nichos', _section(playbook, 'nichos')),
+    ('Dores', _section(playbook, 'dores')),
+    ('Persona', _section(playbook, 'persona')),
+  ];
+  if (sections.every((s) => s.$2.trim().isEmpty)) return null;
+  return _doc(
+    '$label · Mapeamento',
+    '${label}_mapeamento',
+    [for (final s in sections) '## ${s.$1}\n\n${s.$2.trim().isEmpty ? '_Ainda não preenchido._' : s.$2.trim()}'].join('\n\n'),
+    {
+      'mercado': marketJson,
+      'concorrentes': competitors.toJson(),
+      'nichos': [for (final n in niches) n.toJson()],
+      if (persona != null) 'persona': _personaJson(persona),
+    },
+  );
 }

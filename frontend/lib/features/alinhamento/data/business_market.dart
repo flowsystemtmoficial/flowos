@@ -1387,6 +1387,64 @@ class MarketNicheCosts {
   }
 }
 
+/// Uma dor do atendimento ao lead, na tela de Dores.
+class MarketPainItem {
+  final String title;
+  final String moment;
+  final String today;
+  final String loss;
+
+  const MarketPainItem({this.title = '', this.moment = '', this.today = '', this.loss = ''});
+
+  bool get isEmpty => title.isEmpty && moment.isEmpty && today.isEmpty && loss.isEmpty;
+
+  Map<String, dynamic> toJson() => {
+    'title': title.trim(),
+    'moment': moment.trim(),
+    'today': today.trim(),
+    'loss': loss.trim(),
+  };
+
+  factory MarketPainItem.fromJson(Map<dynamic, dynamic> json) => MarketPainItem(
+    title: '${json['title'] ?? ''}'.trim(),
+    moment: '${json['moment'] ?? ''}'.trim(),
+    today: '${json['today'] ?? ''}'.trim(),
+    loss: '${json['loss'] ?? ''}'.trim(),
+  );
+}
+
+/// Dores do nicho e as premissas da estimativa de perda. Os números da conta
+/// ficam em [MarketNicheAccount], para não haver duas contas.
+class MarketNichePainMap {
+  final List<MarketPainItem> pains;
+
+  /// De onde vem cada número (fonte ou "estimativa").
+  final String premises;
+
+  const MarketNichePainMap({this.pains = const [], this.premises = ''});
+
+  bool get hasContent => pains.isNotEmpty;
+
+  Map<String, dynamic> toJson() => {
+    'pains': pains.map((e) => e.toJson()).toList(),
+    'premises': premises.trim(),
+  };
+
+  factory MarketNichePainMap.fromJson(Map<dynamic, dynamic>? json) {
+    if (json == null) return const MarketNichePainMap();
+    final raw = json['pains'];
+    final premises = json['premises'];
+    return MarketNichePainMap(
+      pains: raw is List
+          ? raw.whereType<Map>().map(MarketPainItem.fromJson).where((e) => !e.isEmpty).toList()
+          : const [],
+      premises: premises is List
+          ? premises.map((e) => '$e'.trim()).where((e) => e.isNotEmpty).join('\n')
+          : '${premises ?? ''}'.trim(),
+    );
+  }
+}
+
 /// Entidade completa de um Nicho dentro de um Mercado.
 class MarketNiche {
   final String id;
@@ -1404,6 +1462,7 @@ class MarketNiche {
   final List<String> infrastructureIds;
   final MarketNicheGapAnalysis gapAnalysis;
   final MarketNicheCosts costs;
+  final MarketNichePainMap painMap;
   final String status; // 'ativo' | 'foco' | 'arquivado'
   final String? lastMappedAt;
   final bool conhecoAlguem;
@@ -1436,6 +1495,7 @@ class MarketNiche {
     this.infrastructureIds = const [],
     this.gapAnalysis = const MarketNicheGapAnalysis(),
     this.costs = const MarketNicheCosts(),
+    this.painMap = const MarketNichePainMap(),
     this.status = 'ativo',
     this.lastMappedAt,
     this.conhecoAlguem = false,
@@ -1457,6 +1517,7 @@ class MarketNiche {
     List<String>? infrastructureIds,
     MarketNicheGapAnalysis? gapAnalysis,
     MarketNicheCosts? costs,
+    MarketNichePainMap? painMap,
     String? status,
     String? lastMappedAt,
     bool clearLastMappedAt = false,
@@ -1477,6 +1538,7 @@ class MarketNiche {
     infrastructureIds: infrastructureIds ?? this.infrastructureIds,
     gapAnalysis: gapAnalysis ?? this.gapAnalysis,
     costs: costs ?? this.costs,
+    painMap: painMap ?? this.painMap,
     status: status ?? this.status,
     lastMappedAt: clearLastMappedAt ? null : (lastMappedAt ?? this.lastMappedAt),
     conhecoAlguem: conhecoAlguem ?? this.conhecoAlguem,
@@ -1498,6 +1560,7 @@ class MarketNiche {
     'infrastructure_ids': infrastructureIds,
     'gap_analysis': gapAnalysis.toJson(),
     'costs': costs.toJson(),
+    'pain_map': painMap.toJson(),
     'status': status,
     'conheco_alguem': conhecoAlguem,
     if (lastMappedAt != null) 'last_mapped_at': lastMappedAt,
@@ -1551,6 +1614,9 @@ class MarketNiche {
           ? MarketNicheGapAnalysis.fromJson(json['gap_analysis'] as Map)
           : const MarketNicheGapAnalysis(),
       costs: MarketNicheCosts.fromJson(json['costs']),
+      painMap: json['pain_map'] is Map
+          ? MarketNichePainMap.fromJson(json['pain_map'] as Map)
+          : const MarketNichePainMap(),
     );
   }
 

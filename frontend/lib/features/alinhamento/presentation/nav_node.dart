@@ -224,6 +224,20 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
       );
     }
     if (s == InfraScreen.financeiro) return _infraFinanceiro(cfg);
+    if (s == InfraScreen.mapeamento) {
+      return NavNode(
+        id: '${cfg.key}-mapeamento-grupo',
+        label: s.label,
+        icon: s.icon,
+        cor: cfg.accent,
+        rota: cfg.screenPath(s),
+        filhos: [
+          _imob(s.seg, 'Visão geral', Icons.dashboard_rounded, infra: cfg),
+          for (final m in kInfraMappingScreens)
+            if (cfg.screens.contains(m)) screen(m),
+        ],
+      );
+    }
     if (s == InfraScreen.odisseia) {
       return NavNode(
         id: '${cfg.key}-odisseia',
@@ -286,7 +300,8 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
     cor: cfg.accent,
     ecosystem: cfg.brandEcosystem,
     filhos: [
-      for (final s in cfg.screens) ...[
+      // As telas do mapeamento entram pelo grupo "Mapeamento", não soltas.
+      for (final s in cfg.screens.where((s) => !cfg.screens.contains(InfraScreen.mapeamento) || !kInfraMappingScreens.contains(s))) ...[
         screen(s),
         // Telas exclusivas do ImobGrowth entram logo depois de Mercado/Oferta e das Aplicações.
         if (cfg.hasImobApp && s == InfraScreen.oferta) _imobExtracaoMaps(),

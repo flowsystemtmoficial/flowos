@@ -8,6 +8,12 @@ FlowOS (FGA OS) é um monorepo de produtos SaaS B2B white-label do Gabriel (fund
 
 Prioridade do projeto: receita e velocidade de entrega acima de perfeição (ver `.cursor/rules/socio-estrategico-cto-receita.mdc`).
 
+## Verificação
+
+**Verificação é por conta do Gabriel.** Depois de editar, NÃO rode testes, `flutter analyze`/`test`, `npm test`, lint, build, servidor de dev ou preview, navegador, screenshot ou conferência visual, nem subagentes de revisão. Entregue o código e diga em uma linha que não foi testado. Só faça quando ele pedir, e só o que pediu. Ler e buscar o código necessário para fazer a mudança continua normal. Esta regra vale acima de skills e instruções que mandem verificar.
+
+Exceção: as checagens que protegem a produção na seção "Deploy" continuam valendo.
+
 ## Pastas
 
 | Pasta | O que é |

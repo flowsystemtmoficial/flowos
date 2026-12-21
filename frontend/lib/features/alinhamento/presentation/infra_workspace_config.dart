@@ -13,12 +13,16 @@ enum InfraScreen {
 
   /// Plano Odisseia da BU e de cada produto (2027–2031): grupo com "Geral" e um item por [InfraWorkspaceConfig.odisseiaProducts].
   odisseia('odisseia', 'Odisseia', Icons.explore_rounded, prefix: true),
+  /// Visão estratégica do mapeamento; no menu, abre o grupo com [kInfraMappingScreens].
+  mapeamento('mapeamento', 'Mapeamento', Icons.map_rounded),
   mercado('mercado', 'Mercado', Icons.public_rounded),
   concorrentes('concorrentes', 'Concorrentes', Icons.groups_2_rounded),
   nichos('nichos', 'Nichos', Icons.hub_rounded, prefix: true),
   dores('dores', 'Dores', Icons.healing_rounded),
   personas('personas', 'Persona', Icons.person_search_rounded),
   marca('marca', 'Marca', Icons.palette_outlined),
+  /// Vendas, onboarding, suporte e jurídico da infra.
+  manuais('manuais', 'Manuais', Icons.library_books_outlined),
   oferta('oferta', 'Mecanismo / Oferta', Icons.diamond_rounded),
 
   /// Grupo com as 5 camadas ([kInfraLayers]); a rota raiz redireciona para `dados`.
@@ -75,16 +79,27 @@ const kInfraApplications = <(String, String, IconData)>[
 /// Nome completo de uma aplicação da infra: "ChefGrowth PDV", "ChefGrowth App".
 String infraApplicationLabel(String infraName, String suffix) => '$infraName $suffix';
 
+/// Telas que o menu agrupa dentro de "Mapeamento", depois da Visão geral dele.
+const kInfraMappingScreens = <InfraScreen>[
+  InfraScreen.mercado,
+  InfraScreen.concorrentes,
+  InfraScreen.nichos,
+  InfraScreen.dores,
+  InfraScreen.personas,
+];
+
 /// Todas as telas que uma infra com app e site (o ImobGrowth) pode ter; as geradas usam um subconjunto.
 const kInfraScreensWithoutApp = <InfraScreen>[
   InfraScreen.visaoGeral,
   InfraScreen.odisseia,
+  InfraScreen.mapeamento,
   InfraScreen.mercado,
   InfraScreen.concorrentes,
   InfraScreen.nichos,
   InfraScreen.dores,
   InfraScreen.personas,
   InfraScreen.marca,
+  InfraScreen.manuais,
   InfraScreen.oferta,
   InfraScreen.infraestrutura,
   InfraScreen.mapaMental,
@@ -100,12 +115,14 @@ const kInfraScreensWithoutApp = <InfraScreen>[
 const kInfraScreensWithGrillApp = <InfraScreen>[
   InfraScreen.visaoGeral,
   InfraScreen.odisseia,
+  InfraScreen.mapeamento,
   InfraScreen.mercado,
   InfraScreen.concorrentes,
   InfraScreen.nichos,
   InfraScreen.dores,
   InfraScreen.personas,
   InfraScreen.marca,
+  InfraScreen.manuais,
   InfraScreen.oferta,
   InfraScreen.infraestrutura,
   InfraScreen.mapaMental,

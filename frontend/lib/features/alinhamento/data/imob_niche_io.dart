@@ -107,7 +107,7 @@ MarketNiche applyNicheJson(
 // ───────────────────────────── Nicho: Market Data + Score ─────────────────────────────
 
 const kImobNicheDataSections = ['description', 'why_market', 'why_now', 'market_data', 'score'];
-const kImobPainSections = ['money_gap', 'opportunity', 'gap_analysis', 'solution'];
+const kImobPainSections = ['pain_map', 'account', 'opportunity', 'solution'];
 
 /// Resultado de importação de um nicho (Market Data + Score, ou Dores).
 class ImobNicheImport {
@@ -125,9 +125,19 @@ class ImobNicheImport {
     'opportunity': 'Oportunidade',
     'gap_analysis': 'Gap Analysis',
     'solution': 'Solução',
+    'pain_map': 'Dores',
+    'account': 'Conta',
   };
 
-  Map<String, int> get counts => {for (final s in sections) _labels[s] ?? s: _filledLeaves(json[s])};
+  /// Nas Dores, `opportunity` traz só quem decide e `solution` só as perguntas.
+  static const _painLabels = {'opportunity': 'Quem decide', 'solution': 'Perguntas'};
+
+  Map<String, int> get counts {
+    final pains = sections.contains('pain_map');
+    return {
+      for (final s in sections) (pains ? _painLabels[s] : null) ?? _labels[s] ?? s: _filledLeaves(json[s]),
+    };
+  }
 
   MarketNiche applyTo(MarketNiche niche, {bool replace = false}) =>
       applyNicheJson(niche, json, sections, replace: replace);
@@ -136,6 +146,18 @@ class ImobNicheImport {
   static ImobNicheImport parse(String text, List<String> sections) {
     var json = extractAiJson(text);
     if (json['nicho'] is Map) json = Map<String, dynamic>.from(json['nicho'] as Map);
+    final account = json['account'];
+    if (account is Map) {
+      // "R$ 5.000" viraria zero no modelo e apagaria o número salvo.
+      json['account'] = {
+        for (final e in account.entries)
+          '${e.key}': switch ('${e.key}') {
+            'conversion_improvement_percent' => _cleanMoney(e.value) > 100 ? 100 : _cleanMoney(e.value),
+            'monthly_opportunities' || 'contribution_margin_per_sale' => _cleanMoney(e.value),
+            _ => e.value,
+          },
+      };
+    }
     final result = ImobNicheImport(json, sections);
     if (result.counts.values.every((v) => v == 0)) {
       throw const FormatException('O JSON não tem nenhum campo esperado. Confira se a IA seguiu o formato do prompt.');
@@ -200,14 +222,17 @@ const kImobPersonaFields = <(String, String)>[
   ('profile', 'Perfil / cliente ideal'),
   ('characteristics', 'Características (uma por linha)'),
   ('mindset_pains', 'Mentalidade e dores'),
-  ('central_problem', 'Problema central'),
-  ('inaction_cost', 'Custo da inação'),
-  ('desires', 'Desejos'),
-  ('aspirations', 'Aspirações'),
+  ('central_problem', 'Problema central (uma linha)'),
+  ('inaction_cost', 'Custo da inação (uma linha)'),
+  ('desires', '3 desejos práticos (um por linha)'),
+  ('aspirations', '1 ambição maior (uma linha)'),
   ('transformation', 'Transformação'),
   ('language_quotes', 'Como ela fala (uma frase por linha)'),
   ('objections', 'Objeções (uma por linha)'),
-  ('notes', 'Observações'),
+  ('triggers', 'Gatilhos de compra (um por linha)'),
+  ('channels', 'Canais para alcançar a persona (um por linha)'),
+  ('communication_care', 'Cuidados de comunicação (um por linha)'),
+  ('notes', 'Observações (fontes e o que ainda é estimativa)'),
 ];
 
 class ImobPersonaImport {
@@ -244,7 +269,8 @@ const kImobBrandFields = <(String, String)>[
   ('name', 'Nome da marca'),
   ('voice_tone', 'Tom de voz'),
   ('personality', 'Personalidade (uma por linha)'),
-  ('keywords', 'Palavras a usar (uma por linha)'),
+  ('keywords', 'Palavras que falam com o cliente (uma por linha)'),
+  ('service_terms', 'Palavras que descrevem o serviço (uma por linha)'),
   ('avoid_terms', 'Palavras a evitar (uma por linha)'),
   ('master_message', 'Mensagem-mestra'),
   ('commercial_message', 'Mensagem comercial'),
@@ -353,7 +379,10 @@ Map<String, dynamic> _asMap(Object? v) => v is Map ? Map<String, dynamic>.from(v
 class ImobMechanismOfferImport {
   final Map<String, dynamic> mechanism;
   final Map<String, dynamic> offer;
-  const ImobMechanismOfferImport(this.mechanism, this.offer);
+
+  /// Solução e piloto do nicho em foco (chaves de `MarketNicheSolution`).
+  final Map<String, dynamic> solution;
+  const ImobMechanismOfferImport(this.mechanism, this.offer, [this.solution = const {}]);
 
   /// Aceita `{"mecanismo": {...}, "oferta": {...}}` (também `mechanism`/`offer`).
   static ImobMechanismOfferImport parse(String text) {
@@ -406,6 +435,13 @@ class ImobMechanismOfferImport {
       }
       if (out.isNotEmpty) oneClean[group] = out;
     }
+    final rawPage = _asMap(one['client_page']);
+    final page = <String, dynamic>{};
+    for (final k in const ['plan_name', 'differentiator', 'usage_limit', 'one_sale_math', 'how_to_start', 'assumptions']) {
+      final t = _cleanText(rawPage[k]);
+      if (t.isNotEmpty) page[k] = t;
+    }
+    if (page.isNotEmpty) oneClean['client_page'] = page;
     if (oneClean.isNotEmpty) offer['one_sentence_offer'] = oneClean;
 
     final plans = <Map<String, dynamic>>[];
@@ -425,17 +461,27 @@ class ImobMechanismOfferImport {
     }
     if (plans.isNotEmpty) offer['plans'] = plans.take(12).toList();
 
-    if (mech.isEmpty && offer.isEmpty) {
+    final rawSolution = _asMap(json['solucao'] ?? json['solution']);
+    final solution = <String, dynamic>{};
+    for (final k in const ['what_to_sell', 'start_with_cut', 'track_result']) {
+      final t = _cleanText(rawSolution[k]);
+      if (t.isNotEmpty) solution[k] = t;
+    }
+    final steps = rawSolution['operation_steps'];
+    if (steps is List && steps.isNotEmpty) solution['operation_steps'] = steps;
+
+    if (mech.isEmpty && offer.isEmpty && solution.isEmpty) {
       throw const FormatException(
           'O JSON não tem "mecanismo" nem "oferta". Confira se a IA seguiu o formato do prompt.');
     }
-    return ImobMechanismOfferImport(mech, offer);
+    return ImobMechanismOfferImport(mech, offer, solution);
   }
 
   Map<String, int> get counts => {
         'Mecanismo': _filledLeaves(mechanism),
         'Oferta': _filledLeaves(offer),
         'Planos': (offer['plans'] as List?)?.length ?? 0,
+        'Solução e piloto': _filledLeaves(solution),
       };
 
   /// Mesclar mantém o que já está preenchido; substituir deixa o que veio da IA vencer.
@@ -588,7 +634,7 @@ $example
 ''';
 }
 
-/// Prompt das Dores do nicho: Money Gap, Oportunidade, Gap Analysis e Solução.
+/// Prompt das Dores do nicho: as dores do atendimento ao lead, quanto custam e a primeira conversa.
 String buildImobPainsPrompt(
   MarketNiche niche, {
   required String infraName,
@@ -597,59 +643,48 @@ String buildImobPainsPrompt(
   InfraSector sector = kImobSector,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
-    'money_gap': {
-      'onde_dinheiro_perdido': '...',
-      'como_geram_clientes_hoje': '...',
-      'onde_perda_oportunidade': '...',
-      'o_que_depende_manual': '...',
-      'onde_leads_receita_escapam': '...',
-      'problema_aparece_repetidamente': '...',
-      'problema_mais_caro': 'o problema que mais custa, com estimativa em R\$',
+    'pain_map': {
+      'pains': [
+        {
+          'title': 'a dor, em poucas palavras',
+          'moment': 'quando ela acontece',
+          'today': 'como o ${sector.customer} resolve hoje',
+          'loss': 'o que se perde',
+        },
+      ],
+      'premises': 'de onde vem cada número da conta, um por linha (fonte e ano, ou "estimativa")',
+    },
+    'account': {
+      'monthly_opportunities': sector.exampleOpportunities,
+      'conversion_improvement_percent': 10,
+      'contribution_margin_per_sale': sector.exampleSaleMargin,
     },
     'opportunity': {
-      'thesis': 'tese da oportunidade em 1 frase',
-      'value_losses': [
-        {'title': 'onde perde valor', 'business_effect': 'efeito no negócio', 'ai_investigation': 'onde a IA investiga/atua'},
-      ],
       'stakeholders': [
-        {'role': 'quem precisa enxergar esse valor', 'perception': 'o que essa pessoa percebe'},
+        {'role': 'quem decide a compra', 'perception': 'o que essa pessoa percebe'},
       ],
-    },
-    'gap_analysis': {
-      'problem_attack': 'qual problema atacar primeiro',
-      'problem_moment': 'em que momento ele aparece',
-      'problem_loss': 'o que se perde',
-      'problem_market_today': 'como o mercado resolve hoje',
-      'problem_insufficient': 'por que isso é insuficiente',
-      'old_method': 'o jeito antigo',
-      'old_inefficiency': 'a ineficiência',
-      'old_financial_impact': 'impacto financeiro',
-      'chain_first': 'efeito 1',
-      'chain_second': 'efeito 2 (consequência do 1)',
-      'chain_third': 'efeito 3 (consequência do 2)',
-      'proof_data': 'dado que prova',
-      'proof_case': 'caso real ou exemplo',
-      'proof_evidence': 'evidência/fonte',
     },
     'solution': {
-      'what_to_sell': 'o que vender',
-      'start_with_cut': 'por onde começar (o recorte)',
-      'track_result': 'como medir o resultado',
-      'operation_steps': [
-        {'code': '01', 'title': 'CONTEXTO', 'description': '...'},
-        {'code': '02', 'title': 'QUALIFICAÇÃO', 'description': '...'},
-        {'code': '03', 'title': 'PRÓXIMO PASSO', 'description': '...'},
-        {'code': '04', 'title': 'ACOMPANHAMENTO', 'description': '...'},
-        {'code': '05', 'title': 'CONTINUIDADE', 'description': '...'},
-      ],
       'first_conversation_questions': ['pergunta para a primeira conversa'],
     },
   });
-  return '''Você é um consultor sênior de vendas e operação no ${sector.sectorBr}, especialista em IA.
+  return '''Você é um consultor sênior de vendas e operação no ${sector.sectorBr}.
 
-Mapeie as DORES do nicho "${niche.name}"${niche.description.isEmpty ? '' : ' (${niche.description})'} e a solução com a infraestrutura abaixo: onde o dinheiro escapa (Money Gap), a oportunidade, a análise do gap e a solução.
+Mapeie as DORES do nicho "${niche.name}"${niche.description.isEmpty ? '' : ' (${niche.description})'}: o que dá errado no atendimento ao lead, quanto isso custa por mês e o que perguntar na primeira conversa.
 
 ${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true, sector: sector)}
+O QUE ENTRA
+- Só dores ligadas ao atendimento do lead: resposta tardia, qualificação improvisada, falta de retomada e visita ou atendimento marcado que não acontece.
+- Cada dor aparece UMA vez, em um item de "pains". Não repita a mesma dor com outras palavras.
+- "account" é a conta da perda por mês: monthly_opportunities = ${sector.opportunityUnit} que UM ${sector.customer} recebe por mês; conversion_improvement_percent = percentual desses que vira venda perdida por causa das dores; contribution_margin_per_sale = quanto ele ganha (${sector.saleMarginHint}) por venda, em R\$. Só números, sem "R\$", "%" nem separador de milhar. Seja conservador.
+- "stakeholders": só quem decide a compra, ou seja, o próprio ${sector.customer} e, se ele for associado a uma empresa, o dono dela.
+
+O QUE NÃO ENTRA
+- Solução, etapas, ideias de IA, piloto ou métricas.
+- Dor que pede outro produto (ex.: preço na captação).
+- Banco, proprietário, comprador ou outros que não decidem a compra.
+- Caso de concorrente como prova: mostra que há concorrência, não que o ${sector.customer} sente a dor.
+
 ${_rules(sector)}
 $example
 ''';
@@ -715,6 +750,14 @@ String buildImobMechanismOfferPrompt({
           'problem_value': 'quanto o problema custa hoje',
           'why_obvious': 'por que o retorno é óbvio',
         },
+        'client_page': {
+          'plan_name': 'nome do único plano oferecido agora',
+          'differentiator': 'uma frase curta: o que os outros fazem e o que a gente faz',
+          'usage_limit': 'limite de uso do plano oferecido',
+          'one_sale_math': 'custo do 1º ano contra uma venda a mais, em até 3 frases',
+          'how_to_start': ['passo 1', 'passo 2', 'passo 3'],
+          'assumptions': ['premissa interna que ainda precisa ser validada'],
+        },
       },
       'plans': [
         {
@@ -726,6 +769,14 @@ String buildImobMechanismOfferPrompt({
           'monthly_price': 97,
         },
       ],
+    },
+    'solucao': {
+      'what_to_sell': 'o que vender',
+      'operation_steps': [
+        for (final s in kEmptyOperationSteps) {'code': s.code, 'title': s.title, 'description': '...'},
+      ],
+      'start_with_cut': 'piloto: o recorte inicial',
+      'track_result': 'piloto: as métricas que mostram o resultado',
     },
   });
   String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
@@ -739,6 +790,9 @@ DIRETRIZES
 - A frase do mecanismo segue: "O $infraName utiliza [o quê] para transformar [input] em [resultado], sem depender de [método antigo]".
 - Preços em R\$ realistas para ${sector.customerSmall}; compare com o que o mercado cobra e explique a margem.
 - Planos: modelo DIY (faz sozinho), DWY (feito junto) ou DFY (feito para o cliente). De 2 a 3 planos. Valores dos planos só em número, sem "R\$".
+- A oferta vira uma folha de uma página para o ${sector.customer}: UMA só promessa (headline), sem repeti-la com outras palavras; "deliverables" com no máximo 5 itens; "bonuses" com no máximo 1, que ajude direto a vender; obrigação legal (LGPD) é parte do serviço, não bônus.
+- Na folha não entram juros, crédito ou outro dado macroeconômico, nem estimativa de quanto o ${sector.customer} perde. Custo, margem e CAC ficam só em "monetization".
+- "solucao": a operação de ponta a ponta nas cinco etapas, o recorte do piloto e como medi-lo.
 - Não invente dados; quando for estimativa, diga que é estimativa.
 
 ${_rules(sector)}
@@ -761,12 +815,13 @@ String buildImobBrandPrompt({
     'name': infraName,
     if (currentColor != null) 'primary_color': 'hex de 6 dígitos, ex.: 1A2B3C',
     'voice_tone': 'Como a marca fala, em 2 a 4 linhas (formalidade, postura, o que nunca faz).',
-    'personality': ['3 a 5 traços da marca, um por item'],
-    'keywords': ['4 a 8 palavras e conceitos que a marca usa'],
+    'personality': ['exatamente 3 traços da marca, um por item'],
+    'keywords': ['3 a 5 expressões que falam com o ${sector.customer} e só esta marca diria'],
+    'service_terms': ['3 a 6 palavras que descrevem o serviço'],
     'avoid_terms': ['4 a 8 palavras, clichês e promessas que a marca evita'],
     'master_message': 'A frase que resume a marca e a transformação, em 1 frase.',
     'commercial_message': 'Pitch de 2 a 4 linhas para o ${sector.customer}: o ganho concreto e o que deixa de fazer à mão.',
-    'notes': 'Diretrizes internas para vendas, onboarding e suporte.',
+    'notes': 'Só princípios de relação e transparência com o cliente final, um por linha.',
   });
   String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
   return '''Você é um estrategista de branding especializado no ${sector.marketAnalyst} e em produtos de IA para ${sector.customer}.
@@ -778,7 +833,8 @@ DIRETRIZES
 - Marca para ${sector.customer}: confiável, prática e sem jargão de tecnologia.
 - A IA ajuda o ${sector.customer} a vender mais; ela não o substitui. Evite promessas milagrosas.
 - Palavras a evitar devem ser termos que baratearam a marca ou geram desconfiança neste setor.
-- Listas (personalidade, palavras a usar e a evitar): um array de textos, ou um por linha no mesmo texto.
+- Listas (personalidade, palavras que falam com o cliente, que descrevem o serviço e a evitar): um array de textos, ou um por linha no mesmo texto.
+- Não coloque em "notes" roteiro de vendas, onboarding, suporte nem regras jurídicas: isso fica nos Manuais.
 - Nome: repita exatamente "$infraName". Não invente outro nome nem acrescente sufixo.
 ${currentColor == null ? '' : '- Cor primária (primary_color): a cor de destaque do app, em hex de 6 dígitos sem "#", que combine com a marca e o setor e seja legível sobre fundo escuro.${currentColor.trim().isEmpty ? '' : ' Cor atual: ${currentColor.trim()}.'}\n'}
 ${_rules(sector)}
@@ -795,14 +851,21 @@ String buildImobPersonaPrompt({
   InfraSector sector = kImobSector,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
-    for (final (k, label) in kImobPersonaFields) k: label,
+    for (final (k, label) in kImobPersonaFields)
+      if (k != 'transformation') k: label, // juntada com desejos e ambição
   });
   return '''Você é um estrategista de marketing especializado no ${sector.marketAnalyst}.
 
 Defina a PERSONA (cliente ideal) da infraestrutura abaixo: uma pessoa só, concreta, com nome fictício, contexto, dores, desejos e o jeito que ela fala.
 ${focusNiche.isEmpty ? '' : 'O nicho em foco é: $focusNiche.\n'}
 ${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true, sector: sector)}
-Campos em lista (características, frases, objeções): uma por linha no mesmo texto, ou um array de textos.
+Campos em lista (características, desejos, frases, objeções, gatilhos, canais, cuidados): um item por linha no mesmo texto, ou um array de textos.
+
+FICHA CURTA
+- Exatamente 3 desejos práticos e 1 ambição maior.
+- Problema central e custo da inação: uma linha cada (o detalhe já está no mapa de dores).
+- Descreva a pessoa, não o mercado: nada de estatísticas nacionais (juros, total de profissionais do setor, tempo médio de venda).
+- Idade e família só entram se mudarem a mensagem de venda.
 
 ${_rules(sector)}
 $example

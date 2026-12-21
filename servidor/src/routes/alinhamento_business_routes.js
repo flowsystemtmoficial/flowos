@@ -77,6 +77,10 @@ const ready = () => {
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>readFile(new URL('../../scripts/migrations/business_bu_odisseia.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_persona_outreach.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_manuals.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
     .then(()=>alinhamentoPool.query(`
       CREATE TABLE IF NOT EXISTS aln_business_products (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

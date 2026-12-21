@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/business.dart';
+import '../data/business_market.dart';
+import '../data/company_map.dart';
 import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
@@ -14,6 +16,7 @@ import 'business_infra_blueprint.dart' show BizUniqueMechanism;
 import 'imob_ai_io_dialogs.dart';
 import '../data/imob_screen_export.dart';
 import 'imob_export_button.dart';
+import 'imob_niche_solution_section.dart';
 import 'imob_epic_widgets.dart';
 import 'imob_narrative_widgets.dart' show kImobAutoRefresh;
 import 'infra_workspace_config.dart';
@@ -38,6 +41,8 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
   VoidCallback _importNow = () {};
 
   Timer? _timer;
+  /// Aba atual: a folha do corretor ou a economia (interna).
+  bool _economy = false;
   // Enquanto há diálogo, editor ou importação abertos, a tela não recarrega.
   int _busy = 0;
 
@@ -48,6 +53,7 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
     _timer = Timer.periodic(kImobAutoRefresh, (_) {
       if (!mounted || _busy > 0) return;
       ref.invalidate(businessProvider);
+      ref.invalidate(businessMarketsProvider);
     });
   }
 
@@ -87,14 +93,29 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
     ));
   }
 
-  void _prompt(BuildContext context, WidgetRef ref, BizInfra infra, List<BizOffer> offers) {
-    final market = watchImobGrowthMarket(ref);
+  Future<void> _saveNiche(BuildContext context, CompanyRow market, MarketNiche niche) async {
+    _busy++;
+    try {
+      await saveImobNiches(ref, market, [
+        for (final n in MarketStructuredData.fromDetails(companyRow(market['details'])).niches)
+          n.id == niche.id ? niche : n,
+      ]);
+      if (context.mounted) _snack(context, 'Nicho salvo.');
+    } catch (e) {
+      if (context.mounted) _snack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      _busy--;
+    }
+  }
+
+  void _prompt(BuildContext context, WidgetRef ref, BizInfra infra, CompanyRow? market) {
     final focus = market == null ? null : imobFocusNiche(market);
     final data = ref.read(businessProvider).valueOrNull;
     final persona = data?.personas.where((p) => p.infrastructureId == infra.id && p.status != 'arquivada').firstOrNull;
     final m = BizUniqueMechanism.fromJson(infra.uniqueMechanismData);
     final mechName = [m.chosenName, m.chosenSuffix].where((s) => s.trim().isNotEmpty).join(' ').trim();
-    final pain = focus?.moneyGap.toJson()['problema_mais_caro'];
+    final pain = focus?.painMap.pains.map((p) => p.title).where((t) => t.isNotEmpty).join('; ') ?? '';
+    final oldPain = focus?.moneyGap.problemaMaisCaro ?? '';
     showImobPrompt(
       context,
       title: 'Prompt · Mecanismo Único e Oferta',
@@ -104,22 +125,26 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
         infraName: infra.name,
         focusNiche: focus == null ? '' : '${focus.name}${focus.description.isEmpty ? '' : ' (${focus.description})'}',
         personaSummary: persona == null ? '' : '${persona.name}${persona.profile.isEmpty ? '' : ': ${persona.profile}'}',
-        painSummary: '${pain ?? ''}'.isNotEmpty ? '$pain' : (focus?.gapAnalysis['problem_attack'] ?? ''),
+        painSummary: pain.isNotEmpty
+            ? pain
+            : (oldPain.isNotEmpty ? oldPain : (focus?.gapAnalysis['problem_attack'] ?? '')),
         currentMechanism: m.chosenName.trim().isEmpty ? '' : mechName,
       ),
     );
   }
 
-  Future<void> _import(BuildContext context, WidgetRef ref, BizInfra infra, List<BizOffer> offers) async {
+  Future<void> _import(
+      BuildContext context, WidgetRef ref, BizInfra infra, List<BizOffer> offers, CompanyRow? market) async {
     _busy++;
     try {
-      await _importGuarded(context, ref, infra, offers);
+      await _importGuarded(context, ref, infra, offers, market);
     } finally {
       _busy--;
     }
   }
 
-  Future<void> _importGuarded(BuildContext context, WidgetRef ref, BizInfra infra, List<BizOffer> offers) async {
+  Future<void> _importGuarded(
+      BuildContext context, WidgetRef ref, BizInfra infra, List<BizOffer> offers, CompanyRow? market) async {
     final offer = offers.firstOrNull;
     final result = await showImobImport<ImobMechanismOfferImport>(
       context,
@@ -150,39 +175,74 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
         );
       }
       if (import.offer.isNotEmpty) {
-        final current = <String, dynamic>{
-          'name': offer?.name ?? '',
-          'description': offer?.description ?? '',
-          'positioning': offer?.positioning ?? '',
-          'personality': offer?.personality ?? '',
-          'headline': offer?.headline ?? '',
-          'expanded_promise': offer?.expandedPromise ?? '',
-          'guarantee': offer?.guarantee ?? '',
-          'pricing_model': offer?.pricingModel ?? 'setup_mais_mensal',
-          'price': offer?.price ?? 0,
-          'deliverables': offer?.deliverables ?? const <String>[],
-          'bonuses': offer?.bonuses ?? const <String>[],
-          'plans': offer?.plans ?? const <Map<String, dynamic>>[],
-          'one_sentence_offer': offer?.oneSentenceOffer ?? const <String, dynamic>{},
-        };
+        final current = _offerFields(offer);
         final merged = import.mergeOffer(current, replace: replace);
         if ('${merged['name']}'.trim().isEmpty) merged['name'] = '${infra.name} · Oferta';
-        await repo.salvar('offer', {
-          ...merged,
-          'id': offer?.id,
-          'category': (offer?.category.isNotEmpty ?? false) ? offer!.category : 'Oferta',
-          'status': offer?.status ?? 'ativa',
-          'notes': offer?.notes ?? '',
-          'strategy_id': offer?.strategyId,
-          'market_id': offer?.marketId,
-          'infrastructure_id': infra.id,
-        });
+        await repo.salvar('offer', {...merged, ..._offerLinks(offer, infra)});
       }
       ref.invalidate(businessProvider);
-      if (context.mounted) _snack(context, 'Mecanismo e oferta importados.');
+      var message = 'Mecanismo e oferta importados.';
+      if (import.solution.isNotEmpty) {
+        final focus = market == null ? null : imobFocusNiche(market);
+        if (focus == null) {
+          message = '$message Sem nicho em foco: solução e piloto não foram salvos.';
+        } else {
+          final next = applyNicheJson(focus, {'solution': import.solution}, const ['solution'], replace: replace);
+          await saveImobNiches(ref, market!, [
+            for (final n in MarketStructuredData.fromDetails(companyRow(market['details'])).niches)
+              n.id == focus.id ? next : n,
+          ]);
+        }
+      }
+      if (context.mounted) _snack(context, message);
     } catch (e) {
       if (context.mounted) _snack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
     }
+  }
+
+  /// O servidor regrava a oferta inteira: todo salvamento parcial precisa levar todos os campos.
+  Map<String, dynamic> _offerFields(BizOffer? offer) => {
+        'name': offer?.name ?? '',
+        'description': offer?.description ?? '',
+        'positioning': offer?.positioning ?? '',
+        'personality': offer?.personality ?? '',
+        'headline': offer?.headline ?? '',
+        'expanded_promise': offer?.expandedPromise ?? '',
+        'guarantee': offer?.guarantee ?? '',
+        'pricing_model': offer?.pricingModel ?? 'setup_mais_mensal',
+        'price': offer?.price ?? 0,
+        'deliverables': offer?.deliverables ?? const <String>[],
+        'bonuses': offer?.bonuses ?? const <String>[],
+        'plans': offer?.plans ?? const <Map<String, dynamic>>[],
+        'one_sentence_offer': offer?.oneSentenceOffer ?? const <String, dynamic>{},
+      };
+
+  Map<String, dynamic> _offerLinks(BizOffer? offer, BizInfra infra) => {
+        'id': offer?.id,
+        'category': (offer?.category.isNotEmpty ?? false) ? offer!.category : 'Oferta',
+        'status': offer?.status ?? 'ativa',
+        'notes': offer?.notes ?? '',
+        'strategy_id': offer?.strategyId,
+        'market_id': offer?.marketId,
+        'infrastructure_id': infra.id,
+      };
+
+  Future<void> _editSheet(BuildContext context, WidgetRef ref, BizInfra infra, BizOffer offer) async {
+    await _guard(() async {
+      final page = await showDialog<Map<String, String>>(context: context, builder: (_) => _SheetDialog(offer: offer));
+      if (page == null) return;
+      try {
+        await ref.read(businessRepositoryProvider).salvar('offer', {
+          ..._offerFields(offer),
+          ..._offerLinks(offer, infra),
+          'one_sentence_offer': {...offer.oneSentenceOffer, 'client_page': page},
+        });
+        if (context.mounted) _snack(context, 'Folha salva.');
+      } catch (e) {
+        if (context.mounted) _snack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
+      }
+    });
+    ref.invalidate(businessProvider);
   }
 
   Future<void> _editOffer(BuildContext context, WidgetRef ref, BizOffer offer) async {
@@ -195,6 +255,8 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
     final async = ref.watch(businessProvider);
     final data = async.valueOrNull;
     final infra = data == null ? null : watchImobGrowthInfra(ref, data);
+    final market = watchImobGrowthMarket(ref);
+    final focus = market == null ? null : imobFocusNiche(market);
 
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
@@ -219,24 +281,21 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
             ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
           final offer = offers.firstOrNull;
           final m = BizUniqueMechanism.fromJson(infra.uniqueMechanismData);
-          _importNow = () => _import(context, ref, infra, offers);
+          _importNow = () => _import(context, ref, infra, offers, market);
 
           void editMech() => _editMechanism(context, ref, infra, data);
           void editOffer() => offer == null ? _newOffer(context, ref, infra) : _editOffer(context, ref, offer);
 
+          void editSheet() => offer == null ? _newOffer(context, ref, infra) : _editSheet(context, ref, infra, offer);
+
+          final label = InfraWorkspaceScope.of(context).label;
           final blocks = [
-            m.chosenName.trim().isNotEmpty || m.oneLinerMechanism.trim().isNotEmpty,
-            m.oneLinerWhat.isNotEmpty || m.oneLinerInput.isNotEmpty || m.oneLinerOutput.isNotEmpty,
-            m.whyDifferentNewApproach.isNotEmpty ||
-                m.whyDifferentHardToCompare.isNotEmpty ||
-                m.whyDifferentNotJustAutomation.isNotEmpty,
-            offer != null && (offer.headline.isNotEmpty || offer.expandedPromise.isNotEmpty),
-            offer != null &&
-                (offer.problemEliminated.isNotEmpty || offer.resultCreated.isNotEmpty || offer.financialImpact.isNotEmpty),
-            offer != null && (offer.setupFee.isNotEmpty || offer.managementRetainer.isNotEmpty || offer.grossMargin.isNotEmpty),
-            offer != null &&
-                (offer.resultsToBreakeven.isNotEmpty || offer.newClientValue.isNotEmpty || offer.problemValue.isNotEmpty),
-            offer != null && offer.plans.isNotEmpty,
+            offer != null && (offer.offerTarget.isNotEmpty || offer.offerProblem.isNotEmpty),
+            offer != null && offer.headline.isNotEmpty,
+            offer != null && offer.deliverables.isNotEmpty,
+            offer != null && imobSheetPrice(offer).isNotEmpty && offer.guarantee.isNotEmpty && offer.usageLimit.isNotEmpty,
+            offer != null && offer.oneSaleMath.isNotEmpty,
+            offer != null && offer.howToStart.isNotEmpty,
           ];
 
           return SingleChildScrollView(
@@ -247,29 +306,59 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   _Hero(
                     infra: infra,
-                    mechanism: m,
-                    offer: offer,
                     filled: blocks.where((b) => b).length,
-                    doc: imobOfferExport(infra, offers, label: InfraWorkspaceScope.of(context).label),
                     total: blocks.length,
-                    onPrompt: () => _prompt(context, ref, infra, offers),
+                    exportButton: _economy
+                        ? ImobDocExportButton(
+                            key: const ValueKey('economia'),
+                            label: 'Exportar economia',
+                            doc: imobOfferEconomicsExport(infra, offers, niche: focus, label: label))
+                        : ImobDocExportButton(
+                            key: const ValueKey('oferta'),
+                            label: 'Exportar oferta',
+                            doc: imobOfferExport(infra, offers, label: label)),
+                    onPrompt: () => _prompt(context, ref, infra, market),
                   ),
-                  _MechanismChapter(infra: infra, m: m, onEdit: editMech),
-                  _PromiseChapter(infra: infra, offer: offer, onEdit: editOffer),
-                  _ValueChapter(offer: offer, onEdit: editOffer),
-                  _MoneyChapter(offer: offer, onEdit: editOffer),
-                  _PlansChapter(offer: offer, onEdit: editOffer),
-                  if (offers.length > 1) ...[
-                    const SizedBox(height: 8),
-                    imobLabel('Outras ofertas (${offers.length - 1})', kAlnTextSec),
-                    const SizedBox(height: 12),
-                    LayoutBuilder(builder: (context, c) {
-                      final columns = c.maxWidth >= 900 ? 2 : 1;
-                      final width = (c.maxWidth - (columns - 1) * 12) / columns;
-                      return Wrap(spacing: 12, runSpacing: 12, children: [
-                        for (final o in offers.skip(1)) SizedBox(width: width, child: BizOfferCard(offer: o)),
-                      ]);
-                    }),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Oferta'), icon: Icon(Icons.description_rounded)),
+                        ButtonSegment(value: true, label: Text('Economia'), icon: Icon(Icons.lock_rounded)),
+                      ],
+                      selected: {_economy},
+                      onSelectionChanged: (v) => setState(() => _economy = v.first),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(_economy ? 'Só para você: não vai para o corretor.' : 'O que o corretor vê, em uma página.',
+                      style: alnText(12, color: kAlnTextSec)),
+                  const SizedBox(height: 16),
+                  if (!_economy)
+                    ..._sheetChapters(offer: offer, onEditOffer: editOffer, onEditSheet: editSheet)
+                  else ...[
+                    _CostsChapter(offer: offer, onEdit: editOffer),
+                    _PlansChapter(offer: offer, onEdit: editOffer),
+                    _AssumptionsChapter(offer: offer, onEdit: editSheet),
+                    _MechanismChapter(infra: infra, m: m, onEdit: editMech),
+                    if (focus != null)
+                      ImobNicheSolutionSection(
+                        niche: focus,
+                        firstNumber: 5,
+                        onSave: (n) => _saveNiche(context, market!, n),
+                      ),
+                    if (offers.length > 1) ...[
+                      const SizedBox(height: 8),
+                      imobLabel('Outras ofertas (${offers.length - 1})', kAlnTextSec),
+                      const SizedBox(height: 12),
+                      LayoutBuilder(builder: (context, c) {
+                        final columns = c.maxWidth >= 900 ? 2 : 1;
+                        final width = (c.maxWidth - (columns - 1) * 12) / columns;
+                        return Wrap(spacing: 12, runSpacing: 12, children: [
+                          for (final o in offers.skip(1)) SizedBox(width: width, child: BizOfferCard(offer: o)),
+                        ]);
+                      }),
+                    ],
                   ],
                 ]),
               ),
@@ -285,14 +374,6 @@ const _kInput = Color(0xFF0EA5E9);
 const _kOld = Color(0xFFF87171);
 const _kGold = Color(0xFFFBBF24);
 
-String _brl(Object? v) {
-  final n = v is num ? v : num.tryParse('${v ?? ''}') ?? 0;
-  final s = n.toStringAsFixed(n % 1 == 0 ? 0 : 2);
-  final parts = s.split('.');
-  final intPart = parts[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
-  return 'R\$ $intPart${parts.length > 1 ? ',${parts[1]}' : ''}';
-}
-
 /// O mecanismo é o próprio ImobGrowth: o nome exibido é sempre o da infraestrutura.
 String _mechName(BizInfra infra, BizUniqueMechanism m) => infra.name;
 
@@ -300,30 +381,20 @@ String _mechName(BizInfra infra, BizUniqueMechanism m) => infra.name;
 
 class _Hero extends StatelessWidget {
   final BizInfra infra;
-  final BizUniqueMechanism mechanism;
-  final BizOffer? offer;
   final int filled, total;
   final VoidCallback onPrompt;
-  final ImobExportDoc? doc;
+  final Widget exportButton;
   const _Hero({
     required this.infra,
-    required this.mechanism,
-    required this.offer,
     required this.filled,
     required this.total,
     required this.onPrompt,
-    required this.doc,
+    required this.exportButton,
   });
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 860;
-    final m = mechanism;
-    final o = offer;
-    String part(String v, String placeholder) => v.trim().isEmpty ? placeholder : v.trim();
-    final hasLine = m.oneLinerWhat.isNotEmpty || m.oneLinerInput.isNotEmpty || m.oneLinerOutput.isNotEmpty;
-    final sentence = 'Utiliza ${part(m.oneLinerWhat, '[o quê]')} para transformar ${part(m.oneLinerInput, '[input]')} '
-        'em ${part(m.oneLinerOutput, '[resultado]')}, sem depender de ${part(m.oneLinerOldWay, '[método antigo]')}.';
 
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -333,24 +404,10 @@ class _Hero extends StatelessWidget {
       ]),
       const SizedBox(height: 18),
       ImobGradientText(
-        _mechName(infra, m),
+        infra.name,
         colors: const [Colors.white, Color(0xFFDDD6FE), _kMechColor],
         style: alnText(wide ? 48 : 34, weight: FontWeight.w900, spacing: -0.8).copyWith(height: 1.1),
       ),
-      if (hasLine) ...[
-        const SizedBox(height: 14),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Text(sentence, style: alnText(15, color: Colors.white70).copyWith(height: 1.55)),
-        ),
-      ],
-      if (o != null && o.headline.isNotEmpty) ...[
-        const SizedBox(height: 14),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Text(o.headline, style: alnText(16, weight: FontWeight.w800, color: _kOfferColor).copyWith(height: 1.4)),
-        ),
-      ],
       const SizedBox(height: 24),
       Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
         FilledButton.icon(
@@ -363,14 +420,14 @@ class _Hero extends StatelessWidget {
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
         ),
-        ImobDocExportButton(doc: doc),
+        exportButton,
       ]),
     ]);
 
     final ring = ImobProgressRing(
       filled: filled,
       total: total,
-      caption: 'blocos',
+      caption: 'blocos da oferta',
       colors: const [_kMechColor, kImobAccent, _kOfferColor],
     );
 
@@ -380,7 +437,7 @@ class _Hero extends StatelessWidget {
           child: IgnorePointer(child: CustomPaint(painter: ImobGlowPainter(_kMechColor, _kOfferColor))),
         ),
         Padding(
-          padding: EdgeInsets.fromLTRB(0, wide ? 48 : 30, 0, wide ? 40 : 28),
+          padding: EdgeInsets.fromLTRB(0, wide ? 40 : 30, 0, wide ? 32 : 28),
           child: wide
               ? Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                   Expanded(child: text),
@@ -394,7 +451,185 @@ class _Hero extends StatelessWidget {
   }
 }
 
-// ───────────────────────────── 1 · Mecanismo ─────────────────────────────
+// ───────────────────────────── Oferta (folha do corretor) ─────────────────────────────
+
+Widget _sheetText(String text, {double size = 14, Color color = Colors.white70, FontWeight weight = FontWeight.w500}) =>
+    Text(text, style: alnText(size, color: color, weight: weight).copyWith(height: 1.5));
+
+Widget _checks(List<String> items, Color color, IconData icon) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final i in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 8),
+              Expanded(child: _sheetText(i, size: 13.5)),
+            ]),
+          ),
+      ],
+    );
+
+/// Os seis blocos da folha, na ordem em que o corretor lê.
+List<Widget> _sheetChapters({
+  required BizOffer? offer,
+  required VoidCallback onEditOffer,
+  required VoidCallback onEditSheet,
+}) {
+  final o = offer;
+  Widget chapter(int n, String title, String subtitle, Color color, VoidCallback onEdit, Widget? content) => ImobChapter(
+        number: n,
+        title: title,
+        subtitle: subtitle,
+        color: color,
+        editLabel: o == null ? 'Criar oferta' : 'Editar',
+        onEdit: onEdit,
+        child: content ?? const ImobChapterHint('Ainda não definido.'),
+      );
+  Widget column(List<Widget> children) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+
+  final price = o == null ? '' : imobSheetPrice(o);
+  return [
+    chapter(
+      1,
+      'Para quem é',
+      'E qual problema resolve',
+      _kInput,
+      onEditOffer,
+      o == null || (o.offerTarget.isEmpty && o.offerProblem.isEmpty)
+          ? null
+          : column([
+              if (o.offerTarget.isNotEmpty) _sheetText(o.offerTarget, size: 16, color: Colors.white),
+              if (o.offerProblem.isNotEmpty) ...[const SizedBox(height: 10), _sheetText(o.offerProblem)],
+            ]),
+    ),
+    chapter(
+      2,
+      'A promessa',
+      'Uma frase só',
+      _kOfferColor,
+      onEditSheet,
+      o == null || o.headline.isEmpty
+          ? null
+          : column([
+              _sheetText(o.headline, size: 22, color: Colors.white, weight: FontWeight.w900),
+              if (o.differentiator.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _sheetText(o.differentiator, size: 15, color: _kOfferColor, weight: FontWeight.w700),
+              ],
+            ]),
+    ),
+    chapter(
+      3,
+      'O que está incluído',
+      'Até 5 itens',
+      _kMechColor,
+      onEditOffer,
+      o == null || o.deliverables.isEmpty
+          ? null
+          : column([
+              _checks(o.sheetItems, _kOfferColor, Icons.check_circle_rounded),
+              if (o.sheetBonus.isNotEmpty) _checks(['Bônus: ${o.sheetBonus}'], _kGold, Icons.card_giftcard_rounded),
+              if (o.deliverables.length > 5)
+                _sheetText('A oferta tem ${o.deliverables.length} itens; só os 5 primeiros vão para a folha.',
+                    size: 12, color: _kOld),
+            ]),
+    ),
+    chapter(
+      4,
+      'Preço e garantia',
+      'Um plano, a garantia e o limite de uso',
+      _kGold,
+      onEditSheet,
+      o == null || price.isEmpty
+          ? null
+          : column([
+              _sheetText(price, size: 24, color: Colors.white, weight: FontWeight.w900),
+              if (o.guarantee.isNotEmpty) ...[const SizedBox(height: 10), _sheetText(o.guarantee)],
+              if (o.usageLimit.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _sheetText('Limite de uso: ${o.usageLimit}'),
+              ],
+            ]),
+    ),
+    chapter(5, 'A conta de uma venda por ano', 'Por que vale a pena', _kOfferColor, onEditSheet,
+        o == null || o.oneSaleMath.isEmpty ? null : _sheetText(o.oneSaleMath, size: 15)),
+    chapter(6, 'Como começar', 'Os próximos passos', _kInput, onEditSheet,
+        o == null || o.howToStart.isEmpty ? null : _checks(o.howToStart, _kInput, Icons.arrow_forward_rounded)),
+  ];
+}
+
+/// Campos que só a folha do corretor usa (mais as premissas internas).
+class _SheetDialog extends StatefulWidget {
+  final BizOffer offer;
+  const _SheetDialog({required this.offer});
+
+  @override
+  State<_SheetDialog> createState() => _SheetDialogState();
+}
+
+class _SheetDialogState extends State<_SheetDialog> {
+  static const _fields = [
+    ('plan_name', 'Plano oferecido', 1),
+    ('differentiator', 'Diferencial em uma frase', 2),
+    ('usage_limit', 'Limite de uso', 2),
+    ('one_sale_math', 'A conta de uma venda por ano', 4),
+    ('how_to_start', 'Como começar (um passo por linha)', 4),
+    ('assumptions', 'Premissas a validar (uma por linha, só para você)', 5),
+  ];
+  late final Map<String, TextEditingController> _c = {
+    for (final (key, _, _) in _fields)
+      key: TextEditingController(
+          text: key == 'plan_name' ? widget.offer.sheetPlanName : '${widget.offer.clientPage[key] ?? ''}'),
+  };
+
+  @override
+  void dispose() {
+    for (final c in _c.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final plans = [for (final p in widget.offer.plans) '${p['name']}'];
+    return AlertDialog(
+      title: const Text('Folha do corretor'),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final (key, label, lines) in _fields)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: TextField(
+                  controller: _c[key],
+                  minLines: lines,
+                  maxLines: lines + 3,
+                  decoration: InputDecoration(
+                    labelText: label,
+                    helperText: key == 'plan_name' && plans.isNotEmpty ? 'Planos: ${plans.join(', ')}' : null,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, {for (final e in _c.entries) e.key: e.value.text.trim()}),
+          child: const Text('Salvar'),
+        ),
+      ],
+    );
+  }
+}
+
+// ───────────────────────────── Economia (interna) ─────────────────────────────
 
 class _MechanismChapter extends StatelessWidget {
   final BizInfra infra;
@@ -425,12 +660,6 @@ class _MechanismChapter extends StatelessWidget {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 860;
     final hasLine = m.oneLinerWhat.isNotEmpty || m.oneLinerInput.isNotEmpty || m.oneLinerOutput.isNotEmpty;
-    final why = [
-      ('O que existe de novo', m.whyDifferentNewApproach, Icons.new_releases_rounded),
-      ('Difícil de comparar', m.whyDifferentHardToCompare, Icons.compare_arrows_rounded),
-      ('Não é só automação', m.whyDifferentNotJustAutomation, Icons.psychology_rounded),
-    ].where((e) => e.$2.trim().isNotEmpty).toList();
-    final options = m.nameOptions.where((o) => o.trim().isNotEmpty).toList();
 
     final center = ImobPulse(
       builder: (context, t) => Container(
@@ -458,13 +687,13 @@ class _MechanismChapter extends StatelessWidget {
     );
 
     return ImobChapter(
-      number: 1,
+      number: 4,
       title: 'O mecanismo',
       subtitle: 'O "como" proprietário: o que entra, o que ele faz e o que sai',
       color: _kMechColor,
       collapsible: true,
       onEdit: onEdit,
-      child: !hasLine && why.isEmpty && options.isEmpty && m.chosenName.trim().isEmpty
+      child: !hasLine && m.chosenName.trim().isEmpty
           ? const ImobChapterHint('Mecanismo ainda não definido.')
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (hasLine)
@@ -491,201 +720,17 @@ class _MechanismChapter extends StatelessWidget {
                 const SizedBox(height: 14),
                 ImobReveal(child: _node('Sem depender de', m.oneLinerOldWay, _kOld, Icons.history_rounded)),
               ],
-              if (why.isNotEmpty) ...[
-                const SizedBox(height: 28),
-                imobLabel('Por que é diferente', kAlnTextSec),
-                const SizedBox(height: 12),
-                imobGrid(min: 300, [for (final w in why) _node(w.$1, w.$2, _kMechColor, w.$3)]),
-              ],
-              if (options.length > 1) ...[
-                const SizedBox(height: 24),
-                imobLabel('Outros nomes considerados', kAlnTextSec),
-                const SizedBox(height: 10),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final o in options) Chip(label: Text(o), backgroundColor: kAlnSurface),
-                ]),
-              ],
             ]),
     );
   }
 }
 
-// ───────────────────────────── 2 · Promessa ─────────────────────────────
+// ───────────────────────────── Custos ─────────────────────────────
 
-class _PromiseChapter extends StatelessWidget {
-  final BizInfra infra;
+class _CostsChapter extends StatelessWidget {
   final BizOffer? offer;
   final VoidCallback onEdit;
-  const _PromiseChapter({required this.infra, required this.offer, required this.onEdit});
-
-  @override
-  Widget build(BuildContext context) {
-    final o = offer;
-    final wide = MediaQuery.sizeOf(context).width >= 700;
-    final steps = o == null
-        ? const <(String, String, Color, IconData)>[]
-        : [
-            ('Para quem', o.offerTarget, _kInput, Icons.person_rounded),
-            ('Problema', o.offerProblem, _kOld, Icons.warning_amber_rounded),
-            ('Mecanismo', infra.name, _kMechColor, Icons.auto_awesome_rounded),
-            ('Resultado', o.offerResult, _kOfferColor, Icons.flag_rounded),
-            ('Sem depender de', o.offerOldMethod, _kGold, Icons.history_rounded),
-          ].where((s) => s.$2.trim().isNotEmpty).toList();
-
-    return ImobChapter(
-      number: 2,
-      title: 'A promessa',
-      subtitle: 'A frase que vende: para quem, qual problema, qual resultado',
-      color: _kOfferColor,
-      collapsible: true,
-      editLabel: o == null ? 'Criar oferta' : 'Editar',
-      onEdit: onEdit,
-      child: o == null || (o.headline.isEmpty && o.expandedPromise.isEmpty && steps.isEmpty)
-          ? const ImobChapterHint('Promessa ainda não definida.')
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (o.headline.isNotEmpty)
-                ImobReveal(
-                  child: Stack(children: [
-                    Positioned(
-                      top: -14,
-                      left: -4,
-                      child: Icon(Icons.format_quote_rounded, size: 96, color: _kOfferColor.withValues(alpha: 0.16)),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 24, 8, 8),
-                      child: ImobGradientText(
-                        o.headline,
-                        colors: const [Colors.white, Color(0xFFA7F3D0), _kOfferColor],
-                        style: alnText(wide ? 30 : 22, weight: FontWeight.w900, spacing: -0.4).copyWith(height: 1.25),
-                      ),
-                    ),
-                  ]),
-                ),
-              if (o.expandedPromise.isNotEmpty && o.expandedPromise != o.headline) ...[
-                const SizedBox(height: 10),
-                ImobReveal(
-                  child: Text(o.expandedPromise, style: alnText(14.5, color: Colors.white70).copyWith(height: 1.6)),
-                ),
-              ],
-              if (steps.isNotEmpty) ...[
-                const SizedBox(height: 26),
-                imobLabel('A oferta em uma frase', kAlnTextSec),
-                const SizedBox(height: 12),
-                imobGrid(min: 200, [
-                  for (final s in steps)
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: imobPanel(s.$3, fill: 0.07, border: 0.4),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          Icon(s.$4, size: 14, color: s.$3),
-                          const SizedBox(width: 6),
-                          Flexible(child: imobLabel(s.$1, s.$3)),
-                        ]),
-                        const SizedBox(height: 6),
-                        Text(s.$2, style: alnText(12.5, color: Colors.white70).copyWith(height: 1.4)),
-                      ]),
-                    ),
-                ]),
-              ],
-            ]),
-    );
-  }
-}
-
-// ───────────────────────────── 3 · Valor ─────────────────────────────
-
-class _ValueChapter extends StatelessWidget {
-  final BizOffer? offer;
-  final VoidCallback onEdit;
-  const _ValueChapter({required this.offer, required this.onEdit});
-
-  @override
-  Widget build(BuildContext context) {
-    final o = offer;
-    final cells = o == null
-        ? const <(String, String, Color, IconData)>[]
-        : [
-            ('Problema que deixa de existir', o.problemEliminated, _kOld, Icons.block_rounded),
-            ('Resultado criado', o.resultCreated, _kOfferColor, Icons.trending_up_rounded),
-            ('Por que agora', o.whyNow, _kInput, Icons.schedule_rounded),
-          ].where((c) => c.$2.trim().isNotEmpty).toList();
-    final impact = o?.financialImpact ?? '';
-    final wide = MediaQuery.sizeOf(context).width >= 700;
-
-    return ImobChapter(
-      number: 3,
-      title: 'A equação de valor',
-      subtitle: 'O que desaparece, o que nasce e quanto isso vale em dinheiro',
-      color: _kGold,
-      collapsible: true,
-      onEdit: onEdit,
-      child: cells.isEmpty && impact.isEmpty
-          ? const ImobChapterHint('Equação de valor ainda não definida.')
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (impact.isNotEmpty)
-                ImobReveal(
-                  child: ImobPulse(
-                    builder: (context, t) => Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [_kGold.withValues(alpha: 0.22), const Color(0xFF17120A)],
-                        ),
-                        border: Border.all(color: _kGold.withValues(alpha: 0.45 + 0.3 * t)),
-                        boxShadow: [BoxShadow(color: _kGold.withValues(alpha: 0.08 + 0.18 * t), blurRadius: 24 + 12 * t)],
-                      ),
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                        Transform.scale(scale: 1 + 0.1 * t, child: const Icon(Icons.payments_rounded, color: _kGold, size: 50)),
-                        const SizedBox(width: 18),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            imobLabel('Impacto financeiro', _kGold),
-                            const SizedBox(height: 8),
-                            ImobGradientText(
-                              impact,
-                              colors: const [Colors.white, Color(0xFFFDE68A)],
-                              style: alnText(wide ? 24 : 18, weight: FontWeight.w800).copyWith(height: 1.3),
-                            ),
-                          ]),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ),
-              if (cells.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                imobGrid(min: 300, [
-                  for (final c in cells)
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: imobPanel(c.$3, fill: 0.07, border: 0.4),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          Icon(c.$4, size: 15, color: c.$3),
-                          const SizedBox(width: 6),
-                          Flexible(child: imobLabel(c.$1, c.$3)),
-                        ]),
-                        const SizedBox(height: 8),
-                        Text(c.$2, style: alnText(13.5, color: Colors.white70).copyWith(height: 1.45)),
-                      ]),
-                    ),
-                ]),
-              ],
-            ]),
-    );
-  }
-}
-
-// ───────────────────────────── 4 · Dinheiro ─────────────────────────────
-
-class _MoneyChapter extends StatelessWidget {
-  final BizOffer? offer;
-  final VoidCallback onEdit;
-  const _MoneyChapter({required this.offer, required this.onEdit});
+  const _CostsChapter({required this.offer, required this.onEdit});
 
   Widget _tile(String label, String value, Color color, IconData icon) => Container(
         padding: const EdgeInsets.all(16),
@@ -720,16 +765,14 @@ class _MoneyChapter extends StatelessWidget {
         : [
             ('Resultados para se pagar', o.resultsToBreakeven),
             ('Quanto vale um novo cliente', o.newClientValue),
-            ('Quanto o problema custa hoje', o.problemValue),
             ('Por que o retorno é óbvio', o.whyObvious),
           ].where((r) => r.$2.trim().isNotEmpty).toList();
 
     return ImobChapter(
-      number: 4,
-      title: 'O dinheiro',
-      subtitle: 'Como a oferta cobra, quanto sobra e por que o retorno compensa',
+      number: 1,
+      title: 'Custo, margem e aquisição',
+      subtitle: 'Quanto custa atender, quanto sobra e quanto pagar por um cliente',
       color: _kInput,
-      collapsible: true,
       onEdit: onEdit,
       child: tiles.isEmpty && roi.isEmpty
           ? const ImobChapterHint('Monetização e ROI ainda não definidos.')
@@ -761,7 +804,7 @@ class _MoneyChapter extends StatelessWidget {
   }
 }
 
-// ───────────────────────────── 5 · Planos ─────────────────────────────
+// ───────────────────────────── Planos ─────────────────────────────
 
 class _PlansChapter extends StatelessWidget {
   final BizOffer? offer;
@@ -773,24 +816,6 @@ class _PlansChapter extends StatelessWidget {
     'DWY': ('Feito junto', Color(0xFFA78BFA)),
     'DFY': ('Feito para você', Color(0xFF34D399)),
   };
-
-  Widget _bullets(String title, List<String> items, Color color, IconData icon) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: imobPanel(color),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          imobLabel(title, color),
-          const SizedBox(height: 10),
-          for (final i in items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(icon, size: 15, color: color),
-                const SizedBox(width: 8),
-                Expanded(child: Text(i, style: alnText(12.5, color: Colors.white70).copyWith(height: 1.4))),
-              ]),
-            ),
-        ]),
-      );
 
   Widget _plan(Map<String, dynamic> p) {
     final model = '${p['model'] ?? 'DIY'}'.toUpperCase();
@@ -819,6 +844,10 @@ class _PlansChapter extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Flexible(child: Text(info.$1, style: alnText(11.5, color: kAlnTextSec))),
+          if (identical(p, offer?.sheetPlan)) ...[
+            const SizedBox(width: 8),
+            Text('NA OFERTA', style: alnText(10.5, weight: FontWeight.w900, color: _kOfferColor)),
+          ],
         ]),
         const SizedBox(height: 10),
         Text('${p['name'] ?? ''}', style: alnText(18, weight: FontWeight.w900)),
@@ -828,8 +857,8 @@ class _PlansChapter extends StatelessWidget {
         ],
         const SizedBox(height: 14),
         if (monthly > 0)
-          ImobGradientText('${_brl(monthly)}/mês', colors: [Colors.white, color], style: alnText(24, weight: FontWeight.w900)),
-        if (setup > 0) Text('+ ${_brl(setup)} de setup', style: alnText(12, weight: FontWeight.w700, color: color)),
+          ImobGradientText('${imobSheetBrl(monthly)}/mês', colors: [Colors.white, color], style: alnText(24, weight: FontWeight.w900)),
+        if (setup > 0) Text('+ ${imobSheetBrl(setup)} de setup', style: alnText(12, weight: FontWeight.w700, color: color)),
         if (items.isNotEmpty) ...[
           const SizedBox(height: 12),
           for (final b in items)
@@ -848,54 +877,39 @@ class _PlansChapter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final o = offer;
-    final plans = o?.plans ?? const <Map<String, dynamic>>[];
-    final deliverables = o?.deliverables ?? const <String>[];
-    final bonuses = o?.bonuses ?? const <String>[];
-    final guarantee = o?.guarantee ?? '';
-    final empty = plans.isEmpty && deliverables.isEmpty && bonuses.isEmpty && guarantee.isEmpty;
-
+    final plans = offer?.plans ?? const <Map<String, dynamic>>[];
     return ImobChapter(
-      number: 5,
-      title: 'Os planos',
-      subtitle: 'O que o cliente recebe e em que formato pode contratar',
+      number: 2,
+      title: 'Lógica dos planos',
+      subtitle: 'Os planos ficam guardados aqui; a oferta mostra um só',
       color: _kMechColor,
-      collapsible: true,
       onEdit: onEdit,
-      child: empty
-          ? const ImobChapterHint('Planos e entregáveis ainda não definidos.')
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (plans.isNotEmpty) imobGrid(min: 280, [for (final p in plans) _plan(p)]),
-              if (deliverables.isNotEmpty || bonuses.isNotEmpty) ...[
-                const SizedBox(height: 20),
-                imobGrid(min: 340, [
-                  if (deliverables.isNotEmpty)
-                    _bullets('O que o cliente recebe', deliverables, _kOfferColor, Icons.check_circle_rounded),
-                  if (bonuses.isNotEmpty) _bullets('Bônus', bonuses, _kGold, Icons.card_giftcard_rounded),
-                ]),
-              ],
-              if (guarantee.isNotEmpty) ...[
-                const SizedBox(height: 20),
-                ImobReveal(
-                  child: Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: imobPanel(_kOfferColor, fill: 0.08, border: 0.45),
-                    child: Row(children: [
-                      const Icon(Icons.verified_user_rounded, color: _kOfferColor, size: 30),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          imobLabel('Garantia', _kOfferColor),
-                          const SizedBox(height: 4),
-                          Text(guarantee, style: alnText(14, weight: FontWeight.w700).copyWith(height: 1.4)),
-                        ]),
-                      ),
-                    ]),
-                  ),
-                ),
-              ],
-            ]),
+      child: plans.isEmpty
+          ? const ImobChapterHint('Planos ainda não definidos.')
+          : imobGrid(min: 280, [for (final p in plans) _plan(p)]),
     );
   }
 }
 
+// ───────────────────────────── Premissas ─────────────────────────────
+
+class _AssumptionsChapter extends StatelessWidget {
+  final BizOffer? offer;
+  final VoidCallback onEdit;
+  const _AssumptionsChapter({required this.offer, required this.onEdit});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = offer?.assumptions ?? const <String>[];
+    return ImobChapter(
+      number: 3,
+      title: 'Premissas a validar',
+      subtitle: 'O que ainda é estimativa',
+      color: _kGold,
+      onEdit: onEdit,
+      child: items.isEmpty
+          ? const ImobChapterHint('Nenhuma premissa registrada.')
+          : _checks(items, _kGold, Icons.help_outline_rounded),
+    );
+  }
+}

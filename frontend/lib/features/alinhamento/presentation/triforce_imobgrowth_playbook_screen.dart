@@ -116,6 +116,7 @@ class _PlaybookState extends ConsumerState<TriforceImobGrowthPlaybookScreen> {
           infra: infra,
           personas: data.personas,
           brands: data.brands,
+          manuals: data.manuals,
           offers: data.offers,
         );
         final selected = _selected(pb);

@@ -18,7 +18,11 @@ void main() {
     final niche = applyNicheJson(
       MarketNiche.createDefault(name: 'Corretores').copyWith(status: 'foco'),
       {
-        'money_gap': {'problema_mais_caro': 'Lead sem retorno'},
+        'pain_map': {
+          'pains': [
+            {'title': 'Lead sem retorno'},
+          ],
+        },
       },
       kImobPainSections,
       replace: true,

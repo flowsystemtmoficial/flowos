@@ -360,6 +360,37 @@ test('valida persona com características, perfil e dores de texto longo sem tru
   assert.equal(validated.objections, input.objections);
 });
 
+test('salvar persona sem gatilhos, canais e cuidados não apaga o que já estava gravado', async () => {
+  const stored = { triggers: 'Ver leads sem resposta', channels: 'Instagram', communication_care: 'Sem promessa' };
+  let update;
+  const pool = { query: async (sql, args) => {
+    if (sql.startsWith('SELECT triggers,channels,communication_care')) return { rows: [stored] };
+    if (sql.startsWith('UPDATE aln_business_personas')) update = args;
+    return { rows: [{ id: ID_A }] };
+  } };
+  await createBusinessService(pool).save('owner@example.com', { entity: 'persona', id: ID_A, infrastructure_id: ID_A, name: 'Rafael', status: 'ativa' });
+  for (const value of Object.values(stored)) assert.ok(update.includes(value), value);
+});
+
+test('salvar marca sem as palavras de serviço não apaga o que já estava gravado', async () => {
+  let update;
+  const pool = { query: async (sql, args) => {
+    if (sql.startsWith('SELECT service_terms')) return { rows: [{ service_terms: 'visita marcada' }] };
+    if (sql.startsWith('UPDATE aln_business_brands')) update = args;
+    return { rows: [{ id: ID_A }] };
+  } };
+  await createBusinessService(pool).save('owner@example.com', { entity: 'brand', id: ID_A, infrastructure_id: ID_A, name: 'ImobGrowth', status: 'ativa' });
+  assert.ok(update.includes('visita marcada'));
+});
+
+test('valida manuais da infra com textos longos', () => {
+  const text = 'Uma regra de atendimento por linha.\n'.repeat(20).trim();
+  const values = validateBusiness('manual', { infrastructure_id: ID_A, sales_script: text, support_manual: text });
+  assert.equal(values.sales_script, text);
+  assert.equal(values.support_manual, text);
+  assert.equal(values.legal_checklist, '');
+});
+
 test('valida marca com diretrizes de tom e personalidade longas', () => {
   const longTone = 'Tom de voz firme, resolutivo, próximo e profissional. '.repeat(6).trim();
   assert.ok(longTone.length > 250);

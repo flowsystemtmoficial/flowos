@@ -1208,6 +1208,7 @@ class _MarketNichePlaybookPanelState extends State<MarketNichePlaybookPanel> {
       infrastructureIds: _infrastructureIds,
       gapAnalysis: _gap,
       costs: _costs,
+      painMap: widget.initialNiche.painMap,
       status: widget.initialNiche.status,
       lastMappedAt: _lastMappedAt,
     );

@@ -133,6 +133,63 @@ String _md(Object? v) => _lines(v, 0).join('\n');
 /// JSON → lista Markdown, pulando vazios e ids internos.
 String imobJsonMarkdown(Object? v) => _md(v);
 
+/// Dores no formato enxuto; nicho ainda sem `pain_map` sai com o texto antigo.
+String _painsMarkdown(MarketNiche n) {
+  if (!n.painMap.hasContent) {
+    final j = n.toJson();
+    final old = [
+      for (final k in const ['money_gap', 'opportunity', 'gap_analysis'])
+        if (!_isBlank(j[k])) '### ${_label(k)}\n\n${_md(j[k])}',
+    ];
+    return old.isEmpty ? '' : ['_Nicho em foco: ${n.name}_', ...old].join('\n\n');
+  }
+
+  final a = n.account;
+  final loss = a.additionalContributionPerMonth;
+  final cost = [
+    if (loss > 0)
+      '- **Perda estimada por mês:** R\$ ${loss.round()}\n'
+          '- **Conta:** ${_scalar(a.monthlyOpportunities)} leads × ${_scalar(a.conversionImprovementPercent)}% perdidos'
+          ' × R\$ ${_scalar(a.contributionMarginPerSale)} de margem',
+    if (n.painMap.premises.isNotEmpty) '- **Premissas:** ${_scalar(n.painMap.premises)}',
+  ].join('\n');
+  final talk = [
+    for (final q in n.solution.firstConversationQuestions) '- $q',
+    for (final d in n.opportunity.stakeholders)
+      '- **Quem decide — ${d.role}**${d.perception.isEmpty ? '' : ': ${d.perception}'}',
+  ].join('\n');
+
+  return [
+    '_Nicho em foco: ${n.name}_',
+    '### As dores do lead',
+    for (final p in n.painMap.pains)
+      '#### ${p.title}\n\n${_fields([
+        ('Quando acontece', p.moment),
+        ('Como resolve hoje', p.today),
+        ('O que se perde', p.loss),
+      ])}',
+    if (cost.isNotEmpty) '### Quanto custa\n\n$cost',
+    if (talk.isNotEmpty) '### Primeira conversa\n\n$talk',
+  ].join('\n\n');
+}
+
+/// Solução e piloto do nicho (saem junto de Mecanismo / Oferta).
+String imobSolutionMarkdown(MarketNiche n) {
+  final s = n.solution;
+  final solution = [
+    _fields([('O que vender', s.whatToSell)]),
+    for (final step in s.operationSteps)
+      if (step.description.isNotEmpty) '- **${step.code} · ${step.title}:** ${_scalar(step.description)}',
+    for (final l in n.opportunity.valueLosses)
+      if (l.aiInvestigation.isNotEmpty) '- **Ideia de IA (${l.title}):** ${_scalar(l.aiInvestigation)}',
+  ].where((t) => t.isNotEmpty).join('\n');
+  final pilot = _fields([('Recorte inicial', s.startWithCut), ('Como medir', s.trackResult)]);
+  return [
+    if (solution.isNotEmpty) '### Solução · ${n.name}\n\n$solution',
+    if (pilot.isNotEmpty) '### Piloto · ${n.name}\n\n$pilot',
+  ].join('\n\n');
+}
+
 Map<String, dynamic> _details(CompanyRow? market) {
   final raw = market?['details'];
   if (raw is String) {
@@ -158,6 +215,7 @@ ImobPlaybook buildImobPlaybook({
   List<BizPersona> personas = const [],
   List<BizBrand> brands = const [],
   List<BizOffer> offers = const [],
+  List<BizManual> manuals = const [],
   String? generatedAt,
   String? onlyLayer, // limita a seção "infra" a uma camada
 }) {
@@ -177,7 +235,7 @@ ImobPlaybook buildImobPlaybook({
   ].where((s) => s.trim().isNotEmpty).join('\n\n');
 
   // 2. Nichos
-  const painKeys = ['money_gap', 'opportunity', 'gap_analysis', 'solution'];
+  const painKeys = ['money_gap', 'opportunity', 'gap_analysis', 'solution', 'pain_map'];
   final nichesBody = niches.map((n) {
     final j = n.toJson();
     if (n.isEmFoco) {
@@ -190,14 +248,7 @@ ImobPlaybook buildImobPlaybook({
   }).join('\n\n');
 
   // 3. Dores (nicho em foco)
-  final painsBody = focus == null
-      ? ''
-      : [
-          '_Nicho em foco: ${focus.name}_',
-          for (final k in painKeys)
-            if (!_isBlank(focus.toJson()[k])) '### ${_label(k)}\n\n${_md(focus.toJson()[k])}',
-        ].join('\n\n');
-  final painsFinal = focus != null && painKeys.every((k) => _isBlank(focus.toJson()[k])) ? '' : painsBody;
+  final painsBody = focus == null ? '' : _painsMarkdown(focus);
 
   // 4. Persona
   final infraId = infra?.id;
@@ -217,6 +268,9 @@ ImobPlaybook buildImobPlaybook({
           ('Transformação', persona.transformation),
           ('Linguagem (falas reais)', persona.languageQuotes),
           ('Objeções', persona.objections),
+          ('Gatilhos de compra', persona.triggers),
+          ('Canais', persona.channels),
+          ('Cuidados de comunicação', persona.communicationCare),
           ('Notas', persona.notes),
         ]);
 
@@ -228,12 +282,28 @@ ImobPlaybook buildImobPlaybook({
           ('Nome', brand.name),
           ('Tom de voz', brand.voiceTone),
           ('Personalidade', brand.personality),
-          ('Palavras-chave', brand.keywords),
+          ('Palavras que falam com o cliente', brand.keywords),
+          ('Palavras que descrevem o serviço', brand.serviceTerms),
           ('Termos a evitar', brand.avoidTerms),
           ('Mensagem-mestra', brand.masterMessage),
           ('Mensagem comercial', brand.commercialMessage),
           ('Notas', brand.notes),
         ]);
+
+  // Manuais: vendas, onboarding, suporte e jurídico
+  final manual = manuals.where((m) => mine(m.infrastructureId)).firstOrNull;
+  final manualBody = manual == null
+      ? ''
+      : [
+          for (final (title, text) in [
+            ('Roteiro de vendas', manual.salesScript),
+            ('Plano de onboarding', manual.onboardingPlan),
+            ('Manual de suporte', manual.supportManual),
+            ('Checklist jurídico', manual.legalChecklist),
+          ])
+            if (!_isBlank(text))
+              '### $title\n\n${text.split('\n').where((l) => !_isBlank(l)).map((l) => '- ${l.trim()}').join('\n')}',
+        ].join('\n\n');
 
   // 6. Mecanismo / Oferta
   final mech = infra == null ? const <String, dynamic>{} : infra.uniqueMechanismData;
@@ -262,7 +332,8 @@ ImobPlaybook buildImobPlaybook({
   final offerFinal = [
     if (mechBody.isNotEmpty) '### Mecanismo único\n\n$mechBody',
     if (offerBody.isNotEmpty) offerBody,
-  ].join('\n\n');
+    if (focus != null) imobSolutionMarkdown(focus),
+  ].where((s) => s.isNotEmpty).join('\n\n');
 
   // 7. Infraestrutura (5 camadas)
   final infraBody = infra == null
@@ -312,9 +383,10 @@ ImobPlaybook buildImobPlaybook({
     sections: [
       ImobPlaybookSection('mercado', 'Mercado', marketBody),
       ImobPlaybookSection('nichos', 'Nichos', nichesBody),
-      ImobPlaybookSection('dores', 'Dores', painsFinal),
+      ImobPlaybookSection('dores', 'Dores', painsBody),
       ImobPlaybookSection('persona', 'Persona', personaBody),
       ImobPlaybookSection('marca', 'Marca', brandBody),
+      ImobPlaybookSection('manuais', 'Manuais', manualBody),
       ImobPlaybookSection('oferta', 'Mecanismo / Oferta', offerFinal),
       ImobPlaybookSection('infra', 'Infraestrutura', infraBody),
       ImobPlaybookSection('precificacao', 'Precificação', pricingBody),

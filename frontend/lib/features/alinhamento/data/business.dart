@@ -414,6 +414,35 @@ class BizOffer {
     }
     return const {};
   }
+  /// Folha do corretor (ImobGrowth): o que só existe no documento de uma página, mais as premissas internas.
+  Map<String, dynamic> get clientPage =>
+      oneSentenceOffer['client_page'] is Map
+          ? Map<String, dynamic>.from(oneSentenceOffer['client_page'] as Map)
+          : const {};
+  String _sheet(String key) => '${clientPage[key] ?? ''}'.trim();
+  String get sheetPlanName => _sheet('plan_name').isEmpty ? 'Parceiro' : _sheet('plan_name');
+  String get differentiator => _sheet('differentiator');
+  String get usageLimit => _sheet('usage_limit');
+  String get oneSaleMath => _sheet('one_sale_math');
+  List<String> get howToStart => _lines(_sheet('how_to_start'));
+  List<String> get assumptions => _lines(_sheet('assumptions'));
+  static List<String> _lines(String v) => [for (final l in v.split('\n')) if (l.trim().isNotEmpty) l.trim()];
+
+  /// Plano que vai na folha; com um só plano cadastrado, é ele.
+  Map<String, dynamic>? get sheetPlan {
+    for (final p in plans) {
+      if ('${p['name']}'.trim().toLowerCase() == sheetPlanName.toLowerCase()) return p;
+    }
+    return plans.length == 1 ? plans.first : null;
+  }
+
+  /// Até 5 itens: mais que isso atrapalha a venda.
+  List<String> get sheetItems => deliverables.take(5).toList();
+
+  /// Um bônus só: o checklist, se houver.
+  String get sheetBonus =>
+      bonuses.where((b) => b.toLowerCase().contains('checklist')).firstOrNull ?? bonuses.firstOrNull ?? '';
+
   String get fullSentence {
     final s = '${oneSentenceOffer['sentence'] ?? ''}'.trim();
     if (s.isNotEmpty) return s;
@@ -570,6 +599,7 @@ class BizPersona {
   final String id, infrastructureId, infrastructureName, name, profile, characteristics;
   final String mindsetPains, centralProblem, inactionCost, desires, aspirations;
   final String transformation, languageQuotes, objections, status, notes;
+  final String triggers, channels, communicationCare;
 
   BizPersona.fromJson(Map<String, dynamic> j)
       : id = _s(j, 'id'),
@@ -586,13 +616,16 @@ class BizPersona {
         transformation = _s(j, 'transformation'),
         languageQuotes = _s(j, 'language_quotes'),
         objections = _s(j, 'objections'),
+        triggers = _s(j, 'triggers'),
+        channels = _s(j, 'channels'),
+        communicationCare = _s(j, 'communication_care'),
         status = _s(j, 'status').isEmpty ? 'ativa' : _s(j, 'status'),
         notes = _s(j, 'notes');
 }
 
 class BizBrand {
   final String id, infrastructureId, infrastructureName, name, logoUrl, voiceTone, personality;
-  final String keywords, avoidTerms, masterMessage, commercialMessage, status, notes;
+  final String keywords, serviceTerms, avoidTerms, masterMessage, commercialMessage, status, notes;
 
   BizBrand.fromJson(Map<String, dynamic> j)
       : id = _s(j, 'id'),
@@ -603,11 +636,25 @@ class BizBrand {
         voiceTone = _s(j, 'voice_tone'),
         personality = _s(j, 'personality'),
         keywords = _s(j, 'keywords'),
+        serviceTerms = _s(j, 'service_terms'),
         avoidTerms = _s(j, 'avoid_terms'),
         masterMessage = _s(j, 'master_message'),
         commercialMessage = _s(j, 'commercial_message'),
         status = _s(j, 'status').isEmpty ? 'ativa' : _s(j, 'status'),
         notes = _s(j, 'notes');
+}
+
+/// Manuais da infra: o que sai da Marca (vendas, onboarding, suporte e jurídico).
+class BizManual {
+  final String id, infrastructureId, salesScript, onboardingPlan, supportManual, legalChecklist;
+
+  BizManual.fromJson(Map<String, dynamic> j)
+      : id = _s(j, 'id'),
+        infrastructureId = _s(j, 'infrastructure_id'),
+        salesScript = _s(j, 'sales_script'),
+        onboardingPlan = _s(j, 'onboarding_plan'),
+        supportManual = _s(j, 'support_manual'),
+        legalChecklist = _s(j, 'legal_checklist');
 }
 
 class BusinessData {
@@ -622,6 +669,7 @@ class BusinessData {
   final List<BizPersona> personas;
   final List<BizBrand> brands;
   final List<BizSystem> systems;
+  final List<BizManual> manuals;
   const BusinessData(
     this.infrastructures,
     this.modules,
@@ -634,6 +682,7 @@ class BusinessData {
     this.personas = const [],
     this.brands = const [],
     this.growth = const {},
+    this.manuals = const [],
   ]);
 
   List<BizConnection> connectionsOf(String infraId) => [
@@ -679,6 +728,7 @@ class BusinessRepository {
       rows('personas', BizPersona.fromJson),
       rows('brands', BizBrand.fromJson),
       {for(final key in ['clients','journeys','proposals','results','finance','financial_periods','system_links','audit'])key:rows<Map<String,dynamic>>(key,(row)=>row)},
+      rows('manuals', BizManual.fromJson),
     );
   }
 

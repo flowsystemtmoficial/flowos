@@ -224,6 +224,7 @@ class _BrandDialogState extends ConsumerState<BrandDialog> {
     'voice_tone': TextEditingController(),
     'personality': TextEditingController(),
     'keywords': TextEditingController(),
+    'service_terms': TextEditingController(),
     'avoid_terms': TextEditingController(),
     'master_message': TextEditingController(),
     'commercial_message': TextEditingController(),
@@ -253,6 +254,7 @@ class _BrandDialogState extends ConsumerState<BrandDialog> {
       'voice_tone': b.voiceTone,
       'personality': b.personality,
       'keywords': b.keywords,
+      'service_terms': b.serviceTerms,
       'avoid_terms': b.avoidTerms,
       'master_message': b.masterMessage,
       'commercial_message': b.commercialMessage,
@@ -493,6 +495,7 @@ class _BrandDialogState extends ConsumerState<BrandDialog> {
       'voice_tone': _fields['voice_tone']!.text.trim(),
       'personality': _fields['personality']!.text.trim(),
       'keywords': _fields['keywords']!.text.trim(),
+      'service_terms': _fields['service_terms']!.text.trim(),
       'avoid_terms': _fields['avoid_terms']!.text.trim(),
       'master_message': _fields['master_message']!.text.trim(),
       'commercial_message': _fields['commercial_message']!.text.trim(),
@@ -540,10 +543,10 @@ class _BrandDialogState extends ConsumerState<BrandDialog> {
     prompt.writeln('Defina em 2 a 4 linhas o tom de voz com que esta marca e seus agentes de IA devem se comunicar com proprietários e clientes no WhatsApp, site e propostas comerciais (Ex.: Executivo, confiante, acolhedor, focado em ROI financeiro e autoridade técnica sem ser professoral).');
     prompt.writeln();
     prompt.writeln('### 2. PERSONALIDADE DA MARCA:');
-    prompt.writeln('Liste de 3 a 5 características ou pilares centrais da postura e arquétipo desta marca, exatamente uma por linha (Ex.: Especialista em alta performance / Orientado a previsibilidade de faturamento / Comunicação humanizada e ágil no WhatsApp / Segurança técnica e conformidade).');
+    prompt.writeln('Liste exatamente 3 características ou pilares centrais da postura e arquétipo desta marca, exatamente uma por linha (Ex.: Especialista em alta performance / Orientado a previsibilidade de faturamento / Comunicação humanizada e ágil no WhatsApp / Segurança técnica e conformidade).');
     prompt.writeln();
-    prompt.writeln('### 3. PALAVRAS-CHAVE A USAR:');
-    prompt.writeln('Liste de 4 a 6 palavras e conceitos fundamentais que elevam a percepção de valor e autoridade técnica neste nicho, uma por linha (Ex.: Previsibilidade de faturamento / Recuperação de oportunidades / Redução de faltas / Atendimento 24/7 humanizado).');
+    prompt.writeln('### 3. PALAVRAS-CHAVE (DOIS GRUPOS):');
+    prompt.writeln('Grupo A, falam com o cliente: 3 a 5 expressões que só esta marca diria. Grupo B, descrevem o serviço: 3 a 6 palavras sobre o que é entregue. Uma por linha.');
     prompt.writeln();
     prompt.writeln('### 4. PALAVRAS E CONCEITOS A EVITAR:');
     prompt.writeln('Liste de 4 a 6 palavras, clichês e termos proibidos que barateiam a marca ou geram desconfiança, uma por linha (Ex.: Robô genérico / Chatbot chato / IA substitui equipe / Promessa milagrosa / Agência de marketing).');
@@ -555,7 +558,7 @@ class _BrandDialogState extends ConsumerState<BrandDialog> {
     prompt.writeln('Escreva um parágrafo de pitch comercial de 2 a 4 linhas, demonstrando o ganho financeiro tangível e a eliminação do gargalo operacional sem depender de novas contratações CLT ou aumento em tráfego pago.');
     prompt.writeln();
     prompt.writeln('### 7. OBSERVAÇÕES INTERNAS:');
-    prompt.writeln('Escreva de 1 a 3 diretrizes estratégicas internas para orientar a equipe de vendas, onboarding e suporte a manterem o alinhamento da entrega e limites de escopo.');
+    prompt.writeln('Escreva de 1 a 3 princípios de relação e transparência com o cliente final. Roteiro de vendas, onboarding, suporte e jurídico ficam nos Manuais.');
     prompt.writeln();
     prompt.writeln('---');
     prompt.writeln('### 💡 FORMATO DE RESPOSTA OBRIGATÓRIO (SEM TEXTÕES NEM INTRODUÇÕES TEÓRICAS):');
@@ -733,7 +736,8 @@ class _BrandDialogState extends ConsumerState<BrandDialog> {
                 _field('personality', 'Personalidade da marca', hint: 'Uma característica por linha', lines: 5),
               ]),
               _section('Vocabulário estratégico', 'Palavras e conceitos que aumentam ou reduzem a percepção de valor.', [
-                _field('keywords', 'Palavras-chave a usar', hint: 'Uma palavra ou conceito por linha', lines: 5),
+                _field('keywords', 'Palavras que falam com o cliente', hint: 'Uma expressão por linha', lines: 4),
+                _field('service_terms', 'Palavras que descrevem o serviço', hint: 'Uma palavra ou conceito por linha', lines: 4),
                 _field('avoid_terms', 'Palavras e conceitos a evitar', hint: 'Uma palavra ou conceito por linha', lines: 5),
               ]),
               _section('Mensagens', 'A ideia que deve ficar na cabeça do proprietário.', [

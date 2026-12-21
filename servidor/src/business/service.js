@@ -9,7 +9,7 @@ export const createBusinessService = (pool,{dataSourcesForOwner=async()=>[]}={})
   const growth=createGrowthService(pool);
   const query = async (sql, args) => (await pool.query(sql, args)).rows;
   const list = async (owner) => {
-    const [infrastructures, modules, connections, tools, moduleTools, strategies, offers, offerPlans, agents, systemRows, personas, brands] = await Promise.all([
+    const [infrastructures, modules, connections, tools, moduleTools, strategies, offers, offerPlans, agents, systemRows, personas, brands, manuals] = await Promise.all([
       query(`SELECT i.*, COALESCE(SUM(c.monthly_cost),0)::float8 AS monthly_cost,
         i.revenue::float8 AS revenue, COUNT(c.id)::int AS module_count
         FROM aln_business_infrastructures i LEFT JOIN aln_business_connections c
@@ -62,6 +62,7 @@ export const createBusinessService = (pool,{dataSourcesForOwner=async()=>[]}={})
         FROM aln_business_brands b
         LEFT JOIN aln_business_infrastructures i ON i.id = b.infrastructure_id AND i.owner_email = b.owner_email
         WHERE b.owner_email = $1 ORDER BY b.updated_at DESC`, [owner]),
+      query('SELECT * FROM aln_business_manuals WHERE owner_email = $1', [owner]),
     ]);
     const enrichedModuleTools = moduleTools.map((mt) => {
       let plans = mt.plans;
@@ -126,11 +127,11 @@ export const createBusinessService = (pool,{dataSourcesForOwner=async()=>[]}={})
       }
       return { ...a, performance_metrics: Array.isArray(metrics) ? metrics : [] };
     });
-    return { infrastructures: enriched, modules: enrichedModules, connections, tools: enrichedTools, strategies: enrichedStrategies, offers: normalizedOffers, offer_plans: offerPlans, agents: enrichedAgents, systems: systemRows, personas, brands,...await growth.growthList(owner) };
+    return { infrastructures: enriched, modules: enrichedModules, connections, tools: enrichedTools, strategies: enrichedStrategies, offers: normalizedOffers, offer_plans: offerPlans, agents: enrichedAgents, systems: systemRows, personas, brands, manuals,...await growth.growthList(owner) };
   };
   const save = async (owner, args) => {
     const table = businessTable(args.entity);
-    const preserved=args.entity==='infrastructure'?['layers','architecture','commercial','primary_kpi']:args.entity==='module'?['layer','deliverables','cover_url','status']:args.entity==='offer'?['plans']:[];
+    const preserved=args.entity==='infrastructure'?['layers','architecture','commercial','primary_kpi']:args.entity==='module'?['layer','deliverables','cover_url','status']:args.entity==='offer'?['plans']:args.entity==='persona'?['triggers','channels','communication_care']:args.entity==='brand'?['service_terms']:[];
     const missing=preserved.filter(field=>args[field]===undefined);
     if(args.id && missing.length) {
       const existing=await query(`SELECT ${missing.join(',')} FROM ${table} WHERE id=$1 AND owner_email=$2`,[businessId(args.id),owner]);
@@ -189,9 +190,9 @@ export const createBusinessService = (pool,{dataSourcesForOwner=async()=>[]}={})
         if (!mod.length) throw businessError('Módulo não encontrado.', 404);
       }
     }
-    if (['persona', 'brand'].includes(args.entity)) {
+    if (['persona', 'brand', 'manual'].includes(args.entity)) {
       const infra = await query('SELECT id FROM aln_business_infrastructures WHERE id = $1 AND owner_email = $2', [businessId(values.infrastructure_id), owner]);
-      if (!infra.length) throw businessError('Selecione uma infraestrutura disponível para esta persona.', 404);
+      if (!infra.length) throw businessError('Selecione uma infraestrutura disponível.', 404);
     }
     try {
       const rows = args.id

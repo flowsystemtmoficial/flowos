@@ -59,22 +59,45 @@ Aqui está:
     expect(replaced.score.mercadoGrande, 4);
   });
 
-  test('dores: preenche as 4 seções e preserva as etapas da operação', () {
-    const niche = MarketNiche(id: 'n1', name: 'Corretores');
+  test('dores: importa as dores, a conta, quem decide e as perguntas', () {
+    const niche = MarketNiche(
+      id: 'n1',
+      name: 'Corretores',
+      opportunity: MarketNicheOpportunity(
+        thesis: 'Tese antiga',
+        stakeholders: [MarketStakeholderItem(role: 'Banco', perception: '')],
+      ),
+      solution: MarketNicheSolution(whatToSell: 'IA no WhatsApp'),
+    );
     final imp = ImobNicheImport.parse('''{
-      "money_gap": {"problema_mais_caro": "Lead que esfria"},
-      "opportunity": {"thesis": "Responder rápido vende", "value_losses": [{"title": "Demora", "business_effect": "Perde venda", "ai_investigation": "Resposta em 1 min"}]},
-      "gap_analysis": {"chain_first": "Demora", "chain_second": "Lead esfria"},
-      "solution": {"what_to_sell": "IA no WhatsApp", "operation_steps": [{"code": "99", "title": "X", "description": "Recebe o lead"}]}
+      "pain_map": {"pains": [{"title": "Resposta tardia", "moment": "Fora do horário", "today": "Responde quando dá", "loss": "O lead"}], "premises": ["Leads: estimativa", "Margem: estimativa"]},
+      "account": {"monthly_opportunities": "1.000", "conversion_improvement_percent": 2, "contribution_margin_per_sale": "R\$ 5.000"},
+      "opportunity": {"stakeholders": [{"role": "Corretor", "perception": "Perde venda"}]},
+      "solution": {"first_conversation_questions": ["Quantos leads chegam?"]}
     }''', kImobPainSections);
-    final n = imp.applyTo(niche);
-    expect(n.moneyGap.problemaMaisCaro, 'Lead que esfria');
-    expect(n.opportunity.valueLosses.single.aiInvestigation, 'Resposta em 1 min');
-    expect(n.gapAnalysis['chain_second'], 'Lead esfria');
+    expect(imp.counts['Quem decide'], 2);
+
+    final n = imp.applyTo(niche, replace: true);
+    expect(n.painMap.pains.single.today, 'Responde quando dá');
+    expect(n.painMap.premises, 'Leads: estimativa\nMargem: estimativa');
+    expect(n.account.additionalContributionPerMonth, 100000);
+    expect(n.opportunity.stakeholders.single.role, 'Corretor', reason: 'substituir tira quem não decide');
+    expect(n.opportunity.thesis, 'Tese antiga', reason: 'o que saiu da tela não é apagado');
     expect(n.solution.whatToSell, 'IA no WhatsApp');
-    expect(n.solution.operationSteps.first.code, '01', reason: 'código da etapa não muda');
+    expect(n.solution.firstConversationQuestions, ['Quantos leads chegam?']);
+    expect(MarketNiche.fromJson(n.toJson()).painMap.toJson(), n.painMap.toJson(), reason: 'ida e volta');
+  });
+
+  test('oferta: importa a solução e o piloto do nicho', () {
+    final imp = ImobMechanismOfferImport.parse(
+      '{"solucao": {"what_to_sell": "IA no WhatsApp", "operation_steps": [{"code": "99", "description": "Recebe o lead"}], "track_result": "Tempo de resposta"}}',
+    );
+    expect(imp.counts['Solução e piloto'], greaterThan(0));
+    final n = applyNicheJson(const MarketNiche(id: 'n', name: 'C'), {'solution': imp.solution}, const ['solution']);
+    expect(n.solution.whatToSell, 'IA no WhatsApp');
+    expect(n.solution.trackResult, 'Tempo de resposta');
+    expect(n.solution.operationSteps.first.code, '01');
     expect(n.solution.operationSteps.first.description, 'Recebe o lead');
-    expect(n.solution.operationSteps.length, 5);
   });
 
   test('foco único', () {
@@ -101,9 +124,15 @@ Aqui está:
     const niche = MarketNiche(id: 'n', name: 'Corretores de lançamento');
     expect(buildImobNichePrompt(niche, infraName: 'ImobGrowth'), contains('Corretores de lançamento'));
     expect(buildImobNichePrompt(niche, infraName: 'ImobGrowth'), contains('"ltv_max"'));
-    expect(buildImobPainsPrompt(niche, infraName: 'ImobGrowth'), contains('"problema_mais_caro"'));
+    expect(buildImobPainsPrompt(niche, infraName: 'ImobGrowth'), contains('"pain_map"'));
+    expect(buildImobPainsPrompt(niche, infraName: 'ImobGrowth'), isNot(contains('"what_to_sell"')));
+    expect(buildImobMechanismOfferPrompt(infraName: 'ImobGrowth'), contains('"solucao"'));
     expect(buildImobNichesPrompt(infraName: 'ImobGrowth', existingNiches: ['A']), contains('- A'));
-    expect(buildImobPersonaPrompt(infraName: 'ImobGrowth'), contains('"language_quotes"'));
+    final persona = buildImobPersonaPrompt(infraName: 'ImobGrowth');
+    expect(persona, contains('"language_quotes"'));
+    expect(persona, contains('"triggers"'));
+    expect(persona, contains('"communication_care"'));
+    expect(persona, isNot(contains('"transformation"')));
   });
 
   test('marca: prompt pede a cor só quando a infra tem app', () {

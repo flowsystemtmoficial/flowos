@@ -165,12 +165,14 @@ import '../../features/dashboard/presentation/flowos_mindmaps_screen.dart';
 import '../../features/dashboard/presentation/flowos_mindmap_editor_screen.dart';
 import '../../features/dashboard/presentation/mindmap_api.dart';
 import '../../features/alinhamento/presentation/infra_jarvis_screen.dart';
+import '../../features/alinhamento/presentation/triforce_imobgrowth_manuals_screen.dart';
 import '../../features/alinhamento/presentation/posicionamento_jarvis_screen.dart';
 import '../../features/alinhamento/presentation/infra_grill_pdv_screen.dart';
 import '../../features/alinhamento/presentation/infra_grill_app_screen.dart';
 import '../../features/alinhamento/presentation/infra_site_screen.dart';
 import '../../features/alinhamento/presentation/infra_overview_screen.dart';
 import '../../features/alinhamento/presentation/infra_competitors_screen.dart';
+import '../../features/alinhamento/presentation/triforce_infra_mapping_screen.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -202,6 +204,13 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               redirect: (context, state) =>
                   cfg.odisseiaProducts.any((p) => p.$1 == state.pathParameters['produto']) ? null : '$base/odisseia',
               builder: (context, state) => host(InfraOdisseiaScreen(produto: state.pathParameters['produto'] ?? '')),
+            ),
+          ],
+        InfraScreen.mapeamento => [
+            GoRoute(
+              path: '$base/mapeamento',
+              name: name('mapeamento'),
+              builder: (context, state) => host(const InfraMappingScreen()),
             ),
           ],
         InfraScreen.mercado => [
@@ -256,6 +265,13 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               path: '$base/marca',
               name: name('marca'),
               builder: (context, state) => host(const TriforceImobGrowthBrandScreen()),
+            ),
+          ],
+        InfraScreen.manuais => [
+            GoRoute(
+              path: '$base/manuais',
+              name: name('manuais'),
+              builder: (context, state) => host(const TriforceImobGrowthManualsScreen()),
             ),
           ],
         InfraScreen.oferta => [

@@ -642,6 +642,8 @@ class _OfferEditorScreenState extends ConsumerState<OfferEditorScreen> {
           .toList();
 
       final oneSentenceData = {
+        // Preserva chaves que este editor não mostra (ex.: client_page).
+        ...widget.offer.oneSentenceOffer,
         'target': _fields['target']!.text.trim(),
         'problem': _fields['problem']!.text.trim(),
         'mechanism': _fields['mechanism']!.text.trim(),

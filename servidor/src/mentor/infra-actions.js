@@ -95,7 +95,8 @@ export const createInfraActions = (pool, { business } = {}) => {
             const patch = pick(p, {
                 perfil: 'profile', caracteristicas: 'characteristics', dores: 'mindset_pains', problemaCentral: 'central_problem',
                 custoInacao: 'inaction_cost', desejos: 'desires', aspiracoes: 'aspirations', transformacao: 'transformation',
-                frases: 'language_quotes', objecoes: 'objections', notas: 'notes',
+                frases: 'language_quotes', objecoes: 'objections', gatilhos: 'triggers', canais: 'channels',
+                cuidados: 'communication_care', notas: 'notes',
             });
             await service.save(owner, { status: 'ativa', ...(existing || {}), ...patch, entity: 'persona', id: existing?.id, infrastructure_id: infra.id, name: existing?.name || name });
             return { label: `🧑 Persona ${existing ? 'atualizada' : 'criada'}: ${name}`, route: `${infraRoute(key)}/personas`, title: name };
