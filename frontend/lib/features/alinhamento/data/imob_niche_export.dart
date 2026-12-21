@@ -85,7 +85,11 @@ String buildImobNicheMarkdown(
   chapter('O Niche Score', [
     if (niche.score.evaluatedCount > 0)
       for (final (k, label, _) in kImobScoreCriteria)
-        _bullet(label, imobScoreOf(niche.score, k) == 0 ? '—' : '${imobScoreOf(niche.score, k)}/5'),
+        _bullet(
+          kNicheScoreWeights[k] == null ? label : '$label (peso ${kNicheScoreWeights[k]})',
+          '${imobScoreOf(niche.score, k) == 0 ? '—' : '${imobScoreOf(niche.score, k)}/5'}'
+          '${map.justificativas[k] == null ? '' : ' — ${map.justificativas[k]}'}',
+        ),
   ]);
 
   chapter('A jornada e onde a IA entra', [
@@ -110,7 +114,12 @@ String buildImobNicheMarkdown(
     ],
   ]);
 
-  chapter('Quanto eles pagam', [
+  chapter('Quanto gastam hoje', [
+    for (final g in map.gastosHoje)
+      '- **${g.item}:** ${g.valor}${g.fonte.isEmpty ? '' : ' (${g.fonte})'}',
+  ]);
+
+  chapter('Quanto vou cobrar', [
     for (final t in d.tickets)
       if (t.min.isNotEmpty || t.max.isNotEmpty || t.label.isNotEmpty)
         '- **${t.label.isEmpty ? 'Serviço' : t.label}** (${t.type}): '

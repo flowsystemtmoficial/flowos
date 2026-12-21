@@ -11,6 +11,8 @@ import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
@@ -235,6 +237,7 @@ class _PainsState extends ConsumerState<TriforceImobGrowthPainsScreen> {
                       niche: focus,
                       filled: filled,
                       busy: _saving,
+                    doc: imobPainsExport(market, focus, label: InfraWorkspaceScope.of(context).label),
                       onPrompt: () => showImobPrompt(
                         context,
                         title: 'Prompt · Dores do nicho em foco',
@@ -526,11 +529,13 @@ class _Hero extends StatelessWidget {
   final int filled;
   final bool busy;
   final VoidCallback onPrompt;
+  final ImobExportDoc? doc;
   const _Hero({
     required this.niche,
     required this.filled,
     required this.busy,
     required this.onPrompt,
+    required this.doc,
   });
 
   @override
@@ -635,6 +640,7 @@ class _Hero extends StatelessWidget {
               icon: const Icon(Icons.auto_awesome_rounded, size: 18),
               label: const Text('Gerar prompt de IA'),
             ),
+            ImobDocExportButton(doc: doc),
           ],
         ),
       ],

@@ -42,18 +42,22 @@ Future<(T, bool)?> showImobImport<T>(
       ),
     );
 
-/// Botão "Gerar prompt de IA". A importação fica dentro da janela do prompt.
+/// Botão "Gerar prompt de IA" (a importação fica dentro da janela do prompt), com [trailing] ao lado.
 class ImobAiButtons extends StatelessWidget {
   final VoidCallback onPrompt;
-  const ImobAiButtons({super.key, required this.onPrompt});
+  final Widget? trailing;
+  const ImobAiButtons({super.key, required this.onPrompt, this.trailing});
 
   @override
-  Widget build(BuildContext context) => FilledButton.icon(
-        style: FilledButton.styleFrom(backgroundColor: kImobAiColor, foregroundColor: Colors.black),
-        onPressed: onPrompt,
-        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-        label: const Text('Gerar prompt de IA'),
-      );
+  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: kImobAiColor, foregroundColor: Colors.black),
+          onPressed: onPrompt,
+          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+          label: const Text('Gerar prompt de IA'),
+        ),
+        if (trailing != null) trailing!,
+      ]);
 }
 
 class ImobPromptDialog extends StatelessWidget {

@@ -130,6 +130,9 @@ List<String> _lines(Object? v, int depth) {
 
 String _md(Object? v) => _lines(v, 0).join('\n');
 
+/// JSON → lista Markdown, pulando vazios e ids internos.
+String imobJsonMarkdown(Object? v) => _md(v);
+
 Map<String, dynamic> _details(CompanyRow? market) {
   final raw = market?['details'];
   if (raw is String) {
@@ -156,6 +159,7 @@ ImobPlaybook buildImobPlaybook({
   List<BizBrand> brands = const [],
   List<BizOffer> offers = const [],
   String? generatedAt,
+  String? onlyLayer, // limita a seção "infra" a uma camada
 }) {
   final details = _details(market);
   final niches = market == null
@@ -264,6 +268,7 @@ ImobPlaybook buildImobPlaybook({
   final infraBody = infra == null
       ? ''
       : bizLayers
+          .where((spec) => onlyLayer == null || spec.id == onlyLayer)
           .map((spec) {
             final plan = infra.layers[spec.id];
             if (plan == null) return '';

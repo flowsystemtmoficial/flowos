@@ -1131,6 +1131,12 @@ class MarketNicheMoneyGap {
   }
 }
 
+/// Critérios do Niche Score com peso maior que 1.
+const kNicheScoreWeights = <String, int>{
+  'capacidade_financeira': 2,
+  'potencial_recorrencia': 2,
+};
+
 /// Avaliação de Niche Score com 10 critérios de 1 a 5 para visualização em Radar Chart.
 class MarketNicheScore {
   final int mercadoGrande;
@@ -1157,17 +1163,18 @@ class MarketNicheScore {
     this.potencialRecorrencia = 0,
   });
 
-  int get totalScore =>
-      mercadoGrande.clamp(0, 5) +
-      mercadoCrescendo.clamp(0, 5) +
-      capacidadeFinanceira.clamp(0, 5) +
-      dorFrequente.clamp(0, 5) +
-      dorRelevante.clamp(0, 5) +
-      facilEncontrar.clamp(0, 5) +
-      facilReunioes.clamp(0, 5) +
-      valorMensuravel.clamp(0, 5) +
-      iaFechaGap.clamp(0, 5) +
-      potencialRecorrencia.clamp(0, 5);
+  /// Nota de 0 a 50. Capacidade financeira e recorrência contam em dobro: sem caixa
+  /// e sem assinatura o nicho não sustenta o negócio.
+  int get totalScore {
+    var sum = 0;
+    var max = 0;
+    for (final e in toJson().entries) {
+      final weight = kNicheScoreWeights[e.key] ?? 1;
+      sum += (e.value as int).clamp(0, 5) * weight;
+      max += 5 * weight;
+    }
+    return (sum * 50 / max).round();
+  }
 
   int get evaluatedCount {
     int c = 0;

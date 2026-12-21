@@ -137,8 +137,15 @@ class ImobNicheApproach {
       );
 }
 
+/// Quanto o nicho já gasta hoje (não confundir com os tickets, que são o que vamos cobrar).
+typedef ImobNicheSpend = ({String item, String valor, String fonte});
+
 class ImobNicheMap {
   final String resumo, teseUmaLinha, atualizadoEm;
+
+  /// Critério do Niche Score (chave do JSON) → por que recebeu aquela nota.
+  final Map<String, String> justificativas;
+  final List<ImobNicheSpend> gastosHoje;
   final ImobNicheProfile perfil;
   final List<ImobNichePain> dores;
   final List<ImobJourneyStage> jornada; // sempre as 5 etapas, na ordem
@@ -160,6 +167,8 @@ class ImobNicheMap {
     this.tendencias = const [],
     this.teses = const {},
     this.fontes = const [],
+    this.justificativas = const {},
+    this.gastosHoje = const [],
   });
 
   static List<ImobJourneyStage> _fullJourney(List<ImobJourneyStage> raw) => [
@@ -182,6 +191,14 @@ class ImobNicheMap {
         tendencias: _ls(j['tendencias']),
         teses: {for (final (k, _) in kImobThesisKeys) k: _s(_m(j['teses'])[k])},
         fontes: _lm(j['fontes']).map(ImobSource.fromJson).where((e) => e.titulo.isNotEmpty || e.url.isNotEmpty).toList(),
+        justificativas: {
+          for (final (k, _, _) in kImobScoreCriteria)
+            if (_s(_m(j['justificativas'])[k]).isNotEmpty) k: _s(_m(j['justificativas'])[k]),
+        },
+        gastosHoje: [
+          for (final g in _lm(j['gastos_hoje']))
+            if (_s(g['item']).isNotEmpty) (item: _s(g['item']), valor: _s(g['valor']), fonte: _s(g['fonte'])),
+        ],
       );
 
   Map<String, dynamic> toJson() => {
@@ -196,6 +213,8 @@ class ImobNicheMap {
         'tendencias': tendencias,
         'teses': teses,
         'fontes': [for (final e in fontes) e.toJson()],
+        'justificativas': justificativas,
+        'gastos_hoje': [for (final g in gastosHoje) {'item': g.item, 'valor': g.valor, 'fonte': g.fonte}],
       };
 
   /// Seções do mapa e se estão preenchidas (para o medidor de completude).
@@ -211,7 +230,7 @@ class ImobNicheMap {
         'Fontes': fontes.isNotEmpty,
       };
 
-  bool get isEmpty => sections.values.every((v) => !v);
+  bool get isEmpty => sections.values.every((v) => !v) && justificativas.isEmpty && gastosHoje.isEmpty;
 
   /// Resumo do que veio na importação (para a prévia).
   Map<String, int> get counts => {
@@ -223,6 +242,8 @@ class ImobNicheMap {
         'Tendências': tendencias.length,
         'Teses': teses.values.where((v) => v.isNotEmpty).length,
         'Fontes': fontes.length,
+        'Justificativas da nota': justificativas.length,
+        'Gastos de hoje': gastosHoje.length,
       };
 
   /// Mesclar: só preenche o vazio e acrescenta itens novos. Substituir: o que vier preenchido vence.
@@ -238,6 +259,12 @@ class ImobNicheMap {
         tendencias: _mergeList(tendencias, o.tendencias, (e) => e, replace),
         teses: {for (final (k, _) in kImobThesisKeys) k: _pick(teses[k] ?? '', o.teses[k] ?? '', replace)},
         fontes: _mergeList(fontes, o.fontes, (e) => e.url.isNotEmpty ? e.url : e.titulo, replace),
+        justificativas: {
+          for (final (k, _, _) in kImobScoreCriteria)
+            if (_pick(justificativas[k] ?? '', o.justificativas[k] ?? '', replace).isNotEmpty)
+              k: _pick(justificativas[k] ?? '', o.justificativas[k] ?? '', replace),
+        },
+        gastosHoje: _mergeList(gastosHoje, o.gastosHoje, (e) => e.item, replace),
       );
 
   // ───────────────────────────── Armazenamento ─────────────────────────────
@@ -306,7 +333,7 @@ String buildImobNicheMapPrompt(MarketNiche niche, {required String infraName, In
     'tese_uma_linha': 'Uma frase com a oportunidade deste nicho.',
     'description': 'O problema central do nicho em 1 a 2 frases.',
     'why_market': 'Por que este nicho vale a pena.',
-    'why_now': 'Por que agora.',
+    'why_now': 'Por que agora, em no máximo 2 frases.',
     'market_data': {
       'cidade_foco': 'Brasil (ou cidade/região)',
       'num_empresas_min': '10000',
@@ -324,9 +351,13 @@ String buildImobNicheMapPrompt(MarketNiche niche, {required String infraName, In
       ],
       'facilidade_encontrar': 'Onde e como achar esses negócios.',
       'facilidade_reunioes': 'Como chegar no decisor.',
-      'potencial_economico': 'Resumo do potencial em R\$.',
+      'potencial_economico': 'Quanto UM cliente do nicho ganha, em R\$.',
     },
     'score': {for (final (k, _, _) in kImobScoreCriteria) k: 3},
+    'justificativas': {for (final (k, _, _) in kImobScoreCriteria) k: 'uma frase explicando a nota'},
+    'gastos_hoje': [
+      {'item': 'ferramenta ou serviço que já paga', 'valor': 'R\$ .../mês', 'fonte': 'fonte e ano, ou estimativa'},
+    ],
     'perfil': {
       'quem': 'Quem é o cliente típico deste nicho, em 2 a 3 frases.',
       'decisor': 'Quem decide a compra.',
@@ -377,12 +408,12 @@ String buildImobNicheMapPrompt(MarketNiche niche, {required String infraName, In
   return '''
 Você é um analista de mercado sênior do ${sector.sectorBr} e especialista em IA aplicada a vendas.
 
-Faça o MAPEAMENTO COMPLETO do nicho "${niche.name}"$desc para a infraestrutura $infraName. Foque só neste nicho: quem é o cliente, o que dói, como ele opera, quem já o atende, quanto paga e como abordá-lo. Não fale do ${sector.sectorBr} em geral.
+Faça o MAPEAMENTO COMPLETO do nicho "${niche.name}"$desc para a infraestrutura $infraName. Foque só neste nicho: quem é o cliente, o que dói, como ele opera, quem já o atende, quanto gasta hoje, quanto dá para cobrar e como abordá-lo. Não fale do ${sector.sectorBr} em geral.
 
 O QUE ENTREGAR
 1. Resumo e tese do nicho, descrição do problema central, por que este nicho e por que agora.
-2. Market Data: quantidade de negócios, crescimento, capacidade, faturamento, LTV, tickets e como achar/abordar (só números nas faixas, sem "R\$" nem "%").
-3. Niche Score: nota inteira de 0 a 5 em cada um dos 10 critérios (0 = não sei).
+2. Market Data: quantidade de negócios, crescimento, capacidade, faturamento, LTV, tickets e como achar/abordar (só números nas faixas, sem "R\$" nem "%"). "tickets" é o preço que NÓS vamos cobrar; o que o cliente já paga vai em "gastos_hoje". Em "potencial_economico", só o ganho do cliente, sem projeção do nosso faturamento.
+3. Niche Score: nota inteira de 0 a 5 em cada um dos 10 critérios (0 = não sei), com uma frase em "justificativas" para cada nota.
 4. Perfil do cliente: quem é, quem decide, porte, rotina, ferramentas que já usa e como ele fala.
 5. As dores: de 4 a 8, com onde aparecem, quanto custam e com que frequência (alta = toda semana, media = todo mês, baixa = eventual).
 6. Jornada do cliente deste nicho nas 5 etapas, exatamente com estas chaves em "etapa": atrai, captura, converte, entrega, fideliza. Em cada uma: como funciona hoje, onde se perde dinheiro/tempo, pontos de contato, SUGESTÕES concretas de onde a IA pode entrar, KPI e intensidade da IA (baixa, media ou alta).
@@ -391,6 +422,7 @@ O QUE ENTREGAR
 9. Tendências do nicho, as 5 teses e as fontes usadas.
 
 REGRAS
+- "why_now" tem no máximo 2 frases e não repete macroeconomia (juros, crédito, portais): isso está no relatório de mercado.
 - Dados do Brasil. Sempre cite fonte e ano quando houver número. Se não tiver como comprovar, escreva "estimativa".
 - Escreva em português do Brasil, direto e específico para este nicho.
 - Responda SOMENTE com um JSON válido, sem texto antes ou depois, exatamente neste formato (mesmas chaves):

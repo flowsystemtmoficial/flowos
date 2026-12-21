@@ -15,6 +15,8 @@ import '../data/infra_competitors.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'infra_competitor_detail.dart';
 import 'infra_image_clipboard.dart';
 import 'infra_workspace_config.dart';
@@ -348,6 +350,7 @@ class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
         ),
+        ImobDocExportButton(compact: true, doc: imobCompetitorsExport(map, label: InfraWorkspaceScope.of(context).label)),
         OutlinedButton.icon(
           onPressed: _busy ? null : () => _add(map),
           icon: const Icon(Icons.add_rounded, size: 18),

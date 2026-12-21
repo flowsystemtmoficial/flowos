@@ -10,6 +10,8 @@ import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
@@ -175,6 +177,7 @@ class _NicheState extends ConsumerState<TriforceImobGrowthNicheScreen> {
                 _Header(
                   niche: niche,
                   busy: _saving,
+                  doc: imobNicheDoc(market, niche, label: InfraWorkspaceScope.of(context).label),
                   onEdit: _edit,
                   onFocus: () => _save(market, niche, focus: true, ok: '"${niche.name}" agora é o nicho em foco.'),
                   onPrompt: () => showImobPrompt(
@@ -235,12 +238,14 @@ class _Header extends StatelessWidget {
   final bool busy;
   final ValueChanged<MarketNiche> onEdit;
   final VoidCallback onFocus, onPrompt;
+  final ImobExportDoc doc;
   const _Header({
     required this.niche,
     required this.busy,
     required this.onEdit,
     required this.onFocus,
     required this.onPrompt,
+    required this.doc,
   });
 
   @override
@@ -288,7 +293,7 @@ class _Header extends StatelessWidget {
                 onChanged: (v) => onEdit(niche.copyWith(description: v)),
               ),
               const SizedBox(height: 12),
-              ImobAiButtons(onPrompt: onPrompt),
+              ImobAiButtons(onPrompt: onPrompt, trailing: ImobDocExportButton(compact: true, doc: doc)),
             ]),
           ),
           const SizedBox(width: 16),

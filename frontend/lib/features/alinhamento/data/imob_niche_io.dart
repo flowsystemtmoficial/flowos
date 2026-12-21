@@ -499,7 +499,7 @@ Map<String, dynamic> _nicheDataExample(String name) => {
       'name': name,
       'description': 'O problema central do nicho em 1 a 2 frases.',
       'why_market': 'Por que este nicho vale a pena.',
-      'why_now': 'Por que agora.',
+      'why_now': 'Por que agora, em no máximo 2 frases.',
       'market_data': {
         'cidade_foco': 'Brasil (ou cidade/região)',
         'num_empresas_min': '10000',
@@ -517,7 +517,7 @@ Map<String, dynamic> _nicheDataExample(String name) => {
         ],
         'facilidade_encontrar': 'Onde e como achar esses negócios.',
         'facilidade_reunioes': 'Como chegar no decisor.',
-        'potencial_economico': 'Resumo do potencial em R\$.',
+        'potencial_economico': 'Quanto UM cliente do nicho ganha, em R\$.',
       },
       'score': {for (final (k, _, _) in kImobScoreCriteria) k: 3},
     };
@@ -528,7 +528,9 @@ const _marketDataHelp = '''MARKET DATA (só números nas faixas, sem "R\$" nem "
 - capacidade_min/max: clientes/atendimentos que um negócio atende por mês
 - receita_min/max: faturamento anual típico de um negócio do nicho
 - ltv_min/max: valor que um cliente da infraestrutura gera ao longo da retenção
-- tickets: o que eles pagariam (type: Único, Mensal ou Anual)
+- tickets: o preço que NÓS vamos cobrar, não o que eles já gastam (type: Único, Mensal ou Anual)
+- potencial_economico: só o ganho do cliente, sem projeção do nosso faturamento
+- why_now: no máximo 2 frases, sem macroeconomia (juros, crédito, portais), que já está no relatório de mercado
 ''';
 
 /// Prompt para descobrir/mapear vários nichos do setor de uma vez.

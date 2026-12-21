@@ -12,6 +12,8 @@ import 'business_cards.dart' show BizOfferCard;
 import 'business_forms.dart' show BizInfraDialog;
 import 'business_infra_blueprint.dart' show BizUniqueMechanism;
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'imob_epic_widgets.dart';
 import 'imob_narrative_widgets.dart' show kImobAutoRefresh;
 import 'infra_workspace_config.dart';
@@ -248,6 +250,7 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
                     mechanism: m,
                     offer: offer,
                     filled: blocks.where((b) => b).length,
+                    doc: imobOfferExport(infra, offers, label: InfraWorkspaceScope.of(context).label),
                     total: blocks.length,
                     onPrompt: () => _prompt(context, ref, infra, offers),
                   ),
@@ -301,6 +304,7 @@ class _Hero extends StatelessWidget {
   final BizOffer? offer;
   final int filled, total;
   final VoidCallback onPrompt;
+  final ImobExportDoc? doc;
   const _Hero({
     required this.infra,
     required this.mechanism,
@@ -308,6 +312,7 @@ class _Hero extends StatelessWidget {
     required this.filled,
     required this.total,
     required this.onPrompt,
+    required this.doc,
   });
 
   @override
@@ -358,6 +363,7 @@ class _Hero extends StatelessWidget {
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
         ),
+        ImobDocExportButton(doc: doc),
       ]),
     ]);
 

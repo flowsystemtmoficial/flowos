@@ -287,7 +287,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         title: 'O Niche Score',
                         subtitle: 'Dez critérios, de 0 a 5: onde o nicho brilha e onde trava',
                         color: imobScoreColor(niche.score.totalScore),
-                        child: _ScoreStory(niche: niche, ranking: widget.home ? const [] : ranking),
+                        child: _ScoreStory(niche: niche, reasons: map.justificativas, ranking: widget.home ? const [] : ranking),
                       ),
                     if (map.jornada.any((s) => !s.isEmpty))
                       ImobChapter(
@@ -309,13 +309,23 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         color: _kFocus,
                         child: _MapPlayers(items: map.players),
                       ),
-                    if (tickets.isNotEmpty)
+                    if (map.gastosHoje.isNotEmpty)
                       ImobChapter(
-                        key: ValueKey('Quanto eles pagam'),
+                        key: ValueKey('Quanto gastam hoje'),
                         collapsible: true,
                         number: ++n,
-                        title: 'Quanto eles pagam',
-                        subtitle: 'Os tickets do nicho e o valor de um cliente ao longo do tempo',
+                        title: 'Quanto gastam hoje',
+                        subtitle: 'O que o nicho já paga, antes de nós',
+                        color: _kFocus,
+                        child: _Spend(items: map.gastosHoje),
+                      ),
+                    if (tickets.isNotEmpty)
+                      ImobChapter(
+                        key: ValueKey('Quanto vou cobrar'),
+                        collapsible: true,
+                        number: ++n,
+                        title: 'Quanto vou cobrar',
+                        subtitle: 'Os preços pretendidos e o valor de um cliente ao longo do tempo',
                         color: _kGood,
                         child: _Tickets(tickets: tickets, d: d),
                       ),
@@ -691,8 +701,9 @@ class _Why extends StatelessWidget {
 
 class _ScoreStory extends StatelessWidget {
   final MarketNiche niche;
+  final Map<String, String> reasons;
   final List<MarketNiche> ranking;
-  const _ScoreStory({required this.niche, required this.ranking});
+  const _ScoreStory({required this.niche, required this.reasons, required this.ranking});
 
   @override
   Widget build(BuildContext context) {
@@ -752,7 +763,12 @@ class _ScoreStory extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text(kImobScoreCriteria[i].$2, style: alnText(12.5, weight: FontWeight.w700))),
+              Expanded(
+                child: Text(
+                  '${kImobScoreCriteria[i].$2}${kNicheScoreWeights[kImobScoreCriteria[i].$1] == null ? '' : ' · peso ${kNicheScoreWeights[kImobScoreCriteria[i].$1]}'}',
+                  style: alnText(12.5, weight: FontWeight.w700),
+                ),
+              ),
               Text(values[i] == 0 ? '—' : '${values[i]}/5', style: alnText(12.5, weight: FontWeight.w900, color: imobScoreColor(values[i] * 10))),
             ]),
             const SizedBox(height: 5),
@@ -772,6 +788,10 @@ class _ScoreStory extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(kImobScoreCriteria[i].$3, style: alnText(10.5, color: kAlnTextSec)),
+            if (reasons[kImobScoreCriteria[i].$1] != null) ...[
+              const SizedBox(height: 3),
+              Text(reasons[kImobScoreCriteria[i].$1]!, style: alnText(12, color: Colors.white70).copyWith(height: 1.4)),
+            ],
           ]),
         ),
     ]);
@@ -912,7 +932,33 @@ class _RadarPainter extends CustomPainter {
       old.values.toString() != values.toString() || old.color != color || old.t != t;
 }
 
-// ───────────────────────────── 4 · Tickets ─────────────────────────────
+// ───────────────────────────── 4 · Gastos de hoje ─────────────────────────────
+
+class _Spend extends StatelessWidget {
+  final List<ImobNicheSpend> items;
+  const _Spend({required this.items});
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final g in items)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: kAlnBorder))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(spacing: 14, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(g.valor.isEmpty ? '—' : g.valor, style: alnText(20, weight: FontWeight.w900, color: _kFocus)),
+                Text(g.item, style: alnText(14, color: Colors.white70)),
+              ]),
+              if (g.fonte.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(g.fonte, style: alnText(10.5, color: kAlnTextSec)),
+              ],
+            ]),
+          ),
+      ]);
+}
+
+// ───────────────────────────── 5 · Tickets ─────────────────────────────
 
 class _Tickets extends StatelessWidget {
   final List<MarketTicketItem> tickets;

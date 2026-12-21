@@ -8,6 +8,8 @@ import '../data/bu_odisseia_io.dart';
 import '../data/meses.dart' show AnoRegistro;
 import 'alinhamento_theme.dart';
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'odisseia_prompt_dialog.dart';
 
 const _corHorizonte = Color(0xFF7C3AED);
@@ -65,8 +67,8 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
 
   Future<void> _salvar(String acao, Map<String, dynamic> data) => salvarOdisseia(ref, widget.escopo, acao, data);
 
-  // Odisseia de BU/produto: prompt para a IA montar o mapa e importação da resposta em JSON.
-  Future<void> _gerarPromptBu() async {
+  /// Os 5 anos do escopo (null no ano que não carregar).
+  Future<List<AnoRegistro?>> _anosBu() async {
     final e = widget.escopo!;
     final anos = <AnoRegistro?>[];
     for (var i = 0; i < kOdisseiaBuAnos; i++) {
@@ -76,6 +78,20 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
         anos.add(null);
       }
     }
+    return anos;
+  }
+
+  Future<ImobExportDoc?> _exportarBu() async {
+    final anos = await _anosBu();
+    // Exportar sem um dos anos geraria um arquivo incompleto sem aviso.
+    if (anos.contains(null)) throw Exception('Não deu para carregar todos os anos. Tente de novo.');
+    return imobOdisseiaExport(anos, anoInicial: kOdisseiaBuAnoInicio, label: widget.escopo!.titulo);
+  }
+
+  // Odisseia de BU/produto: prompt para a IA montar o mapa e importação da resposta em JSON.
+  Future<void> _gerarPromptBu() async {
+    final e = widget.escopo!;
+    final anos = await _anosBu();
     if (!mounted) return;
     await showImobPrompt(context, title: 'Prompt IA · Odisseia ${e.titulo}', prompt: buildOdisseiaBuPrompt(e, anos: anos), onImport: _importarBu);
   }
@@ -701,7 +717,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
                   ),
                 ),
               ),
-              if (_bu) ImobAiButtons(onPrompt: _gerarPromptBu),
+              if (_bu) ImobAiButtons(onPrompt: _gerarPromptBu, trailing: ImobDocExportButton(compact: true, load: _exportarBu)),
               if (_bu) const SizedBox(width: 8),
               if (!_bu) const SizedBox(width: 8),
               if (!_bu) IconButton(

@@ -8,6 +8,8 @@ import '../data/imob_infra_layer_catalog.dart';
 import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'aln_page_widgets.dart';
 import 'business_data_dialog.dart';
 import 'business_forms.dart' show BizAgentDialog, BizConnectionDialog, BizModuleDialog;
@@ -323,10 +325,16 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
                 const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: ImobAiButtons(onPrompt: () {
-                    _importNow = () => _importLayer(infra, plan);
-                    _promptLayer(plan);
-                  }),
+                  child: ImobAiButtons(
+                    onPrompt: () {
+                      _importNow = () => _importLayer(infra, plan);
+                      _promptLayer(plan);
+                    },
+                    trailing: ImobDocExportButton(
+                      compact: true,
+                      doc: imobLayerExport(infra, widget.layerId, plan, label: InfraWorkspaceScope.of(context).label),
+                    ),
+                  ),
                 ),
               ],
               const SizedBox(height: 22),

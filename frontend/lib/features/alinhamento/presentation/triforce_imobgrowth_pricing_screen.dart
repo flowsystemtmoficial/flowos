@@ -16,6 +16,8 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'front_office_pricing_dialog.dart' show PricingModelType;
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'imob_epic_widgets.dart';
 import 'imob_site_plans_section.dart';
 import 'infra_workspace_config.dart';
@@ -354,6 +356,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                     draft: draft,
                     hasModel: hasModel,
                     filled: steps.where((s) => s).length,
+                    doc: imobPricingExport(infra, focus, label: cfg.label),
                     total: steps.length,
                     onPrompt: () => _prompt(infra, focus),
                   ),
@@ -477,6 +480,7 @@ class _Hero extends StatelessWidget {
   final bool hasModel;
   final int filled, total;
   final VoidCallback onPrompt;
+  final ImobExportDoc? doc;
   const _Hero({
     required this.infra,
     required this.draft,
@@ -484,6 +488,7 @@ class _Hero extends StatelessWidget {
     required this.filled,
     required this.total,
     required this.onPrompt,
+    required this.doc,
   });
 
   @override
@@ -530,6 +535,7 @@ class _Hero extends StatelessWidget {
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
         ),
+        ImobDocExportButton(doc: doc),
       ]),
     ]);
 

@@ -1,0 +1,23 @@
+{
+  "why_now": "O corretor já atende pelo WhatsApp e há cada vez mais corretor disputando o mesmo lead. Quem responde primeiro leva, e automatizar não exige trocar de ferramenta.",
+  "market_data": {
+    "potencial_economico": "Uma venda a mais por trimestre rende cerca de R$ 21,8 mil por ponta (comissão de 3% sobre um imóvel de R$ 726 mil), muito acima da assinatura anual (estimativa)."
+  },
+  "gastos_hoje": [
+    {"item": "Portal de anúncios (ZAP, VivaReal)", "valor": "a partir de R$ 89,99/mês", "fonte": "ZAP e VivaReal, 2026"},
+    {"item": "CRM, por usuário", "valor": "R$ 65 a R$ 129/mês", "fonte": "Hackceleration e b2bstack, 2026"},
+    {"item": "Total com portal, CRM e tráfego pago", "valor": "R$ 150 a R$ 400/mês", "fonte": "estimativa"}
+  ],
+  "justificativas": {
+    "mercado_grande": "O COFECI registra 654.573 profissionais; a estimativa é de 150 mil a 330 mil ativos e digitais.",
+    "mercado_crescendo": "A categoria cresceu nos últimos anos, mas isso também aumenta a disputa pelo mesmo lead.",
+    "capacidade_financeira": "Fatura de R$ 60 mil a R$ 300 mil por ano, com renda irregular de comissão: assinatura cabe, implantação cara não.",
+    "dor_frequente": "Toda semana há lead respondido horas depois e visitante que nunca mais é chamado.",
+    "dor_relevante": "Cada venda perdida vale cerca de R$ 21,8 mil de comissão por ponta (estimativa).",
+    "facil_encontrar": "Todos têm CRECI público e presença em Instagram, WhatsApp, portais e Google.",
+    "facil_reunioes": "O decisor é o próprio corretor, mas ele passa boa parte do dia em visita.",
+    "valor_mensuravel": "Dá para medir tempo de resposta e visitas por lead; ligar isso à venda leva meses.",
+    "ia_fecha_gap": "Responder, qualificar, agendar e retomar são tarefas repetitivas no WhatsApp.",
+    "potencial_recorrencia": "É assinatura mensal, mas quase ninguém paga hoje por atendimento e follow-up, então o risco de cancelamento ainda precisa ser testado."
+  }
+}

@@ -11,6 +11,8 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'business_personas.dart' show PersonaDialog;
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'imob_narrative_widgets.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
@@ -222,6 +224,7 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
                   _Hero(
                     persona: persona,
                     infraName: infra.name,
+                    doc: imobPersonaExport(infra, persona, label: cfg.label),
                     busy: _saving,
                     onEdit: () => _edit(infra, persona),
                     onPrompt: prompt,
@@ -297,12 +300,14 @@ class _Hero extends StatelessWidget {
   final String infraName;
   final bool busy;
   final VoidCallback onEdit, onPrompt;
+  final ImobExportDoc? doc;
   const _Hero({
     required this.persona,
     required this.infraName,
     required this.busy,
     required this.onEdit,
     required this.onPrompt,
+    required this.doc,
   });
 
   @override
@@ -407,6 +412,7 @@ class _Hero extends StatelessWidget {
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
         ),
+        ImobDocExportButton(doc: doc),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
             foregroundColor: Colors.white70,

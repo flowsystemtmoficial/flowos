@@ -12,6 +12,8 @@ import 'alinhamento_theme.dart';
 import 'business_forms.dart';
 import 'business_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
@@ -148,7 +150,10 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
         const SizedBox(height: 12),
         Align(
           alignment: Alignment.centerLeft,
-          child: ImobAiButtons(onPrompt: () => _prompt(infraCtx, focus)),
+          child: ImobAiButtons(
+            onPrompt: () => _prompt(infraCtx, focus),
+            trailing: ImobDocExportButton(compact: true, doc: imobModulesExport(mods, label: _cfg.label)),
+          ),
         ),
         const SizedBox(height: 18),
         _LayerStrip(

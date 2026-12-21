@@ -12,6 +12,8 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'business_brands.dart' show BrandDialog, BrandLogoWidget;
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'imob_epic_widgets.dart';
 import 'imob_narrative_widgets.dart' show kImobAutoRefresh;
 import 'infra_workspace_config.dart';
@@ -343,6 +345,7 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
                     brand: brand,
                     infraName: infra.name,
                     filled: filled,
+                    doc: imobBrandExport(infra, brand, label: cfg.label),
                     busy: _saving,
                     onPrompt: () => _prompt(infra),
                     onEdit: () => _edit(infra, brand),
@@ -439,6 +442,7 @@ class _Hero extends StatelessWidget {
   final int filled;
   final bool busy;
   final VoidCallback onPrompt, onEdit;
+  final ImobExportDoc? doc;
   const _Hero({
     required this.brand,
     required this.infraName,
@@ -446,6 +450,7 @@ class _Hero extends StatelessWidget {
     required this.busy,
     required this.onPrompt,
     required this.onEdit,
+    required this.doc,
   });
 
   @override
@@ -490,6 +495,7 @@ class _Hero extends StatelessWidget {
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
         ),
+        ImobDocExportButton(doc: doc),
         TextButton.icon(
           onPressed: onEdit,
           icon: const Icon(Icons.edit_outlined, size: 16),

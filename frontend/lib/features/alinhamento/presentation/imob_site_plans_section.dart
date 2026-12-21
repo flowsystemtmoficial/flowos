@@ -7,6 +7,8 @@ import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 import '../data/business.dart';
 import '../data/imob_niche_io.dart';
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'infra_workspace_config.dart' show InfraWorkspaceScope;
 import 'alinhamento_theme.dart';
 import 'triforce_imobgrowth_niche_common.dart'
@@ -176,6 +178,7 @@ class _ImobSitePlansSectionState extends ConsumerState<ImobSitePlansSection> {
               label: const Text('Gerar prompt de IA'),
               style: OutlinedButton.styleFrom(foregroundColor: kImobAiColor, side: const BorderSide(color: kImobAiColor)),
             ),
+            ImobDocExportButton(compact: true, doc: imobSitePlansExport(draft, label: InfraWorkspaceScope.of(context).label)),
           ]),
           const SizedBox(height: 22),
           _SectionTitle(

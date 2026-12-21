@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,8 @@ import '../data/significado.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'imob_ai_io_dialogs.dart';
+import '../data/imob_screen_export.dart';
+import 'imob_export_button.dart';
 import 'piramide_screen.dart' show corScore;
 
 const kCorBemEstar = Color(0xFF10B981);
@@ -78,6 +82,46 @@ class SemanaIdealImport {
     'Dia ideal': diaIdeal == null ? 0 : 1,
     'Blocos da semana': slots.length,
   };
+}
+
+/// Vida ideal, dia ideal e semana no mesmo JSON que a importação lê; null se nada foi preenchido.
+ImobExportDoc? buildSemanaIdealExport(SemanaIdeal? s) {
+  if (s == null) return null;
+  final vida = (s.vidaIdeal ?? '').trim();
+  final dia = (s.diaIdeal ?? '').trim();
+  final blocos = [...s.slots]..sort((a, b) => a.dow != b.dow
+      ? a.dow.compareTo(b.dow)
+      : kBlocosIdeal.indexWhere((x) => x.$1 == a.bloco).compareTo(kBlocosIdeal.indexWhere((x) => x.$1 == b.bloco)));
+  final semana = [
+    for (final slot in blocos)
+      if (slot.dow >= 0 && slot.dow < 7 && (s.pilar(slot.pillarId) != null || (slot.atividade ?? '').trim().isNotEmpty))
+        {
+          'dia': _kDiasJson[slot.dow],
+          'bloco': slot.bloco,
+          'pilar': s.pilar(slot.pillarId)?.titulo,
+          'atividade': slot.atividade,
+          'minutos': slot.minutos,
+        },
+  ];
+  if (vida.isEmpty && dia.isEmpty && semana.isEmpty) return null;
+  final md = StringBuffer('# Dia, Semana e Vida Ideal\n');
+  if (vida.isNotEmpty) md.write('\n## Vida ideal\n\n$vida\n');
+  if (dia.isNotEmpty) md.write('\n## Dia ideal\n\n$dia\n');
+  if (semana.isNotEmpty) {
+    md.write('\n## Semana ideal\n\n');
+    for (final b in semana) {
+      final detalhes = [b['pilar'], b['atividade'], if (b['minutos'] != null) '${b['minutos']} min']
+          .where((v) => '${v ?? ''}'.trim().isNotEmpty)
+          .join(' · ');
+      md.write('- **${b['dia']} ${b['bloco']}:** $detalhes\n');
+    }
+  }
+  return ImobExportDoc(
+    title: 'Dia, Semana e Vida Ideal',
+    name: 'semana_ideal',
+    markdown: md.toString(),
+    json: const JsonEncoder.withIndent('  ').convert({'vidaIdeal': vida, 'diaIdeal': dia, 'semana': semana}),
+  );
 }
 
 /// Monta o prompt para uma IA externa me entrevistar e devolver tudo pronto para preencher a tela:
@@ -391,6 +435,9 @@ class SemanaIdealScreen extends ConsumerWidget {
               ),
             ),
             onPressed: () => _gerarPromptIA(context, ref),
+          ),
+          Center(
+            child: ImobDocExportButton(compact: true, doc: buildSemanaIdealExport(ref.watch(semanaIdealProvider).valueOrNull)),
           ),
           IconButton(
             tooltip: 'Copiar um dia para outros',

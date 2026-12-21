@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
 
 import '../../dashboard/presentation/flowos_mindmap_export.dart' show saveMindMapExport, utf8Bytes;
+import '../data/imob_screen_export.dart';
 import 'services/imob_playbook_pdf.dart';
 
 /// Gera a exportação escolhida (`pdf`, `md`, `json` ou `copy`) e devolve o aviso para mostrar
@@ -40,7 +43,10 @@ class ImobExportButton extends StatelessWidget {
   final void Function(String kind)? onExport;
   final bool busy;
   final String emptyTooltip;
-  const ImobExportButton({super.key, required this.onExport, required this.emptyTooltip, this.busy = false});
+  /// Altura igual à dos botões padrão (os heros usam o botão maior).
+  final bool compact;
+  const ImobExportButton(
+      {super.key, required this.onExport, required this.emptyTooltip, this.busy = false, this.compact = false});
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<String>(
@@ -58,12 +64,64 @@ class ImobExportButton extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.white70,
               side: const BorderSide(color: Colors.white24),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              padding: compact ? null : const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             ),
             onPressed: onExport == null || busy ? null : () {},
             icon: const Icon(Icons.ios_share_rounded, size: 18),
             label: const Text('Exportar'),
           ),
         ),
+      );
+}
+
+/// "Exportar" de uma tela: recebe o documento pronto ([doc]) ou como carregá-lo ([load]) e cuida do resto.
+/// Sem os dois, fica desabilitado.
+class ImobDocExportButton extends StatefulWidget {
+  final ImobExportDoc? doc;
+  final Future<ImobExportDoc?> Function()? load;
+  final bool compact;
+  const ImobDocExportButton({super.key, this.doc, this.load, this.compact = false});
+
+  @override
+  State<ImobDocExportButton> createState() => _ImobDocExportState();
+}
+
+class _ImobDocExportState extends State<ImobDocExportButton> {
+  bool _busy = false;
+
+  Future<void> _export(String kind) async {
+    final messenger = ScaffoldMessenger.of(context);
+    void snack(String msg, {bool error = false}) => messenger.showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: error ? const Color(0xFFB91C1C) : const Color(0xFF065F46)));
+    setState(() => _busy = true);
+    try {
+      final doc = widget.doc ?? await widget.load!();
+      if (doc == null) {
+        snack('Nada preenchido para exportar.');
+        return;
+      }
+      final now = DateTime.now();
+      final msg = await exportImobDocument(
+        kind,
+        markdown: doc.markdown,
+        json: () => doc.json,
+        fileName: (ext) => doc.fileName(now, ext),
+        title: doc.title,
+        copiedMessage: 'Texto copiado.',
+      );
+      if (msg != null) snack(msg);
+    } catch (e) {
+      snack('Falha ao exportar: ${'$e'.replaceFirst('Exception: ', '')}', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ImobExportButton(
+        onExport: widget.doc == null && widget.load == null ? null : _export,
+        busy: _busy,
+        compact: widget.compact,
+        emptyTooltip: 'Nada preenchido para exportar',
       );
 }
