@@ -48,12 +48,16 @@ class TriforcePlatformCostsScreen extends ConsumerStatefulWidget {
   /// Rotas das 3 abas. Com elas, tocar numa aba navega (o menu lateral acompanha).
   final List<String>? abaRotas;
 
+  /// Bloco extra na aba de custos: o custo por cliente do nicho (só nas infras).
+  final Widget? custoPorCliente;
+
   const TriforcePlatformCostsScreen({
     super.key,
     required this.platformSlug,
     required this.platformTitle,
     this.abaInicial = 0,
     this.abaRotas,
+    this.custoPorCliente,
   });
 
   @override
@@ -1423,6 +1427,10 @@ class _TriforcePlatformCostsScreenState
                                   ],
                                 ),
                                 const SizedBox(height: 20),
+                                if (widget.custoPorCliente != null) ...[
+                                  widget.custoPorCliente!,
+                                  const SizedBox(height: 20),
+                                ],
                                 Container(
                                   padding: const EdgeInsets.all(18),
                                   decoration: BoxDecoration(

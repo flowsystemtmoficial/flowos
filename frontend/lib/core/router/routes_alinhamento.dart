@@ -101,6 +101,7 @@ import '../../features/alinhamento/presentation/triforce_sentinela_versions_scre
 import '../../features/alinhamento/presentation/triforce_autoflow_versions_screen.dart';
 import '../../features/alinhamento/presentation/triforce_autoflow_reports_screen.dart';
 import '../../features/alinhamento/presentation/triforce_platform_costs_screen.dart';
+import '../../features/alinhamento/presentation/triforce_imobgrowth_niche_economics.dart' show NicheCostsMirror;
 import '../../features/alinhamento/presentation/tribo_screen.dart';
 import '../../features/alinhamento/presentation/piramide_screen.dart';
 import '../../features/alinhamento/presentation/horizontes_screen.dart';
@@ -381,14 +382,15 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               GoRoute(
                 path: '$base/financeiro$seg',
                 name: name(i == 0 ? 'financeiro' : 'financeiro_${seg.substring(1)}'),
-                builder: (context, state) => Consumer(
+                builder: (context, state) => host(Consumer(
                   builder: (context, ref, _) => TriforcePlatformCostsScreen(
                     platformSlug: cfg.key,
                     platformTitle: infraDisplayName(ref, cfg),
                     abaInicial: i,
                     abaRotas: [for (final s in const ['', '/investimentos', '/estoque']) '$base/financeiro$s'],
+                    custoPorCliente: const NicheCostsMirror(),
                   ),
-                ),
+                )),
               ),
           ],
       };

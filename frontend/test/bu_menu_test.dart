@@ -25,6 +25,22 @@ void main() {
     );
   });
 
+  test('FightGrowth: o FitFlow fica em Aplicações, não em Plataformas', () {
+    final nos = triforceNavSecoes().expand((s) => s.nos);
+    final infra = nos.firstWhere((n) => n.id == 'op-infra');
+    final fight = infra.filhos.firstWhere((n) => n.id == 'fightgrowth');
+    final apps = fight.filhos.firstWhere((n) => n.id == 'fightgrowth-aplicacoes');
+    expect(apps.filhos.single.label, 'FightGrowth App');
+
+    const fitflow = '/alinhamento/operacao/plataformas/fitflow';
+    expect(
+      apps.folhas().map((f) => f.rota),
+      [for (final s in ['usuarios', 'planos', 'whitelabel', 'versoes', 'relatorios', 'custos']) '$fitflow/$s'],
+    );
+    final plataformas = nos.firstWhere((n) => n.id == 'op-plataformas');
+    expect(plataformas.folhas().where((f) => f.rota!.startsWith(fitflow)), isEmpty);
+  });
+
   test('Odisseia: Geral + um item por produto, no ImobGrowth e no ChefGrowth', () {
     expect(
       folhas.where((f) => f.id.startsWith('imobgrowth-odisseia')).map((f) => f.rota),

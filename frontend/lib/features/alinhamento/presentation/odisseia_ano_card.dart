@@ -77,7 +77,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
       }
     }
     if (!mounted) return;
-    await showImobPrompt(context, title: 'Prompt IA · Odisseia ${e.titulo}', prompt: buildOdisseiaBuPrompt(e, anos: anos));
+    await showImobPrompt(context, title: 'Prompt IA · Odisseia ${e.titulo}', prompt: buildOdisseiaBuPrompt(e, anos: anos), onImport: _importarBu);
   }
 
   Future<void> _importarBu() async {
@@ -701,7 +701,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
                   ),
                 ),
               ),
-              if (_bu) ImobAiButtons(onPrompt: _gerarPromptBu, onImport: _importarBu),
+              if (_bu) ImobAiButtons(onPrompt: _gerarPromptBu),
               if (_bu) const SizedBox(width: 8),
               if (!_bu) const SizedBox(width: 8),
               if (!_bu) IconButton(

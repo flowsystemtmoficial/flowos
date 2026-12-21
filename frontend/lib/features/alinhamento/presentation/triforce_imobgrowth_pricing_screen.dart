@@ -96,6 +96,9 @@ class TriforceImobGrowthPricingScreen extends ConsumerStatefulWidget {
 }
 
 class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
+  /// Importação com os dados do último build: a janela do prompt pode ficar aberta enquanto a tela atualiza.
+  VoidCallback _importNow = () {};
+
   int _clients = 10;
   bool _saving = false;
   Timer? _autoRefresh;
@@ -225,6 +228,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
     showImobPrompt(
       context,
       title: 'Prompt da precificação do ${cfg.label}',
+      onImport: _saving ? null : () => _importNow(),
       prompt: buildImobPricingPrompt(
         sector: cfg.sector,
         infraName: infra.name,
@@ -338,6 +342,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
             focus?.costs.hasContent ?? false,
           ];
 
+          _importNow = () => _import(infra, market, focus);
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
             child: Center(
@@ -351,7 +356,6 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                     filled: steps.where((s) => s).length,
                     total: steps.length,
                     onPrompt: () => _prompt(infra, focus),
-                    onImport: _saving ? null : () => _import(infra, market, focus),
                   ),
                   if (hasModel) ...[
                     ImobChapter(
@@ -473,7 +477,6 @@ class _Hero extends StatelessWidget {
   final bool hasModel;
   final int filled, total;
   final VoidCallback onPrompt;
-  final VoidCallback? onImport;
   const _Hero({
     required this.infra,
     required this.draft,
@@ -481,7 +484,6 @@ class _Hero extends StatelessWidget {
     required this.filled,
     required this.total,
     required this.onPrompt,
-    required this.onImport,
   });
 
   @override
@@ -527,16 +529,6 @@ class _Hero extends StatelessWidget {
           onPressed: onPrompt,
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
-        ),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: kImobAccent,
-            side: BorderSide(color: kImobAccent.withValues(alpha: 0.6)),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          ),
-          onPressed: onImport,
-          icon: const Icon(Icons.download_rounded, size: 18),
-          label: const Text('Importar precificação'),
         ),
       ]),
     ]);
@@ -776,7 +768,8 @@ class _Portfolio extends StatelessWidget {
     final entry = draft.setup * clients;
     final mrr = pay * clients;
     final year1 = entry + mrr * 12;
-    final profit = mrr - monthlyCosts;
+    // O custo do nicho é por cliente.
+    final profit = mrr - monthlyCosts * clients;
     final toTen = pay <= 0 ? null : (10000 / pay).ceil();
     final months = [1, 3, 6, 12];
     final totals = [for (final m in months) entry + mrr * m];
@@ -816,7 +809,7 @@ class _Portfolio extends StatelessWidget {
           _Stat('Recorrência', '${imobBrl(mrr)}/mês', 'MRR da carteira', _kBlue),
           _Stat('1º ano', imobBrl(year1), 'setup + 12 meses', _kGold),
           if (monthlyCosts > 0)
-            _Stat('Sobra por mês', imobBrl(profit), 'MRR − custos de ${imobBrl(monthlyCosts)}', profit >= 0 ? _kGreen : _kRed),
+            _Stat('Sobra por mês', imobBrl(profit), 'MRR − ${imobBrl(monthlyCosts)} por cliente × $clients', profit >= 0 ? _kGreen : _kRed),
         ]),
         const SizedBox(height: 20),
         imobLabel('Quanto já entrou no caixa', kAlnTextSec),

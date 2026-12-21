@@ -101,10 +101,11 @@ class _AnelPainter extends CustomPainter {
       old.progresso != progresso || old.cor != cor;
 }
 
-class _AnelScore extends StatelessWidget {
+class AnelScore extends StatelessWidget {
   final int? score;
+  final String rotulo;
   final double tamanho = 138;
-  const _AnelScore({required this.score});
+  const AnelScore({super.key, required this.score, this.rotulo = 'SCORE DO DIA'});
 
   @override
   Widget build(BuildContext context) {
@@ -127,7 +128,7 @@ class _AnelScore extends StatelessWidget {
                   style: alnText(38, weight: FontWeight.w900, color: cor),
                 ),
                 Text(
-                  'SCORE DO DIA',
+                  rotulo,
                   style: alnText(
                     9.5,
                     weight: FontWeight.w800,
@@ -228,7 +229,7 @@ class DiasHeroHoje extends StatelessWidget {
     final data = h?.dia ?? agora;
     final ehHoje = _mesmoDia(data, agora);
 
-    final anel = _AnelScore(score: score);
+    final anel = AnelScore(score: score);
     final barras = Column(
       children: [
         _BarraMeta(

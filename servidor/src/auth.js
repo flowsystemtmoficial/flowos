@@ -19,6 +19,8 @@ import { sendEmail } from './email.js';
 import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
 import { fitflowPool } from './db_fitflow.js';
+import { autoPool } from './db_auto.js';
+import { isAutoflowRole, resolveAutoflowAgency, linkAutoflowUser } from './lib/autoflow_user_link.js';
 import { isValidEmail } from './lib/email_validator.js';
 import multer from 'multer';
 import path from 'path';
@@ -387,7 +389,7 @@ router.get('/check-username', async (req, res) => {
 
 // ── POST /auth/register ───────────────────────────────────────────────────────
 router.post('/register', requireAuth, async (req, res) => {
-  const { email, password, role, organizationSlug } = req.body;
+  const { email, password, role, organizationSlug, agencyName } = req.body;
   let username = req.body.username;
   const creatorRole = req.user.role;
 
@@ -432,6 +434,11 @@ router.post('/register', requireAuth, async (req, res) => {
       return res.status(409).json({ error: 'Este nome de usuário (username) já está em uso.' });
     }
 
+    // AutoFlow: sem revenda o usuário entra no app e não consegue fazer nada.
+    const agency = isAutoflowRole(role)
+      ? await resolveAutoflowAgency({ autoPool, creator: req.user, organizationSlug, agencyName })
+      : null;
+
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
     const inserted = await pool.query(
@@ -444,12 +451,21 @@ router.post('/register', requireAuth, async (req, res) => {
         passwordHash,
         role,
         targetApp,
-        organizationSlug || null,
+        agency?.slug || organizationSlug || null,
         req.user.email,
       ]
     );
 
     const newUser = inserted.rows[0];
+    if (agency) {
+      try {
+        await linkAutoflowUser({ pool, autoPool, authUser: newUser, role, agency });
+      } catch (linkError) {
+        // Bancos diferentes, sem transação única: desfaz o login criado acima.
+        await pool.query('DELETE FROM auth_users WHERE id = $1', [newUser.id]);
+        throw linkError;
+      }
+    }
     console.log(`[Auth] ✅ Usuário criado: ${newUser.username} / ${newUser.email} (${newUser.role}) por ${req.user.email}`);
 
     res.status(201).json({
@@ -457,6 +473,7 @@ router.post('/register', requireAuth, async (req, res) => {
       user: newUser,
     });
   } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
     console.error('[Auth] Erro no registro:', err.message);
     res.status(500).json({ error: 'Erro interno no servidor.' });
   }
@@ -965,6 +982,8 @@ router.delete('/users/:id', requireAuth, async (req, res) => {
       await barberPool.query('DELETE FROM users WHERE email = $1', [email]);
     } else if (appFlavor === 'grillflow') {
       await grillPool.query('DELETE FROM grill_users WHERE email = $1', [email]);
+    } else if (appFlavor === 'autoflow') {
+      await autoPool.query('DELETE FROM auto_users WHERE email = $1', [email]);
     }
 
     console.log(`[Auth] ❌ Usuário ID ${id} (${email}) excluído por ${req.user.email}`);

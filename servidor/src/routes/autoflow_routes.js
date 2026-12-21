@@ -9,6 +9,7 @@ import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest, JWT_SECRET, getBaseUrl } from './convex_emu_core.js';
 import { sendEmail } from '../email.js';
 import { createInfinityPayCharge, getInfinityPayChargeStatus } from '../infinitypay.js';
+import { autoflowLocalRole } from '../lib/autoflow_user_link.js';
 
 // ── Bootstrap de schema (idempotente, mesmo padrão do fit_*/gt_*) ─────────────
 (async () => {
@@ -260,7 +261,7 @@ async function getAutoflowUser(req) {
             const insertRes = await autoPool.query(
               `INSERT INTO auto_users (token_identifier, name, email, role, agency_id)
                VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-              [authUser.id.toString(), email.split('@')[0], email, access.role === 'auto_admin' ? 'admin' : 'employee', agency.id]
+              [authUser.id.toString(), email.split('@')[0], email, autoflowLocalRole(access.role), agency.id]
             );
             user = insertRes.rows[0];
           }

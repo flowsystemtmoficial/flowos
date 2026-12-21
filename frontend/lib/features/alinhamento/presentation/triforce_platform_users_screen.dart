@@ -47,6 +47,10 @@ class _TriforcePlatformUsersScreenState
 
   bool get _isGrill => widget.platformSlug == 'grillflow';
   bool get _isBioFlow => widget.platformSlug == 'bioflow';
+  bool get _isAutoflow => widget.platformSlug == 'autoflow';
+
+  /// Valor do seletor de revenda para "cadastrar uma nova".
+  static const _newAgency = '__nova__';
   String get _title => switch (widget.platformSlug) {
     'grillflow' => 'GrillFlow • Usuários',
     'conectaplay' => 'ConectaPlay • Usuários',
@@ -158,6 +162,18 @@ class _TriforcePlatformUsersScreenState
         }
       }
 
+      if (_isAutoflow) {
+        try {
+          for (final agency in await authService.getAutoflowAgencies()) {
+            orgs.add(agency);
+            final slug = '${agency['slug'] ?? ''}'.trim().toLowerCase();
+            if (slug.isNotEmpty) orgBySlug[slug] = agency;
+          }
+        } catch (e) {
+          debugPrint('[PlatformUsers] Aviso getAutoflowAgencies: $e');
+        }
+      }
+
       final usersMap = <String, Map<String, dynamic>>{};
       final appKey = widget.platformSlug;
 
@@ -209,13 +225,11 @@ class _TriforcePlatformUsersScreenState
                 .map((e) => e is Map ? '${e['app'] ?? ''}'.toLowerCase() : '$e'.toLowerCase())
                 .toList();
             final matches = app == appKey ||
-                role.startsWith(_isGrill
-                    ? 'grill'
-                    : switch (appKey) {
-                        'corretorlink' => 'corretor',
-                        'imobgrowth' => 'imobgrowth',
-                        _ => 'autoflow',
-                      }) ||
+                role.startsWith(switch (appKey) {
+                  'grillflow' => 'grill',
+                  'corretorlink' => 'corretor',
+                  _ => appKey,
+                }) ||
                 extraApps.contains(appKey);
             if (matches) addUserEntry(u);
           }
@@ -284,6 +298,16 @@ class _TriforcePlatformUsersScreenState
       } catch (_) {}
     }
 
+    final agencyNameCtrl = TextEditingController();
+    final agencySlugCtrl = TextEditingController();
+    var autoflowRole = 'autoflow_admin';
+    final agencies = {
+      for (final o in _organizations) '${o['slug']}': '${o['name'] ?? o['slug']}',
+    };
+    var agencySlug = agencies.containsKey(_selectedOrgSlug)
+        ? _selectedOrgSlug!
+        : (agencies.isEmpty ? _newAgency : agencies.keys.first);
+
     if (!mounted) return;
     var submitting = false;
     await showDialog<void>(
@@ -296,6 +320,7 @@ class _TriforcePlatformUsersScreenState
               'Novo Usuário · ${widget.platformSlug.toUpperCase()}',
               style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
             ),
+            scrollable: true,
             content: SizedBox(
               width: 400,
               child: Column(
@@ -329,6 +354,64 @@ class _TriforcePlatformUsersScreenState
                       labelStyle: TextStyle(color: Colors.white54),
                     ),
                   ),
+                  if (_isAutoflow) ...[
+                    const SizedBox(height: 14),
+                    DropdownButtonFormField<String>(
+                      initialValue: autoflowRole,
+                      dropdownColor: const Color(0xFF1A1D26),
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: const InputDecoration(
+                        labelText: 'Perfil',
+                        labelStyle: TextStyle(color: Colors.white54),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'autoflow_admin', child: Text('Administrador da revenda')),
+                        DropdownMenuItem(value: 'autoflow_employee', child: Text('Funcionário')),
+                      ],
+                      onChanged: (v) => setS(() => autoflowRole = v ?? autoflowRole),
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: agencySlug,
+                      dropdownColor: const Color(0xFF1A1D26),
+                      isExpanded: true,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: const InputDecoration(
+                        labelText: 'Revenda *',
+                        labelStyle: TextStyle(color: Colors.white54),
+                      ),
+                      items: [
+                        for (final a in agencies.entries)
+                          DropdownMenuItem(value: a.key, child: Text(a.value)),
+                        const DropdownMenuItem(value: _newAgency, child: Text('+ Nova revenda')),
+                      ],
+                      onChanged: (v) => setS(() => agencySlug = v ?? agencySlug),
+                    ),
+                    if (agencySlug == _newAgency) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: agencyNameCtrl,
+                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        decoration: const InputDecoration(
+                          labelText: 'Nome da revenda *',
+                          labelStyle: TextStyle(color: Colors.white54),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: agencySlugCtrl,
+                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp('[a-zA-Z0-9-]')),
+                        ],
+                        decoration: const InputDecoration(
+                          labelText: 'Endereço curto *',
+                          hintText: 'ex.: minha-loja',
+                          labelStyle: TextStyle(color: Colors.white54),
+                        ),
+                      ),
+                    ],
+                  ],
                   if (_isBioFlow && bioSites.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     DropdownButtonFormField<String?>(
@@ -379,6 +462,18 @@ class _TriforcePlatformUsersScreenState
                           );
                           return;
                         }
+                        final isNewAgency = _isAutoflow && agencySlug == _newAgency;
+                        final agencyName = agencyNameCtrl.text.trim();
+                        final newSlug = agencySlugCtrl.text.trim().toLowerCase();
+                        if (isNewAgency && (agencyName.isEmpty || newSlug.isEmpty)) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Informe o nome e o endereço curto da nova revenda.'),
+                              backgroundColor: Colors.redAccent,
+                            ),
+                          );
+                          return;
+                        }
                         setS(() => submitting = true);
                         try {
                           final prefs = await SharedPreferences.getInstance();
@@ -387,8 +482,14 @@ class _TriforcePlatformUsersScreenState
                                 token: token,
                                 email: email,
                                 password: pass,
-                                role: widget.platformSlug == 'imobgrowth' ? 'imobgrowth_admin' : widget.platformSlug,
+                                role: switch (widget.platformSlug) {
+                                  'imobgrowth' => 'imobgrowth_admin',
+                                  'autoflow' => autoflowRole,
+                                  _ => widget.platformSlug,
+                                },
                                 username: nameCtrl.text.trim().isEmpty ? null : nameCtrl.text.trim(),
+                                organizationSlug: !_isAutoflow ? null : (isNewAgency ? newSlug : agencySlug),
+                                agencyName: isNewAgency ? agencyName : null,
                               );
                           if (_isBioFlow && selectedSiteId != null) {
                             await BioFlowRepository().assignSiteOwner(
@@ -429,6 +530,8 @@ class _TriforcePlatformUsersScreenState
     nameCtrl.dispose();
     emailCtrl.dispose();
     passCtrl.dispose();
+    agencyNameCtrl.dispose();
+    agencySlugCtrl.dispose();
   }
 
   Future<void> _openLinkBioSiteDialog(Map<String, dynamic> user) async {

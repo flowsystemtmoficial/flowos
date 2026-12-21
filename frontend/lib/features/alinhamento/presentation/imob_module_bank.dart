@@ -71,6 +71,7 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
     showImobPrompt(
       context,
       title: 'Prompt do Banco de Módulos do ${cfg.label}',
+      onImport: _import,
       prompt: buildImobModulesPrompt(
         sector: cfg.sector,
         infraName: infraCtx.name,
@@ -147,7 +148,7 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
         const SizedBox(height: 12),
         Align(
           alignment: Alignment.centerLeft,
-          child: ImobAiButtons(onPrompt: () => _prompt(infraCtx, focus), onImport: _import, importLabel: 'Importar módulos'),
+          child: ImobAiButtons(onPrompt: () => _prompt(infraCtx, focus)),
         ),
         const SizedBox(height: 18),
         _LayerStrip(

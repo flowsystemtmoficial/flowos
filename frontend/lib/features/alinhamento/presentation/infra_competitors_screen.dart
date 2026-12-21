@@ -199,6 +199,7 @@ class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
     return showImobPrompt(
       context,
       title: 'Prompt do mapeamento de concorrentes',
+      onImport: _busy ? null : _import,
       prompt: buildCompetitorsPrompt(
         infraName: cfg.label,
         sector: cfg.sector,
@@ -346,11 +347,6 @@ class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
           onPressed: () => _showPrompt(map),
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
-        ),
-        OutlinedButton.icon(
-          onPressed: _busy ? null : _import,
-          icon: const Icon(Icons.download_rounded, size: 18),
-          label: const Text('Importar mapeamento'),
         ),
         OutlinedButton.icon(
           onPressed: _busy ? null : () => _add(map),

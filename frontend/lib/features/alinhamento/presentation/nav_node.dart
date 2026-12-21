@@ -134,6 +134,7 @@ NavNode _plataforma({
   required List<_Tela> telas,
   String? ecosystem,
   String? fallbackAsset,
+  String? sufixo,
 }) {
   return NavNode(
     id: 'plat-$slug',
@@ -142,6 +143,7 @@ NavNode _plataforma({
     cor: cor,
     ecosystem: ecosystem,
     fallbackAsset: fallbackAsset,
+    sufixo: sufixo,
     filhos: [
       for (final t in telas)
         NavNode(
@@ -288,6 +290,8 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
         screen(s),
         // Telas exclusivas do ImobGrowth entram logo depois de Mercado/Oferta e das Aplicações.
         if (cfg.hasImobApp && s == InfraScreen.oferta) _imobExtracaoMaps(),
+        // Mesma posição das Aplicações do ChefGrowth: depois do Jarvis.
+        if (cfg.key == InfraWorkspaceConfig.fightGrowth.key && s == InfraScreen.jarvis) _fightAplicacoes(cfg),
       ],
       if (cfg.hasImobApp) _imobAplicacoes(cfg),
     ],
@@ -319,6 +323,32 @@ NavNode _imobAplicacoes(InfraWorkspaceConfig cfg) => NavNode(
           ]),
         ),
         _imob('sites', '${cfg.label} Sites', Icons.language_rounded, infra: cfg),
+      ],
+    );
+
+/// Aplicações do FightGrowth: o app é o FitFlow. As rotas seguem em `/plataformas/fitflow/...`.
+NavNode _fightAplicacoes(InfraWorkspaceConfig cfg) => NavNode(
+      id: '${cfg.key}-aplicacoes',
+      label: 'Aplicações',
+      icon: Icons.apps_rounded,
+      cor: cfg.accent,
+      filhos: [
+        _plataforma(
+          slug: 'fitflow',
+          label: infraApplicationLabel(cfg.label, 'App'),
+          sufixo: 'App',
+          icon: Icons.smartphone_rounded,
+          cor: cfg.accent,
+          ecosystem: cfg.brandEcosystem,
+          telas: const [
+            _Tela('Usuários', Icons.people_outline_rounded, 'usuarios'),
+            _Tela('Planos', Icons.workspace_premium_rounded, 'planos', ['financas']),
+            _Tela('Marca', Icons.brush_rounded, 'whitelabel'),
+            _Tela('Versões & Distribuição', Icons.system_update_rounded, 'versoes'),
+            _Tela('Relatórios', Icons.assessment_rounded, 'relatorios'),
+            _Tela('Financeiro', Icons.account_balance_wallet_rounded, 'custos', ['financeiro']),
+          ],
+        ),
       ],
     );
 
@@ -789,24 +819,6 @@ List<NavSecao> triforceNavSecoes({
           cor: ciano,
           badge: 'SAAS',
           filhos: [
-            _plataforma(
-              slug: 'fitflow',
-              label: 'FitFlow',
-              icon: Icons.fitness_center_rounded,
-              cor: ciano,
-              ecosystem: 'fit_flow',
-              telas: const [
-                _Tela('Usuários', Icons.people_outline_rounded, 'usuarios'),
-                _Tela('Planos', Icons.workspace_premium_rounded, 'planos',
-                    ['financas']),
-                _Tela('Marca', Icons.brush_rounded, 'whitelabel'),
-                _Tela('Versões & Distribuição', Icons.system_update_rounded,
-                    'versoes'),
-                _Tela('Relatórios', Icons.assessment_rounded, 'relatorios'),
-                _Tela('Financeiro', Icons.account_balance_wallet_rounded,
-                    'custos'),
-              ],
-            ),
             _plataforma(
               slug: 'sentinela',
               label: 'Sentinela GPS',

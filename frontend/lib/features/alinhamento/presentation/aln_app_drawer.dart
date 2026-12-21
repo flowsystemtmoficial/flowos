@@ -548,6 +548,11 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
     final customName = ecosystem != null && InfraWorkspaceConfig.all.any((c) => c.brandEcosystem == ecosystem)
         ? ref.watch(ecosystemNamesProvider).asData?.value[ecosystem]
         : null;
+    // Grupos "<infra> App" mantêm o sufixo depois do nome personalizado.
+    final sufixo = no.sufixo;
+    final titulo = customName == null || customName.isEmpty
+        ? no.label
+        : (sufixo == null ? customName : '$customName $sufixo');
     final fallbackLeading = no.fallbackAsset != null
         ? ClipRRect(
             borderRadius: BorderRadius.circular(4),
@@ -576,7 +581,7 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
       visualDensity: const VisualDensity(vertical: -1),
       leading: leading,
       title: Text(
-        customName ?? no.label,
+        titulo,
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cor),
       ),
       trailing: Icon(

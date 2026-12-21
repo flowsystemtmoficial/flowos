@@ -161,6 +161,7 @@ class AuthService {
     required String role,
     String? username,
     String? organizationSlug,
+    String? agencyName,
   }) async {
     final uri = Uri.parse('$_baseUrl/auth/register');
     final response = await http.post(
@@ -175,6 +176,7 @@ class AuthService {
         'role': role,
         'username': ?username,
         'organizationSlug': ?organizationSlug,
+        'agencyName': ?agencyName,
       }),
     );
 
@@ -188,6 +190,19 @@ class AuthService {
     if (response.statusCode != 201) {
       throw AuthException(data['error'] ?? 'Erro ao criar usuário.');
     }
+  }
+
+  /// Revendas do AutoFlow (slug e nome), para vincular um novo usuário.
+  Future<List<Map<String, dynamic>>> getAutoflowAgencies() async {
+    final response = await http.get(Uri.parse('$_baseUrl/api/autoflow/organizations'));
+    if (response.statusCode != 200) {
+      throw AuthException('Erro ao listar revendas.');
+    }
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    return [
+      for (final o in data['organizations'] as List? ?? const [])
+        Map<String, dynamic>.from(o as Map),
+    ];
   }
 
   /// Verifica se um nome de usuário está disponível e retorna sugestões caso não esteja

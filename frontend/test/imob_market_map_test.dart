@@ -63,6 +63,19 @@ Qualquer dúvida, é só falar.
     expect(replaced.segmentos.single.ticket, 'R\$ 99/mês');
   });
 
+  test('substituir corta ideias de IA da etapa importada; mesclar preserva', () {
+    const current = ImobMarketMap(jornada: [
+      ImobJourneyStage(etapa: 'entrega', iaEntra: ['Conferir documentos']),
+      ImobJourneyStage(etapa: 'captura', iaEntra: ['Responder lead']),
+    ]);
+    const incoming = ImobMarketMap(jornada: [ImobJourneyStage(etapa: 'entrega', intensidadeIa: 'baixa')]);
+
+    final replaced = current.merge(incoming, replace: true);
+    expect(replaced.stage('entrega').iaEntra, isEmpty);
+    expect(replaced.stage('captura').iaEntra, ['Responder lead'], reason: 'etapa que não veio fica como está');
+    expect(current.merge(incoming).stage('entrega').iaEntra, ['Conferir documentos']);
+  });
+
   test('grava no details e lê de volta, espelhando os campos antigos', () {
     final map = ImobMarketMap.fromAiText(aiAnswer);
     final fields = map.toDetailsFields();

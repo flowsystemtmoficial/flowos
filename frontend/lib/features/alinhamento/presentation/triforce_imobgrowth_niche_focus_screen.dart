@@ -8,11 +8,13 @@ import 'package:go_router/go_router.dart';
 import '../data/business_market.dart';
 import '../data/company_map.dart';
 import '../data/imob_market_map.dart';
+import '../data/imob_niche_export.dart';
 import '../data/imob_niche_io.dart';
 import '../data/imob_niche_map.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
+import 'imob_export_button.dart';
 import 'imob_narrative_widgets.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
@@ -51,6 +53,9 @@ class TriforceImobGrowthNicheFocusScreen extends ConsumerStatefulWidget {
 }
 
 class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen> {
+  /// Importação com os dados do último build: a janela do prompt pode ficar aberta enquanto a tela atualiza.
+  VoidCallback _importNow = () {};
+
   bool _saving = false;
 
   String get nicheId => widget.nicheId;
@@ -68,10 +73,31 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
     return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
   }
 
+  Future<void> _export(String kind, MarketNiche niche, ImobNicheMap map, String label) async {
+    setState(() => _saving = true);
+    try {
+      final now = DateTime.now();
+      final msg = await exportImobDocument(
+        kind,
+        markdown: buildImobNicheMarkdown(niche, map, infraLabel: label, exportedAt: now),
+        json: () => buildImobNicheJson(niche, map),
+        fileName: (ext) => imobNicheExportFileName(niche.name, now, ext),
+        title: '$label · ${niche.name}',
+        copiedMessage: 'Nicho copiado como texto.',
+      );
+      if (msg != null) _snack(msg);
+    } catch (e) {
+      _snack('Falha ao exportar: ${'$e'.replaceFirst('Exception: ', '')}', error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   void _showPrompt(MarketNiche niche, String infraName) => showImobPrompt(
         context,
         title: 'Prompt do mapeamento do nicho',
         prompt: buildImobNicheMapPrompt(niche, infraName: infraName, sector: InfraWorkspaceScope.of(context).sector),
+        onImport: _saving ? null : () => _importNow(),
       );
 
   Future<void> _import(CompanyRow market, MarketNiche niche, ImobNicheMap current) async {
@@ -187,8 +213,8 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
           final rank = ranking.indexWhere((n) => n.id == niche.id) + 1;
           final sections = {...map.sections, 'Market Data': hasMarket, 'Niche Score': niche.score.evaluatedCount == 10};
           final completeness = sections.values.where((v) => v).length / sections.length;
+          _importNow = () => _import(market, niche, map);
           void doPrompt() => _showPrompt(niche, infraName);
-          void doImport() => _import(market, niche, map);
 
           var n = 0;
           return SingleChildScrollView(
@@ -205,12 +231,11 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                     completeness: completeness,
                     busy: _saving,
                     onPrompt: doPrompt,
-                    onImport: doImport,
+                    onExport: empty ? null : (kind) => _export(kind, niche, map, InfraWorkspaceScope.of(context).label),
                   ),
                   if (empty)
                     _Empty(
                       onPrompt: doPrompt,
-                      onImport: _saving ? null : doImport,
                       onEdit: () => context.push(infraPath(context, 'nichos/${niche.id}/editar')),
                     )
                   else ...[
@@ -369,7 +394,8 @@ class _Hero extends StatelessWidget {
   final int rank, total;
   final double completeness;
   final bool busy;
-  final VoidCallback onPrompt, onImport;
+  final VoidCallback onPrompt;
+  final void Function(String kind)? onExport;
   const _Hero({
     required this.niche,
     required this.map,
@@ -378,7 +404,7 @@ class _Hero extends StatelessWidget {
     required this.completeness,
     required this.busy,
     required this.onPrompt,
-    required this.onImport,
+    this.onExport,
   });
 
   @override
@@ -451,16 +477,7 @@ class _Hero extends StatelessWidget {
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
         ),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: kImobAccent,
-            side: BorderSide(color: kImobAccent.withValues(alpha: 0.6)),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          ),
-          onPressed: busy ? null : onImport,
-          icon: const Icon(Icons.download_rounded, size: 18),
-          label: const Text('Importar mapeamento'),
-        ),
+        ImobExportButton(onExport: onExport, busy: busy, emptyTooltip: 'Mapeie o nicho para exportar'),
       ]),
     ]);
 
@@ -539,8 +556,7 @@ class _RingPainter extends CustomPainter {
 
 class _Empty extends StatelessWidget {
   final VoidCallback onPrompt, onEdit;
-  final VoidCallback? onImport;
-  const _Empty({required this.onPrompt, required this.onImport, required this.onEdit});
+  const _Empty({required this.onPrompt, required this.onEdit});
 
   @override
   Widget build(BuildContext context) => ImobReveal(
@@ -565,11 +581,6 @@ class _Empty extends StatelessWidget {
                 onPressed: onPrompt,
                 icon: const Icon(Icons.auto_awesome_rounded, size: 18),
                 label: const Text('Gerar prompt de IA'),
-              ),
-              OutlinedButton.icon(
-                onPressed: onImport,
-                icon: const Icon(Icons.download_rounded, size: 18),
-                label: const Text('Importar mapeamento'),
               ),
               TextButton.icon(
                 onPressed: onEdit,

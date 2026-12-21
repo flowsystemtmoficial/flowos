@@ -106,6 +106,23 @@ Aqui está:
     expect(buildImobPersonaPrompt(infraName: 'ImobGrowth'), contains('"language_quotes"'));
   });
 
+  test('marca: prompt pede a cor só quando a infra tem app', () {
+    final comApp = buildImobBrandPrompt(infraName: 'ChefGrowth', currentColor: 'FF6B00');
+    expect(comApp, contains('"primary_color"'));
+    expect(comApp, contains('Cor atual: FF6B00'));
+    expect(buildImobBrandPrompt(infraName: 'ChefGrowth'), isNot(contains('primary_color')));
+  });
+
+  test('marca: importação normaliza a cor e o nome sempre vence', () {
+    final ok = ImobBrandImport.parse('{"name": "ChefGrowth", "primary_color": "#ff6b00", "voice_tone": "Novo"}');
+    expect(ok.primaryColor, 'FF6B00');
+    expect(ImobBrandImport.parse('{"name": "X", "primary_color": "laranja"}').primaryColor, '');
+
+    final merged = ok.applyTo({'name': 'Antigo', 'voice_tone': 'Atual'});
+    expect(merged['name'], 'ChefGrowth');
+    expect(merged['voice_tone'], 'Atual');
+  });
+
   test('prompts do Growth Restaurante usam o setor de restaurantes, sem texto imobiliário', () {
     const niche = MarketNiche(id: 'n', name: 'Pizzarias com delivery');
     const s = kRestauranteSector;

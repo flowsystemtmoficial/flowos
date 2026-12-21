@@ -12,7 +12,7 @@
 | **BarberFlow / Agenda OS** | `barber` | `lib/main_barber.dart` | Barbearias, salões, estúdios de tatuagem e estética | Assinatura mensal + agendamentos online |
 | **GrillFlow / Gestão Chef** | `grill` | `lib/main_grillflow.dart` | Hamburguerias, churrascarias e restaurantes | Assinatura PDV + comissão opcional delivery |
 | **FitFlow** | `fitflow` | `lib/main_fitflow.dart` | CTs de Crossfit, artes marciais e academias | Mensalidade por plano de aluno ativo |
-| **AutoFlow** | `autoflow` | `lib/main_autoflow.dart` | Oficinas mecânicas, auto centers e funilarias | Assinatura por ordem de serviço / box |
+| **AutoFlow** | `autoflow` | `lib/main_autoflow.dart` | Revendas de veículos | Assinatura por revenda |
 | **Triforce Core** | `flowos` / `admin` | `lib/main_alinhamento.dart`<br>`lib/main_cerebro.dart`<br>`lib/main_financeiro.dart` | Gabriel / Sócios, gestão de holdings e empresas | Gestão interna de caixa, IA e operações B2B |
 
 ---
@@ -79,13 +79,13 @@
 ## 5. 🚗 AutoFlow (`autoflow`)
 
 ### Módulos & Telas Principais
-- **Ordens de Serviço (O.S.)**: Entrada de veículo por placa, checklist fotográfico de avarias, diagnóstico e aprovação de orçamento via WhatsApp.
-- **Catálogo de Peças & Estoque**: Controle de itens aplicados na O.S., margem de lucro e alerta de reposição.
-- **Gestão de Box & Mecânicos**: Distribuição de tarefas na oficina com status de execução.
-- **Histórico Veicular**: Prontuário completo de revisões, trocas de óleo e manutenções preventivas.
+- **Estoque de veículos**: cadastro, custos por veículo, consulta FIPE e status.
+- **Clientes e vendas**: vendas parceladas, parcelas e lembretes de vencimento.
+- **Financeiro**: painel financeiro da revenda.
+- **Cobrança**: integração InfinityPay.
 
 ### Backend (`servidor/src/routes/autoflow_routes.js`)
-- Módulo de ordens de serviço, peças e veículos integrado ao banco central.
+- API no estilo Convex sobre o banco próprio `db_autoflow` (tabelas `auto_*`).
 
 ---
 

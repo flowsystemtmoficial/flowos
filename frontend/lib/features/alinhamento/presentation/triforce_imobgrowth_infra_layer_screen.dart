@@ -46,6 +46,9 @@ class TriforceImobGrowthInfraLayerScreen extends ConsumerStatefulWidget {
 }
 
 class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
+  /// Importação com os dados do último build: a janela do prompt pode ficar aberta enquanto a tela atualiza.
+  VoidCallback _importNow = () {};
+
   bool _saving = false;
 
   BizLayerSpec get _spec => layerSpec(widget.layerId);
@@ -165,6 +168,7 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
     showImobPrompt(
       context,
       title: 'Prompt de ${_spec.name} do ${cfg.label}',
+      onImport: _saving ? null : () => _importNow(),
       prompt: buildImobLayerPrompt(
         layerId: widget.layerId,
         sector: cfg.sector,
@@ -319,10 +323,10 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
                 const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: ImobAiButtons(
-                    onPrompt: () => _promptLayer(plan),
-                    onImport: _saving ? null : () => _importLayer(infra, plan),
-                  ),
+                  child: ImobAiButtons(onPrompt: () {
+                    _importNow = () => _importLayer(infra, plan);
+                    _promptLayer(plan);
+                  }),
                 ),
               ],
               const SizedBox(height: 22),

@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/dynamic_config_service.dart';
+import '../../../core/network/convex_client.dart';
 import '../data/brand_visual_prompts.dart';
 import '../data/business.dart';
 import '../data/imob_niche_io.dart';
@@ -47,8 +49,14 @@ class TriforceImobGrowthBrandScreen extends ConsumerStatefulWidget {
 }
 
 class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
+  /// Importação com os dados do último build: a janela do prompt pode ficar aberta enquanto a tela atualiza.
+  VoidCallback _importNow = () {};
+
   bool _saving = false;
   Timer? _timer;
+
+  /// Muda após gravar nome/cor, para o Brand Studio embutido reler a config.
+  int _visualVersion = 0;
 
   @override
   void initState() {
@@ -102,6 +110,7 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
   }
 
   Future<void> _import(BizInfra infra, BizBrand? brand) async {
+    final ecosystem = InfraWorkspaceScope.of(context).brandEcosystem;
     final result = await showImobImport<ImobBrandImport>(
       context,
       title: 'Importar marca da IA',
@@ -112,7 +121,34 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
     if (result == null) return;
     final values = result.$1.applyTo(brand == null ? <String, String>{} : _brandValues(brand), replace: result.$2);
     if ((values['name'] ?? '').isEmpty) values['name'] = infra.name;
-    await _run(() => _saveBrand(infra, brand, values), 'Marca importada.');
+    final name = result.$1.values['name'] ?? '';
+    final color = result.$1.primaryColor;
+    final applyIdentity = ecosystem != null && (name.isNotEmpty || color.isNotEmpty);
+    await _run(() async {
+      await _saveBrand(infra, brand, values);
+      if (applyIdentity) await _saveIdentity(ecosystem, name: name, color: color);
+    }, applyIdentity ? 'Marca importada. Nome e cor da infra atualizados.' : 'Marca importada.');
+  }
+
+  /// Grava nome e cor do app da infra. A mutation regrava a linha inteira, então devolve o resto como está.
+  Future<void> _saveIdentity(String ecosystem, {required String name, required String color}) async {
+    final client = ref.read(convexClientProvider);
+    final res = await client.query('system:getConfigByEcosystem', {'ecosystem': ecosystem});
+    if (res == null) throw Exception('Marca salva, mas não deu para ler o nome e a cor atuais da infra.');
+    await client.mutation('system:updateEcosystemVisuals', {
+      'ecosystem': ecosystem,
+      'logoUrl': res['logoUrl'],
+      'videoUrl': res['videoUrl'],
+      'primaryColor': color.isNotEmpty ? color : res['primaryColor'],
+      'monthlyPrice': res['monthlyPrice'],
+      'setupFee': res['setupFee'],
+      'marginPercent': res['marginPercent'],
+      'agendaOsFeatures': res['agendaOsFeatures'],
+      if (name.isNotEmpty) 'displayName': name.length > 60 ? name.substring(0, 60) : name,
+    });
+    if (!mounted) return;
+    ref.invalidate(ecosystemBrandsProvider);
+    setState(() => _visualVersion++);
   }
 
   /// Edita só os campos de um capítulo, mantendo o resto da marca.
@@ -137,7 +173,19 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
         }
       }, '${others.length} marca(s) arquivada(s).');
 
-  void _prompt(BizInfra infra) {
+  Future<void> _prompt(BizInfra infra) async {
+    final ecosystem = InfraWorkspaceScope.of(context).brandEcosystem;
+    String? currentColor;
+    if (ecosystem != null) {
+      currentColor = '';
+      try {
+        final res = await ref.read(convexClientProvider).query('system:getConfigByEcosystem', {'ecosystem': ecosystem});
+        currentColor = res?['primaryColor']?.toString() ?? '';
+      } catch (_) {
+        // Sem a cor atual o prompt ainda pede uma cor.
+      }
+      if (!mounted) return;
+    }
     final infraCtx = watchImobInfraContext(ref, fallbackName: InfraWorkspaceScope.of(context).label);
     final market = watchImobGrowthMarket(ref);
     final focus = market == null ? null : imobFocusNiche(market);
@@ -151,9 +199,11 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
     showImobPrompt(
       context,
       title: 'Prompt da marca do ${cfg.label}',
+      onImport: _saving ? null : () => _importNow(),
       prompt: buildImobBrandPrompt(
         sector: cfg.sector,
-        infraName: infraCtx.name,
+        infraName: cfg.label,
+        currentColor: currentColor,
         mechanism: infraCtx.mechanism,
         offer: infraCtx.offer,
         focusNiche: focus == null ? '' : '${focus.name}${focus.description.isEmpty ? '' : ' (${focus.description})'}',
@@ -197,7 +247,7 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
               Text('Identidade visual · ${cfg.brandAppLabel}', style: alnText(16, weight: FontWeight.w800)),
             ]),
             const SizedBox(height: 12),
-            TriforceBrandStudioScreen(initialEcosystem: ecosystem, lockEcosystem: true, embedded: true, aiContext: aiContext),
+            TriforceBrandStudioScreen(key: ValueKey(_visualVersion), initialEcosystem: ecosystem, lockEcosystem: true, embedded: true, aiContext: aiContext),
           ]);
 
     return AlnScaffold(
@@ -232,6 +282,7 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
         data: (_) {
           if (infra == null) return const ImobWorkspaceGate();
           if (brand == null) {
+            _importNow = () => _import(infra, null);
             return SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -241,13 +292,13 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
                     busy: _saving,
                     onCreate: () => _edit(infra, null),
                     onPrompt: () => _prompt(infra),
-                    onImport: () => _import(infra, null),
                   ),
                 ),
                 visual,
               ]),
             );
           }
+          _importNow = () => _import(infra, brand);
           final filled = [
             brand.voiceTone,
             brand.personality,
@@ -294,7 +345,6 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
                     filled: filled,
                     busy: _saving,
                     onPrompt: () => _prompt(infra),
-                    onImport: () => _import(infra, brand),
                     onEdit: () => _edit(infra, brand),
                   ),
                   _Voice(
@@ -337,8 +387,8 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
 
 class _EmptyBrand extends StatelessWidget {
   final bool busy;
-  final VoidCallback onCreate, onPrompt, onImport;
-  const _EmptyBrand({required this.busy, required this.onCreate, required this.onPrompt, required this.onImport});
+  final VoidCallback onCreate, onPrompt;
+  const _EmptyBrand({required this.busy, required this.onCreate, required this.onPrompt});
 
   @override
   Widget build(BuildContext context) => Center(
@@ -373,7 +423,7 @@ class _EmptyBrand extends StatelessWidget {
                   icon: const Icon(Icons.edit_outlined, size: 16),
                   label: const Text('Definir marca'),
                 ),
-                ImobAiButtons(onPrompt: onPrompt, onImport: busy ? null : onImport),
+                ImobAiButtons(onPrompt: onPrompt),
               ]),
             ]),
           ),
@@ -388,14 +438,13 @@ class _Hero extends StatelessWidget {
   final String infraName;
   final int filled;
   final bool busy;
-  final VoidCallback onPrompt, onImport, onEdit;
+  final VoidCallback onPrompt, onEdit;
   const _Hero({
     required this.brand,
     required this.infraName,
     required this.filled,
     required this.busy,
     required this.onPrompt,
-    required this.onImport,
     required this.onEdit,
   });
 
@@ -440,16 +489,6 @@ class _Hero extends StatelessWidget {
           onPressed: onPrompt,
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
-        ),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: kImobAccent,
-            side: BorderSide(color: kImobAccent.withValues(alpha: 0.6)),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          ),
-          onPressed: busy ? null : onImport,
-          icon: const Icon(Icons.download_rounded, size: 18),
-          label: const Text('Importar marca'),
         ),
         TextButton.icon(
           onPressed: onEdit,

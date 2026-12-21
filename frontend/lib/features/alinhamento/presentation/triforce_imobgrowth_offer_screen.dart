@@ -32,6 +32,9 @@ class TriforceImobGrowthOfferScreen extends ConsumerStatefulWidget {
 }
 
 class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
+  /// Importação com os dados do último build: a janela do prompt pode ficar aberta enquanto a tela atualiza.
+  VoidCallback _importNow = () {};
+
   Timer? _timer;
   // Enquanto há diálogo, editor ou importação abertos, a tela não recarrega.
   int _busy = 0;
@@ -93,6 +96,7 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
     showImobPrompt(
       context,
       title: 'Prompt · Mecanismo Único e Oferta',
+      onImport: () => _importNow(),
       prompt: buildImobMechanismOfferPrompt(
         sector: InfraWorkspaceScope.of(context).sector,
         infraName: infra.name,
@@ -213,6 +217,7 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
             ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
           final offer = offers.firstOrNull;
           final m = BizUniqueMechanism.fromJson(infra.uniqueMechanismData);
+          _importNow = () => _import(context, ref, infra, offers);
 
           void editMech() => _editMechanism(context, ref, infra, data);
           void editOffer() => offer == null ? _newOffer(context, ref, infra) : _editOffer(context, ref, offer);
@@ -245,7 +250,6 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
                     filled: blocks.where((b) => b).length,
                     total: blocks.length,
                     onPrompt: () => _prompt(context, ref, infra, offers),
-                    onImport: () => _import(context, ref, infra, offers),
                   ),
                   _MechanismChapter(infra: infra, m: m, onEdit: editMech),
                   _PromiseChapter(infra: infra, offer: offer, onEdit: editOffer),
@@ -296,7 +300,7 @@ class _Hero extends StatelessWidget {
   final BizUniqueMechanism mechanism;
   final BizOffer? offer;
   final int filled, total;
-  final VoidCallback onPrompt, onImport;
+  final VoidCallback onPrompt;
   const _Hero({
     required this.infra,
     required this.mechanism,
@@ -304,7 +308,6 @@ class _Hero extends StatelessWidget {
     required this.filled,
     required this.total,
     required this.onPrompt,
-    required this.onImport,
   });
 
   @override
@@ -354,16 +357,6 @@ class _Hero extends StatelessWidget {
           onPressed: onPrompt,
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
-        ),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: kImobAccent,
-            side: BorderSide(color: kImobAccent.withValues(alpha: 0.6)),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          ),
-          onPressed: onImport,
-          icon: const Icon(Icons.download_rounded, size: 18),
-          label: const Text('Importar'),
         ),
       ]),
     ]);

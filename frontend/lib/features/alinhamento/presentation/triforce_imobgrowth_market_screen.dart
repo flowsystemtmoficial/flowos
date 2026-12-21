@@ -3,20 +3,17 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:printing/printing.dart';
 
-import '../../dashboard/presentation/flowos_mindmap_export.dart' show saveMindMapExport, utf8Bytes;
 import '../data/business.dart';
 import '../data/business_market.dart';
 import '../data/company_map.dart';
 import '../data/imob_market_export.dart';
 import '../data/imob_market_map.dart';
-import 'services/imob_playbook_pdf.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
+import 'imob_export_button.dart';
 import 'imob_narrative_widgets.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
@@ -52,6 +49,9 @@ class TriforceImobGrowthMarketScreen extends ConsumerStatefulWidget {
 }
 
 class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
+  /// Importação com os dados do último build: a janela do prompt pode ficar aberta enquanto a tela atualiza.
+  VoidCallback _importNow = () {};
+
   bool _saving = false;
   Timer? _timer;
 
@@ -120,25 +120,15 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
     setState(() => _saving = true);
     try {
       final now = DateTime.now();
-      final md = buildImobMarketMarkdown(map, marketName: marketName, infraLabel: label, exportedAt: now);
-      switch (kind) {
-        case 'copy':
-          await Clipboard.setData(ClipboardData(text: md));
-          _snack('Mercado copiado como texto.');
-        case 'pdf':
-          final bytes = await buildImobPlaybookPdf(md, title: '$label · Mercado');
-          await Printing.sharePdf(bytes: bytes, filename: imobMarketExportFileName(label, now, 'pdf'));
-        case 'md':
-        case 'json':
-          final isJson = kind == 'json';
-          final name = imobMarketExportFileName(label, now, kind);
-          final dest = await saveMindMapExport(
-            bytes: utf8Bytes(isJson ? buildImobMarketJson(map) : md),
-            fileName: name,
-            mimeType: isJson ? 'application/json' : 'text/markdown',
-          );
-          _snack(dest == null || dest.isEmpty ? 'Arquivo $name pronto.' : 'Salvo: $dest');
-      }
+      final msg = await exportImobDocument(
+        kind,
+        markdown: buildImobMarketMarkdown(map, marketName: marketName, infraLabel: label, exportedAt: now),
+        json: () => buildImobMarketJson(map),
+        fileName: (ext) => imobMarketExportFileName(label, now, ext),
+        title: '$label · Mercado',
+        copiedMessage: 'Mercado copiado como texto.',
+      );
+      if (msg != null) _snack(msg);
     } catch (e) {
       _snack('Falha ao exportar: ${'$e'.replaceFirst('Exception: ', '')}', error: true);
     } finally {
@@ -146,8 +136,12 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
     }
   }
 
-  Future<void> _showPrompt() =>
-      showImobPrompt(context, title: 'Prompt do mapeamento de mercado', prompt: buildImobMarketPrompt(sector: InfraWorkspaceScope.of(context).sector));
+  Future<void> _showPrompt() => showImobPrompt(
+        context,
+        title: 'Prompt do mapeamento de mercado',
+        prompt: buildImobMarketPrompt(sector: InfraWorkspaceScope.of(context).sector),
+        onImport: _saving ? null : () => _importNow(),
+      );
 
   Future<void> _import(CompanyRow market, ImobMarketMap current) async {
     final result = await showImobImport<ImobMarketMap>(
@@ -196,6 +190,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
           if (market == null) return const ImobWorkspaceGate();
           final map = ImobMarketMap.fromDetails(_details(market));
           final empty = map.sections.values.every((v) => !v);
+          _importNow = () => _import(market, map);
 
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
@@ -209,7 +204,6 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                     map: map,
                     busy: _saving,
                     onPrompt: _showPrompt,
-                    onImport: () => _import(market, map),
                     onExport: empty ? null : (kind) => _export(kind, map, '${market['name'] ?? ''}', cfg.label),
                   ),
                   if (empty)
@@ -298,7 +292,7 @@ class _Hero extends StatelessWidget {
   final String name, infraName;
   final ImobMarketMap map;
   final bool busy;
-  final VoidCallback onPrompt, onImport;
+  final VoidCallback onPrompt;
   final void Function(String kind)? onExport;
   const _Hero({
     required this.name,
@@ -306,7 +300,6 @@ class _Hero extends StatelessWidget {
     required this.map,
     required this.busy,
     required this.onPrompt,
-    required this.onImport,
     this.onExport,
   });
 
@@ -366,39 +359,7 @@ class _Hero extends StatelessWidget {
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
         ),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: kImobAccent,
-            side: BorderSide(color: kImobAccent.withValues(alpha: 0.6)),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          ),
-          onPressed: busy ? null : onImport,
-          icon: const Icon(Icons.download_rounded, size: 18),
-          label: const Text('Importar mapeamento'),
-        ),
-        PopupMenuButton<String>(
-          enabled: !busy && onExport != null,
-          tooltip: onExport == null ? 'Mapeie o mercado para exportar' : 'Exportar',
-          onSelected: onExport,
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'pdf', child: Text('PDF')),
-            PopupMenuItem(value: 'md', child: Text('Markdown (.md)')),
-            PopupMenuItem(value: 'json', child: Text('JSON (reimportável)')),
-            PopupMenuItem(value: 'copy', child: Text('Copiar texto')),
-          ],
-          child: IgnorePointer(
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white70,
-                side: const BorderSide(color: Colors.white24),
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-              ),
-              onPressed: onExport == null || busy ? null : () {},
-              icon: const Icon(Icons.ios_share_rounded, size: 18),
-              label: const Text('Exportar'),
-            ),
-          ),
-        ),
+        ImobExportButton(onExport: onExport, busy: busy, emptyTooltip: 'Mapeie o mercado para exportar'),
       ]),
     ]);
 
@@ -898,7 +859,7 @@ class _StageDetail extends StatelessWidget {
             Text('intensidade ${kImobAiIntensities[stage.intensidadeIa]!.toLowerCase()}', style: alnText(11, color: kAlnTextSec)),
         ]),
         const SizedBox(height: 12),
-        if (stage.iaEntra.isEmpty) Text('Sem sugestões para esta etapa ainda.', style: alnText(12.5, color: kAlnTextSec)),
+        if (stage.iaEntra.isEmpty) Text('Nenhuma ideia prioritária nesta etapa.', style: alnText(12.5, color: kAlnTextSec)),
         for (final a in stage.iaEntra)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),

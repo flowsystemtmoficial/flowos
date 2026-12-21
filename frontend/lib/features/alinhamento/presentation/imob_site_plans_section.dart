@@ -104,6 +104,7 @@ class _ImobSitePlansSectionState extends ConsumerState<ImobSitePlansSection> {
     showImobPrompt(
       context,
       title: 'Prompt dos planos do site',
+      onImport: _busy ? null : () => _import(_draft!, ref.read(businessProvider).valueOrNull?.modules ?? const <BizModule>[]),
       prompt: buildImobPlansPrompt(
         infraName: ctx.name,
         mechanism: ctx.mechanism,
@@ -172,13 +173,7 @@ class _ImobSitePlansSectionState extends ConsumerState<ImobSitePlansSection> {
             OutlinedButton.icon(
               onPressed: () => _prompt(modules),
               icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-              label: const Text('Gerar prompt IA'),
-              style: OutlinedButton.styleFrom(foregroundColor: kImobAiColor, side: const BorderSide(color: kImobAiColor)),
-            ),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : () => _import(draft, modules),
-              icon: const Icon(Icons.download_rounded, size: 18),
-              label: const Text('Importar da IA'),
+              label: const Text('Gerar prompt de IA'),
               style: OutlinedButton.styleFrom(foregroundColor: kImobAiColor, side: const BorderSide(color: kImobAiColor)),
             ),
           ]),

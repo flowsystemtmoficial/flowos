@@ -28,6 +28,9 @@ class TriforceImobGrowthNicheScreen extends ConsumerStatefulWidget {
 }
 
 class _NicheState extends ConsumerState<TriforceImobGrowthNicheScreen> {
+  /// Importação com os dados do último build: a janela do prompt pode ficar aberta enquanto a tela atualiza.
+  VoidCallback _importNow = () {};
+
   MarketNiche? _draft; // edição local até salvar
   bool _saving = false;
 
@@ -165,6 +168,7 @@ class _NicheState extends ConsumerState<TriforceImobGrowthNicheScreen> {
                 ]),
               );
             }
+            _importNow = () => _import(niche);
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
               children: [
@@ -181,8 +185,8 @@ class _NicheState extends ConsumerState<TriforceImobGrowthNicheScreen> {
                         mechanism: infraCtx.mechanism,
                         offer: infraCtx.offer,
                         sector: InfraWorkspaceScope.of(context).sector),
+                    onImport: _saving ? null : () => _importNow(),
                   ),
-                  onImport: () => _import(niche),
                 ),
                 const SizedBox(height: 16),
                 LayoutBuilder(builder: (context, c) {
@@ -230,14 +234,13 @@ class _Header extends StatelessWidget {
   final MarketNiche niche;
   final bool busy;
   final ValueChanged<MarketNiche> onEdit;
-  final VoidCallback onFocus, onPrompt, onImport;
+  final VoidCallback onFocus, onPrompt;
   const _Header({
     required this.niche,
     required this.busy,
     required this.onEdit,
     required this.onFocus,
     required this.onPrompt,
-    required this.onImport,
   });
 
   @override
@@ -285,7 +288,7 @@ class _Header extends StatelessWidget {
                 onChanged: (v) => onEdit(niche.copyWith(description: v)),
               ),
               const SizedBox(height: 12),
-              ImobAiButtons(onPrompt: onPrompt, onImport: busy ? null : onImport),
+              ImobAiButtons(onPrompt: onPrompt),
             ]),
           ),
           const SizedBox(width: 16),

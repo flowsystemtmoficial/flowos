@@ -10,6 +10,10 @@ import 'triforce_imobgrowth_niche_common.dart';
 
 const _tabConta = 7, _tabCustos = 8;
 
+/// O nicho cujos números valem: o em foco, ou o primeiro se nenhum estiver marcado.
+(int, MarketNiche)? _currentNiche(List<(int, MarketNiche)> niches) =>
+    niches.where((e) => e.$2.isEmFoco).firstOrNull ?? niches.firstOrNull;
+
 String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1).replaceAll('.', ',');
 
 /// "A conta" e "Custos" de cada nicho do ImobGrowth (usado na Precificação).
@@ -56,8 +60,7 @@ class _EconomicsState extends ConsumerState<ImobNicheEconomicsSection> {
       ]);
     }
 
-    // Só o nicho em foco (cai no primeiro se nenhum estiver marcado).
-    final current = niches.where((e) => e.$2.isEmFoco).firstOrNull ?? niches.first;
+    final current = _currentNiche(niches)!;
     final n = current.$2;
     Future<void> edit(int tab) => openAndSaveMarketNiche(
           context,
@@ -74,7 +77,11 @@ class _EconomicsState extends ConsumerState<ImobNicheEconomicsSection> {
       const SizedBox(height: 10),
       LayoutBuilder(builder: (context, c) {
         final conta = _Account(niche: n, onEdit: () => edit(_tabConta));
-        final custos = _Costs(niche: n, onEdit: () => edit(_tabCustos));
+        final custos = NicheCostsCard(
+          niche: n,
+          onEdit: () => edit(_tabCustos),
+          onOpenFinance: () => context.go(infraPath(context, 'financeiro')),
+        );
         if (c.maxWidth < 900) {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             conta,
@@ -140,48 +147,103 @@ class _Account extends StatelessWidget {
   }
 }
 
-class _Costs extends StatelessWidget {
+/// Custo por cliente do nicho. O mesmo card aparece na Precificação e em Financeiro & Custos.
+class NicheCostsCard extends StatelessWidget {
   final MarketNiche niche;
   final VoidCallback onEdit;
-  const _Costs({required this.niche, required this.onEdit});
+
+  /// Atalho para Financeiro & Custos (só na Precificação).
+  final VoidCallback? onOpenFinance;
+  const NicheCostsCard({super.key, required this.niche, required this.onEdit, this.onOpenFinance});
 
   @override
   Widget build(BuildContext context) {
     final costs = niche.costs;
     return ImobSection(
       title: 'Custos',
-      subtitle: 'Quanto custa operar este nicho',
+      subtitle: 'Quanto custa atender cada cliente deste nicho',
       icon: Icons.payments_outlined,
       color: const Color(0xFFF59E0B),
       onEdit: onEdit,
-      child: !costs.hasContent
-          ? const ImobEmptyHint('Nenhum custo cadastrado.')
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Wrap(spacing: 16, runSpacing: 8, children: [
-                _Val('Mensal', imobBrl(costs.totalMonthly), color: const Color(0xFFF59E0B)),
-                _Val('Único', imobBrl(costs.totalOneTime)),
-              ]),
-              const SizedBox(height: 10),
-              for (final item in costs.items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(children: [
-                    Expanded(
-                      child: Text(
-                        '${item.name.isEmpty ? item.category : item.name} · ${item.category}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: alnText(12.5),
-                      ),
-                    ),
-                    Text(
-                      '${imobBrl(item.amount)}${item.isMonthly ? '/mês' : ' único'}',
-                      style: alnText(12.5, weight: FontWeight.w700),
-                    ),
-                  ]),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (!costs.hasContent)
+          const ImobEmptyHint('Nenhum custo cadastrado.')
+        else ...[
+          Wrap(spacing: 16, runSpacing: 8, children: [
+            _Val('Mensal por cliente', imobBrl(costs.totalMonthly), color: const Color(0xFFF59E0B)),
+            _Val('Único por cliente', imobBrl(costs.totalOneTime)),
+          ]),
+          const SizedBox(height: 10),
+          for (final item in costs.items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                    '${item.name.isEmpty ? item.category : item.name} · ${item.category}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: alnText(12.5),
+                  ),
                 ),
-            ]),
+                Text(
+                  '${imobBrl(item.amount)}${item.isMonthly ? '/mês' : ' único'}',
+                  style: alnText(12.5, weight: FontWeight.w700),
+                ),
+              ]),
+            ),
+        ],
+        if (onOpenFinance != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(onPressed: onOpenFinance, child: const Text('Ver no Financeiro')),
+          ),
+      ]),
     );
+  }
+}
+
+/// Espelho do custo por cliente em Financeiro & Custos: lê e edita os itens do próprio nicho,
+/// sem entrar no custo mensal (OPEX) da BU. Precisa estar sob um `InfraWorkspaceHost`.
+class NicheCostsMirror extends ConsumerWidget {
+  const NicheCostsMirror({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final market = watchImobGrowthMarket(ref);
+    if (market == null) {
+      final loading = ref.watch(imobGrowthWorkspaceProvider).isLoading || ref.watch(businessMarketsProvider).isLoading;
+      return loading
+          ? const Center(child: CircularProgressIndicator())
+          : Text('Não foi possível carregar o custo por cliente do nicho.', style: alnText(12.5, color: kAlnTextSec));
+    }
+    final current = _currentNiche(imobNichesOf(market));
+    if (current == null) {
+      return _Link(
+        text: 'Nenhum nicho ainda. Crie em Nichos para calcular o custo por cliente.',
+        action: 'Ir para Nichos',
+        onTap: () => context.go(infraPath(context, 'nichos')),
+      );
+    }
+    final (index, niche) = current;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Custo por cliente · ${niche.name}', style: alnText(14, weight: FontWeight.w800)),
+      const SizedBox(height: 2),
+      Text('Os mesmos itens da Precificação. Não entram no custo mensal (OPEX) nem na margem.',
+          style: alnText(11.5, color: kAlnTextSec)),
+      const SizedBox(height: 10),
+      NicheCostsCard(
+        niche: niche,
+        onEdit: () => openAndSaveMarketNiche(
+          context,
+          ref,
+          market: market,
+          existingNiche: niche,
+          existingIndex: index,
+          initialTabIndex: _tabCustos,
+        ),
+      ),
+    ]);
   }
 }
 

@@ -7,9 +7,20 @@ const kImobAiColor = Color(0xFFA78BFA);
 const _kGood = Color(0xFF34D399);
 const _kImobAccent = Color(0xFF0EA5E9);
 
-/// Mostra um prompt pronto para copiar e colar numa IA externa.
-Future<void> showImobPrompt(BuildContext context, {required String title, required String prompt}) =>
-    showDialog<void>(context: context, builder: (_) => ImobPromptDialog(title: title, prompt: prompt));
+/// Mostra um prompt pronto para copiar e colar numa IA externa. Com [onImport], a própria janela
+/// traz "Importar resposta", que fecha o prompt e chama a importação.
+Future<void> showImobPrompt(
+  BuildContext context, {
+  required String title,
+  required String prompt,
+  VoidCallback? onImport,
+}) async {
+  final wantsImport = await showDialog<bool>(
+    context: context,
+    builder: (_) => ImobPromptDialog(title: title, prompt: prompt, canImport: onImport != null),
+  );
+  if (wantsImport == true && context.mounted) onImport?.call();
+}
 
 /// Abre o diálogo de importação e devolve `(resultado, substituir)` ou null.
 Future<(T, bool)?> showImobImport<T>(
@@ -31,34 +42,25 @@ Future<(T, bool)?> showImobImport<T>(
       ),
     );
 
-/// Botões "Gerar prompt de IA" + "Importar" lado a lado.
+/// Botão "Gerar prompt de IA". A importação fica dentro da janela do prompt.
 class ImobAiButtons extends StatelessWidget {
   final VoidCallback onPrompt;
-  final VoidCallback? onImport;
-  final String importLabel;
-  const ImobAiButtons({super.key, required this.onPrompt, required this.onImport, this.importLabel = 'Importar'});
+  const ImobAiButtons({super.key, required this.onPrompt});
 
   @override
-  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: kImobAiColor, foregroundColor: Colors.black),
-          onPressed: onPrompt,
-          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-          label: const Text('Gerar prompt de IA'),
-        ),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: _kImobAccent),
-          onPressed: onImport,
-          icon: const Icon(Icons.download_rounded, size: 18),
-          label: Text(importLabel),
-        ),
-      ]);
+  Widget build(BuildContext context) => FilledButton.icon(
+        style: FilledButton.styleFrom(backgroundColor: kImobAiColor, foregroundColor: Colors.black),
+        onPressed: onPrompt,
+        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+        label: const Text('Gerar prompt de IA'),
+      );
 }
 
 class ImobPromptDialog extends StatelessWidget {
   final String title;
   final String prompt;
-  const ImobPromptDialog({super.key, required this.title, required this.prompt});
+  final bool canImport;
+  const ImobPromptDialog({super.key, required this.title, required this.prompt, this.canImport = false});
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -73,7 +75,7 @@ class ImobPromptDialog extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(
               '1. Copie e cole numa IA (de preferência com busca na web).  2. Copie a resposta em JSON.  '
-              '3. Volte aqui e use "Importar".',
+              '3. Volte aqui e use "Importar resposta".',
               style: alnText(12.5, color: kAlnTextSec),
             ),
             const SizedBox(height: 10),
@@ -105,6 +107,13 @@ class ImobPromptDialog extends StatelessWidget {
             icon: const Icon(Icons.copy_rounded, size: 16),
             label: const Text('Copiar prompt'),
           ),
+          if (canImport)
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: _kImobAccent),
+              onPressed: () => Navigator.pop(context, true),
+              icon: const Icon(Icons.download_rounded, size: 16),
+              label: const Text('Importar resposta'),
+            ),
         ],
       );
 }

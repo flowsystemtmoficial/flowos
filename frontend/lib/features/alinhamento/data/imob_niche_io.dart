@@ -253,7 +253,15 @@ const kImobBrandFields = <(String, String)>[
 
 class ImobBrandImport {
   final Map<String, String> values;
-  const ImobBrandImport(this.values);
+
+  /// Cor primária do app da infra (hex de 6 dígitos, sem #). Não faz parte do texto da marca; vazio = não veio.
+  final String primaryColor;
+  const ImobBrandImport(this.values, {this.primaryColor = ''});
+
+  static String _hex(Object? v) {
+    final hex = '${v ?? ''}'.trim().replaceFirst('#', '').toUpperCase();
+    return RegExp(r'^[0-9A-F]{6}$').hasMatch(hex) ? hex : '';
+  }
 
   static String _text(Object? v) =>
       v is List ? v.map((e) => '$e'.trim()).where((e) => e.isNotEmpty).join('\n') : (v == null ? '' : '$v'.trim());
@@ -265,18 +273,23 @@ class ImobBrandImport {
       if (json[wrapper] is Map) json = Map<String, dynamic>.from(json[wrapper] as Map);
     }
     final values = {for (final (k, _) in kImobBrandFields) k: _text(json[k])};
-    if (values.values.every((v) => v.isEmpty)) {
+    final color = _hex(json['primary_color']);
+    if (color.isEmpty && values.values.every((v) => v.isEmpty)) {
       throw const FormatException('O JSON não tem nenhum campo da marca. Confira se a IA seguiu o formato do prompt.');
     }
-    return ImobBrandImport(values);
+    return ImobBrandImport(values, primaryColor: color);
   }
 
-  Map<String, int> get counts => {'Campos preenchidos': values.values.where((v) => v.isNotEmpty).length};
+  Map<String, int> get counts => {
+        'Campos preenchidos': values.values.where((v) => v.isNotEmpty).length,
+        if (primaryColor.isNotEmpty) 'Cor': 1,
+      };
 
   /// Mesclar mantém o que já está preenchido; substituir deixa o que veio da IA vencer.
+  /// O nome é exceção: o que vier da IA sempre vence.
   Map<String, String> applyTo(Map<String, String> current, {bool replace = false}) => {
         for (final (k, _) in kImobBrandFields)
-          k: replace
+          k: replace || k == 'name'
               ? ((values[k] ?? '').isNotEmpty ? values[k]! : (current[k] ?? ''))
               : ((current[k] ?? '').isNotEmpty ? current[k]! : (values[k] ?? '')),
       };
@@ -739,9 +752,12 @@ String buildImobBrandPrompt({
   String focusNiche = '',
   String personaSummary = '',
   InfraSector sector = kImobSector,
+  /// Cor atual do app da infra (hex). Nulo = infra sem app: o prompt não pede cor.
+  String? currentColor,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
     'name': infraName,
+    if (currentColor != null) 'primary_color': 'hex de 6 dígitos, ex.: 1A2B3C',
     'voice_tone': 'Como a marca fala, em 2 a 4 linhas (formalidade, postura, o que nunca faz).',
     'personality': ['3 a 5 traços da marca, um por item'],
     'keywords': ['4 a 8 palavras e conceitos que a marca usa'],
@@ -753,7 +769,7 @@ String buildImobBrandPrompt({
   String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
   return '''Você é um estrategista de branding especializado no ${sector.marketAnalyst} e em produtos de IA para ${sector.customer}.
 
-Defina a MARCA da infraestrutura abaixo: nome, tom de voz, personalidade, palavras que usa e evita, mensagem-mestra e mensagem comercial. Vale para o site, o comercial, o WhatsApp e o Playbook, e é o que o ${sector.customer} leva consigo para falar com o cliente dele.
+Defina a MARCA da infraestrutura abaixo: ${currentColor == null ? '' : 'cor primária, '}tom de voz, personalidade, palavras que usa e evita, mensagem-mestra e mensagem comercial. Vale para o site, o comercial, o WhatsApp e o Playbook, e é o que o ${sector.customer} leva consigo para falar com o cliente dele.
 
 ${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true, sector: sector)}${line('Nicho em foco', focusNiche)}${line('Persona (cliente ideal)', personaSummary)}
 DIRETRIZES
@@ -761,7 +777,8 @@ DIRETRIZES
 - A IA ajuda o ${sector.customer} a vender mais; ela não o substitui. Evite promessas milagrosas.
 - Palavras a evitar devem ser termos que baratearam a marca ou geram desconfiança neste setor.
 - Listas (personalidade, palavras a usar e a evitar): um array de textos, ou um por linha no mesmo texto.
-
+- Nome: repita exatamente "$infraName". Não invente outro nome nem acrescente sufixo.
+${currentColor == null ? '' : '- Cor primária (primary_color): a cor de destaque do app, em hex de 6 dígitos sem "#", que combine com a marca e o setor e seja legível sobre fundo escuro.${currentColor.trim().isEmpty ? '' : ' Cor atual: ${currentColor.trim()}.'}\n'}
 ${_rules(sector)}
 $example
 ''';

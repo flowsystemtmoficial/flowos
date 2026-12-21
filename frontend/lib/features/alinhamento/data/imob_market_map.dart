@@ -165,7 +165,8 @@ class ImobJourneyStage {
         kpi: _pick(kpi, o.kpi, r),
         intensidadeIa: _pick(intensidadeIa, o.intensidadeIa, r),
         pontosDeContato: _mergeList(pontosDeContato, o.pontosDeContato, (e) => e, r),
-        iaEntra: _mergeList(iaEntra, o.iaEntra, (e) => e, r),
+        // Ao substituir, uma etapa importada com conteúdo vale mesmo sem ideias: é assim que se cortam.
+        iaEntra: r && !o.isEmpty ? o.iaEntra : _mergeList(iaEntra, o.iaEntra, (e) => e, r),
       );
 }
 
@@ -476,7 +477,7 @@ Você é um analista de mercado sênior especializado no ${sector.marketAnalyst}
 Faça o MAPEAMENTO COMPLETO DO MERCADO ${sector.marketScope}. Foque exclusivamente no mercado em visão ampla: tamanho, estrutura, quem compra, quem concorre e o que está mudando. Não avalie nenhum produto ou solução específica: as sugestões de IA devem ser gerais, valendo para o mercado como um todo.
 
 O QUE ENTREGAR
-1. Contexto do setor: 4 a 8 números-chave (${sector.statExamples} etc.), com fonte e ano.
+1. Contexto do setor: 4 a 6 números estruturais (${sector.statExamples} etc.), com fonte e ano.
 2. Tamanho do mercado: TAM, SAM e SOM em reais por ano, mostrando a conta.
 3. Segmentos do mercado: quantidade, quanto gastam hoje com ferramentas e marketing, dor principal e canal para alcançá-los.
 4. Jornada do ${sector.journeyOwner} nas 5 etapas, exatamente com estas chaves em "etapa": atrai, captura, converte, entrega, fideliza. Para cada uma: como funciona hoje, onde se perde dinheiro/tempo, pontos de contato, SUGESTÕES de onde a IA poderia entrar (ações concretas, não genéricas), KPI impactado e intensidade da IA (baixa, media ou alta).
@@ -486,6 +487,12 @@ O QUE ENTREGAR
 8. Fontes usadas.
 
 REGRAS
+- Seja enxuto: é um mapa para decidir o produto, não um relatório nem uma lista de funcionalidades.
+- Macroeconomia (juros, crédito, lançamentos, programas de governo) cabe em um único parágrafo do "resumo".
+- Cada número aparece em uma única seção; não repita o mesmo dado no resumo, nos cartões, na jornada e nas teses.
+- Segmentos fora do foco principal: preencha só "nome" e "dor_principal", em uma linha.
+- Em "regulacao", só o que afeta o dia a dia de quem vende e atende (inclua LGPD); deixe de fora norma distante ou suspensa.
+- Em "ia_entra", no máximo 5 sugestões somando as 5 etapas, ligadas à dor principal. Etapa sem prioridade fica com a lista vazia.
 - Dados do Brasil. Sempre cite fonte e ano. Se não tiver como comprovar um número, escreva "estimativa" na fonte.
 - Escreva em português do Brasil, direto e específico.
 - Responda SOMENTE com um JSON válido, sem texto antes ou depois, exatamente neste formato (mesmas chaves):

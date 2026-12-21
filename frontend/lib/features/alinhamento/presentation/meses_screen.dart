@@ -8,6 +8,7 @@ import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'metas_planner_screen.dart' show secaoMetasCiclo;
 import 'widgets/mes_estrategico_painel.dart';
+import 'widgets/meses_epico.dart';
 
 // Meses 📅 e Revisão Trimestral 🎯 — bancos de revisão com conexões (semanas, ano, gratidão, finanças),
 // efetividade/performance, pilares e KPIs de YouTube, Produtos e Instagram.
@@ -130,88 +131,71 @@ class MesesScreen extends ConsumerStatefulWidget {
 class _MesesScreenState extends ConsumerState<MesesScreen> {
   int _ano = DateTime.now().year;
 
+  Future<void> _abrir(String rota) async {
+    await context.push(rota);
+    if (mounted) ref.invalidate(mesesProvider);
+  }
+
   @override
-  Widget build(BuildContext context) => AlnScaffold(
-    backgroundColor: kAlnBackground,
-    bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
-    appBar: AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      iconTheme: const IconThemeData(color: Colors.white),
-      title: Text('📅 Meses', style: alnText(19, weight: FontWeight.w800)),
-      actions: [
-        IconButton(
-          onPressed: () => setState(() => _ano--),
-          icon: const Icon(Icons.chevron_left_rounded, color: Colors.white),
-        ),
-        Center(
-          child: Text('$_ano', style: alnText(15, weight: FontWeight.w800)),
-        ),
-        IconButton(
-          onPressed: () => setState(() => _ano++),
-          icon: const Icon(Icons.chevron_right_rounded, color: Colors.white),
-        ),
-      ],
-    ),
-    body: ref
-        .watch(mesesProvider(_ano))
-        .when(
-          loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
+  Widget build(BuildContext context) {
+    final hoje = DateTime.now();
+    // Em janeiro, o mês anterior está no ano passado.
+    final anoAnterior = hoje.month == 1 && _ano == hoje.year
+        ? ref.watch(mesesProvider(_ano - 1)).valueOrNull
+        : null;
+    return AlnScaffold(
+      backgroundColor: kAlnBackground,
+      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+        title: Text('📅 Meses', style: alnText(19, weight: FontWeight.w800)),
+        actions: [
+          IconButton(
+            onPressed: () => setState(() => _ano--),
+            icon: const Icon(Icons.chevron_left_rounded, color: Colors.white),
           ),
-          data: (meses) => ListView(
-            padding: const EdgeInsets.only(bottom: 48),
-            children: [
-              AlnCentro(
-                child: Column(
-                  children: [
-                    if (meses.isEmpty) Text('Nenhum mês neste ano ainda.', style: alnText(13, color: kAlnTextSec)),
-                    for (final m in meses)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () => context.push('/alinhamento/resultados/mes?mes=${m.mes}'),
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.all(14),
-                          decoration: _card(borda: m.atual ? _corMes : null),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(m.titulo, style: alnText(15, weight: FontWeight.w800)),
-                                  ),
-                                  if (m.revisado) const Text('✅'),
-                                ],
-                              ),
-                              if (m.s('foco') != null) Text('🎯 ${m.s('foco')}', style: alnText(13)),
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 4,
-                                children: [
-                                  Text('Efetividade ${_v(m.n('efetividadeMensal'), suf: '%')}', style: alnText(12)),
-                                  Text('Perf. semanal ${_v(m.n('performanceSemanal'), suf: '%')}', style: alnText(12)),
-                                  Text('🏛 ${m.s('statusPilares') ?? ''}', style: alnText(12)),
-                                  Text('💰 ${_brl(m.n('balanco'))}', style: alnText(12)),
-                                  Text('▶️ ${m.status['youtube'] ?? ''}', style: alnText(12)),
-                                  Text('🛍 ${m.status['produtos'] ?? ''}', style: alnText(12)),
-                                  Text('📸 ${m.status['instagram'] ?? ''}', style: alnText(12)),
-                                ],
-                              ),
-                            ],
+          Center(
+            child: Text('$_ano', style: alnText(15, weight: FontWeight.w800)),
+          ),
+          IconButton(
+            onPressed: () => setState(() => _ano++),
+            icon: const Icon(Icons.chevron_right_rounded, color: Colors.white),
+          ),
+        ],
+      ),
+      body: ref
+          .watch(mesesProvider(_ano))
+          .when(
+            loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
+            error: (e, _) => Center(
+              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
+            ),
+            data: (meses) => RefreshIndicator(
+              color: kAlnPrimary,
+              onRefresh: () async => ref.invalidate(mesesProvider),
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 48),
+                children: [
+                  AlnCentro(
+                    child: meses.isEmpty
+                        ? Text('Nenhum mês neste ano ainda.', style: alnText(13, color: kAlnTextSec))
+                        : MesesPainel(
+                            key: ValueKey(_ano),
+                            ano: _ano,
+                            meses: meses,
+                            anoAnterior: anoAnterior ?? const [],
+                            hoje: hoje,
+                            onRota: _abrir,
                           ),
-                        ),
-                      ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-  );
+    );
+  }
 }
 
 // ── Detalhe do mês ──

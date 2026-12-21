@@ -242,34 +242,12 @@ class SemanaIdealScreen extends ConsumerWidget {
     invalidarSignificado(ref);
   }
 
-  Future<void> _copiarPromptIA(BuildContext context, WidgetRef ref) async {
-    final prompt = _buildPromptSemanaIdeal(ref.read(semanaIdealProvider).valueOrNull);
-    await Clipboard.setData(ClipboardData(text: prompt));
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: const Color(0xFF0F172A),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: kCorBemEstar.withValues(alpha: 0.5)),
-        ),
-        content: Row(
-          children: [
-            const Icon(Icons.check_circle_rounded, color: kCorBemEstar, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Prompt copiado! Cole numa IA e depois use Importar com a resposta em JSON.',
-                style: alnText(12.5, color: Colors.white, weight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-        duration: const Duration(seconds: 4),
-      ),
-    );
-  }
+  Future<void> _gerarPromptIA(BuildContext context, WidgetRef ref) => showImobPrompt(
+        context,
+        title: 'Prompt IA · Dia, Semana e Vida Ideal',
+        prompt: _buildPromptSemanaIdeal(ref.read(semanaIdealProvider).valueOrNull),
+        onImport: () => _importar(context, ref),
+      );
 
   Future<void> _importar(BuildContext context, WidgetRef ref) async {
     final r = await showImobImport<SemanaIdealImport>(
@@ -395,7 +373,7 @@ class SemanaIdealScreen extends ConsumerWidget {
         title: Text('🥰 Dia, Semana e Vida Ideal', style: alnText(17, weight: FontWeight.w800)),
         actions: [
           IconButton(
-            tooltip: 'Copiar prompt IA (a IA te entrevista e devolve JSON para o Importar)',
+            tooltip: 'Gerar prompt de IA (a IA te entrevista e devolve JSON para importar)',
             icon: Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
               decoration: BoxDecoration(
@@ -408,31 +386,11 @@ class SemanaIdealScreen extends ConsumerWidget {
                 children: [
                   const Icon(Icons.auto_awesome_rounded, color: kCorBemEstar, size: 16),
                   const SizedBox(width: 6),
-                  Text('Copiar prompt IA', style: alnText(12, color: kCorBemEstar, weight: FontWeight.w700)),
+                  Text('Gerar prompt de IA', style: alnText(12, color: kCorBemEstar, weight: FontWeight.w700)),
                 ],
               ),
             ),
-            onPressed: () => _copiarPromptIA(context, ref),
-          ),
-          IconButton(
-            tooltip: 'Importar a resposta da IA (JSON)',
-            icon: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFF0EA5E9).withValues(alpha: 0.4)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.download_rounded, color: Color(0xFF0EA5E9), size: 16),
-                  const SizedBox(width: 6),
-                  Text('Importar', style: alnText(12, color: const Color(0xFF0EA5E9), weight: FontWeight.w700)),
-                ],
-              ),
-            ),
-            onPressed: () => _importar(context, ref),
+            onPressed: () => _gerarPromptIA(context, ref),
           ),
           IconButton(
             tooltip: 'Copiar um dia para outros',

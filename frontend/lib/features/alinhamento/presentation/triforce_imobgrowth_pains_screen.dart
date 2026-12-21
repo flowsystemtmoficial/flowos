@@ -58,6 +58,9 @@ class TriforceImobGrowthPainsScreen extends ConsumerStatefulWidget {
 }
 
 class _PainsState extends ConsumerState<TriforceImobGrowthPainsScreen> {
+  /// Importação com os dados do último build: a janela do prompt pode ficar aberta enquanto a tela atualiza.
+  VoidCallback _importNow = () {};
+
   bool _saving = false;
   Timer? _autoRefresh;
 
@@ -224,6 +227,10 @@ class _PainsState extends ConsumerState<TriforceImobGrowthPainsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Builder(builder: (_) {
+                      _importNow = () => _import(market, focus);
+                      return const SizedBox.shrink();
+                    }),
                     _Hero(
                       niche: focus,
                       filled: filled,
@@ -238,8 +245,8 @@ class _PainsState extends ConsumerState<TriforceImobGrowthPainsScreen> {
                           offer: infraCtx.offer,
                           sector: InfraWorkspaceScope.of(context).sector,
                         ),
+                        onImport: _saving ? null : () => _importNow(),
                       ),
-                      onImport: () => _import(market, focus),
                     ),
                     _MoneyGap(niche: focus, onSave: save),
                     _Opportunity(niche: focus, onSave: save),
@@ -519,13 +526,11 @@ class _Hero extends StatelessWidget {
   final int filled;
   final bool busy;
   final VoidCallback onPrompt;
-  final VoidCallback onImport;
   const _Hero({
     required this.niche,
     required this.filled,
     required this.busy,
     required this.onPrompt,
-    required this.onImport,
   });
 
   @override
@@ -629,19 +634,6 @@ class _Hero extends StatelessWidget {
               onPressed: onPrompt,
               icon: const Icon(Icons.auto_awesome_rounded, size: 18),
               label: const Text('Gerar prompt de IA'),
-            ),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: _kFocus,
-                side: BorderSide(color: _kFocus.withValues(alpha: 0.6)),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 14,
-                ),
-              ),
-              onPressed: busy ? null : onImport,
-              icon: const Icon(Icons.download_rounded, size: 18),
-              label: const Text('Importar dores'),
             ),
           ],
         ),

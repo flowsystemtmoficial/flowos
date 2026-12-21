@@ -1,0 +1,92 @@
+{
+  "resumo": "A intermediação imobiliária brasileira é grande e muito fragmentada, puxada por imóveis usados. O corretor depende de portais com vitrine compartilhada, de atendimento manual no WhatsApp e de follow-up irregular. Os grandes players (Grupo OLX, QuintoAndar, Loft) já usam IA e vendem pacotes B2B, e o corretor autônomo e a imobiliária pequena seguem pouco atendidos por ferramentas verticais.\n\nContexto do momento: a Selic fechou 2026 em 13,75% e, mesmo assim, o crédito imobiliário somou R$ 180,9 bi no 1º semestre de 2026 (+23%), depois de R$ 324 bi em 2025, com o SBPE (R$ 156,3 bi) em queda de 13%. Em 2025 foram vendidos 426.260 imóveis novos (R$ 264,2 bi), e o Minha Casa Minha Vida respondeu por 58% dos lançamentos do 2º trimestre de 2026.",
+  "tese_uma_linha": "Corretores e imobiliárias perdem venda na demora em responder o lead, no follow-up que não acontece e no preço errado, e a IA dentro do WhatsApp pode atacar isso.",
+  "contexto_setor": [
+    {"valor": "654.573", "rotulo": "profissionais registrados no sistema COFECI-CRECI (cerca de 35,5% mulheres); o número de ativos é menor e não foi confirmado em fonte atual", "fonte": "COFECI (via Tribuna do Sertão)", "ano": "2026"},
+    {"valor": "~70 mil", "rotulo": "imobiliárias em operação (pessoas jurídicas)", "fonte": "estimativa: artigo de opinião de master franqueado RE/MAX ES em A Gazeta; sem número oficial atual do COFECI", "ano": "2025"},
+    {"valor": "15 a 18 meses", "rotulo": "tempo médio estimado para vender um imóvel no Brasil", "fonte": "Grupo OLX (via Bloomberg Línea)", "ano": "2026"},
+    {"valor": "68% com desconto, em média 8%", "rotulo": "compradores que pagaram menos que o preço anunciado; 79% dos compradores recentes adquiriram imóvel usado", "fonte": "FipeZAP, 3º trimestre de 2025 (via IstoÉ Dinheiro)", "ano": "2025"}
+  ],
+  "segmentos": [
+    {"nome": "Corretor autônomo ou associado", "quantidade": "cerca de 50% dos registrados efetivamente ativos (estimativa)", "ticket": "R$ 150 a R$ 400/mês em portal, CRM e tráfego (estimativa; portal a partir de R$ 89,99, CRM de R$ 65 a R$ 129)", "dor_principal": "Depende de portais e de indicação, responde lentamente fora do horário, perde lead por falta de follow-up e passa horas produzindo conteúdo e anúncios.", "canal": "Instagram e WhatsApp, comunidades e grupos de corretores, eventos e cursos do CRECI, influenciadores do setor, parceria com sistemas e portais"},
+    {"nome": "Imobiliária pequena (1 a 10 corretores)", "quantidade": "~55 mil (estimativa: cerca de 80% das imobiliárias)", "ticket": "R$ 800 a R$ 3.000/mês (estimativa)", "dor_principal": "Leads de portal sem SLA de resposta, equipe sem processo, gestão em planilha ou WhatsApp, dependência de poucos corretores e custo crescente de portais.", "canal": "Venda consultiva por WhatsApp e telefone, sindicatos e CRECIs regionais, integradores de CRM e site, indicação entre donos"},
+    {"nome": "Imobiliária média, grande, rede e franquia", "quantidade": "~5 a 10 mil (estimativa)", "ticket": "R$ 5.000 a R$ 30.000/mês ou mais (estimativa)", "dor_principal": "Governança do funil, custo por lead e por venda, qualidade e padronização do atendimento, retenção de corretores e integração entre CRM, portais e financeiro.", "canal": "Outbound para diretoria, convenções de redes e franquias, eventos setoriais, contratos corporativos e parcerias"},
+    {"nome": "Incorporadora e loteadora (fora do foco)", "dor_principal": "Qualificar rápido o lead de plantão e controlar o custo de aquisição."},
+    {"nome": "Administradora de locação (fora do foco)", "dor_principal": "Renovação, inadimplência e repasse, com marketplaces disputando a receita recorrente."}
+  ],
+  "jornada": [
+    {
+      "etapa": "atrai",
+      "perda": "Preço de entrada acima do mercado alonga a venda e termina em desconto. O anúncio disputa a mesma página com 10 a 20 concorrentes. Fotos, descrição e conteúdo são produzidos à mão e consomem horas. Segundo o Grupo OLX, anúncios que seguem a recomendação de preço por IA recebem de 2 a 3 vezes mais contatos.",
+      "ia_entra": ["Sugerir faixa de preço com base em comparáveis da região e alertar quando o preço pedido está acima do mercado, dando ao corretor argumento para negociar com o proprietário"]
+    },
+    {
+      "etapa": "captura",
+      "ia_entra": [
+        "Agente de IA no WhatsApp respondendo em segundos, 24/7, com dados reais do imóvel (preço, condomínio, fotos, localização) e passando para o humano na hora certa",
+        "Qualificar o lead com perguntas curtas (orçamento, forma de pagamento, prazo, perfil de busca) e agendar a visita direto na agenda do corretor"
+      ]
+    },
+    {
+      "etapa": "converte",
+      "perda": "O follow-up depende da memória do corretor. Há visita com lead desqualificado, no-show e imóvel já vendido ainda anunciado. Propostas caem por crédito reprovado ou documentação incompleta. A negociação acontece sem dados para sustentar a posição do proprietário.",
+      "ia_entra": ["Follow-up contextual e automático (em 3, 7 e 15 dias) que retoma o assunto da última conversa e para quando o cliente responde"]
+    },
+    {"etapa": "entrega", "intensidade_ia": "baixa", "ia_entra": []},
+    {
+      "etapa": "fideliza",
+      "ia_entra": ["Reativar leads antigos com oferta compatível com o perfil que já disseram querer, com base legal LGPD"]
+    }
+  ],
+  "tendencias": [
+    "Os grandes players estão embutindo IA no funil: o Grupo OLX lançou recomendação de preço por IA, o Loft opera agentes de IA em quase todas as pontas e o QuintoAndar lançou o Domi no QuintoAndar for Business (agosto de 2026). A IA deixou de ser diferencial e virou item de entrada.",
+    "Consolidação e pacotes B2B: marketplaces e portais estão vendendo CRM, IA, fintech e leads em pacote para imobiliárias, o que aumenta a dependência de ecossistemas fechados e abre espaço para soluções neutras.",
+    "O WhatsApp é o canal operacional de fato do setor (estimativa, sem fonte pública única); atendimento e follow-up migraram para conversas, o que cria dados não estruturados que a IA conversacional consegue aproveitar.",
+    "Pressão de oferta de corretores: a categoria cresceu cerca de 60% em cinco anos (Portas, 2026), o que comprime a comissão média por profissional e pressiona por produtividade.",
+    "Tecnologia como defesa de comissão: marketplaces e imobiliárias passaram a monitorar abordagens indevidas a proprietários e a recuperar comissões (QuintoAndar, abril de 2026), mostrando que dados e rastreabilidade viraram parte da proposta de valor."
+  ],
+  "regulacao": [
+    "LGPD e ANPD: corretores autônomos e imobiliárias são agentes de tratamento e precisam de base legal para leads, mensagens e carteira de clientes. A ANPD virou agência reguladora em 2026 e tem agenda sobre IA e decisões automatizadas. Em junho de 2026 abriu processos sancionadores sobre compartilhamento de dados em outros setores, sinal de fiscalização mais ativa.",
+    "Comissão sem tabela obrigatória: o padrão de mercado fica em 6% (CRECI-SP recomenda 6 a 8%), mas as tabelas são só referência.",
+    "Profissão regulamentada (Lei 6.530/1978): intermediar exige registro no CRECI."
+  ],
+  "teses": {
+    "mercado": "Mercado de intermediação grande e fragmentado, em que corretores e imobiliárias disputam um pool de comissões estimado em R$ 25 bi/ano e já pagam por portal, CRM e tráfego.",
+    "problema": "O funil do corretor perde dinheiro em resposta lenta, follow-up irregular e preço de entrada acima do mercado, e a maior parte do esforço (anúncio, atendimento, documentação) é manual.",
+    "causa": "O corretor depende de portais com vitrine compartilhada e de atendimento improvisado no WhatsApp. Os CRMs foram feitos para a imobiliária, não para o autônomo, e a IA hoje está concentrada nos grandes players, que a vendem dentro dos próprios pacotes.",
+    "mecanismo": "IA operacional dentro do WhatsApp e do CRM que o corretor já usa: responder o lead em segundos, qualificar, agendar visita, fazer follow-up e sugerir preço, vendida a preço fechado e com onboarding simples pelos canais CRECI, comunidades e parcerias.",
+    "resultado": "Mais visitas por lead, ciclo menor, menos anúncios com preço errado e carteira reativada, em receita recorrente para o fornecedor."
+  },
+  "perguntas": {
+    "onde_dinheiro_perdido": "Hipótese: no tempo entre o lead e a primeira resposta, na falta de follow-up depois da visita e no preço de entrada acima do mercado. Também em pendências de documentação descobertas tarde e em carteira que nunca é reativada. Nenhum desses vazamentos tem número público consolidado; valida-se em entrevistas e em dados de CRM.",
+    "como_conseguem_cliente": "Principalmente por portais pagos (ZAP, VivaReal e OLX), Instagram e Reels, indicação e placas. Nos lançamentos, por plantões e campanhas pagas das incorporadoras. Cresce o uso de marketplaces como QuintoAndar e Loft como canal de demanda. A proporção entre canais não tem fonte pública única (estimativa).",
+    "top_player_vs_mediano": "Hipótese, a validar em entrevistas: o corretor de topo responde o lead em minutos, tem carteira de captações exclusivas, follow-up consistente, usa dados de preço para negociar com o proprietário e vive de indicação e recompra. O mediano depende de portal e de leads frios, responde fora do prazo e não tem rotina de reativação.",
+    "ticket_e_fechamento": "O ticket médio de venda foi de cerca de R$ 726 mil em capitais da amostra em junho de 2025 (Portas, 2025). Com comissão de 6% isso dá cerca de R$ 43,6 mil por venda, tipicamente R$ 21,8 mil por ponta na divisão 3%/3% (Monitor do Mercado, 2026). A taxa de fechamento lead→venda não é publicada; uma faixa de 0,5% a 2% é estimativa. Em cidades do interior, como no Nordeste, o ticket é menor e precisa ser medido localmente."
+  },
+  "fontes": [
+    {"titulo": "Mulheres já representam mais de 232 mil corretores de imóveis no Brasil (COFECI: 654.573 profissionais)", "url": "https://www.tribunadosertao.com.br/geral/2026/03/30/880565-mulheres-ja-representam-mais-de-232-mil-corretores-de-imoveis-no-brasil", "ano": "2026"},
+    {"titulo": "Brasil é o segundo país com maior número de corretores de imóveis no mundo (artigo de opinião)", "url": "https://www.agazeta.com.br/artigos/brasil-e-o-segundo-pais-com-maior-numero-de-corretores-de-imoveis-no-mundo-0825", "ano": "2025"},
+    {"titulo": "Financiamento imobiliário com poupança teve queda de 13% em 2025, diz Abecip", "url": "https://viva.com.br/dinheiro/financiamento-imobiliario-com-poupanca-teve-queda-de-13-em-2025-diz-abecip.html", "ano": "2026"},
+    {"titulo": "Abecip: crédito imobiliário totaliza R$ 180,9 bilhões no 1º semestre, alta de 23% ante um ano", "url": "https://www.opovo.com.br/noticias/economia/2026/07/28/abecip-credito-imobiliario-totaliza-rs-1809-bilhoes-no-1-semestre-alta-de-23-ante-um-ano.html", "ano": "2026"},
+    {"titulo": "Mercado imobiliário fecha 2025 com recordes em lançamentos e vendas, apesar de juros (CBIC)", "url": "https://www.infomoney.com.br/business/mercado-imobiliario-fecha-2025-com-recordes-em-lancamentos-e-vendas-apesar-de-juros/", "ano": "2025"},
+    {"titulo": "Venda de imóveis cresce em 2026 e MCMV alcança recorde", "url": "https://www.registrodeimoveis.org.br/venda-de-imoveis-cresce-em-2026-e-mcmv-alcanca-recorde", "ano": "2026"},
+    {"titulo": "Copom mantém taxa Selic em 13,75% na última reunião do ano", "url": "https://www.moneytimes.com.br/copom-mantem-taxa-selic-em-1375-na-ultima-reuniao-do-ano-mlim/", "ano": "2026"},
+    {"titulo": "Dono de Zap e VivaReal, Grupo OLX usa IA para acelerar giro de imóveis e elevar margem", "url": "https://www.bloomberglinea.com.br/tech/dono-de-zap-e-vivareal-grupo-olx-usa-ia-para-acelerar-giro-de-imoveis-e-elevar-margem/", "ano": "2026"},
+    {"titulo": "Grupo OLX investe R$ 440 milhões com foco em IA", "url": "https://baguete.com.br/public/noticias/grupo-olx-investe-r-440-mi-com-foco-em-ia", "ano": "2026"},
+    {"titulo": "ZAP e VivaReal: planos para anunciar imóveis", "url": "https://vivareal.com.br/anunciar-imoveis/", "ano": "2026"},
+    {"titulo": "Qual o melhor CRM para imobiliária em 2026? (Hackceleration)", "url": "https://hackceleration.com/pt/labs/melhor/crm-para-imobiliarias", "ano": "2026"},
+    {"titulo": "Compare iMobzi com Kenlo (b2bstack)", "url": "https://www.b2bstack.com.br/compare/imobzi-vs-kenlo", "ano": "2026"},
+    {"titulo": "Vista CRM para o mercado imobiliário", "url": "https://vistasoft.com.br/crm-mercado-imobiliario", "ano": "2026"},
+    {"titulo": "QuintoAndar reúne serviços B2B em nova frente para ampliar oferta a imobiliárias (QuintoAndar for Business e Domi)", "url": "https://www.bloomberglinea.com.br/startups/quintoandar-reune-servicos-b2b-em-nova-frente-para-ampliar-oferta-a-imobiliarias/", "ano": "2026"},
+    {"titulo": "No QuintoAndar, corretores ampliam o efeito de rede e alavancam o resultado", "url": "https://www.bloomberglinea.com.br/negocios/no-quintoandar-corretores-ampliam-o-efeito-de-rede-e-alavancam-o-resultado/", "ano": "2026"},
+    {"titulo": "Loft entra em incorporadoras e fiança PJ e mira aquisição após crescer 55% no semestre", "url": "https://www.bloomberglinea.com.br/startups/loft-entra-em-incorporadoras-e-fianca-pj-e-mira-aquisicao-apos-crescer-55-no-semestre/", "ano": "2026"},
+    {"titulo": "Com 1,2 milhão de transações, Loft cresce 35% e avança com produtos de fintech e SaaS", "url": "https://www.bloomberglinea.com.br/startups/com-12-milhao-de-transacoes-loft-cresce-35-e-avanca-com-produtos-de-fintech-e-saas/", "ano": "2026"},
+    {"titulo": "Startup brasileira desafia gigantes do mercado imobiliário com solução all-in-one (Imóvel Guide)", "url": "https://www.band.com.br/band-vale/noticias/startup-brasileira-desafia-gigantes-do-mercado-imobiliario-com-solucao-all-in-one-202511182107", "ano": "2025"},
+    {"titulo": "Descontos na compra de imóveis, FipeZAP 3º trimestre de 2025 (IstoÉ Dinheiro)", "url": "https://istoedinheiro.com.br/desconto-na-hora-comprar-imovel", "ano": "2025"},
+    {"titulo": "Pesquisa CRECISP Estadual, dezembro de 2025 (imóveis usados)", "url": "https://crecisp.gov.br/Files/marketresearch/21078f3b-eca3-4b1e-b05e-d8924164d63e_pesquisa-estadual-dezembro-2025.pdf", "ano": "2025"},
+    {"titulo": "Quanto um corretor de imóveis ganha de comissão em 2026 e como funciona o split", "url": "https://monitordomercado.com.br/noticias/398617-quanto-um-corretor-de-imoveis-ganha-de-comissao-em-2026-e-como-funciona-o-split-quando-dois-corretores-participam-da-venda/", "ano": "2026"},
+    {"titulo": "As mudanças na corretagem e os reflexos diretos no mercado imobiliário (Migalhas)", "url": "https://www.migalhas.com.br/depeso/288512/as-mudancas-na-corretagem-e-os-reflexos-diretos-no-mercado-imobiliario", "ano": "2019"},
+    {"titulo": "ANPD: agenda regulatória e fiscalização", "url": "https://www.gov.br/anpd/pt-br/assuntos/regulacao/agenda-regulatoria-1", "ano": "2026"},
+    {"titulo": "Compartilhamento de dados acende alerta para o mercado imobiliário", "url": "https://paraibabusiness.com.br/compartilhamento-de-dados-acende-alerta-para-o-mercado-imobiliario/", "ano": "2026"}
+  ]
+}

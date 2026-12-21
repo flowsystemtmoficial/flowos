@@ -91,9 +91,13 @@ FITFLOW_DATABASE_URL="$FITFLOW_DATABASE_URL" \
 echo "✅ db_fitflow OK"
 
 echo ""
-echo "🗄️  Aplicando schema: db_autoflow..."
-AUTOFLOW_DATABASE_URL="$AUTOFLOW_DATABASE_URL" \
-  npx prisma db push --schema="$VPS_PATH/prisma/autoflow/schema.prisma" --accept-data-loss
+echo "🗄️  Garantindo o banco db_autoflow..."
+# Sem "prisma db push": o schema Prisma cobre só parte das tabelas e o
+# --accept-data-loss apagaria as demais. A API cria as tabelas ao subir.
+if ! docker exec flowos-postgres psql -U "$FLOWOS_DB_USER" -d postgres -tAc \
+  "SELECT 1 FROM pg_database WHERE datname = 'db_autoflow'" | grep -q 1; then
+  docker exec flowos-postgres createdb -U "$FLOWOS_DB_USER" db_autoflow
+fi
 echo "✅ db_autoflow OK"
 
 # ── 5. Aplicar migração PostGIS em gt_history ────────────────────────────────

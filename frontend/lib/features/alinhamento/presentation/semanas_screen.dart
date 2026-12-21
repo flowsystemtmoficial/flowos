@@ -4,10 +4,12 @@ import 'package:go_router/go_router.dart';
 
 import '../data/alinhamento_repository.dart';
 import '../data/semanas.dart';
+import '../data/semanas_estrategia.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'metas_planner_screen.dart' show secaoMetasCiclo;
 import 'checkin_matinal_screen.dart' show CheckinSemanaCard;
+import 'widgets/semanas_epico.dart';
 
 // Semanas 🗓 — banco de revisão semanal: conexões (Dias · Mês · Trimestre · Gratidão), casa, revisão, tarefas,
 // Vital 1-2-3, scores, vidas do avatar, sono, energia, meditação, disciplina, hábitos, pilares e a estrutura de revisão.
@@ -43,106 +45,70 @@ class SemanasScreen extends ConsumerStatefulWidget {
 class _SemanasScreenState extends ConsumerState<SemanasScreen> {
   String _mes = AlnSeletorMes.atual();
 
-  @override
-  Widget build(BuildContext context) => AlnScaffold(
-    backgroundColor: kAlnBackground,
-    bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
-    appBar: AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      iconTheme: const IconThemeData(color: Colors.white),
-      title: Text('🗓 Semanas', style: alnText(19, weight: FontWeight.w800)),
-    ),
-    body: ref
-        .watch(semanasMesProvider(_mes))
-        .when(
-          loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
-          data: (d) => RefreshIndicator(
-            color: kAlnPrimary,
-            onRefresh: () async => ref.invalidate(semanasMesProvider(_mes)),
-            child: ListView(
-              padding: const EdgeInsets.only(bottom: 48),
-              children: [
-                AlnCentro(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AlnSeletorMes(mes: _mes, onChanged: (m) => setState(() => _mes = m)),
-                      if (d.ciclo != null)
-                        Text('Trimestre: ${d.ciclo!['titulo']}', style: alnText(13, color: kAlnTextSec)),
-                      const SizedBox(height: 10),
-                      if (d.semanas.isEmpty) Text('Nenhuma semana neste mês.', style: alnText(13, color: kAlnTextSec)),
-                      for (final s in d.semanas) _SemanaCard(s: s),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-  );
-}
+  void _recarregar() {
+    ref.invalidate(semanasProvider);
+    ref.invalidate(semanasMesProvider);
+  }
 
-class _SemanaCard extends StatelessWidget {
-  final SemanaRegistro s;
-  const _SemanaCard({required this.s});
+  Future<void> _abrir(String rota) async {
+    await context.push(rota);
+    if (mounted) _recarregar();
+  }
+
+  Widget _carregando() => const Padding(
+    padding: EdgeInsets.symmetric(vertical: 32),
+    child: Center(child: CircularProgressIndicator(color: kAlnPrimary)),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final tri = s.trimestre;
-    final prog = s.m('progressoChecklist');
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => context.push('/alinhamento/semanas/${s.inicio}'),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: _card(borda: s.atual ? _corSemana : null),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    // Campanha = ciclo atual (herói, ordens e mapa); histórico = mês escolhido.
+    final campanha = ref.watch(semanasProvider);
+    final mes = ref.watch(semanasMesProvider(_mes));
+    return AlnScaffold(
+      backgroundColor: kAlnBackground,
+      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+        title: Text('🗓 Semanas', style: alnText(19, weight: FontWeight.w800)),
+      ),
+      body: RefreshIndicator(
+        color: kAlnPrimary,
+        onRefresh: () async => _recarregar(),
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 48),
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(s.titulo, style: alnText(15, weight: FontWeight.w800)),
-                ),
-                if (s.atual) AlnPill(label: 'atual', color: _corSemana),
-                if (s.concluida) const Padding(padding: EdgeInsets.only(left: 6), child: Text('✅')),
-              ],
-            ),
-            Text(
-              [
-                if (tri != null) 'S${tri['semana']} · ${tri['titulo']}',
-                s.meses.map((m) => m['titulo']).join(' / '),
-                'data ${_ddmm(s.fim)}',
-              ].join(' · '),
-              style: alnText(11.5, color: kAlnTextSec),
-            ),
-            if (s.s('focoSemana') != null) ...[
-              const SizedBox(height: 6),
-              Text('👁 ${s.s('focoSemana')}', style: alnText(13.5, weight: FontWeight.w600)),
-            ],
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 10,
-              runSpacing: 4,
-              children: [
-                Text(s.s('statusVital') ?? '', style: alnText(12)),
-                Text(s.s('statusTarefas') ?? '', style: alnText(12)),
-                Text(s.s('statusHabitos') ?? '', style: alnText(12)),
-                Text('💤 ${s.s('statusSono') ?? ''}', style: alnText(12)),
-                Text(s.s('statusVidas') ?? '', style: alnText(12)),
-                Text('🏛 ${s.s('statusPilares') ?? ''}', style: alnText(12)),
-                Text('📋 ${prog['feitos'] ?? 0}/${prog['total'] ?? 0}', style: alnText(12, color: kAlnTextSec)),
-                if (s.correnteMausHabitos.isNotEmpty)
-                  Text(
-                    '⛓️ ${s.correnteMausHabitos.where((h) => h['correnteIntacta'] == true).length}/${s.correnteMausHabitos.length} correntes',
-                    style: alnText(12, color: const Color(0xFF34D399)),
+            AlnCentro(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  campanha.when(
+                    loading: _carregando,
+                    error: (e, _) => Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
+                    data: (c) => SemanasPainel(campanha: c, hoje: DateTime.now(), onRota: _abrir),
                   ),
-              ],
+                  AlnSeletorMes(mes: _mes, onChanged: (m) => setState(() => _mes = m)),
+                  const SizedBox(height: 10),
+                  ...mes.when(
+                    loading: () => [_carregando()],
+                    error: (e, _) => [Text(e.toString(), style: alnText(13, color: kAlnTextSec))],
+                    data: (d) => [
+                      if (d.semanas.isEmpty) Text('Nenhuma semana neste mês.', style: alnText(13, color: kAlnTextSec)),
+                      for (final s in d.semanas)
+                        SemanaCardEpico(
+                          s: s,
+                          // A mais antiga do mês busca a anterior na campanha.
+                          anterior:
+                              semanaEm(d.semanas, somarDias(s.inicio, -7)) ??
+                              semanaEm(campanha.valueOrNull?.semanas ?? const [], somarDias(s.inicio, -7)),
+                          onTap: () => _abrir(rotaSemana(s.inicio)),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),

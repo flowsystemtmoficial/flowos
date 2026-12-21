@@ -48,6 +48,9 @@ class TriforceImobGrowthPersonasScreen extends ConsumerStatefulWidget {
 }
 
 class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
+  /// Importação com os dados do último build: a janela do prompt pode ficar aberta enquanto a tela atualiza.
+  VoidCallback _importNow = () {};
+
   bool _saving = false;
   Timer? _timer;
 
@@ -150,6 +153,7 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
             offer: infraCtx.offer,
             focusNiche: focus == null ? '' : '${focus.name}${focus.description.isEmpty ? '' : ' (${focus.description})'}',
           ),
+          onImport: _saving ? null : () => _importNow(),
         );
 
     return AlnScaffold(
@@ -176,6 +180,7 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
         error: (e, _) => Center(child: Text('Erro ao carregar: $e', style: alnText(13, color: Colors.redAccent))),
         data: (_) {
           if (infra == null) return const ImobWorkspaceGate();
+          _importNow = () => _import(infra, persona);
           final niches = persona == null || market == null
               ? const <MarketNiche>[]
               : MarketStructuredData.fromDetails(companyRow(market['details']))
@@ -220,7 +225,6 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
                     busy: _saving,
                     onEdit: () => _edit(infra, persona),
                     onPrompt: prompt,
-                    onImport: () => _import(infra, persona),
                   ),
                   if (persona == null)
                     const _EmptyState()
@@ -292,14 +296,13 @@ class _Hero extends StatelessWidget {
   final BizPersona? persona;
   final String infraName;
   final bool busy;
-  final VoidCallback onEdit, onPrompt, onImport;
+  final VoidCallback onEdit, onPrompt;
   const _Hero({
     required this.persona,
     required this.infraName,
     required this.busy,
     required this.onEdit,
     required this.onPrompt,
-    required this.onImport,
   });
 
   @override
@@ -403,16 +406,6 @@ class _Hero extends StatelessWidget {
           onPressed: onPrompt,
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
-        ),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: _kAccent,
-            side: BorderSide(color: _kAccent.withValues(alpha: 0.6)),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          ),
-          onPressed: busy ? null : onImport,
-          icon: const Icon(Icons.download_rounded, size: 18),
-          label: const Text('Importar persona'),
         ),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
