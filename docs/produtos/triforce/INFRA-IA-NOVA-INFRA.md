@@ -9,7 +9,8 @@ Esta receita cobre a **gestão no Triforce** (Mercado, Nichos, Dores, Persona, M
 ### 1. Servidor: registrar o workspace
 `servidor/src/business/system-workspace.js`
 - Criar `<NOME>_KEY`, o seed da infra (`infraSeed`: nome, mercado, nicho, textos preliminares), `marketName` e `sectorStats`.
-- Adicionar a entrada em `SYSTEM_WORKSPACES` (`key`, `infraSeed`, `marketName`, `sectorStats`, `legacyInfraLike`).
+- Adicionar a entrada em `SYSTEM_WORKSPACES` (`key`, `infraSeed`, `marketName`, `sectorStats`, `legacyInfraLike`, `products`, `formerNames`).
+- `products` tem de ser igual a `odisseiaProducts` da config (o teste de catálogo confere).
 - `system_key` é VARCHAR(40), minúsculas, números e hífen.
 - Teste: duplicar o caso do Growth Restaurante em `servidor/tests/system-workspace.test.js` (coexistência, idempotência, adoção do mercado existente).
 - A chave é **adotada por nome**: se já existe um mercado/infra com o nome do seed, ele é vinculado sem duplicar.
@@ -22,8 +23,9 @@ Esta receita cobre a **gestão no Triforce** (Mercado, Nichos, Dores, Persona, M
 ### 3. Frontend: a config da infra
 `frontend/lib/features/alinhamento/presentation/infra_workspace_config.dart`
 - Criar `static const xxx = InfraWorkspaceConfig(key, label, accent, nicheHint, sector, icon, screens: kInfraScreensWithoutApp)` e incluir em `all`.
-- Isto gera **sozinho**: rotas (`routes_alinhamento.dart` › `buildInfraWorkspaceRoutes`), árvore do Triforce (`nav_node.dart` › `_infraNode`) e menu lateral (`aln_page_widgets.dart` › `_generatedInfraRail`).
-- Quando houver app: `hasApp: true` (blocos da base viva e integração app→site), `hasSitePlans: true` (capítulo "Planos do site"), `brandEcosystem`/`brandAppLabel` (Marca mostra a identidade visual).
+- Isto gera **sozinho**: rotas (`routes_alinhamento.dart` › `buildInfraWorkspaceRoutes`), árvore do Triforce (`nav_node.dart` › `_infraNode`), busca global, seletor do Financeiro › Custos e o fluxo de tarefa do Tri.
+- Quando houver app: `appKind` (blocos da base viva e integração app→site), `hasSitePlans: true` (capítulo "Planos do site"), `brandEcosystem`/`brandAppLabel`/`brandSubtitle` (entra em Marca, com logo e nome próprios).
+- App que já é uma plataforma (como o FitFlow no FightGrowth): `platformSlug`.
 - Para ter menos telas, liste só as desejadas em `screens` (Mercado é obrigatório: o workspace nasce nele).
 
 ### 4. Conferir
@@ -37,11 +39,9 @@ cd ../servidor; npm test
 
 | Onde | O quê |
 |---|---|
-| `triforce_platform_costs_screen.dart` (`kCustoSaasOpcoes`) | Incluir `('<key>', '<Label>')` para o nome aparecer no seletor do Financeiro |
-| `core/config/dynamic_config_service.dart` e `triforce_brand_studio_screen.dart` (`_AppBrandTarget`) | Só se a config tiver `brandEcosystem`: registrar o ecossistema para ter logo e renomear a infra na tela Marca |
-| `servidor/src/business/bu-odisseia.js` (`BU_PRODUCTS`) | Só se a infra tiver `odisseiaProducts`: repetir os mesmos produtos, senão o servidor recusa |
-| `assistente_bot.dart` (`_montarFluxos`) | Fluxo "tarefa" do Tri específico da infra, hoje fixo em ImobGrowth e ChefGrowth (opcional) |
-| `triforce_search_dialog.dart` | Entradas da busca global (opcional) |
+| `nav_node.dart` (`_kTelasDoApp`) | Só para um `platformSlug` novo: listar as telas do app |
+| `infra-context.js` (`APP_OPERATION`, `APP_KPIS`) | Só se a infra tiver app com operação real: ler os clientes e a receita do produto |
+| `infra_site_routes.js` e `pagina/` | Site próprio com domínio: hoje só o ChefGrowth |
 | Tarefas | Funcionam por palavra no título do plano (`label` em minúsculas, ou a `key`) ou pela tag `#<key sem hífen>` |
 | Jarvis da infra | Automático: `InfraScreen.jarvis` entra no menu e na rota da infra. O prompt vem do `InfraSector` (`infraJarvisSpecialist` em `infra_jarvis_screen.dart`) e o servidor monta o contexto por `system_key` (`servidor/src/mentor/infra-context.js`). Ações liberadas em `infra-actions.js` (`infra_salvar_nicho`, `infra_salvar_dor`, `infra_salvar_persona`, e as sensíveis `infra_salvar_oferta`, `infra_salvar_camada`, `infra_conectar_modulo`, que exigem confirmação do usuário via `INFRA_RISKY_TYPES`) e `infra_criar_tarefa` em `triforce_mentor_routes.js`. Marca e criação de módulo novo continuam manuais. Operação real (`ig_*`) só existe no ImobGrowth |
 | Mercado/Nicho | O texto das telas vem do `InfraSector`; o cadastro do mercado é pelo seed |

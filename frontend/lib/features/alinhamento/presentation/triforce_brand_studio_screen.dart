@@ -39,7 +39,7 @@ class _AppBrandTarget {
   });
 }
 
-const List<_AppBrandTarget> _kBrandTargets = [
+final List<_AppBrandTarget> _kBrandTargets = [
   _AppBrandTarget(
     ecosystem: 'alinhamento',
     label: 'Triforce',
@@ -89,27 +89,16 @@ const List<_AppBrandTarget> _kBrandTargets = [
     defaultHex: '10B981',
     icon: Icons.real_estate_agent_rounded,
   ),
-  _AppBrandTarget(
-    ecosystem: 'imobgrowth',
-    label: 'ImobGrowth',
-    subtitle: 'Infraestrutura de Growth Imobiliário',
-    defaultHex: '0EA5E9',
-    icon: Icons.trending_up_rounded,
-  ),
-  _AppBrandTarget(
-    ecosystem: 'growth_restaurante',
-    label: 'Growth Restaurante',
-    subtitle: 'Infraestrutura de Growth para Restaurantes',
-    defaultHex: 'FF6B00',
-    icon: Icons.restaurant_rounded,
-  ),
-  _AppBrandTarget(
-    ecosystem: 'fightgrowth',
-    label: 'FightGrowth',
-    subtitle: 'Infraestrutura de Growth para Artes Marciais',
-    defaultHex: 'E11D48',
-    icon: Icons.sports_martial_arts_rounded,
-  ),
+  // Infraestruturas de IA com marca própria.
+  for (final c in InfraWorkspaceConfig.all)
+    if (c.brandEcosystem case final eco?)
+      _AppBrandTarget(
+        ecosystem: eco,
+        label: c.label,
+        subtitle: c.brandSubtitle,
+        defaultHex: (c.accent.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase(),
+        icon: c.brandIcon ?? c.icon,
+      ),
   _AppBrandTarget(
     ecosystem: 'bioflow',
     label: 'BioFlow',

@@ -1,5 +1,5 @@
 import { isSystemWorkspaceKey, SYSTEM_WORKSPACES } from './system-workspace.js';
-import { APP_OPERATION, infraTaskPatterns } from '../mentor/infra-context.js';
+import { APP_KPIS, APP_OPERATION, infraTaskPatterns } from '../mentor/infra-context.js';
 
 // Métricas padrão de uma BU (infraestrutura de IA): mesmo contrato para ImobGrowth e Growth Restaurante.
 // Receita recorrente (MRR) vem do app da BU; custo mensal, de `fga_platform_costs` (a tela Financeiro › Custos);
@@ -11,33 +11,16 @@ const num = v => Number(v) || 0;
 /** Converte o `resumo` do app de cada BU para os KPIs padrão. */
 export const normalizeOperation = (key, resumo) => {
     const r = resumo || {};
-    if (key === 'growth-restaurante') {
-        return {
-            mrr: round2(r.mrr),
-            clientesAtivos: num(r.restaurantesPagantes),
-            clientesTotal: num(r.restaurantesTotal),
-            emTeste: num(r.emTeste),
-            inadimplentes: num(r.atrasados) + num(r.expirados),
-            leads30d: null, // GrillFlow não registra leads de venda do produto
-        };
-    }
-    if (key === 'fightgrowth') {
-        return {
-            mrr: round2(r.mrr),
-            clientesAtivos: num(r.academiasPagantes),
-            clientesTotal: num(r.academiasTotal),
-            emTeste: num(r.emTeste),
-            inadimplentes: num(r.inadimplentes),
-            leads30d: null, // FitFlow não registra leads de venda do produto
-        };
-    }
+    const k = APP_KPIS[key]
+        ? APP_KPIS[key](r)
+        : { clientesAtivos: r.clientesAtivos, clientesTotal: r.clientesTotal, emTeste: null, inadimplentes: r.inadimplentes, leads30d: num(r.leads30d) };
     return {
         mrr: round2(r.mrr),
-        clientesAtivos: num(r.clientesAtivos),
-        clientesTotal: num(r.clientesTotal),
-        emTeste: null,
-        inadimplentes: num(r.inadimplentes),
-        leads30d: num(r.leads30d),
+        clientesAtivos: num(k.clientesAtivos),
+        clientesTotal: num(k.clientesTotal),
+        emTeste: k.emTeste === null ? null : num(k.emTeste),
+        inadimplentes: num(k.inadimplentes),
+        leads30d: k.leads30d,
     };
 };
 

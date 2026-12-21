@@ -322,7 +322,7 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
         // Telas exclusivas do ImobGrowth entram logo depois de Posicionamento e das Aplicações.
         if (cfg.hasImobApp && s == InfraScreen.posicionamento) _imobExtracaoMaps(),
         // Mesma posição das Aplicações do ChefGrowth: depois do Jarvis.
-        if (cfg.key == InfraWorkspaceConfig.fightGrowth.key && s == InfraScreen.jarvis) _fightAplicacoes(cfg),
+        if (cfg.platformSlug != null && s == InfraScreen.jarvis) _platformAplicacoes(cfg),
       ],
       if (cfg.hasImobApp) _imobAplicacoes(cfg),
     ],
@@ -357,28 +357,34 @@ NavNode _imobAplicacoes(InfraWorkspaceConfig cfg) => NavNode(
       ],
     );
 
-/// Aplicações do FightGrowth: o app é o FitFlow. As rotas seguem em `/plataformas/fitflow/...`.
-NavNode _fightAplicacoes(InfraWorkspaceConfig cfg) => NavNode(
+/// Telas de cada app que uma infra pode apontar em [InfraWorkspaceConfig.platformSlug].
+const _kTelasDoApp = <String, List<_Tela>>{
+  'fitflow': [
+    _Tela('Usuários', Icons.people_outline_rounded, 'usuarios'),
+    _Tela('Planos', Icons.workspace_premium_rounded, 'planos', ['financas']),
+    _Tela('Marca', Icons.brush_rounded, 'whitelabel'),
+    _Tela('Versões & Distribuição', Icons.system_update_rounded, 'versoes'),
+    _Tela('Relatórios', Icons.assessment_rounded, 'relatorios'),
+    _Tela('Financeiro', Icons.account_balance_wallet_rounded, 'custos', ['financeiro']),
+  ],
+};
+
+/// Aplicações de uma infra cujo app é uma plataforma (FightGrowth → FitFlow).
+/// As rotas seguem em `/plataformas/<slug>/...`.
+NavNode _platformAplicacoes(InfraWorkspaceConfig cfg) => NavNode(
       id: '${cfg.key}-aplicacoes',
       label: 'Aplicações',
       icon: Icons.apps_rounded,
       cor: cfg.accent,
       filhos: [
         _plataforma(
-          slug: 'fitflow',
+          slug: cfg.platformSlug!,
           label: infraApplicationLabel(cfg.label, 'App'),
           sufixo: 'App',
           icon: Icons.smartphone_rounded,
           cor: cfg.accent,
           ecosystem: cfg.brandEcosystem,
-          telas: const [
-            _Tela('Usuários', Icons.people_outline_rounded, 'usuarios'),
-            _Tela('Planos', Icons.workspace_premium_rounded, 'planos', ['financas']),
-            _Tela('Marca', Icons.brush_rounded, 'whitelabel'),
-            _Tela('Versões & Distribuição', Icons.system_update_rounded, 'versoes'),
-            _Tela('Relatórios', Icons.assessment_rounded, 'relatorios'),
-            _Tela('Financeiro', Icons.account_balance_wallet_rounded, 'custos', ['financeiro']),
-          ],
+          telas: _kTelasDoApp[cfg.platformSlug] ?? const [],
         ),
       ],
     );

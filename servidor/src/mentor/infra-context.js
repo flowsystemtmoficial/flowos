@@ -30,14 +30,12 @@ const expandDetails = details => {
     return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k.endsWith('_json') ? parseJson(v) : v]));
 };
 
-const LEGACY_INFRA_NAMES = { 'growth-restaurante': ['growth restaurante'] };
-
 /** Padrões ILIKE que ligam uma tarefa a esta infra (nome, chave e tag `#chavesemhifen`). */
 export const infraTaskPatterns = key => {
     if (key === IMOBGROWTH_KEY) return ['%imobgrowth%', '%imob growth%', '%corretorlink%'];
     const name = String(SYSTEM_WORKSPACES[key]?.infraSeed?.name || key).toLowerCase();
     // Nomes anteriores da infra continuam casando tarefas antigas (ex.: Growth Restaurante → ChefGrowth).
-    const antigos = (LEGACY_INFRA_NAMES[key] || []).map(n => `%${n}%`);
+    const antigos = (SYSTEM_WORKSPACES[key]?.formerNames || []).map(n => `%${n}%`);
     return [`%${name}%`, ...antigos, `%${key}%`, `%#${key.replace(/-/g, '')}%`];
 };
 
@@ -182,6 +180,25 @@ export const APP_OPERATION = {
     [IMOBGROWTH_KEY]: buildImobOperation,
     [GROWTH_RESTAURANTE_KEY]: buildGrillOperation,
     [FIGHTGROWTH_KEY]: buildFitflowOperation,
+};
+
+// Como o `resumo` de cada operação vira os KPIs padrão da BU. Sem entrada, vale o formato do ImobGrowth
+// (`clientesAtivos`, `clientesTotal`, `inadimplentes`, `leads30d`), em `bu-metrics.js`.
+export const APP_KPIS = {
+    [GROWTH_RESTAURANTE_KEY]: r => ({
+        clientesAtivos: r.restaurantesPagantes,
+        clientesTotal: r.restaurantesTotal,
+        emTeste: r.emTeste,
+        inadimplentes: (Number(r.atrasados) || 0) + (Number(r.expirados) || 0),
+        leads30d: null, // GrillFlow não registra leads de venda do produto
+    }),
+    [FIGHTGROWTH_KEY]: r => ({
+        clientesAtivos: r.academiasPagantes,
+        clientesTotal: r.academiasTotal,
+        emTeste: r.emTeste,
+        inadimplentes: r.inadimplentes,
+        leads30d: null, // FitFlow não registra leads de venda do produto
+    }),
 };
 
 /** Camadas do dossiê, uma por infra (`triforce:infra_ia_<key>`). `only` limita a uma infra. */

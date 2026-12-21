@@ -342,16 +342,8 @@ Map<String, _Fluxo> _montarFluxos(Map<String, dynamic> d, {String rota = ''}) =>
   ..._fluxosDiarios(),
   'tarefa': _fluxoTarefa(d),
   // Tarefa criada direto numa infraestrutura (Infra › Tarefas).
-  'tarefa_imobgrowth': _fluxoTarefa(
-    d,
-    infra: InfraWorkspaceConfig.imobgrowth,
-    infraNome: '${d['infraImobNome'] ?? InfraWorkspaceConfig.imobgrowth.label}',
-  ),
-  'tarefa_growth-restaurante': _fluxoTarefa(
-    d,
-    infra: InfraWorkspaceConfig.growthRestaurante,
-    infraNome: '${d['infraGrillNome'] ?? InfraWorkspaceConfig.growthRestaurante.label}',
-  ),
+  for (final c in InfraWorkspaceConfig.all)
+    'tarefa_${c.key}': _fluxoTarefa(d, infra: c, infraNome: _nomeInfra(d, c)),
   'habilidade': _fluxoHabilidade(d),
   'pilar': _fluxoPilar(),
   ..._fluxosEstudos(),
@@ -360,11 +352,14 @@ Map<String, _Fluxo> _montarFluxos(Map<String, dynamic> d, {String rota = ''}) =>
   'mapa_mental': _fluxoMapaMental(d),
   ..._fluxosBusiness(d),
   ..._fluxosClientes(
-    imobNome: '${d['infraImobNome'] ?? InfraWorkspaceConfig.imobgrowth.label}',
-    grillNome: '${d['infraGrillNome'] ?? InfraWorkspaceConfig.growthRestaurante.label}',
+    imobNome: _nomeInfra(d, InfraWorkspaceConfig.imobgrowth),
+    grillNome: _nomeInfra(d, InfraWorkspaceConfig.growthRestaurante),
   ),
   ..._fluxosId(d),
 };
+
+/// Nome salvo da infra (Marca › Nome da infraestrutura), carregado nos dados do Tri.
+String _nomeInfra(Map<String, dynamic> d, InfraWorkspaceConfig c) => '${d['infraNome_${c.key}'] ?? c.label}';
 
 // ── Abertura: janela de chat flutuante (canto inferior direito no PC; tela cheia no celular) ──
 
@@ -765,8 +760,9 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
       d['finCategorias'] = results[1];
       // Nome salvo das infras (Marca): o Tri fala com o nome atual.
       final nomes = await ref.read(ecosystemNamesProvider.future).catchError((_) => <String, String>{});
-      d['infraImobNome'] = nomes[InfraWorkspaceConfig.imobgrowth.brandEcosystem] ?? InfraWorkspaceConfig.imobgrowth.label;
-      d['infraGrillNome'] = nomes[InfraWorkspaceConfig.growthRestaurante.brandEcosystem] ?? InfraWorkspaceConfig.growthRestaurante.label;
+      for (final c in InfraWorkspaceConfig.all) {
+        d['infraNome_${c.key}'] = nomes[c.brandEcosystem] ?? c.label;
+      }
       if (!mounted) return;
       setState(() => _fluxos = _montarFluxos(d, rota: widget.rotaAtual));
       if (widget.fluxoInicial != null &&

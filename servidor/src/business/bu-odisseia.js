@@ -1,13 +1,9 @@
-import { isSystemWorkspaceKey } from './system-workspace.js';
+import { isSystemWorkspaceKey, SYSTEM_WORKSPACES } from './system-workspace.js';
 import { businessError } from './catalog.js';
 
 // Plano Odisseia por BU e por produto. Mesmo formato do Odisseia pessoal (tema do ano, temas e metas por trimestre,
 // meses e semanas), guardado em `aln_bu_odisseia`. `produto` vazio = a BU inteira.
-export const BU_PRODUCTS = {
-    imobgrowth: ['app', 'sites'],
-    'growth-restaurante': ['pdv', 'app'],
-    fightgrowth: ['app'],
-};
+export const BU_PRODUCTS = Object.fromEntries(Object.values(SYSTEM_WORKSPACES).map(w => [w.key, w.products]));
 export const ODISSEIA_ANOS = [2027, 2028, 2029, 2030, 2031];
 // Nível mais alto: a Odisseia da Empresa (acima das BUs). Não é uma infra e não tem produtos.
 export const EMPRESA_KEY = 'empresa';

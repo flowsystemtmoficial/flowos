@@ -8,6 +8,35 @@ import 'alinhamento_theme.dart';
 import 'infra_workspace_config.dart';
 
 /// Item de tela pesquisável do ecossistema Triforce.
+/// Busca, palavras-chave e descrição das telas de infra que pedem mais que o nome.
+const _kBuscaPorTela = <InfraScreen, (List<String>, String)>{
+  InfraScreen.concorrentes: (
+    ['concorrencia', 'competidores', 'precos', 'prints'],
+    'Mapeamento dos concorrentes: planos, funcionalidades, marketing, reclamações e prints',
+  ),
+};
+
+/// Catálogo completo: as telas escritas à mão em [triforceScreens] mais uma entrada por tela de cada
+/// infra que ainda não tenha a sua.
+final List<TriforceScreenItem> _catalogo = () {
+  final rotas = {for (final item in triforceScreens) item.route};
+  return [
+    ...triforceScreens,
+    for (final c in InfraWorkspaceConfig.generated)
+      for (final s in c.screens)
+        if (!rotas.contains(c.screenPath(s)))
+          TriforceScreenItem(
+            title: '${c.label} · ${s.label}',
+            route: c.screenPath(s),
+            category: 'Operação',
+            icon: s.icon,
+            color: c.accent,
+            keywords: [c.key, s.label.toLowerCase(), s.seg, ...?_kBuscaPorTela[s]?.$1],
+            description: _kBuscaPorTela[s]?.$2 ?? '${s.label} da infraestrutura ${c.label}',
+          ),
+  ];
+}();
+
 class TriforceScreenItem {
   final String title;
   final String route;
@@ -258,24 +287,6 @@ const triforceScreens = <TriforceScreenItem>[
     icon: Icons.groups_2_rounded,
     color: Color(0xFF0EA5E9),
     keywords: ['imobgrowth', 'concorrentes', 'concorrencia', 'competidores', 'precos', 'prints'],
-    description: 'Mapeamento dos concorrentes: planos, funcionalidades, marketing, reclamações e prints',
-  ),
-  TriforceScreenItem(
-    title: 'Growth Restaurante · Concorrentes',
-    route: '/alinhamento/operacao/infra-ia/growth-restaurante/concorrentes',
-    category: 'Operação',
-    icon: Icons.groups_2_rounded,
-    color: Color(0xFFFF6B00),
-    keywords: ['growth-restaurante', 'concorrentes', 'concorrencia', 'competidores', 'precos', 'prints'],
-    description: 'Mapeamento dos concorrentes: planos, funcionalidades, marketing, reclamações e prints',
-  ),
-  TriforceScreenItem(
-    title: 'FightGrowth · Concorrentes',
-    route: '/alinhamento/operacao/infra-ia/fightgrowth/concorrentes',
-    category: 'Operação',
-    icon: Icons.groups_2_rounded,
-    color: Color(0xFFE11D48),
-    keywords: ['fightgrowth', 'concorrentes', 'concorrencia', 'competidores', 'precos', 'prints'],
     description: 'Mapeamento dos concorrentes: planos, funcionalidades, marketing, reclamações e prints',
   ),
   TriforceScreenItem(
@@ -1583,9 +1594,9 @@ class _TriforceScreenSearchDialogState extends ConsumerState<TriforceScreenSearc
       for (final c in InfraWorkspaceConfig.all)
         if (names[c.brandEcosystem] case final n? when n.isNotEmpty && n != c.label) (c.label, n),
     ];
-    if (renames.isEmpty) return triforceScreens;
+    if (renames.isEmpty) return _catalogo;
     return [
-      for (final item in triforceScreens)
+      for (final item in _catalogo)
         () {
           var title = item.title;
           var desc = item.description;

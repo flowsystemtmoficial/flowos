@@ -20,7 +20,7 @@ const kCustoCategorias = [
 ];
 
 /// SaaS que podem dividir um custo (slug, nome).
-const kCustoSaasOpcoes = [
+final kCustoSaasOpcoes = [
   ('fitflow', 'FitFlow'),
   ('sentinela', 'Sentinela GPS'),
   ('agenda', 'Agenda OS'),
@@ -29,9 +29,8 @@ const kCustoSaasOpcoes = [
   ('conectaplay', 'ConectaPlay'),
   ('triforce', 'Triforce'),
   ('corretorlink', 'CorretorLink'),
-  ('imobgrowth', 'ImobGrowth'),
-  ('growth-restaurante', 'Growth Restaurante'),
-  ('fightgrowth', 'FightGrowth'),
+  // Infraestruturas de IA.
+  for (final c in InfraWorkspaceConfig.all) (c.key, c.label),
   ('bioflow', 'BioFlow'),
 ];
 
@@ -73,7 +72,7 @@ class _TriforcePlatformCostsScreenState
 
   static const _categories = kCustoCategorias;
 
-  static const _saasOptions = kCustoSaasOpcoes;
+  static final _saasOptions = kCustoSaasOpcoes;
 
   List<String> _extractPlatforms(Map<String, dynamic> cost) {
     final raw = cost['platforms'];

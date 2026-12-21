@@ -10,6 +10,7 @@ import '../utils/url_helper.dart';
 import 'app_config.dart';
 import '../../fitflow/core/config/runtime_ct_config.dart';
 import '../../features/imobgrowth/data/imob_runtime_config.dart';
+import '../../features/alinhamento/presentation/infra_workspace_config.dart' show InfraWorkspaceConfig;
 
 class DynamicConfig {
   final String convexUrl;
@@ -30,7 +31,7 @@ final appVideoUrlProvider = StateProvider<String?>((ref) => null);
 final agendaOsFeaturesProvider = StateProvider<Map<String, dynamic>?>((ref) => null);
 final grillOsFeaturesProvider = StateProvider<Map<String, dynamic>?>((ref) => null);
 
-const _kPlatformEcosystems = [
+final _kPlatformEcosystems = [
   'fit_flow',
   'guardian_tracker',
   'barber_flow',
@@ -39,9 +40,9 @@ const _kPlatformEcosystems = [
   'conecta_play',
   'alinhamento',
   'corretor_link',
-  'imobgrowth',
-  'growth_restaurante',
-  'fightgrowth',
+  // Infraestruturas de IA com marca própria.
+  for (final c in InfraWorkspaceConfig.all)
+    if (c.brandEcosystem case final eco?) eco,
   'bioflow',
 ];
 

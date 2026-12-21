@@ -184,6 +184,16 @@ class InfraWorkspaceConfig {
   /// Ícone da infra no menu.
   final IconData icon;
 
+  /// Linha de apoio da infra em Marca. Só vale com [brandEcosystem].
+  final String brandSubtitle;
+
+  /// Ícone da infra em Marca, quando é diferente do ícone do menu.
+  final IconData? brandIcon;
+
+  /// Slug do app em `/plataformas/<slug>/...` mostrado em "Aplicações" (FightGrowth → FitFlow).
+  /// As telas de cada slug ficam em `nav_node.dart`. Infras com app Imob ou Grill não usam.
+  final String? platformSlug;
+
   /// Telas geradas (rotas + menu). Vazio = infra sem menu nem rotas gerados.
   final List<InfraScreen> screens;
 
@@ -204,6 +214,9 @@ class InfraWorkspaceConfig {
     this.screens = const [],
     this.brandEcosystem,
     this.brandAppLabel,
+    this.brandSubtitle = '',
+    this.brandIcon,
+    this.platformSlug,
     this.appKind = InfraAppKind.none,
     this.hasSitePlans = false,
     this.extraTaskKeywords = const [],
@@ -223,6 +236,9 @@ class InfraWorkspaceConfig {
           screens: screens,
           brandEcosystem: brandEcosystem,
           brandAppLabel: brandAppLabel,
+          brandSubtitle: brandSubtitle,
+          brandIcon: brandIcon,
+          platformSlug: platformSlug,
           appKind: appKind,
           hasSitePlans: hasSitePlans,
           extraTaskKeywords: extraTaskKeywords,
@@ -264,6 +280,8 @@ class InfraWorkspaceConfig {
     icon: Icons.real_estate_agent_rounded,
     brandEcosystem: 'imobgrowth',
     brandAppLabel: 'ImobGrowth',
+    brandSubtitle: 'Infraestrutura de Growth Imobiliário',
+    brandIcon: Icons.trending_up_rounded,
     appKind: InfraAppKind.imob,
     hasSitePlans: true,
     screens: kInfraScreensWithoutApp,
@@ -282,6 +300,7 @@ class InfraWorkspaceConfig {
     appKind: InfraAppKind.grill,
     brandEcosystem: 'growth_restaurante',
     brandAppLabel: 'Growth Restaurante',
+    brandSubtitle: 'Infraestrutura de Growth para Restaurantes',
     odisseiaProducts: [('pdv', 'PDV'), ('app', 'App')],
   );
 
@@ -295,6 +314,8 @@ class InfraWorkspaceConfig {
     screens: kInfraScreensWithoutApp,
     brandEcosystem: 'fightgrowth',
     brandAppLabel: 'FightGrowth',
+    brandSubtitle: 'Infraestrutura de Growth para Artes Marciais',
+    platformSlug: 'fitflow',
     odisseiaProducts: [('app', 'App')],
   );
 

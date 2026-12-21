@@ -7,12 +7,8 @@ String? _plataformaDaRotaCustos(String rota) => RegExp(
 ).firstMatch(rota.toLowerCase())?.group(1);
 
 String _nomeSaas(String slug, Map<String, dynamic> d) {
-  if (slug == InfraWorkspaceConfig.imobgrowth.key) {
-    return '${d['infraImobNome'] ?? InfraWorkspaceConfig.imobgrowth.label}';
-  }
-  if (slug == InfraWorkspaceConfig.growthRestaurante.key) {
-    return '${d['infraGrillNome'] ?? InfraWorkspaceConfig.growthRestaurante.label}';
-  }
+  final infra = InfraWorkspaceConfig.byKey(slug);
+  if (infra != null) return _nomeInfra(d, infra);
   for (final (id, nome) in kCustoSaasOpcoes) {
     if (id == slug) return nome;
   }

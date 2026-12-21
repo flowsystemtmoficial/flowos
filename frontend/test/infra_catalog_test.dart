@@ -49,6 +49,22 @@ void main() {
     }
   });
 
+  test('produtos com Odisseia iguais no app e no servidor', () {
+    final file = File('../servidor/src/business/system-workspace.js');
+    if (!file.existsSync()) {
+      markTestSkipped('servidor/ não está ao lado do frontend');
+      return;
+    }
+    final src = file.readAsStringSync();
+    for (final c in InfraWorkspaceConfig.all) {
+      final constante = '${c.key.replaceAll('-', '_').toUpperCase()}_KEY';
+      final lista = RegExp('\\[$constante\\]:\\{[^\n]*products:\\[([^\\]]*)\\]').firstMatch(src)?.group(1);
+      expect(lista, isNotNull, reason: '${c.key}: sem `products` em SYSTEM_WORKSPACES');
+      final noServidor = [for (final m in RegExp("'([^']+)'").allMatches(lista!)) m.group(1)];
+      expect(noServidor, [for (final p in c.odisseiaProducts) p.$1], reason: '${c.key}: produtos diferentes');
+    }
+  });
+
   test('toda tela da config tem rota, e toda rota do menu existe', () {
     final paths = <String>{};
     _paths(buildAlinhamentoRoutes(), paths);
