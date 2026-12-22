@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/regiao.dart';
 import 'alinhamento_theme.dart';
 
 const kImobAiColor = Color(0xFFA78BFA);
@@ -15,9 +16,11 @@ Future<void> showImobPrompt(
   required String prompt,
   VoidCallback? onImport,
 }) async {
+  final completo = await comRegiao(context, prompt);
+  if (!context.mounted) return;
   final wantsImport = await showDialog<bool>(
     context: context,
-    builder: (_) => ImobPromptDialog(title: title, prompt: prompt, canImport: onImport != null),
+    builder: (_) => ImobPromptDialog(title: title, prompt: completo, canImport: onImport != null),
   );
   if (wantsImport == true && context.mounted) onImport?.call();
 }

@@ -1,7 +1,9 @@
 import { createBusinessService } from '../business/service.js';
-import { IMOBGROWTH_KEY, GROWTH_RESTAURANTE_KEY, FIGHTGROWTH_KEY, SYSTEM_WORKSPACES, isSystemWorkspaceKey } from '../business/system-workspace.js';
+import { IMOBGROWTH_KEY, GROWTH_RESTAURANTE_KEY, FIGHTGROWTH_KEY, AUTOGROWTH_KEY, SYSTEM_WORKSPACES, isSystemWorkspaceKey } from '../business/system-workspace.js';
 import { buildGrillOperation } from './grill-operation.js';
 import { buildFitflowOperation } from './fitflow-operation.js';
+import { buildAutoOperation } from './auto-operation.js';
+import { listarClientes, lerCorrecoes } from '../business/infra-clients.js';
 import { fetchInfraSite } from './infra-site-content.js';
 import { createBuOdisseiaService } from '../business/bu-odisseia.js';
 import { buildBuMetrics } from '../business/bu-metrics.js'; // ciclo seguro: ambos só se usam dentro de funções
@@ -107,8 +109,11 @@ export const buildInfraSnapshot = async (pools, owner, key) => {
     // Plano Odisseia da BU e de cada produto (2027–2031): tema do ano, direção e temas dos trimestres.
     const odisseia = aln ? await createBuOdisseiaService(aln).resumo(owner, key).catch(() => []) : [];
 
+    const clientesDaInfra = listarClientes(key, operacaoProduto, await lerCorrecoes(aln, owner, key));
+
     return slim({
         metricasBU,
+        clientesDaInfra,
         odisseia,
         infraestrutura: infra ? {
             ...(business?.infrastructures || []).find(i => String(i.id) === infraId) || infra,
@@ -138,7 +143,8 @@ const buildImobOperation = async ({ guardian: guard }) => {
     const [tenants, propertiesStats, leadsStats, leads30d, ticketsOpen, planCatalog] = await Promise.all([
         qSafe(guard, `SELECT t.id,t.slug,t.name,t.app_name,t.city,t.creci_state,t.status,t.plan_id,t.plan_name,
             t.monthly_fee::float8 AS monthly_fee,t.setup_fee::float8 AS setup_fee,t.billing_day,t.started_at::text AS started_at,
-            t.payment_status,t.canceled_at::text AS canceled_at,t.custom_domain,t.last_seen_at::text AS last_seen_at,t.created_at::text AS created_at,
+            t.payment_status,t.trial_ends_at::text AS trial_ends_at,
+            EXISTS (SELECT 1 FROM ig_invoices i WHERE i.tenant_id=t.id AND i.status='paid') AS has_paid_invoice,t.canceled_at::text AS canceled_at,t.custom_domain,t.last_seen_at::text AS last_seen_at,t.created_at::text AS created_at,
             (SELECT COUNT(*)::int FROM ig_properties p WHERE p.tenant_id=t.id) AS imoveis,
             (SELECT COUNT(*)::int FROM ig_leads l WHERE l.tenant_id=t.id) AS leads_total,
             (SELECT COUNT(*)::int FROM ig_leads l WHERE l.tenant_id=t.id AND l.created_at>=NOW()-INTERVAL '30 days') AS leads_30d
@@ -180,6 +186,7 @@ export const APP_OPERATION = {
     [IMOBGROWTH_KEY]: buildImobOperation,
     [GROWTH_RESTAURANTE_KEY]: buildGrillOperation,
     [FIGHTGROWTH_KEY]: buildFitflowOperation,
+    [AUTOGROWTH_KEY]: buildAutoOperation,
 };
 
 // Como o `resumo` de cada operação vira os KPIs padrão da BU. Sem entrada, vale o formato do ImobGrowth
@@ -199,6 +206,8 @@ export const APP_KPIS = {
         inadimplentes: r.inadimplentes,
         leads30d: null, // FitFlow não registra leads de venda do produto
     }),
+    // Pagantes e pilotos do AutoFlow são marcados à mão (ver `business/infra-clients.js`).
+    [AUTOGROWTH_KEY]: r => ({ clientesAtivos: 0, clientesTotal: r.lojasTotal, emTeste: 0, inadimplentes: 0, leads30d: null }),
 };
 
 /** Camadas do dossiê, uma por infra (`triforce:infra_ia_<key>`). `only` limita a uma infra. */

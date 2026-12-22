@@ -1073,6 +1073,20 @@ List<NavSecao> triforceNavSecoes({
         rota: '$opBase/empresa/equipe',
       ),
       NavNode(
+        id: 'op-infraestruturas',
+        label: 'Infraestruturas',
+        icon: Icons.hub_rounded,
+        cor: ciano,
+        rota: '$opBase/empresa/infraestruturas',
+      ),
+      NavNode(
+        id: 'op-regiao',
+        label: 'Região',
+        icon: Icons.place_rounded,
+        cor: ciano,
+        rota: '$opBase/empresa/regiao',
+      ),
+      NavNode(
         id: 'op-posicionamento',
         label: 'Posicionamento',
         icon: Icons.track_changes_rounded,

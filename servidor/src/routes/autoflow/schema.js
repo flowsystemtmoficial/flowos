@@ -211,6 +211,11 @@ import { autoPool } from '../../db_auto.js';
       ALTER TABLE auto_invitations ADD COLUMN IF NOT EXISTS phone VARCHAR(20);
       ALTER TABLE auto_payment_charges ADD COLUMN IF NOT EXISTS order_nsu VARCHAR(255);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_auto_charges_order_nsu ON auto_payment_charges(order_nsu);
+      CREATE TABLE IF NOT EXISTS auto_usage_days (
+        agency_id UUID NOT NULL REFERENCES auto_agencies(id) ON DELETE CASCADE,
+        dia DATE NOT NULL,
+        PRIMARY KEY (agency_id, dia)
+      );
     `);
 
     // Excluir um veículo vendido mantém o contrato (aparece como "Veículo removido").

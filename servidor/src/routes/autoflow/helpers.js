@@ -14,6 +14,21 @@ export async function resolveAgencyBySlug(slug) {
   return res.rows[0] || null;
 }
 
+// Um registro por revenda por dia (Triforce › Empresa › Infraestruturas mostra o uso). Não espera
+// nem derruba o request.
+const usoRegistrado = new Map();
+function registrarUso(agencyId) {
+  if (!agencyId) return;
+  const dia = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  if (usoRegistrado.get(agencyId) === dia) return;
+  usoRegistrado.set(agencyId, dia);
+  autoPool.query('INSERT INTO auto_usage_days (agency_id, dia) VALUES ($1, $2) ON CONFLICT DO NOTHING', [agencyId, dia])
+    .catch((err) => {
+      usoRegistrado.delete(agencyId);
+      console.error('[AutoFlow] Erro ao registrar uso:', err.message);
+    });
+}
+
 // Resolve o usuário AutoFlow autenticado a partir do JWT compartilhado do FlowOS,
 // sincronizando com auth_users/user_app_access (mesmo padrão de getFitflowUser).
 export async function getAutoflowUser(req) {
@@ -72,6 +87,7 @@ export async function getAutoflowUser(req) {
     if (!agency || agency.status === 'inactive' || agency.slug !== orgSlugFromHeader) return null;
   }
 
+  if (email !== 'admin@flowos.com') registrarUso(user.agency_id);
   return user;
 }
 

@@ -7,6 +7,7 @@ import '../../../core/network/convex_client.dart';
 import '../data/alinhamento_repository.dart';
 import '../data/business_market.dart';
 import '../data/company_map.dart';
+import '../data/regiao.dart';
 import '../data/mentor_launch.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
@@ -1158,7 +1159,7 @@ class _DialogPromptIaProdutoState extends State<_DialogPromptIaProduto> {
   }
 
   Future<void> _copyPrompt() async {
-    await Clipboard.setData(ClipboardData(text: _promptCtrl.text));
+    await copiarPrompt(context, _promptCtrl.text);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1172,11 +1173,13 @@ class _DialogPromptIaProdutoState extends State<_DialogPromptIaProduto> {
     final prompt = _promptCtrl.text.trim();
     if (prompt.isEmpty) return;
     final marketId = widget.produto.marketId;
+    final pergunta = await comRegiao(context, prompt);
+    if (!mounted) return;
     Navigator.of(context).pop();
     await context.push<void>(
       '/alinhamento/mentor',
       extra: MentorLaunch(
-        question: prompt,
+        question: pergunta,
         marketId: (marketId != null && marketId.isNotEmpty) ? marketId : null,
       ),
     );

@@ -18,6 +18,10 @@ import {createBuOdisseiaService} from '../business/bu-odisseia.js';
 import {buildOdisseiaContexto} from '../business/odisseia-contexto.js';
 import {createTeamService} from '../business/team.js';
 import {createCapitalService} from '../business/capital.js';
+import {createRegionService} from '../business/region.js';
+import {createInfraClientsService,listarClientes,lerCorrecoes} from '../business/infra-clients.js';
+import {APP_OPERATION} from '../mentor/infra-context.js';
+import {autoPool} from '../db_auto.js';
 import {createAppProfileService} from '../business/app-profile.js';
 import {pool} from '../db.js';
 import {grillPool} from '../db_grill.js';
@@ -37,8 +41,10 @@ const buTargets=createBuTargetsService(alinhamentoPool);
 const buOdisseia=createBuOdisseiaService(alinhamentoPool);
 const team=createTeamService(alinhamentoPool);
 const capital=createCapitalService(alinhamentoPool);
+const region=createRegionService(alinhamentoPool);
+const infraClients=createInfraClientsService(alinhamentoPool);
 const appProfiles=createAppProfileService(alinhamentoPool);
-const buPools=()=>({alinhamento:alinhamentoPool,guardian:pool,grillflow:grillPool,fitflow:fitflowPool});
+const buPools=()=>({alinhamento:alinhamentoPool,guardian:pool,grillflow:grillPool,fitflow:fitflowPool,autoflow:autoPool});
 const leads=createLeadService(alinhamentoPool);
 const contents=createContentService(alinhamentoPool);
 const agentInsights=createAgentInsightsService({alignmentDb:alinhamentoPool,communicationsDb:communicationsPool});
@@ -93,6 +99,10 @@ const ready = () => {
     .then(()=>readFile(new URL('../../scripts/migrations/business_capital.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>readFile(new URL('../../scripts/migrations/business_app_profiles.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_region.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_infra_clients.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>alinhamentoPool.query(`
       CREATE TABLE IF NOT EXISTS aln_business_products (
@@ -248,7 +258,32 @@ export const alinhamentoBusinessQueries = {
   'alinhamento:getOdisseiaContexto':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buildOdisseiaContexto(buPools(),owner,args);},
   'alinhamento:getAppPerfil':async(req,args={})=>{const owner=await requireOwner(req);await ready();return appProfiles.get(owner,args);},
   'alinhamento:getCapital':async(req)=>{const owner=await requireOwner(req);await ready();return capital.get(owner);},
+  'alinhamento:getRegiao':async(req)=>{const owner=await requireOwner(req);await ready();return region.get(owner);},
   'alinhamento:getEquipe':async(req)=>{const owner=await requireOwner(req);await ready();return team.get(owner);},
+  // Empresa › Infraestruturas: estágio, apps e clientes de cada infra (as do sistema e as criadas à mão).
+  'alinhamento:getInfraestruturas':async(req)=>{
+    const owner=await requireOwner(req);await ready();
+    for(const key of Object.keys(SYSTEM_WORKSPACES))await systemWorkspace.ensureWorkspace(owner,key);
+    const pools=buPools();
+    const [infras,perfis]=await Promise.all([
+      alinhamentoPool.query('SELECT id,name,system_key,stage,responsible FROM aln_business_infrastructures WHERE owner_email=$1 ORDER BY created_at,id',[owner]).then(r=>r.rows),
+      appProfiles.list(owner),
+    ]);
+    return Promise.all(infras.map(async i=>{
+      const key=i.system_key&&SYSTEM_WORKSPACES[i.system_key]?i.system_key:'';
+      const base={id:i.id,key,nome:i.name,estagio:i.stage||'ideia',responsavel:i.responsible||''};
+      if(!key)return {...base,apps:[],clientes:[],kpis:null};
+      const operacao=APP_OPERATION[key]?await APP_OPERATION[key](pools).catch(()=>null):null;
+      const [metricas,correcoes]=await Promise.all([
+        buildBuMetrics(pools,owner,key,new Date(),{operacao}),
+        lerCorrecoes(alinhamentoPool,owner,key),
+      ]);
+      return {...base,
+        apps:SYSTEM_WORKSPACES[key].products.map(app=>({app,status:perfis.find(p=>p.bu_key===key&&p.app===app)?.dados?.status||''})),
+        clientes:listarClientes(key,operacao,correcoes)||[],
+        kpis:metricas.kpis};
+    }));
+  },
   'alinhamento:getBuOverview':async(req)=>{
     const owner=await requireOwner(req);await ready();
     for(const key of Object.keys(SYSTEM_WORKSPACES))await systemWorkspace.ensureWorkspace(owner,key);
@@ -408,6 +443,8 @@ export const alinhamentoBusinessMutations = {
   'alinhamento:ensureInfraWorkspace':async(req,args={})=>{const owner=await requireOwner(req);await ready();return systemWorkspace.ensureWorkspace(owner,String(args.key||''));},
   'alinhamento:saveAppPerfil':async(req,args={})=>{const owner=await requireOwner(req);await ready();return appProfiles.save(owner,args);},
   'alinhamento:saveCapital':async(req,args={})=>{const owner=await requireOwner(req);await ready();return capital.save(owner,args);},
+  'alinhamento:saveInfraCliente':async(req,args={})=>{const owner=await requireOwner(req);await ready();return infraClients.save(owner,args);},
+  'alinhamento:saveRegiao':async(req,args={})=>{const owner=await requireOwner(req);await ready();return region.save(owner,args);},
   'alinhamento:saveEquipe':async(req,args={})=>{const owner=await requireOwner(req);await ready();return team.save(owner,args);},
   'alinhamento:importBuOdisseia':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buOdisseia.importar(owner,args);},
   'alinhamento:saveBuOdisseia':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buOdisseia.save(owner,args);},

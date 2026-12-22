@@ -52,7 +52,7 @@ const loadOrgs = async grillflow => {
 };
 
 export const buildGrillOperation = async ({ grillflow, guardian }) => {
-    const [orgs, sales, menu, customers, receivables, owners] = await Promise.all([
+    const [orgs, sales, menu, customers, receivables, owners, devices] = await Promise.all([
         loadOrgs(grillflow),
         qSafe(grillflow, `SELECT organization_slug AS slug,COUNT(*)::int AS vendas_30d,COALESCE(SUM(total),0)::float8 AS receita_30d,
             MAX(created_at)::text AS ultima_venda
@@ -66,10 +66,11 @@ export const buildGrillOperation = async ({ grillflow, guardian }) => {
                     WHERE c.email=u.email AND i.status='paid' AND i.notes LIKE 'grillflow:%') AS ja_pagou
             FROM auth_users u WHERE u.organization_slug IS NOT NULL AND u.role='grill_admin' AND u.active=TRUE
             ORDER BY u.organization_slug,u.grill_os_paid_until DESC NULLS LAST`),
+        qSafe(grillflow, 'SELECT organization_slug AS slug,MAX(last_seen)::text AS visto_em FROM grill_pdv_devices GROUP BY organization_slug'),
     ]);
 
     const by = rows => new Map(rows.map(r => [r.slug, r]));
-    const salesBy = by(sales), menuBy = by(menu), custBy = by(customers), recBy = by(receivables), ownerBy = by(owners);
+    const salesBy = by(sales), menuBy = by(menu), custBy = by(customers), recBy = by(receivables), ownerBy = by(owners), deviceBy = by(devices);
 
     const restaurantes = orgs.map(o => {
         const owner = ownerBy.get(o.slug);
@@ -94,6 +95,7 @@ export const buildGrillOperation = async ({ grillflow, guardian }) => {
             receita30d,
             ticketMedio: vendas30d > 0 ? round2(receita30d / vendas30d) : 0,
             ultimaVenda: s?.ultima_venda || null,
+            pdvVistoEm: deviceBy.get(o.slug)?.visto_em || null,
             itensCardapioAtivos: menuBy.get(o.slug)?.total || 0,
             clientesAtivos: custBy.get(o.slug)?.total || 0,
             fiadoEmAberto: recBy.get(o.slug) ? { qtd: recBy.get(o.slug).qtd, total: round2(recBy.get(o.slug).total) } : null,

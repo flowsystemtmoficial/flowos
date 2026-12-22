@@ -321,6 +321,57 @@ class ImobBrandImport {
       };
 }
 
+// ───────────────────────────── Manuais ─────────────────────────────
+
+/// Os quatro manuais (chave do JSON/banco, rótulo). Cada um é um item por linha.
+const kImobManualFields = <(String, String)>[
+  ('sales_script', 'Roteiro de vendas'),
+  ('onboarding_plan', 'Plano de onboarding'),
+  ('support_manual', 'Manual de suporte'),
+  ('legal_checklist', 'Checklist jurídico'),
+];
+
+/// Limite do servidor para cada manual.
+const _kManualMaxLength = 10000;
+
+class ImobManualImport {
+  final Map<String, String> values;
+  const ImobManualImport(this.values);
+
+  static String _lines(Object? v) => _cleanText(v).split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).join('\n');
+
+  /// Aceita o objeto direto ou dentro de `{"manuais": {...}}` / `{"manual": {...}}`.
+  static ImobManualImport parse(String text) {
+    var json = extractAiJson(text);
+    for (final wrapper in const ['manuais', 'manual']) {
+      if (json[wrapper] is Map) json = Map<String, dynamic>.from(json[wrapper] as Map);
+    }
+    final values = {for (final (k, _) in kImobManualFields) k: _lines(json[k])};
+    if (values.values.every((v) => v.isEmpty)) {
+      throw const FormatException('O JSON não tem nenhum dos manuais. Confira se a IA seguiu o formato do prompt.');
+    }
+    for (final (k, label) in kImobManualFields) {
+      if (values[k]!.length > _kManualMaxLength) {
+        throw FormatException('"$label" passou de $_kManualMaxLength caracteres. Peça à IA uma versão mais curta.');
+      }
+    }
+    return ImobManualImport(values);
+  }
+
+  /// Itens (linhas) que vieram em cada manual.
+  Map<String, int> get counts => {
+        for (final (k, label) in kImobManualFields) label: values[k]!.isEmpty ? 0 : values[k]!.split('\n').length,
+      };
+
+  /// Mesclar mantém o manual já preenchido; substituir deixa o que veio da IA vencer.
+  Map<String, String> applyTo(Map<String, String> current, {bool replace = false}) => {
+        for (final (k, _) in kImobManualFields)
+          k: replace
+              ? ((values[k] ?? '').isNotEmpty ? values[k]! : (current[k] ?? ''))
+              : ((current[k] ?? '').isNotEmpty ? current[k]! : (values[k] ?? '')),
+      };
+}
+
 // ───────────────────────────── Mecanismo Único + Oferta ─────────────────────────────
 
 const _kMechanismKeys = [
@@ -837,6 +888,53 @@ DIRETRIZES
 - Não coloque em "notes" roteiro de vendas, onboarding, suporte nem regras jurídicas: isso fica nos Manuais.
 - Nome: repita exatamente "$infraName". Não invente outro nome nem acrescente sufixo.
 ${currentColor == null ? '' : '- Cor primária (primary_color): a cor de destaque do app, em hex de 6 dígitos sem "#", que combine com a marca e o setor e seja legível sobre fundo escuro.${currentColor.trim().isEmpty ? '' : ' Cor atual: ${currentColor.trim()}.'}\n'}
+${_rules(sector)}
+$example
+''';
+}
+
+/// Prompt dos manuais da infra: vendas, onboarding, suporte e jurídico numa resposta só.
+/// [current] traz o texto salvo (chaves de [kImobManualFields]) para a IA melhorar em vez de recomeçar.
+String buildImobManualsPrompt({
+  required String infraName,
+  String mechanism = '',
+  String offer = '',
+  String focusNiche = '',
+  String personaSummary = '',
+  String brandVoice = '',
+  String masterMessage = '',
+  String avoidTerms = '',
+  Map<String, String> current = const {},
+  InfraSector sector = kImobSector,
+}) {
+  final example = const JsonEncoder.withIndent('  ').convert({
+    'sales_script': [
+      'Abertura: a pergunta que faz o ${sector.customer} contar o problema',
+      'Conta do ganho: como mostrar o retorno com os números dele',
+      'Não prometer: o que o vendedor nunca garante',
+    ],
+    'onboarding_plan': ['Dia 1: o que é configurado e quem faz', 'Fim da semana 1: o que o painel já mostra'],
+    'support_manual': ['Quando acontecer X: o que responder, o que verificar e quando escalar'],
+    'legal_checklist': ['Regra que todo canal precisa respeitar (marque "validar" quando depender de advogado)'],
+  });
+  String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim().replaceAll('\n', '; ')}\n';
+  final saved = [
+    for (final (k, label) in kImobManualFields)
+      if ((current[k] ?? '').trim().isNotEmpty) '$label:\n${current[k]!.trim()}',
+  ].join('\n\n');
+  return '''Você é um especialista em vendas, sucesso do cliente e operação de SaaS de IA para o ${sector.marketAnalyst}.
+
+Escreva os MANUAIS da infraestrutura abaixo: roteiro de vendas, plano de onboarding, manual de suporte e checklist jurídico. São usados pela equipe no dia a dia com o ${sector.customer}.
+
+${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, sector: sector)}${line('Nicho em foco', focusNiche)}${line('Persona (cliente ideal)', personaSummary)}${line('Tom de voz da marca', brandVoice)}${line('Mensagem-mestra', masterMessage)}${line('Palavras que a marca evita', avoidTerms)}${saved.isEmpty ? '' : '\nMANUAIS ATUAIS (melhore e complete, mantendo o que já funciona)\n$saved\n'}
+DIRETRIZES
+- Cada manual é uma lista: um item por texto do array, curto e acionável (o que fazer ou dizer), em ordem de execução. De 5 a 12 itens por manual.
+- Roteiro de vendas: pergunta de abertura, diagnóstico, conta do ganho, objeções comuns, próximo passo e o que não prometer.
+- Plano de onboarding: a primeira semana, dia a dia, o que o ${sector.customer} precisa enviar e o que o painel mostra.
+- Manual de suporte: como atender, prazo de resposta, o que fazer quando cada coisa falha e quando escalar.
+- Checklist jurídico: LGPD, consentimento, mensagens automáticas e regras do setor. Não invente lei, artigo ou número; o que depender de advogado termina com "(validar)".
+- Só afirme o que o produto já faz; o resto vai em "o que não prometer".
+
 ${_rules(sector)}
 $example
 ''';

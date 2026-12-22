@@ -6,14 +6,16 @@ const qSafe = async (pool, sql, params = []) => pool ? pool.query(sql, params).t
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 
 export const buildFitflowOperation = async ({ fitflow }) => {
-    const [orgs, late, members] = await Promise.all([
+    const [orgs, late, members, app] = await Promise.all([
         qSafe(fitflow, 'SELECT * FROM organizations ORDER BY created_at DESC LIMIT 200'),
         qSafe(fitflow, `SELECT DISTINCT organization_id AS id FROM fit_invoices
             WHERE invoice_type='monthly' AND status='pending' AND due_date < NOW() - make_interval(days => $1)`, [FGA_LATE_GRACE_DAYS]),
         qSafe(fitflow, 'SELECT organization_id AS id,COUNT(*)::int AS total FROM members GROUP BY organization_id'),
+        qSafe(fitflow, 'SELECT organization_id AS id,MAX(last_seen_at)::text AS visto_em FROM fit_app_clients GROUP BY organization_id'),
     ]);
     const lateIds = new Set(late.map(r => String(r.id)));
     const membersBy = new Map(members.map(r => [String(r.id), r.total]));
+    const appBy = new Map(app.map(r => [String(r.id), r.visto_em]));
 
     const academias = orgs.filter(isFgaManagedCt).map(o => {
         const situacao = o.lifecycle_status || 'active';
@@ -29,6 +31,7 @@ export const buildFitflowOperation = async ({ fitflow }) => {
             vigente,
             inadimplente: vigente && lateIds.has(String(o.id)),
             alunos: membersBy.get(String(o.id)) || 0,
+            alunosNoAppEm: appBy.get(String(o.id)) || null,
         };
     });
 

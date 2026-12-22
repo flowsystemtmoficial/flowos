@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/business.dart';
+import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
@@ -108,6 +109,70 @@ class _ManualsState extends ConsumerState<TriforceImobGrowthManualsScreen> {
     }
   }
 
+  /// Texto salvo de cada manual, pela chave do banco.
+  Map<String, String> _values(BizManual? manual) =>
+      {for (final m in _kManuals) m.$1: manual == null ? '' : m.$6(manual)};
+
+  /// Manual salvo da infra no momento (a tela se atualiza sozinha enquanto os diálogos estão abertos).
+  BizManual? _currentManual(BizInfra infra) =>
+      ref.read(businessProvider).valueOrNull?.manuals.where((m) => m.infrastructureId == infra.id).firstOrNull;
+
+  Future<void> _import(BizInfra infra) async {
+    final result = await showImobImport<ImobManualImport>(
+      context,
+      title: 'Importar manuais da IA',
+      parse: ImobManualImport.parse,
+      counts: (v) => v.counts,
+      allowReplace: _currentManual(infra) != null,
+    );
+    if (result == null || !mounted) return;
+    final manual = _currentManual(infra);
+    setState(() => _saving = true);
+    try {
+      await ref.read(businessRepositoryProvider).salvar('manual', {
+        'id': manual?.id,
+        'infrastructure_id': infra.id,
+        ...result.$1.applyTo(_values(manual), replace: result.$2),
+      });
+      ref.invalidate(businessProvider);
+      _snack('Manuais importados.');
+    } catch (e) {
+      _snack('$e'.replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _prompt(BizInfra infra) {
+    final cfg = InfraWorkspaceScope.of(context);
+    final infraCtx = watchImobInfraContext(ref, fallbackName: cfg.label);
+    final market = watchImobGrowthMarket(ref);
+    final focus = market == null ? null : imobFocusNiche(market);
+    final data = ref.read(businessProvider).valueOrNull;
+    final persona = data?.personas.where((p) => p.infrastructureId == infra.id && p.status != 'arquivada').firstOrNull;
+    // Mesma marca que a tela de Marca mostra: a primeira ativa por nome.
+    final brands = (data?.brands.where((b) => b.infrastructureId == infra.id && b.status != 'arquivada').toList() ?? [])
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final brand = brands.firstOrNull;
+    showImobPrompt(
+      context,
+      title: 'Prompt dos manuais do ${cfg.label}',
+      onImport: _saving ? null : () => _import(infra),
+      prompt: buildImobManualsPrompt(
+        sector: cfg.sector,
+        infraName: cfg.label,
+        mechanism: infraCtx.mechanism,
+        offer: infraCtx.offer,
+        focusNiche: focus == null ? '' : '${focus.name}${focus.description.isEmpty ? '' : ' (${focus.description})'}',
+        personaSummary: persona == null ? '' : '${persona.name}${persona.profile.isEmpty ? '' : ': ${persona.profile}'}',
+        brandVoice: brand?.voiceTone ?? '',
+        masterMessage: brand?.masterMessage ?? '',
+        avoidTerms: brand?.avoidTerms ?? '',
+        current: _values(_currentManual(infra)),
+      ),
+    );
+  }
+
   Widget _chapter(int number, BizInfra infra, BizManual? manual, _Manual item) {
     final (_, title, subtitle, color, icon, read) = item;
     final lines = manual == null ? const <String>[] : imobLines(read(manual));
@@ -174,7 +239,12 @@ class _ManualsState extends ConsumerState<TriforceImobGrowthManualsScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1120),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  for (var i = 0; i < _kManuals.length; i++) _chapter(i + 1, infra, manual, _kManuals[i]),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: ImobAiButtons(onPrompt: () => _prompt(infra)),
+                  ),
+                  const SizedBox(height: 12),
+                  for(var i = 0; i < _kManuals.length; i++) _chapter(i + 1, infra, manual, _kManuals[i]),
                 ]),
               ),
             ),

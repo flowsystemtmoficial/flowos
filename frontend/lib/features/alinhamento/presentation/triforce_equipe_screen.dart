@@ -91,6 +91,7 @@ class TriforceEquipeScreen extends ConsumerWidget {
                     if (_campo(membros[i]['horasSemana']).isNotEmpty) '${_campo(membros[i]['horasSemana'])}h/semana',
                     if (_campo(membros[i]['custoMensal']).isNotEmpty) 'R\$ ${_campo(membros[i]['custoMensal'])}/mês',
                     if ('${membros[i]['quando'] ?? ''}'.isNotEmpty) 'Entrada: ${membros[i]['quando']}',
+                    if ((membros[i]['habilidades'] as List? ?? const []).isNotEmpty) (membros[i]['habilidades'] as List).join(', '),
                   ].join(' · '),
                   style: alnText(11.5, color: kAlnTextSec),
                 ),
@@ -111,7 +112,7 @@ class TriforceEquipeScreen extends ConsumerWidget {
         Text('Equipe', style: alnText(20, weight: FontWeight.w900)),
         const SizedBox(height: 4),
         Text(
-          'Quem trabalha hoje e quem você quer contratar. Esses dados entram no prompt da Odisseia, sem os nomes.',
+          'Quem trabalha hoje, o que sabe fazer e quem você quer contratar. Esses dados entram no prompt da Odisseia, sem os nomes.',
           style: alnText(12, color: kAlnTextSec),
         ),
         const SizedBox(height: 14),
@@ -167,6 +168,7 @@ class _PessoaDialogState extends State<_PessoaDialog> {
   late final _horas = TextEditingController(text: _campo(_p['horasSemana']));
   late final _custo = TextEditingController(text: _campo(_p['custoMensal']));
   late final _quando = TextEditingController(text: '${_p['quando'] ?? ''}');
+  late final _habilidades = TextEditingController(text: (_p['habilidades'] as List? ?? const []).join('\n'));
   late String _area = InfraWorkspaceConfig.generated.any((c) => c.key == _p['area']) ? '${_p['area']}' : '';
   late String _vinculo = _vinculos.containsKey(_p['vinculo']) ? '${_p['vinculo']}' : 'socio';
   late String _situacao = _p['situacao'] == 'planejado' ? 'planejado' : 'atual';
@@ -174,7 +176,7 @@ class _PessoaDialogState extends State<_PessoaDialog> {
 
   @override
   void dispose() {
-    for (final c in [_nome, _funcao, _horas, _custo, _quando]) {
+    for (final c in [_nome, _funcao, _horas, _custo, _quando, _habilidades]) {
       c.dispose();
     }
     super.dispose();
@@ -211,6 +213,16 @@ class _PessoaDialogState extends State<_PessoaDialog> {
               _escolha('Situação', _situacao, const {'atual': 'Trabalha hoje', 'planejado': 'Contratação planejada'}, (v) => _situacao = v),
               _texto(_funcao, 'Função (obrigatório)'),
               _texto(_nome, 'Nome (opcional)'),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TextField(
+                  controller: _habilidades,
+                  minLines: 2,
+                  maxLines: 6,
+                  style: alnText(14),
+                  decoration: const InputDecoration(labelText: 'Habilidades (uma por linha)', alignLabelWithHint: true),
+                ),
+              ),
               _escolha('Área', _area, {'': 'Empresa toda', for (final c in InfraWorkspaceConfig.generated) c.key: c.label}, (v) => _area = v),
               _escolha('Vínculo', _vinculo, _vinculos, (v) => _vinculo = v),
               _texto(_horas, 'Horas por semana', teclado: TextInputType.number),
@@ -240,6 +252,7 @@ class _PessoaDialogState extends State<_PessoaDialog> {
               context,
               _Resultado({
                 'nome': _nome.text.trim(),
+                'habilidades': [for (final l in _habilidades.text.split('\n')) if (l.trim().isNotEmpty) l.trim()].take(20).toList(),
                 'funcao': _funcao.text.trim(),
                 'area': _area,
                 'vinculo': _vinculo,

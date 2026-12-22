@@ -94,6 +94,8 @@ import '../../features/alinhamento/presentation/triforce_marketing_screens.dart'
 import '../../features/alinhamento/presentation/odisseia_screen.dart';
 import '../../features/alinhamento/presentation/triforce_capital_screen.dart';
 import '../../features/alinhamento/presentation/triforce_equipe_screen.dart';
+import '../../features/alinhamento/presentation/triforce_infraestruturas_screen.dart';
+import '../../features/alinhamento/presentation/triforce_regiao_screen.dart';
 import '../../features/alinhamento/presentation/triforce_platform_users_screen.dart';
 import '../../features/alinhamento/presentation/triforce_vps_monitor_screen.dart';
 import '../../features/alinhamento/presentation/triforce_api_usage_screen.dart';
@@ -1504,6 +1506,16 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     path: '/alinhamento/operacao/empresa/equipe',
     name: 'alinhamento_operacao_empresa_equipe',
     builder: (context, state) => const TriforceEquipeScreen(),
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/empresa/infraestruturas',
+    name: 'alinhamento_operacao_empresa_infraestruturas',
+    builder: (context, state) => const TriforceInfraestruturasScreen(),
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/empresa/regiao',
+    name: 'alinhamento_operacao_empresa_regiao',
+    builder: (context, state) => const TriforceRegiaoScreen(),
   ),
   GoRoute(
     path: '/alinhamento/operacao/empresa/cultura/crescimento',

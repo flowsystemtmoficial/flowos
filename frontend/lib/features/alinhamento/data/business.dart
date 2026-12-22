@@ -599,7 +599,7 @@ class BizPersona {
   final String id, infrastructureId, infrastructureName, name, profile, characteristics;
   final String mindsetPains, centralProblem, inactionCost, desires, aspirations;
   final String transformation, languageQuotes, objections, status, notes;
-  final String triggers, channels, communicationCare;
+  final String triggers, channels, communicationCare, updatedAt;
 
   BizPersona.fromJson(Map<String, dynamic> j)
       : id = _s(j, 'id'),
@@ -619,6 +619,7 @@ class BizPersona {
         triggers = _s(j, 'triggers'),
         channels = _s(j, 'channels'),
         communicationCare = _s(j, 'communication_care'),
+        updatedAt = _s(j, 'updated_at'),
         status = _s(j, 'status').isEmpty ? 'ativa' : _s(j, 'status'),
         notes = _s(j, 'notes');
 }

@@ -1,5 +1,6 @@
 import { isSystemWorkspaceKey, SYSTEM_WORKSPACES } from './system-workspace.js';
 import { APP_KPIS, APP_OPERATION, infraTaskPatterns } from '../mentor/infra-context.js';
+import { listarClientes, kpisDeClientes, lerCorrecoes } from './infra-clients.js';
 
 // Métricas padrão de uma BU (infraestrutura de IA): mesmo contrato para ImobGrowth e Growth Restaurante.
 // Receita recorrente (MRR) vem do app da BU; custo mensal, de `fga_platform_costs` (a tela Financeiro › Custos);
@@ -130,7 +131,9 @@ export const buildBuMetrics = async (pools, owner, key, now = new Date(), { oper
         infraId ? qSafe(aln, 'SELECT responsible,stage FROM aln_business_infrastructures WHERE owner_email=$1 AND id=$2', [owner, infraId]) : [],
     ]);
 
-    const op = normalizeOperation(key, operacao?.resumo);
+    // Pagantes, pilotos e MRR saem da lista de clientes (com as correções manuais), quando o app foi lido.
+    const clientes = listarClientes(key, operacao, await lerCorrecoes(aln, owner, key));
+    const op = { ...normalizeOperation(key, operacao?.resumo), ...(clientes ? kpisDeClientes(clientes) : {}) };
     const custoMensal = monthlyCostFrom(custos);
     const kpis = {
         ...op,

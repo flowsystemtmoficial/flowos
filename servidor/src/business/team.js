@@ -28,6 +28,7 @@ export const validarEquipe = (args = {}) => {
                 custoMensal: numero(m.custoMensal, 1e9),
                 lider: m.lider === true,
                 quando: texto(m.quando, 40),
+                habilidades: (Array.isArray(m.habilidades) ? m.habilidades : []).map(h => texto(h, 120)).filter(Boolean).slice(0, 20),
             };
         }),
         orcamentoContratacaoMensal: numero(args.orcamentoContratacaoMensal, 1e9),
@@ -47,6 +48,7 @@ export const resumirEquipe = dados => {
         m.horasSemana ? `${m.horasSemana}h/semana` : null,
         m.custoMensal ? `R$ ${m.custoMensal}/mês` : null,
         m.quando ? `entrada: ${m.quando}` : null,
+        m.habilidades?.length ? `habilidades: ${m.habilidades.join('; ')}` : null,
     ].filter(Boolean).join(', ');
     const bloco = (titulo, situacao) => {
         const lista = membros.filter(m => m.situacao === situacao);

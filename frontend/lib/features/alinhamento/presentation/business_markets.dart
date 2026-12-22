@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../data/business_market.dart';
 import '../data/company_map.dart';
+import '../data/regiao.dart';
 import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
 import 'business_market_card.dart';
@@ -376,7 +376,7 @@ class _BusinessMarketsState extends ConsumerState<BusinessMarkets> {
     buffer.writeln('• **Dias 4 a 8 (Abordagem Direta)**: O script exato de mensagem para WhatsApp/Direct que gera curiosidade imediata');
     buffer.writeln('• **Dias 9 a 14 (Diagnóstico & Fechamento)**: Roteiro para conduzir a reunião de 20 minutos e fechar os primeiros 3 clientes');
 
-    await Clipboard.setData(ClipboardData(text: buffer.toString()));
+    await copiarPrompt(context, buffer.toString());
   }
 
   Widget _buildCopyPromptButton(List<CompanyRow> markets) {

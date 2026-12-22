@@ -5,6 +5,7 @@ import { businessError } from './catalog.js';
 import { createTeamService, resumirEquipe } from './team.js';
 import { createCapitalService, resumirCapital } from './capital.js';
 import { createAppProfileService, resumirPerfisApps } from './app-profile.js';
+import { resumirUso } from './infra-clients.js';
 
 // Dados reais do sistema para o prompt de IA da Odisseia (o usuário copia e cola numa IA externa).
 // Por isso sai sem nomes nem contatos de clientes e leads, e com tamanho limitado por bloco.
@@ -70,7 +71,7 @@ export const formatarInfra = (nome, s) => {
     if (m) {
         const k = m.kpis;
         linhas.push(`Hoje: estágio ${m.perfil.estagio}; responsável ${m.perfil.responsavel || 'não definido'}; MRR ${reais(k.mrr)}; `
-            + `clientes pagantes ${k.clientesAtivos} de ${k.clientesTotal} cadastrados${k.emTeste == null ? '' : `, ${k.emTeste} em teste`}; inadimplentes ${k.inadimplentes}; `
+            + `clientes pagantes ${k.clientesAtivos} de ${k.clientesTotal} cadastrados${k.emTeste == null ? '' : `, ${k.emTeste} piloto(s)/em teste`}; inadimplentes ${k.inadimplentes}; `
             + `leads em 30 dias ${k.leads30d ?? 'não medido'}; custo mensal ${reais(k.custoMensal)}; margem mensal ${reais(k.margemMensal)}; `
             + `tarefas abertas ${k.tarefasAbertas} (${k.tarefasAtrasadas} atrasadas).`);
         linhas.push(bloco('Metas definidas', m.metas));
@@ -78,8 +79,11 @@ export const formatarInfra = (nome, s) => {
     }
     const op = s.operacaoProduto;
     if (op) {
-        linhas.push(bloco('Operação real do produto', op.resumo));
+        // Com a lista de clientes, pagantes e MRR já saíram corrigidos na linha "Hoje": o bruto do app não se repete.
+        const { clientesAtivos, clientesTotal, restaurantesPagantes, academiasPagantes, emTeste, mrr, ...resto } = op.resumo || {};
+        linhas.push(bloco('Operação real do produto', s.clientesDaInfra ? resto : op.resumo));
         linhas.push(bloco('Clientes por plano', resumirPlanos(op.clientesWhiteLabel || op.restaurantes || op.academias)));
+        if (s.clientesDaInfra) linhas.push(`Uso do app por cliente: ${resumirUso(s.clientesDaInfra)}.`);
         linhas.push(bloco('Planos publicados no site', op.catalogoDePlanosDoSite?.published, { max: 2000 }));
     }
     const { layers, revenue, ...infra } = s.infraestrutura || {};

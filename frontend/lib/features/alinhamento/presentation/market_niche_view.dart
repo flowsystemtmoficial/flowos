@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../data/business_market.dart';
 import '../data/company_map.dart';
+import '../data/regiao.dart';
 import 'alinhamento_theme.dart';
 import 'niche_gap_cost_views.dart';
 import 'niche_score_view.dart';
@@ -612,7 +613,7 @@ class _MarketNichePlaybookPanelState extends State<MarketNichePlaybookPanel> {
     prompt.writeln('- **Respostas diretas e objetivas:** Para cada item acima, entregue as faixas numéricas estimadas e uma justificativa curta (1 a 2 linhas).');
     prompt.writeln('- **Valores e métricas:** Use sempre o separador de milhar brasileiro (ex.: 2.000, 480.000, 1.800.000).');
 
-    Clipboard.setData(ClipboardData(text: prompt.toString()));
+    copiarPrompt(context, prompt.toString());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Row(
@@ -660,7 +661,7 @@ class _MarketNichePlaybookPanelState extends State<MarketNichePlaybookPanel> {
     prompt.writeln('**Exemplo exato do padrão de resposta esperado para cada pergunta:**');
     prompt.writeln('> *"Eles perdem margem líquida com o prejuízo fixo de R\$ 85 a R\$ 160 por hora ociosa em faltas sem aviso, o triplo do CAC pelo desperdício de 60% dos leads pagos no WhatsApp por mau atendimento, a perda de 70% dos orçamentos de R\$ 4 mil a R\$ 10 mil sem acompanhamento pós-consulta e a desistência de pacientes de ortodontia após três meses sem cobrança das manutenções de R\$ 120."*');
 
-    Clipboard.setData(ClipboardData(text: prompt.toString()));
+    copiarPrompt(context, prompt.toString());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Row(
@@ -709,7 +710,7 @@ class _MarketNichePlaybookPanelState extends State<MarketNichePlaybookPanel> {
     prompt.writeln('### 💡 FORMATO DE RESPOSTA DESEJADO:');
     prompt.writeln('- Apresente os 10 itens numerados com a [Nota de 1 a 5], justificativa de no máximo 2 frases por item (sem textões) e o somatório total da Pontuação do Nicho (10 a 50 pontos).');
 
-    Clipboard.setData(ClipboardData(text: prompt.toString()));
+    copiarPrompt(context, prompt.toString());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Row(
@@ -751,7 +752,7 @@ class _MarketNichePlaybookPanelState extends State<MarketNichePlaybookPanel> {
     prompt.writeln('### ⚠️ INSTRUÇÕES DE FORMATO:');
     prompt.writeln('- **SEM TEXTÕES:** Responda de forma ultra-sintética, com respostas diretas em 1 único parágrafo compacto por campo (2 a 4 linhas), prontas para colar no Playbook.');
 
-    Clipboard.setData(ClipboardData(text: prompt.toString()));
+    copiarPrompt(context, prompt.toString());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Row(
@@ -826,7 +827,7 @@ class _MarketNichePlaybookPanelState extends State<MarketNichePlaybookPanel> {
     prompt.writeln('### ⚠️ INSTRUÇÕES DE FORMATO:');
     prompt.writeln('- **RESPOSTAS COMPACTAS:** Sem textões explicativos ou preâmbulos, respostas de 1 a 3 linhas por campo prontas para copiar para o formulário da Persona.');
 
-    Clipboard.setData(ClipboardData(text: prompt.toString()));
+    copiarPrompt(context, prompt.toString());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Row(
@@ -886,7 +887,7 @@ class _MarketNichePlaybookPanelState extends State<MarketNichePlaybookPanel> {
     prompt.writeln('### ⚠️ INSTRUÇÕES DE FORMATO:');
     prompt.writeln('- **SEM TEXTÕES:** Responda em parágrafos únicos e condensados (1 a 3 linhas por item), prontos para colar diretamente no Playbook.');
 
-    Clipboard.setData(ClipboardData(text: prompt.toString()));
+    copiarPrompt(context, prompt.toString());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Row(
@@ -938,7 +939,7 @@ class _MarketNichePlaybookPanelState extends State<MarketNichePlaybookPanel> {
     prompt.writeln('### ⚠️ INSTRUÇÕES DE FORMATO:');
     prompt.writeln('- **SEM TEXTÕES:** Responda de forma ultra-sintética e prática, pronta para colar diretamente nos campos da aba Solução.');
 
-    Clipboard.setData(ClipboardData(text: prompt.toString()));
+    copiarPrompt(context, prompt.toString());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Row(
@@ -984,7 +985,7 @@ class _MarketNichePlaybookPanelState extends State<MarketNichePlaybookPanel> {
     prompt.writeln('### ⚠️ INSTRUÇÕES DE FORMATO:');
     prompt.writeln('- **SEM TEXTÕES:** Responda com clareza matemática e objetividade, números reais com separador de milhar brasileiro (ex.: 1.500, 20.000).');
 
-    Clipboard.setData(ClipboardData(text: prompt.toString()));
+    copiarPrompt(context, prompt.toString());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Row(
@@ -1026,7 +1027,7 @@ class _MarketNichePlaybookPanelState extends State<MarketNichePlaybookPanel> {
     prompt.writeln('### ⚠️ INSTRUÇÕES DE FORMATO:');
     prompt.writeln('- **DIRETO E OBJETIVO:** Para cada categoria, cite os itens principais com os valores estimados em R\$/mês (ex.: Recepcionista: R\$ 1.800 a R\$ 2.400/mês, Aluguel comercial: R\$ 2.500 a R\$ 4.500/mês). Sem textões acadêmicos.');
 
-    Clipboard.setData(ClipboardData(text: prompt.toString()));
+    copiarPrompt(context, prompt.toString());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Row(
