@@ -143,7 +143,7 @@ class _Funnel extends StatelessWidget {
             border: Border.all(color: kAlnBorder),
           ),
           child: total == 0
-              ? Text('Nenhum lead do ImobGrowth ainda. Importe pela Extração Maps.', style: alnText(12.5, color: kAlnTextSec))
+              ? Text('Nenhum lead do ImobGrowth ainda. Importe pelo Google Maps.', style: alnText(12.5, color: kAlnTextSec))
               : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   for (final (key, label) in stages)
                     Padding(

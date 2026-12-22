@@ -199,3 +199,36 @@ const kFightSector = InfraSector(
   exampleOpportunities: 30,
   exampleSaleMargin: 600,
 );
+
+/// AutoGrowth (revendas multimarcas de carros e motos, app AutoFlow): os textos são hipóteses a validar.
+const kAutoSector = InfraSector(
+  sectorBr: 'setor de revenda de veículos usados e seminovos brasileiro',
+  sectorLine: 'revendas multimarcas de carros e motos no Brasil',
+  customer: 'dono de revenda',
+  customerSmall: 'revenda multimarcas de pequeno e médio porte',
+  productDoes: 'AutoFlow: app da revenda com estoque, consulta FIPE, vendas parceladas e cobrança.',
+  nicheExample: 'Revenda multimarcas de carros e motos',
+  marketScope: 'de revenda de veículos usados e seminovos no Brasil (lojas multimarcas de carros e motos)',
+  marketAnalyst: 'mercado brasileiro de revenda de veículos',
+  statExamples:
+      'revendas ativas, veículos usados vendidos por ano, ticket médio, tempo médio de estoque, margem por veículo, participação do financiamento',
+  competitors: 'sistemas de gestão de revenda, portais de anúncio de veículos, CRMs, controle em planilha, ferramentas de atendimento',
+  regulation: 'Código de Defesa do Consumidor (garantia de usados), LGPD, Detran e transferência de veículos, crédito e financiamento',
+  journeyOwner: 'comprador do veículo',
+  exampleStatLabel: 'revendas de veículos ativas no Brasil',
+  exampleSegment: 'Revenda de bairro',
+  touchpoints: ['Portais de anúncio', 'Instagram', 'WhatsApp'],
+  playerKinds: 'gestão | portal | CRM | outro',
+  nichePlayerKinds: 'gestão | portal | CRM | agência | outro',
+  nicheTools: 'o que ele já usa hoje (planilha, portais, sistema de revenda...)',
+  nichePlayersLine: 'sistemas de revenda, portais de anúncio, agências, ferramentas',
+  inputExample: 'veículos, interessados, parcelas, conversas',
+  volumeUnit: 'veículos vendidos por mês',
+  performanceExample: 'vendas vindas do WhatsApp da revenda',
+  // Hipótese a validar.
+  projectSetupRange: 'R\$ 2 mil a R\$ 15 mil',
+  opportunityUnit: 'interessados em veículos',
+  saleMarginHint: 'margem por veículo vendido',
+  exampleOpportunities: 80,
+  exampleSaleMargin: 3000,
+);

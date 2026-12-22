@@ -22,6 +22,14 @@ const kOdisseiaEmpresaKey = 'empresa';
 const kOdisseiaBuAnoInicio = 2027;
 const kOdisseiaBuAnos = 5;
 
+/// Alvos de um trimestre (chave no servidor, rótulo). Guardados em `temasTrimestres['<chave>_q<t>']`.
+const kOdisseiaAlvos = <(String, String)>[('objetivos', 'Objetivos'), ('metas', 'Metas'), ('projetos', 'Projetos Alvo')];
+
+List<String> odisseiaAlvos(Map<dynamic, dynamic> temas, String tipo, int trimestre) {
+  final v = temas['${tipo}_q$trimestre'];
+  return v is List ? [for (final e in v) '$e'] : const [];
+}
+
 /// Chave do ano no provider: `bu` vazio = Odisseia pessoal.
 typedef OdisseiaChave = ({int ano, String bu, String produto});
 

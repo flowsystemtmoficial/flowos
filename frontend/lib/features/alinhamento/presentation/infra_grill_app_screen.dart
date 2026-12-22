@@ -6,6 +6,7 @@ import 'package:flow_os/features/grillflow/data/grill_app_insights.dart';
 import 'package:flow_os/features/grillflow/data/grill_pdv_telemetry.dart' show PdvHealth;
 import 'package:flow_os/features/grillflow/data/grill_restaurants.dart';
 import 'alinhamento_theme.dart';
+import 'app_perfil_card.dart';
 import 'triforce_corretorlink_versions_screen.dart';
 import 'aln_page_widgets.dart';
 import 'app/app_sections.dart';
@@ -115,6 +116,8 @@ class InfraGrillAppScreen extends ConsumerWidget {
     const gap = SizedBox(height: 14);
 
     return [
+      AppPerfilCard(infra: cfg.key, app: 'app'),
+      gap,
       PdvHealthStrip(
         health: health,
         kpis: [

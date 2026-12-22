@@ -11,7 +11,7 @@ import 'meses.dart' show AnoRegistro;
 /// Plano Odisseia devolvido por uma IA, já validado e normalizado para o servidor
 /// (`alinhamento:importBuOdisseia`). Formato pedido à IA: ver [buildOdisseiaBuPrompt].
 class OdisseiaImport {
-  /// Cada ano: `{ano, tema?, direcao?, trimestres: [{tema,papel,foco}], meses: [...], semanas: [...]}`.
+  /// Cada ano: `{ano, tema?, direcao?, trimestres: [{tema,papel,foco,objetivos?,metas?,projetos?}], meses: [...], semanas: [...]}`.
   final List<Map<String, dynamic>> anos;
   const OdisseiaImport(this.anos);
 
@@ -20,7 +20,12 @@ class OdisseiaImport {
         'Trimestres': _soma('trimestres'),
         'Meses': _soma('meses'),
         'Semanas': _soma('semanas'),
+        for (final (tipo, rotulo) in kOdisseiaAlvos)
+          if (_somaAlvos(tipo) > 0) rotulo: _somaAlvos(tipo),
       };
+
+  int _somaAlvos(String tipo) => anos.fold(
+      0, (s, a) => s + (a['trimestres'] as List).fold<int>(0, (n, t) => n + (((t as Map)[tipo] as List?)?.length ?? 0)));
 
   int _soma(String k) => anos.fold(0, (s, a) => s + (a[k] as List).length);
 
@@ -51,7 +56,13 @@ class OdisseiaImport {
           trimestres.add(const {});
         }
         if (trimestres.length >= n) continue;
-        trimestres.add({'tema': _s(t['tema']), 'papel': _s(t['papel']), 'foco': _s(t['foco'])});
+        trimestres.add({
+          'tema': _s(t['tema']),
+          'papel': _s(t['papel']),
+          'foco': _s(t['foco']),
+          for (final (tipo, _) in kOdisseiaAlvos)
+            if (_textos(t[tipo], tipo).isNotEmpty) tipo: _textos(t[tipo], tipo),
+        });
       }
 
       final meses = <Map<String, dynamic>>[];
@@ -82,6 +93,15 @@ class OdisseiaImport {
 
   static int? _int(Object? v) => v is int ? v : int.tryParse('${v ?? ''}'.trim());
   static String _s(Object? v) => v == null ? '' : '$v'.trim();
+
+  static List<String> _textos(Object? v, String nome) {
+    if (v == null) return const [];
+    if (v is! List) throw FormatException('"$nome" precisa ser uma lista de textos.');
+    return [
+      for (final e in v)
+        if (_s(e is Map ? e['titulo'] : e).isNotEmpty) _s(e is Map ? e['titulo'] : e),
+    ].take(6).toList();
+  }
 
   static List<Map> _lista(Object? v, String nome) {
     if (v == null) return const [];
@@ -130,9 +150,19 @@ String _contexto(OdisseiaEscopo e) {
   return sb.toString().trimRight();
 }
 
+/// Resumo dos dados reais do sistema (clientes, receita, mercado, metas…) para o prompt do escopo.
+Future<String> carregarContextoOdisseia(WidgetRef ref, OdisseiaEscopo e) async {
+  final r = await ref.read(convexClientProvider).query('alinhamento:getOdisseiaContexto', {
+    'key': e.key,
+    'keys': [for (final c in InfraWorkspaceConfig.generated) c.key],
+  });
+  return '${(r as Map)['texto'] ?? ''}';
+}
+
 /// Prompt para a IA montar o mapa Odisseia do escopo e devolver JSON para o "Importar".
 /// [anos] = o que já está preenchido (um item por ano 2027–2031; nulo = sem dados).
-String buildOdisseiaBuPrompt(OdisseiaEscopo e, {List<AnoRegistro?> anos = const []}) {
+/// [dados] = texto de [carregarContextoOdisseia].
+String buildOdisseiaBuPrompt(OdisseiaEscopo e, {List<AnoRegistro?> anos = const [], String dados = ''}) {
   final exemplo = const JsonEncoder.withIndent('  ').convert({
     'anos': [
       {
@@ -140,7 +170,15 @@ String buildOdisseiaBuPrompt(OdisseiaEscopo e, {List<AnoRegistro?> anos = const 
         'tema': 'Palavra-chave do ano (até 80 caracteres)',
         'direcao': 'Direcionamento central do ano (até 240 caracteres)',
         'trimestres': [
-          for (final q in [1, 2, 3, 4]) {'tema': 'Tema do trimestre $q', 'papel': 'Papel estratégico (ex.: construção, tração, consolidação, expansão)', 'foco': 'Foco dominante'},
+          for (final q in [1, 2, 3, 4])
+            {
+              'tema': 'Tema do trimestre $q',
+              'papel': 'Papel estratégico (ex.: construção, tração, consolidação, expansão)',
+              'foco': 'Foco dominante',
+              'objetivos': ['O que o trimestre precisa conquistar'],
+              'metas': ['Meta com número e unidade (ex.: 20 clientes pagantes)'],
+              'projetos': ['Projeto que entrega as metas'],
+            },
         ],
         'meses': [
           {'mes': 1, 'tema': 'Tema do mês', 'marco': 'Entregável do mês', 'revisao': 'Foco da revisão mensal'},
@@ -170,19 +208,34 @@ String buildOdisseiaBuPrompt(OdisseiaEscopo e, {List<AnoRegistro?> anos = const 
     final t = a.m('temasTrimestres');
     final dir = t['dir_ano']?.toString() ?? '';
     final tris = [for (var q = 1; q <= 4; q++) t['$q']?.toString() ?? ''];
-    if (tema.isEmpty && dir.isEmpty && tris.every((x) => x.isEmpty)) continue;
+    final semAlvos = [for (var q = 1; q <= 4; q++) for (final (tipo, _) in kOdisseiaAlvos) odisseiaAlvos(t, tipo, q)].every((x) => x.isEmpty);
+    if (tema.isEmpty && dir.isEmpty && tris.every((x) => x.isEmpty) && semAlvos) continue;
     algum = true;
     sb.writeln('• $ano: tema="${tema.isEmpty ? '-' : tema}" | direção="${dir.isEmpty ? '-' : dir}" | trimestres: ${tris.map((x) => x.isEmpty ? '-' : x).join(' / ')}');
+    for (var q = 1; q <= 4; q++) {
+      for (final (tipo, rotulo) in kOdisseiaAlvos) {
+        final itens = odisseiaAlvos(t, tipo, q);
+        if (itens.isNotEmpty) sb.writeln('  - Q$q $rotulo: ${itens.join('; ')}');
+      }
+    }
   }
   if (!algum) sb.writeln('• Ainda não há nada preenchido.');
+
+  if (dados.isNotEmpty) {
+    sb
+      ..writeln()
+      ..writeln('=== DADOS REAIS DO SISTEMA ===')
+      ..writeln(dados);
+  }
 
   sb
     ..writeln()
     ..writeln('=== COMO QUERO QUE VOCÊ ME AJUDE ===')
-    ..writeln('1. Se faltar informação para um plano bom (mercado, metas de receita, equipe, restrições), faça até 5 perguntas objetivas antes de montar.')
+    ..writeln('1. Antes de perguntar qualquer coisa, procure a resposta nos dados acima (ponto de partida, receita, clientes, mercado, preço, equipe, prioridade). Só pergunte o que não estiver lá e mudar o plano: no máximo 5 perguntas, cada uma já com a sua sugestão de resposta, para eu só confirmar. Zero ou "sem dados" é informação: não invente números.')
     ..writeln('2. Monte a progressão dos 5 anos: cada ano com um tema, uma direção e uma razão de ser em relação ao anterior.')
     ..writeln('3. Detalhe os 4 trimestres de cada ano; detalhe os 12 meses pelo menos do primeiro ano; as semanas só do primeiro trimestre do primeiro ano.')
     ..writeln('4. Mantenha o que já está preenchido acima, a menos que eu peça para mudar.')
+    ..writeln('5. Em todos os trimestres de todos os anos, defina os alvos: 1 a 3 objetivos, 1 a 3 metas mensuráveis e 1 a 3 projetos. Metas e projetos precisam servir aos objetivos do trimestre; itens curtos (até 160 caracteres).')
     ..writeln()
     ..writeln('=== FORMATO DA RESPOSTA (IMPORTANTE) ===')
     ..writeln('Quando eu disser que está aprovado, responda SOMENTE com um objeto JSON válido (pode estar num bloco ```json), neste formato, para eu colar em "Importar" no app:')

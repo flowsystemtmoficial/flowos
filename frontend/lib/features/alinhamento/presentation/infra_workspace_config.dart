@@ -319,7 +319,23 @@ class InfraWorkspaceConfig {
     odisseiaProducts: [('app', 'App')],
   );
 
-  static const all = [imobgrowth, growthRestaurante, fightGrowth];
+  static const autoGrowth = InfraWorkspaceConfig(
+    key: 'autogrowth',
+    label: 'AutoGrowth',
+    accent: Color(0xFF14B8A6),
+    nicheHint: 'Ex.: Revendas multimarcas de carros e motos',
+    sector: kAutoSector,
+    icon: Icons.directions_car_rounded,
+    screens: kInfraScreensWithoutApp,
+    brandEcosystem: 'autogrowth',
+    brandAppLabel: 'AutoGrowth',
+    brandSubtitle: 'Infraestrutura de Growth para Revendas de Veículos',
+    platformSlug: 'autoflow',
+    extraTaskKeywords: ['auto growth'],
+    odisseiaProducts: [('app', 'App')],
+  );
+
+  static const all = [imobgrowth, growthRestaurante, fightGrowth, autoGrowth];
 
   static InfraWorkspaceConfig? byKey(String key) {
     for (final c in all) {

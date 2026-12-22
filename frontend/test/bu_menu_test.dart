@@ -41,6 +41,22 @@ void main() {
     expect(plataformas.folhas().where((f) => f.rota!.startsWith(fitflow)), isEmpty);
   });
 
+  test('AutoGrowth: o AutoFlow fica em Aplicações, não em Plataformas', () {
+    final nos = triforceNavSecoes().expand((s) => s.nos);
+    final infra = nos.firstWhere((n) => n.id == 'op-infra');
+    final auto = infra.filhos.firstWhere((n) => n.id == 'autogrowth');
+    final apps = auto.filhos.firstWhere((n) => n.id == 'autogrowth-aplicacoes');
+    expect(apps.filhos.single.label, 'AutoGrowth App');
+
+    const autoflow = '/alinhamento/operacao/plataformas/autoflow';
+    expect(
+      apps.folhas().map((f) => f.rota),
+      [for (final s in ['usuarios', 'planos', 'marca', 'versoes', 'relatorios', 'financeiro']) '$autoflow/$s'],
+    );
+    final plataformas = nos.firstWhere((n) => n.id == 'op-plataformas');
+    expect(plataformas.folhas().where((f) => f.rota!.startsWith(autoflow)), isEmpty);
+  });
+
   test('Odisseia: Geral + um item por produto, no ImobGrowth e no ChefGrowth', () {
     expect(
       folhas.where((f) => f.id.startsWith('imobgrowth-odisseia')).map((f) => f.rota),

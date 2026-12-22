@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -91,9 +92,19 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
   // Odisseia de BU/produto: prompt para a IA montar o mapa e importação da resposta em JSON.
   Future<void> _gerarPromptBu() async {
     final e = widget.escopo!;
+    final msg = ScaffoldMessenger.of(context);
+    msg.showSnackBar(const SnackBar(content: Text('Reunindo os dados do sistema…')));
     final anos = await _anosBu();
+    var dados = '';
+    try {
+      dados = await carregarContextoOdisseia(ref, e);
+      msg.hideCurrentSnackBar();
+    } catch (_) {
+      msg.hideCurrentSnackBar();
+      msg.showSnackBar(const SnackBar(backgroundColor: Colors.redAccent, content: Text('Não deu para carregar os dados do sistema. O prompt saiu sem eles.')));
+    }
     if (!mounted) return;
-    await showImobPrompt(context, title: 'Prompt IA · Odisseia ${e.titulo}', prompt: buildOdisseiaBuPrompt(e, anos: anos), onImport: _importarBu);
+    await showImobPrompt(context, title: 'Prompt IA · Odisseia ${e.titulo}', prompt: buildOdisseiaBuPrompt(e, anos: anos, dados: dados), onImport: _importarBu);
   }
 
   Future<void> _importarBu() async {
@@ -581,8 +592,9 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
     final hasYear = anoIdx != null && anoIdx >= 0 && anoIdx < 5;
     final hasQuarter = hasYear && _trimestreAberto != null;
 
+    final estrategia = _layoutEstrategia(hasQuarter ? _selecionado : null, _trimestreAberto);
     final double canvasWidth = hasQuarter ? 2040 : (hasYear ? 1140 : 1040);
-    final double canvasHeight = hasQuarter ? 760 : 520;
+    final double canvasHeight = hasQuarter ? 760 + estrategia.desce : 520;
 
     final mapCanvas = InteractiveViewer(
       constrained: false,
@@ -601,6 +613,9 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
                   trimestreIndex: hasQuarter ? _trimestreAberto : null,
                   estrategiaAberta: _estrategiaAberta,
                   planejamentoAberto: _planejamentoAberto,
+                  categorias: estrategia.categorias,
+                  itens: estrategia.itens,
+                  desce: estrategia.desce,
                 ),
               ),
             ),
@@ -677,7 +692,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
             if (hasYear)
               for (var q = 0; q < 4; q++) _trimestreNode(_selecionado!, q),
             // Estratégia & Planejamento (Meses + Semanas) do trimestre selecionado (no mesmo mapa!)
-            if (hasQuarter) ..._quarterDetailNodes(_selecionado!, _trimestreAberto!),
+            if (hasQuarter) ..._quarterDetailNodes(_selecionado!, _trimestreAberto!, estrategia),
           ],
         ),
       ),
@@ -959,7 +974,70 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
     );
   }
 
-  List<Widget> _quarterDetailNodes(int ano, int q) {
+  /// Posições verticais (centros) das categorias da Estratégia e dos itens de cada uma.
+  /// Só a Odisseia de BU/produto lista os itens no mapa; o planejamento desce o que a lista ocupar.
+  _Estrategia _layoutEstrategia(int? ano, int? q) {
+    if (!_bu || ano == null || q == null || !_estrategiaAberta) {
+      return const _Estrategia([40, 82, 124], [[], [], []], 0);
+    }
+    final temas = ref.watch(_ano(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
+    final categorias = <double>[];
+    final itens = <List<(double, String)>>[];
+    var topo = 24.0;
+    for (final (tipo, _) in kOdisseiaAlvos) {
+      final lista = odisseiaAlvos(temas, tipo, q + 1);
+      final linhas = lista.isEmpty ? 1 : lista.length;
+      categorias.add(topo + linhas * 19);
+      itens.add([for (final (i, texto) in lista.indexed) (topo + i * 38 + 19, texto)]);
+      topo += linhas * 38 + 10;
+    }
+    // 168 é onde começa a primeira semana quando nada é empurrado.
+    return _Estrategia(categorias, itens, topo > 152 ? topo - 152 : 0);
+  }
+
+  /// Edita os objetivos, metas ou projetos de um trimestre (um por linha).
+  Future<void> _editarAlvos(int ano, int q, String tipo, String rotulo) async {
+    final temas = ref.read(_ano(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
+    final ctrl = TextEditingController(text: odisseiaAlvos(temas, tipo, q + 1).join('\n'));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kAlnSurface,
+        title: Text('$rotulo · ${q + 1}º Trimestre ($ano)', style: alnText(17, weight: FontWeight.w800)),
+        content: SizedBox(
+          width: 520,
+          child: TextField(
+            controller: ctrl,
+            autofocus: true,
+            minLines: 4,
+            maxLines: 10,
+            style: alnText(14),
+            decoration: const InputDecoration(labelText: 'Um por linha (até 6)', alignLabelWithHint: true),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar')),
+        ],
+      ),
+    );
+    final linhas = [for (final l in ctrl.text.split('\n')) if (l.trim().isNotEmpty) l.trim()].take(6).toList();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    ctrl.dispose();
+    if (ok != true || !mounted) return;
+    try {
+      await _salvar('salvarEstrategiaTrimestre', {'ano': ano, 'trimestre': q + 1, tipo: linhas});
+      ref.invalidate(_ano(ano));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar. Tente novamente.')),
+        );
+      }
+    }
+  }
+
+  List<Widget> _quarterDetailNodes(int ano, int q, _Estrategia estrategia) {
     final baseMes = q * 3;
     final temasMap =
         ref.watch(_ano(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
@@ -974,7 +1052,28 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
         badge: _estrategiaAberta ? '−' : '3',
         onTap: () => setState(() => _estrategiaAberta = !_estrategiaAberta),
       ),
-      if (_estrategiaAberta) ...[
+      if (_estrategiaAberta && _bu)
+        for (final (i, (tipo, rotulo)) in kOdisseiaAlvos.indexed) ...[
+          _mapNode(
+            left: 1340,
+            top: estrategia.categorias[i] - 16,
+            width: 210,
+            label: estrategia.itens[i].isEmpty ? '$rotulo (adicionar)' : rotulo,
+            color: _corTrimestre,
+            onTap: () => _editarAlvos(ano, q, tipo, rotulo),
+          ),
+          for (final (y, texto) in estrategia.itens[i])
+            _mapNode(
+              left: 1600,
+              top: y - 17,
+              width: 420,
+              height: 34,
+              label: texto,
+              color: _corTrimestre,
+              onTap: () => _editarAlvos(ano, q, tipo, rotulo),
+            ),
+        ],
+      if (_estrategiaAberta && !_bu) ...[
         _mapNode(
           left: 1340,
           top: 24,
@@ -1002,7 +1101,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
       ],
       _mapNode(
         left: 1125,
-        top: 390,
+        top: 390 + estrategia.desce,
         width: 170,
         label: 'Planejamento 🗓️',
         color: _corMes,
@@ -1017,7 +1116,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
             final mesTema = '${temasMap['mes_${mesNum}_tema'] ?? ''}'.trim();
             return _mapNode(
               left: 1340,
-              top: 220 + m * 170,
+              top: 220 + m * 170 + estrategia.desce,
               width: 270,
               label: mesTema.isNotEmpty ? '$mesNome: $mesTema' : mesNome,
               color: _corMes,
@@ -1035,7 +1134,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
                   '${temasMap['sem_${semGlobal}_alvo'] ?? ''}'.trim();
               return _mapNode(
                 left: 1655,
-                top: 168 + m * 170 + w * 36,
+                top: 168 + m * 170 + w * 36 + estrategia.desce,
                 width: 340,
                 label: alvoSem.isNotEmpty ? '$baseLabel — $alvoSem' : baseLabel,
                 color: _corSemana,
@@ -1050,6 +1149,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
     required double left,
     required double top,
     required double width,
+    double height = 32,
     required String label,
     required Color color,
     String? badge,
@@ -1059,7 +1159,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
       left: left,
       top: top,
       width: width,
-      height: 32,
+      height: height,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
@@ -1075,6 +1175,8 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
               Expanded(
                 child: Text(
                   label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: alnText(11.5, weight: FontWeight.w700),
                 ),
               ),
@@ -1100,7 +1202,18 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
   }
 }
 
+/// Layout da Estratégia: centro de cada categoria, seus itens (centro, texto) e quanto o planejamento desce.
+class _Estrategia {
+  final List<double> categorias;
+  final List<List<(double, String)>> itens;
+  final double desce;
+  const _Estrategia(this.categorias, this.itens, this.desce);
+}
+
 class _UnifiedOdisseiaPainter extends CustomPainter {
+  final List<double> categorias;
+  final List<List<(double, String)>> itens;
+  final double desce;
   final int? anoIndex;
   final int? trimestreIndex;
   final bool estrategiaAberta;
@@ -1111,6 +1224,9 @@ class _UnifiedOdisseiaPainter extends CustomPainter {
     required this.trimestreIndex,
     required this.estrategiaAberta,
     required this.planejamentoAberto,
+    required this.categorias,
+    required this.itens,
+    required this.desce,
   });
 
   void _curve(Canvas c, Offset a, Offset b, Color color, [double w = 1.8]) {
@@ -1159,26 +1275,29 @@ class _UnifiedOdisseiaPainter extends CustomPainter {
       if (trimestreIndex != null) {
         final triOut = Offset(1080, 185 + trimestreIndex! * 68.0);
         _curve(canvas, triOut, const Offset(1125, 82), _corTrimestre, 2.0);
-        _curve(canvas, triOut, const Offset(1125, 406), _corMes, 2.0);
+        _curve(canvas, triOut, Offset(1125, 406 + desce), _corMes, 2.0);
 
         if (estrategiaAberta) {
           const estOut = Offset(1295, 82);
           for (var i = 0; i < 3; i++) {
-            _curve(canvas, estOut, Offset(1340, 40 + i * 42.0), _corTrimestre);
+            _curve(canvas, estOut, Offset(1340, categorias[i]), _corTrimestre);
+            for (final (y, _) in itens[i]) {
+              _curve(canvas, Offset(1550, categorias[i]), Offset(1600, y), _corTrimestre);
+            }
           }
         }
 
         if (planejamentoAberto) {
-          const planOut = Offset(1295, 406);
+          final planOut = Offset(1295, 406 + desce);
           for (var m = 0; m < 3; m++) {
-            final mesIn = Offset(1340, 236 + m * 170.0);
-            final mesOut = Offset(1610, 236 + m * 170.0);
+            final mesIn = Offset(1340, 236 + m * 170.0 + desce);
+            final mesOut = Offset(1610, 236 + m * 170.0 + desce);
             _curve(canvas, planOut, mesIn, _corMes);
             for (var w = 0; w < 4; w++) {
               _curve(
                 canvas,
                 mesOut,
-                Offset(1655, 184 + m * 170.0 + w * 36.0),
+                Offset(1655, 184 + m * 170.0 + w * 36.0 + desce),
                 _corSemana,
               );
             }
@@ -1193,5 +1312,8 @@ class _UnifiedOdisseiaPainter extends CustomPainter {
       oldDelegate.anoIndex != anoIndex ||
       oldDelegate.trimestreIndex != trimestreIndex ||
       oldDelegate.estrategiaAberta != estrategiaAberta ||
-      oldDelegate.planejamentoAberto != planejamentoAberto;
+      oldDelegate.planejamentoAberto != planejamentoAberto ||
+      oldDelegate.desce != desce ||
+      !listEquals(oldDelegate.categorias, categorias) ||
+      oldDelegate.itens.expand((l) => l).join() != itens.expand((l) => l).join();
 }

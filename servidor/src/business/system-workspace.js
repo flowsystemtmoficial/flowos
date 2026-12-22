@@ -67,6 +67,28 @@ export const FIGHTGROWTH_SECTOR_STATS=[
   {value:'—',label:'Inadimplência média'},
 ];
 
+export const AUTOGROWTH_KEY='autogrowth';
+// Textos preliminares (hipóteses a validar com revendas); o dono edita tudo depois pelas telas do Triforce.
+export const AUTOGROWTH_INFRA_SEED={
+  name:'AutoGrowth',
+  description:'Infraestrutura de IA do AutoGrowth para revendas multimarcas de carros e motos.',
+  environment:'producao',
+  status:'planejada',
+  market:'Automotivo',
+  niche:'Revendas Multimarcas (Carros e Motos)',
+  pains:'Interessado que esfria por demora na resposta; veículo parado no pátio sem acompanhamento; parcela atrasada cobrada à mão.',
+  mechanism:'AutoFlow (estoque, consulta FIPE, vendas parceladas e cobrança) como app da revenda, com infraestrutura de IA white-label que atende no WhatsApp, acompanha os interessados e cobra as parcelas.',
+  offer_definition:'AutoGrowth: implantação e gestão mensal do atendimento, das vendas e da cobrança da revenda, sobre o AutoFlow. Pacote e preço a definir.',
+};
+// Precisa ser o nome exato do mercado já cadastrado, para ele ser adotado sem duplicar.
+export const AUTOGROWTH_MARKET_NAME='Automotivo';
+export const AUTOGROWTH_SECTOR_STATS=[
+  {value:'—',label:'Revendas de veículos no Brasil'},
+  {value:'—',label:'Tempo médio de estoque'},
+  {value:'—',label:'Margem média por veículo'},
+  {value:'—',label:'Janela ideal de resposta ao interessado'},
+];
+
 // `legacyInfraLike`: padrão ILIKE para adotar uma infra criada à mão antes do workspace existir.
 // `products`: produtos com Odisseia própria (igual a `odisseiaProducts` no app).
 // `formerNames`: nomes anteriores da infra, para as tarefas antigas continuarem ligadas a ela.
@@ -74,6 +96,7 @@ export const SYSTEM_WORKSPACES={
   [IMOBGROWTH_KEY]:{key:IMOBGROWTH_KEY,infraSeed:IMOBGROWTH_INFRA_SEED,marketName:IMOBGROWTH_MARKET_NAME,sectorStats:IMOBGROWTH_SECTOR_STATS,legacyInfraLike:'%imob%',products:['app','sites'],formerNames:[]},
   [GROWTH_RESTAURANTE_KEY]:{key:GROWTH_RESTAURANTE_KEY,infraSeed:GROWTH_RESTAURANTE_INFRA_SEED,marketName:GROWTH_RESTAURANTE_MARKET_NAME,sectorStats:GROWTH_RESTAURANTE_SECTOR_STATS,legacyInfraLike:'%growth restaurante%',products:['pdv','app'],formerNames:['growth restaurante']},
   [FIGHTGROWTH_KEY]:{key:FIGHTGROWTH_KEY,infraSeed:FIGHTGROWTH_INFRA_SEED,marketName:FIGHTGROWTH_MARKET_NAME,sectorStats:FIGHTGROWTH_SECTOR_STATS,legacyInfraLike:'%fight%growth%',products:['app'],formerNames:[]},
+  [AUTOGROWTH_KEY]:{key:AUTOGROWTH_KEY,infraSeed:AUTOGROWTH_INFRA_SEED,marketName:AUTOGROWTH_MARKET_NAME,sectorStats:AUTOGROWTH_SECTOR_STATS,legacyInfraLike:'%auto%growth%',products:['app'],formerNames:[]},
 };
 export const isSystemWorkspaceKey=key=>Object.hasOwn(SYSTEM_WORKSPACES,key);
 

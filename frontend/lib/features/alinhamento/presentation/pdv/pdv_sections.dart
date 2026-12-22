@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flow_os/features/grillflow/data/grill_desktop_versions.dart';
 import 'package:flow_os/features/grillflow/data/grill_pdv_telemetry.dart';
 import '../alinhamento_theme.dart';
+import '../secao_recolhivel.dart';
 
 const kPdvGreen = Color(0xFF10B981);
 const kPdvRed = Color(0xFFEF4444);
@@ -83,26 +84,35 @@ class PdvCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: kAlnBorder),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    // O InkWell do cabeçalho precisa de um Material acima do fundo do card.
+    child: Material(
+      type: MaterialType.transparency,
+      child: SecaoRecolhivel(
+        titulo: title,
+        cabecalho: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 18, color: kPdvAccent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(title, style: alnText(14.5, weight: FontWeight.w800)),
+            Row(
+              children: [
+                Icon(icon, size: 18, color: kPdvAccent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(title, style: alnText(14.5, weight: FontWeight.w800)),
+                ),
+                ?trailing,
+              ],
             ),
-            ?trailing,
+            if (subtitle != null) ...[
+              const SizedBox(height: 3),
+              Text(subtitle!, style: alnText(11.5, color: kAlnTextSec)),
+            ],
           ],
         ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 3),
-          Text(subtitle!, style: alnText(11.5, color: kAlnTextSec)),
-        ],
-        const SizedBox(height: 14),
-        child,
-      ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [const SizedBox(height: 14), child],
+        ),
+      ),
     ),
   );
 }

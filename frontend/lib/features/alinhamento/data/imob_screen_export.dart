@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../imobgrowth/data/imob_plan_catalog.dart';
+import 'bu_odisseia_io.dart' show kOdisseiaAlvos, odisseiaAlvos;
 import 'business.dart';
 import 'business_layers.dart';
 import 'business_market.dart';
@@ -418,7 +419,15 @@ ImobExportDoc? imobOdisseiaExport(List<AnoRegistro?> anos, {required int anoInic
     String s(String k) => '${d[k] ?? ''}'.trim();
     final trimestres = [
       for (var q = 1; q <= 4; q++)
-        if (s('$q').isNotEmpty) {'trimestre': q, 'tema': s('$q'), 'papel': s('papel_$q'), 'foco': s('foco_$q')},
+        if (s('$q').isNotEmpty || kOdisseiaAlvos.any((t) => odisseiaAlvos(d, t.$1, q).isNotEmpty))
+          {
+            'trimestre': q,
+            'tema': s('$q'),
+            'papel': s('papel_$q'),
+            'foco': s('foco_$q'),
+            for (final (tipo, _) in kOdisseiaAlvos)
+              if (odisseiaAlvos(d, tipo, q).isNotEmpty) tipo: odisseiaAlvos(d, tipo, q),
+          },
     ];
     final meses = [
       for (var m = 1; m <= 12; m++)

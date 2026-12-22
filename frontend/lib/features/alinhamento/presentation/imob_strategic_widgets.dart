@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'alinhamento_theme.dart';
+import 'secao_recolhivel.dart';
 
 /// Blocos visuais das páginas estratégicas do ImobGrowth (App e Sites).
 
@@ -30,33 +31,38 @@ class ImobStrategicSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Text(number,
-                style: alnText(26,
-                    weight: FontWeight.w800, color: color.withValues(alpha: 0.5))),
-            const SizedBox(width: 12),
-            Icon(icon, color: color, size: 20),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: alnText(17, weight: FontWeight.w800)),
-                  Text(subtitle, style: alnText(11.5, color: kAlnTextSec)),
-                ],
-              ),
+    return SecaoRecolhivel(
+      titulo: title,
+      cabecalho: Row(
+        children: [
+          Text(number,
+              style: alnText(26,
+                  weight: FontWeight.w800, color: color.withValues(alpha: 0.5))),
+          const SizedBox(width: 12),
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: alnText(17, weight: FontWeight.w800)),
+                Text(subtitle, style: alnText(11.5, color: kAlnTextSec)),
+              ],
             ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Container(height: 2, width: 64, color: color),
-        const SizedBox(height: 16),
-        child,
-      ],
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: Container(height: 2, width: 64, color: color)),
+          const SizedBox(height: 16),
+          child,
+        ],
+      ),
     );
   }
 }

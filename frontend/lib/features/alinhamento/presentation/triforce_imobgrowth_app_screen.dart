@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/convex_client.dart';
 import '../../imobgrowth/data/imobgrowth_repository.dart';
 import 'alinhamento_theme.dart';
+import 'app_perfil_card.dart';
 import 'aln_page_widgets.dart';
 import 'imob_strategic_widgets.dart';
 import 'triforce_corretorlink_versions_screen.dart';
@@ -203,6 +204,8 @@ class _TriforceImobGrowthAppScreenState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _hero(),
+                const SizedBox(height: 16),
+                const AppPerfilCard(infra: 'imobgrowth', app: 'app'),
                 const SizedBox(height: 28),
                 _section(
                   '01',

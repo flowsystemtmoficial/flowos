@@ -28,6 +28,10 @@ export const validarEscopo = ({ key, produto, ano }) => {
     return { key, produto: prod, ano: a };
 };
 
+// Alvos de cada trimestre, guardados como `objetivos_q1`, `metas_q1`, `projetos_q1`… (não colidem com `meta_<id>_q<t>`).
+export const TIPOS_ALVO = ['objetivos', 'metas', 'projetos'];
+const itensAlvo = v => (Array.isArray(v) ? v : []).map(i => texto(i, 160)).filter(Boolean).slice(0, 6);
+
 /** Traduz uma ação da Odisseia (mesmos nomes e argumentos da pessoal) em { palavra?, campos }. */
 export const montarAlteracao = (acao, args = {}) => {
     switch (acao) {
@@ -45,6 +49,11 @@ export const montarAlteracao = (acao, args = {}) => {
             if (args.papelEstrategico !== undefined) campos[`papel_${t}`] = texto(args.papelEstrategico, 200);
             if (args.focoDominante !== undefined) campos[`foco_${t}`] = texto(args.focoDominante, 200);
             return { campos };
+        }
+        case 'salvarEstrategiaTrimestre': {
+            const t = inteiro(args.trimestre, 1, 4, 'Trimestre');
+            // Só os tipos enviados são trocados; lista vazia apaga.
+            return { campos: Object.fromEntries(TIPOS_ALVO.filter(k => args[k] !== undefined).map(k => [`${k}_q${t}`, itensAlvo(args[k])])) };
         }
         case 'salvarMesOdisseia': {
             const m = inteiro(args.mes, 1, 12, 'Mês');
@@ -81,8 +90,10 @@ export const montarAnoImportado = (item = {}) => {
         junta(montarAlteracao('salvarAnoRegistro', { palavra: item.tema, direcionamentoCentral: item.direcao }));
     }
     lista(item.trimestres, 4, 'Trimestres').forEach((t, i) => {
-        if (!t || !texto(t.tema, 80)) return;
-        junta(montarAlteracao('salvarTemaTrimestre', { trimestre: i + 1, tema: t.tema, papelEstrategico: t.papel, focoDominante: t.foco }));
+        if (!t) return;
+        if (texto(t.tema, 80)) junta(montarAlteracao('salvarTemaTrimestre', { trimestre: i + 1, tema: t.tema, papelEstrategico: t.papel, focoDominante: t.foco }));
+        const alvos = Object.fromEntries(TIPOS_ALVO.filter(k => itensAlvo(t[k]).length).map(k => [k, t[k]]));
+        junta(montarAlteracao('salvarEstrategiaTrimestre', { trimestre: i + 1, ...alvos }));
     });
     for (const m of lista(item.meses, 12, 'Meses')) junta(montarAlteracao('salvarMesOdisseia', m || {}));
     for (const s of lista(item.semanas, 53, 'Semanas')) junta(montarAlteracao('salvarSemanaOdisseia', s || {}));

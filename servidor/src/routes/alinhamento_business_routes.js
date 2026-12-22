@@ -15,6 +15,10 @@ import {createContentService} from '../business/content-service.js';
 import {buildBuMetrics,buildBuOverview} from '../business/bu-metrics.js';
 import {createBuTargetsService} from '../business/bu-targets.js';
 import {createBuOdisseiaService} from '../business/bu-odisseia.js';
+import {buildOdisseiaContexto} from '../business/odisseia-contexto.js';
+import {createTeamService} from '../business/team.js';
+import {createCapitalService} from '../business/capital.js';
+import {createAppProfileService} from '../business/app-profile.js';
 import {pool} from '../db.js';
 import {grillPool} from '../db_grill.js';
 import {fitflowPool} from '../db_fitflow.js';
@@ -31,6 +35,9 @@ const markets=createMarketService(alinhamentoPool);
 const systemWorkspace=createSystemWorkspaceService(alinhamentoPool);
 const buTargets=createBuTargetsService(alinhamentoPool);
 const buOdisseia=createBuOdisseiaService(alinhamentoPool);
+const team=createTeamService(alinhamentoPool);
+const capital=createCapitalService(alinhamentoPool);
+const appProfiles=createAppProfileService(alinhamentoPool);
 const buPools=()=>({alinhamento:alinhamentoPool,guardian:pool,grillflow:grillPool,fitflow:fitflowPool});
 const leads=createLeadService(alinhamentoPool);
 const contents=createContentService(alinhamentoPool);
@@ -80,6 +87,12 @@ const ready = () => {
     .then(()=>readFile(new URL('../../scripts/migrations/business_persona_outreach.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>readFile(new URL('../../scripts/migrations/business_manuals.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_team.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_capital.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_app_profiles.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>alinhamentoPool.query(`
       CREATE TABLE IF NOT EXISTS aln_business_products (
@@ -232,6 +245,10 @@ export const alinhamentoBusinessQueries = {
     return buildBuMetrics(buPools(),owner,key);
   },
   'alinhamento:getBuOdisseia':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buOdisseia.get(owner,args);},
+  'alinhamento:getOdisseiaContexto':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buildOdisseiaContexto(buPools(),owner,args);},
+  'alinhamento:getAppPerfil':async(req,args={})=>{const owner=await requireOwner(req);await ready();return appProfiles.get(owner,args);},
+  'alinhamento:getCapital':async(req)=>{const owner=await requireOwner(req);await ready();return capital.get(owner);},
+  'alinhamento:getEquipe':async(req)=>{const owner=await requireOwner(req);await ready();return team.get(owner);},
   'alinhamento:getBuOverview':async(req)=>{
     const owner=await requireOwner(req);await ready();
     for(const key of Object.keys(SYSTEM_WORKSPACES))await systemWorkspace.ensureWorkspace(owner,key);
@@ -389,6 +406,9 @@ export const alinhamentoBusinessMutations = {
   'alinhamento:removeBusinessMarket':marketHandler('remove'),
   'alinhamento:ensureImobGrowthWorkspace':systemWorkspaceHandler('ensureImobGrowth'),
   'alinhamento:ensureInfraWorkspace':async(req,args={})=>{const owner=await requireOwner(req);await ready();return systemWorkspace.ensureWorkspace(owner,String(args.key||''));},
+  'alinhamento:saveAppPerfil':async(req,args={})=>{const owner=await requireOwner(req);await ready();return appProfiles.save(owner,args);},
+  'alinhamento:saveCapital':async(req,args={})=>{const owner=await requireOwner(req);await ready();return capital.save(owner,args);},
+  'alinhamento:saveEquipe':async(req,args={})=>{const owner=await requireOwner(req);await ready();return team.save(owner,args);},
   'alinhamento:importBuOdisseia':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buOdisseia.importar(owner,args);},
   'alinhamento:saveBuOdisseia':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buOdisseia.save(owner,args);},
   'alinhamento:saveBuTarget':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buTargets.saveTarget(owner,String(args.key||''),args);},

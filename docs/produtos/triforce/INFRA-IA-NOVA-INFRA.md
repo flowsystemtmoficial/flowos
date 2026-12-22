@@ -1,6 +1,6 @@
 # Como criar uma nova Infraestrutura de IA (Triforce)
 
-Exemplo existente: **Growth Restaurante** (`growth-restaurante`). O ImobGrowth é a infra legada, com rotas e menu escritos à mão e telas extras (Extração Maps, KPIs, Clientes, Suporte, Playbook, Versões, Logs, Sites).
+Exemplos existentes: **Growth Restaurante** (`growth-restaurante`), FightGrowth (`fightgrowth`, app FitFlow) e AutoGrowth (`autogrowth`, app AutoFlow). O ImobGrowth é a infra legada, com rotas e menu escritos à mão e telas extras (Extração Maps, KPIs, Clientes, Suporte, Playbook, Versões, Logs, Sites).
 
 Esta receita cobre a **gestão no Triforce** (Mercado, Nichos, Dores, Persona, Marca, Oferta, Infraestrutura, Banco de Módulos, Precificação, Relatórios, Tarefas, Financeiro). App próprio (flavor, backend, CI) é outra entrega.
 

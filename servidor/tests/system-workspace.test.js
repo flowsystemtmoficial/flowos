@@ -194,6 +194,19 @@ test('FightGrowth adota o mercado "Fitness e performance" já cadastrado, sem du
   assert.equal(state.infras[0].name, 'FightGrowth');
 });
 
+test('AutoGrowth adota o mercado "Automotivo" já cadastrado, sem duplicar', async () => {
+  const { state, pool } = fakeDb({ markets: [{ id: ID_A, owner_email: OWNER, name: 'Automotivo', details: { niches_json: '[]' } }] });
+  const service = createSystemWorkspaceService(pool);
+  const first = await service.ensureWorkspace(OWNER, 'autogrowth');
+  const second = await service.ensureWorkspace(OWNER, 'autogrowth');
+  assert.equal(first.market_id, ID_A);
+  assert.deepEqual(second, first);
+  assert.equal(state.markets.length, 1);
+  assert.equal(state.markets[0].system_key, 'autogrowth');
+  assert.equal(state.infras.length, 1);
+  assert.equal(state.infras[0].name, 'AutoGrowth');
+});
+
 test('competitors_map_json é aceito e um save sem o campo não apaga os mapeamentos',async()=>{
   const details={market_map_json:'{"resumo":"x"}',ai_journey_json:'[]',competitors_map_json:'{"competitors":[{"nome":"A"}]}'};
   const market={id:ID_B,owner_email:OWNER,revision:1,system_key:IMOBGROWTH_KEY,status:'ativo',details};

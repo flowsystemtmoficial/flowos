@@ -10,6 +10,7 @@ import 'package:flow_os/features/grillflow/data/grill_desktop_versions.dart';
 import 'package:flow_os/features/grillflow/data/grill_pdv_telemetry.dart';
 import 'package:flow_os/features/grillflow/data/grill_restaurants.dart';
 import 'alinhamento_theme.dart';
+import 'app_perfil_card.dart';
 import 'aln_page_widgets.dart';
 import 'infra_workspace_config.dart';
 import 'pdv/pdv_sections.dart';
@@ -226,6 +227,8 @@ class _InfraGrillPdvScreenState extends ConsumerState<InfraGrillPdvScreen> {
                 final withVersion = rows.where((r) => r.adoption != PdvAdoption.noFeed).length;
                 final telemetryDown = overviewAsync.hasError && !overviewAsync.hasValue;
                 return <Widget>[
+                  AppPerfilCard(infra: cfg.key, app: 'pdv'),
+                  const SizedBox(height: 14),
                   PdvHealthStrip(health: health, kpis: [
                     PdvKpi('Versão atual', latest == null ? '—' : 'v$latest', hint: 'Maior versão publicada entre os restaurantes'),
                     PdvKpi('Restaurantes', '${op.restaurants.length}', hint: 'Organizações GrillFlow'),

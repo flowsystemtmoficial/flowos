@@ -47,7 +47,7 @@ class _TriforceSelfReportsScreenState
       'items': [
         'Mentor IA / Jarvis com memória semântica e briefings diários',
         'Domínios & DNS, Chips & Linhas, Monitor VPS e Consumo de API',
-        'Central de Atendimento WhatsApp, Leads e Extração Maps',
+        'Central de Atendimento WhatsApp, Leads e Google Maps',
       ],
     },
     {

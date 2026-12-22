@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/convex_client.dart';
 import 'alinhamento_theme.dart';
+import 'app_perfil_card.dart';
 import 'aln_page_widgets.dart';
 import 'imob_strategic_widgets.dart';
 import 'triforce_sites_management_screen.dart';
@@ -242,6 +243,8 @@ class _TriforceImobGrowthSitesScreenState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _hero(),
+                const SizedBox(height: 16),
+                const AppPerfilCard(infra: 'imobgrowth', app: 'sites'),
                 const SizedBox(height: 28),
                 ImobStrategicSection(
                   number: '01',

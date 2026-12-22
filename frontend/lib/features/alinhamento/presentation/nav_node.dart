@@ -174,8 +174,18 @@ NavNode _imob(String seg, String label, IconData icon,
   );
 }
 
-/// Financeiro da infra: Custos, Investimentos e Estoque (as 3 abas da tela de custos).
-NavNode _infraFinanceiro(InfraWorkspaceConfig infra) {
+/// Telas que o menu agrupa dentro de "Planejamento", nesta ordem.
+const _kTelasPlanejamento = <InfraScreen>[
+  InfraScreen.odisseia,
+  InfraScreen.mapaMental,
+  InfraScreen.jarvis,
+  InfraScreen.relatorios,
+  InfraScreen.tarefas,
+];
+
+/// Financeiro da infra: Custos, Investimentos e Estoque (as 3 abas da tela de custos),
+/// mais a [precificacao] quando a infra tem essa tela.
+NavNode _infraFinanceiro(InfraWorkspaceConfig infra, {NavNode? precificacao}) {
   final imob = infra.key == InfraWorkspaceConfig.imobgrowth.key;
   final prefixo = imob ? 'imob' : infra.key;
   final base = '${infra.basePath}/financeiro';
@@ -197,6 +207,7 @@ NavNode _infraFinanceiro(InfraWorkspaceConfig infra) {
         icon: Icons.inventory_2_rounded,
         rota: '$base/estoque',
       ),
+      if (precificacao != null) precificacao,
     ],
   );
 }
@@ -223,7 +234,12 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
         ],
       );
     }
-    if (s == InfraScreen.financeiro) return _infraFinanceiro(cfg);
+    if (s == InfraScreen.financeiro) {
+      return _infraFinanceiro(
+        cfg,
+        precificacao: cfg.screens.contains(InfraScreen.precificacao) ? screen(InfraScreen.precificacao) : null,
+      );
+    }
     if (s == InfraScreen.mapeamento) {
       return NavNode(
         id: '${cfg.key}-mapeamento-grupo',
@@ -303,9 +319,31 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
                 ),
             ],
           ),
+        if (cfg.screens.contains(InfraScreen.modulos)) screen(InfraScreen.modulos),
       ],
     );
   }
+
+  // Telas que entram no menu por um grupo, não soltas.
+  final agrupadas = <InfraScreen>{
+    ..._kTelasPlanejamento,
+    if (cfg.screens.contains(InfraScreen.mapeamento)) ...kInfraMappingScreens,
+    if (cfg.screens.contains(InfraScreen.posicionamento)) ...kInfraPositioningScreens,
+    if (cfg.screens.contains(InfraScreen.infraestrutura)) InfraScreen.modulos,
+    if (cfg.screens.contains(InfraScreen.financeiro)) InfraScreen.precificacao,
+  };
+
+  final planejamento = NavNode(
+    id: '${cfg.key}-planejamento',
+    label: 'Planejamento',
+    icon: Icons.event_note_rounded,
+    cor: cfg.accent,
+    filhos: [
+      for (final s in _kTelasPlanejamento)
+        if (cfg.screens.contains(s)) screen(s),
+      if (cfg.hasImobApp) _imobExtracaoMaps(),
+    ],
+  );
 
   return NavNode(
     id: cfg.key,
@@ -314,25 +352,21 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
     cor: cfg.accent,
     ecosystem: cfg.brandEcosystem,
     filhos: [
-      // As telas do mapeamento e do posicionamento entram pelos grupos, não soltas.
-      for (final s in cfg.screens.where((s) =>
-          (!cfg.screens.contains(InfraScreen.mapeamento) || !kInfraMappingScreens.contains(s)) &&
-          (!cfg.screens.contains(InfraScreen.posicionamento) || !kInfraPositioningScreens.contains(s)))) ...[
+      for (final s in cfg.screens.where((s) => !agrupadas.contains(s))) ...[
         screen(s),
-        // Telas exclusivas do ImobGrowth entram logo depois de Posicionamento e das Aplicações.
-        if (cfg.hasImobApp && s == InfraScreen.posicionamento) _imobExtracaoMaps(),
-        // Mesma posição das Aplicações do ChefGrowth: depois do Jarvis.
-        if (cfg.platformSlug != null && s == InfraScreen.jarvis) _platformAplicacoes(cfg),
+        // Planejamento entra logo depois da Visão geral.
+        if (s == InfraScreen.visaoGeral) planejamento,
       ],
+      if (cfg.platformSlug != null) _platformAplicacoes(cfg),
       if (cfg.hasImobApp) _imobAplicacoes(cfg),
     ],
   );
 }
 
-/// Extração Maps: prospecção de leads no Google Maps (só ImobGrowth).
+/// Google Maps: prospecção de leads por extração no Maps (só ImobGrowth).
 NavNode _imobExtracaoMaps() => NavNode(
       id: 'op-maps',
-      label: 'Extração Maps',
+      label: 'Google Maps',
       icon: Icons.travel_explore_rounded,
       rota: '${InfraWorkspaceConfig.imobgrowth.basePath}/extracao-maps',
     );
@@ -366,6 +400,16 @@ const _kTelasDoApp = <String, List<_Tela>>{
     _Tela('Versões & Distribuição', Icons.system_update_rounded, 'versoes'),
     _Tela('Relatórios', Icons.assessment_rounded, 'relatorios'),
     _Tela('Financeiro', Icons.account_balance_wallet_rounded, 'custos', ['financeiro']),
+  ],
+  'autoflow': [
+    _Tela('Usuários', Icons.people_outline_rounded, 'usuarios'),
+    _Tela('Planos', Icons.workspace_premium_outlined, 'planos'),
+    _Tela('Marca', Icons.palette_outlined, 'marca'),
+    _Tela('Versões & Distribuição', Icons.system_update_rounded,
+        'versoes'),
+    _Tela('Relatórios', Icons.analytics_outlined, 'relatorios'),
+    _Tela('Financeiro', Icons.account_balance_wallet_outlined,
+        'financeiro'),
   ],
 };
 
@@ -902,23 +946,6 @@ List<NavSecao> triforceNavSecoes({
                     'personalizar-marca'),
               ],
             ),
-            _plataforma(
-              slug: 'autoflow',
-              label: 'AutoFlow',
-              icon: Icons.directions_car_filled_rounded,
-              cor: verde,
-              ecosystem: 'auto_flow',
-              telas: const [
-                _Tela('Usuários', Icons.people_outline_rounded, 'usuarios'),
-                _Tela('Planos', Icons.workspace_premium_outlined, 'planos'),
-                _Tela('Marca', Icons.palette_outlined, 'marca'),
-                _Tela('Versões & Distribuição', Icons.system_update_rounded,
-                    'versoes'),
-                _Tela('Relatórios', Icons.analytics_outlined, 'relatorios'),
-                _Tela('Financeiro', Icons.account_balance_wallet_outlined,
-                    'financeiro'),
-              ],
-            ),
             NavNode(
               id: 'plat-conectaplay',
               label: 'ConectaPlay',
@@ -1021,7 +1048,29 @@ List<NavSecao> triforceNavSecoes({
         id: 'op-cultura',
         label: 'Cultura & Propósito',
         icon: Icons.favorite_rounded,
+        cor: ciano,
         rota: '$opBase/empresa/cultura',
+        filhos: [
+          NavNode(
+            id: 'op-cultura-geral',
+            label: 'Visão geral',
+            icon: Icons.favorite_outline_rounded,
+            rota: '$opBase/empresa/cultura',
+          ),
+          NavNode(
+            id: 'op-cultura-capital',
+            label: 'Crescimento & Capital',
+            icon: Icons.trending_up_rounded,
+            rota: '$opBase/empresa/cultura/crescimento',
+          ),
+        ],
+      ),
+      NavNode(
+        id: 'op-equipe',
+        label: 'Equipe',
+        icon: Icons.groups_rounded,
+        cor: ciano,
+        rota: '$opBase/empresa/equipe',
       ),
       NavNode(
         id: 'op-posicionamento',
