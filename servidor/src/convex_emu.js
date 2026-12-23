@@ -4,6 +4,7 @@ import { communicationsQueries, communicationsMutations, communicationsActions }
 import { alinhamentoCapsulasQueries, alinhamentoCapsulasMutations } from './routes/alinhamento_capsulas_routes.js';
 import fs from 'fs';
 import crypto from 'crypto';
+import { buildUploadUrl, hasValidUploadGrant, resolveUploadExtension } from './upload_security.js';
 import { pool } from './db.js';
 import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
@@ -546,8 +547,7 @@ const mutationHandlers = {
   ...fgaProductsMutations,
 
   'auth:generateUploadUrl': async (req, args) => {
-    const baseUrl = getBaseUrl(req);
-    return `${baseUrl}/api/convex_upload`;
+    return buildUploadUrl(req, getBaseUrl(req));
   }
 };
 
@@ -681,17 +681,16 @@ router.all('/triforce/leitura', async (req, res) => {
 router.post('/convex_upload', express.raw({ type: '*/*', limit: '25mb' }), async (req, res) => {
   try {
     const bytes = req.body;
-    if (!bytes || bytes.length === 0) {
+    if (!Buffer.isBuffer(bytes) || bytes.length === 0) {
       return res.status(400).json({ error: 'Nenhum dado enviado' });
     }
 
     const randomHex = crypto.randomBytes(16).toString('hex');
-    const contentType = req.headers['content-type'] || 'image/jpeg';
-    const mimeBase = contentType.split(';')[0].trim().toLowerCase();
-    const rawExt = (mimeBase.split('/')[1] || 'jpg').replace(/[^a-z0-9]/g, '');
-    const extMap = { jpeg: 'jpg', mpeg: 'mp3', mp4: 'm4a', xm4a: 'm4a', quicktime: 'mov' };
-    const sanitizedExt = extMap[rawExt] || rawExt || 'bin';
-    const filename = `upload_${Date.now()}_${randomHex}.${sanitizedExt}`;
+    const extension = resolveUploadExtension(bytes, req.headers['content-type'], hasValidUploadGrant(req));
+    if (!extension) {
+      return res.status(415).json({ error: 'Tipo de arquivo não permitido' });
+    }
+    const filename = `upload_${Date.now()}_${randomHex}.${extension}`;
 
     const uploadDir = 'public/uploads';
     if (!fs.existsSync(uploadDir)) {

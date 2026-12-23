@@ -14,6 +14,7 @@ import 'infra_workspace_config.dart';
 
 const _kOpenWidth = 44.0;
 const _kRowHeight = 40.0;
+const _kAutoRefresh = Duration(seconds: 15);
 
 double _width(ImobDbColumn c) => switch (c.type) {
       'bool' => 110,
@@ -60,6 +61,8 @@ class _ImobDatabaseScreenState extends ConsumerState<ImobDatabaseScreen> {
   bool _desc = false;
   int _page = 0;
   int _request = 0;
+  Timer? _autoRefresh;
+  late final AppLifecycleListener _lifecycle;
 
   ImobDatabaseRepository get _repo => ref.read(imobDatabaseRepositoryProvider);
 
@@ -67,10 +70,22 @@ class _ImobDatabaseScreenState extends ConsumerState<ImobDatabaseScreen> {
   void initState() {
     super.initState();
     _load();
+    _autoRefresh = Timer.periodic(_kAutoRefresh, (_) => _refresh());
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
+  }
+
+  /// Atualização automática. Sem checar `ModalRoute.isCurrent`: o painel lateral aberto também precisa atualizar.
+  void _refresh() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) return;
+    if (!mounted || _loading || (_debounce?.isActive ?? false)) return;
+    _load(silent: true);
   }
 
   @override
   void dispose() {
+    _autoRefresh?.cancel();
+    _lifecycle.dispose();
     _debounce?.cancel();
     _data.dispose();
     _horizontal.dispose();
@@ -78,16 +93,17 @@ class _ImobDatabaseScreenState extends ConsumerState<ImobDatabaseScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  /// [silent]: sem barra de progresso e, se falhar, mantém o que está na tela.
+  Future<void> _load({bool silent = false}) async {
     final request = ++_request;
-    setState(() => _loading = true);
+    if (!silent) setState(() => _loading = true);
     try {
       final data = await _repo.rows(widget.table, search: _searchField.text, sort: _sort, desc: _desc, page: _page);
       if (!mounted || request != _request) return;
       // Excluiu a última linha da página: volta uma.
       if (data.rows.isEmpty && _page > 0) {
         _page--;
-        return _load();
+        return _load(silent: silent);
       }
       _data.value = data;
       setState(() {
@@ -96,7 +112,7 @@ class _ImobDatabaseScreenState extends ConsumerState<ImobDatabaseScreen> {
       });
       _loadCounts();
     } catch (e) {
-      if (!mounted || request != _request) return;
+      if (!mounted || request != _request || silent) return;
       setState(() {
         _error = e;
         _loading = false;
@@ -440,7 +456,7 @@ class _ImobDatabaseScreenState extends ConsumerState<ImobDatabaseScreen> {
         ]),
         actions: [
           IconButton(
-            tooltip: 'Atualizar',
+            tooltip: 'Atualizar (atualiza sozinho a cada ${_kAutoRefresh.inSeconds} s)',
             onPressed: _load,
             icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec),
           ),

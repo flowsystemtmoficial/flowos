@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ImobCatalog } from "@/components/imobgrowth/ImobCatalog";
-import { catalogBase, fetchImobSite } from "@/lib/imobgrowth";
+import { JsonLd } from "@/components/imobgrowth/ImobSeo";
+import { catalogBase, fetchImobSite, requestOrigin } from "@/lib/imobgrowth";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,24 @@ export default async function ImobCatalogPage({ params }: Params) {
   const { slug } = await params;
   const data = await fetchImobSite(slug);
   if (!data) notFound();
-  const base = catalogBase(slug, (await headers()).get("x-imob-base"));
-  return <ImobCatalog tenant={data.tenant} properties={data.properties} base={base} />;
+  const h = await headers();
+  const base = catalogBase(slug, h.get("x-imob-base"));
+  const t = data.tenant;
+  return (
+    <>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "RealEstateAgent",
+          name: t.name,
+          url: `${requestOrigin(h)}${base || "/"}`,
+          image: t.logoUrl || undefined,
+          telephone: t.whatsapp || undefined,
+          description: t.about || undefined,
+          address: t.city ? { "@type": "PostalAddress", addressLocality: t.city, addressCountry: "BR" } : undefined,
+        }}
+      />
+      <ImobCatalog tenant={t} properties={data.properties} base={base} />
+    </>
+  );
 }

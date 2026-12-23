@@ -3,6 +3,7 @@
 // O Jarvis de Posicionamento recebe um contexto próprio: com o dossiê inteiro, a infra mais pesada
 // (site, operação, leads) dominava a resposta.
 import { createBusinessService } from '../business/service.js';
+import { instagramMentorRecord } from '../business/instagram-profile.js';
 import { SYSTEM_WORKSPACES } from '../business/system-workspace.js';
 import { sanitizeMentorData } from './catalog.js';
 import { selectMemoryContext } from './memory-context.js';
@@ -87,6 +88,9 @@ export const buildPositioningContext = async (pools, owner, question) => {
 
     const portfolio = ecosystemPortfolioRecord();
     push(portfolio.source, portfolio.label, portfolio.route, portfolio.data);
+
+    const instagram = await instagramMentorRecord(aln, owner);
+    if (instagram) push(instagram.source, instagram.label, instagram.route, instagram.data);
 
     if (/\bbio|instagram|perfil|conteudo|conteúdo/i.test(question)) {
         const sites = await qSafe(pools.guardian, 'SELECT slug,title,subtitle,LEFT(bio,300) AS bio FROM bioflow_sites WHERE active=TRUE ORDER BY updated_at DESC LIMIT 10', []);

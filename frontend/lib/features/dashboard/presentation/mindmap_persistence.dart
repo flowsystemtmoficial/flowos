@@ -72,6 +72,8 @@ extension _MindMapPersistence on _FlowOSMindMapEditorScreenState {
           if (widget.api == MindMapApi.triforce) 'expectedRevision': _serverRevision,
         });
         if (result is Map) _serverRevision = (result['revision'] as num?)?.toInt() ?? _serverRevision;
+        // Mapa de infra: o menu lê os produtos daqui.
+        if (mounted && '${data['source']}'.startsWith('infra:')) ref.invalidate(infraProductsProvider);
         if (generation == _editGeneration) {
           _dirty = false;
           await _draftWrites;

@@ -299,6 +299,15 @@ const triforceScreens = <TriforceScreenItem>[
     description: 'Visão estratégica do mercado, concorrentes, nichos, dores e persona, com exportação',
   ),
   TriforceScreenItem(
+    title: 'Posicionamento · Instagram',
+    route: '/alinhamento/operacao/empresa/posicionamento/redes-sociais/instagram',
+    category: 'Operação',
+    icon: Icons.camera_alt_outlined,
+    color: Color(0xFFE1306C),
+    keywords: ['instagram', 'redes sociais', 'posicionamento', 'seguidores', 'métricas', 'metricas', 'perfil'],
+    description: 'Perfil, métricas, publicações e estratégia do Instagram conectado',
+  ),
+  TriforceScreenItem(
     title: 'ImobGrowth · Posicionamento',
     route: '/alinhamento/operacao/infra-ia/imobgrowth/posicionamento',
     category: 'Operação',
@@ -612,7 +621,7 @@ const triforceScreens = <TriforceScreenItem>[
     category: 'Plataformas',
     icon: Icons.smartphone_rounded,
     color: Color(0xFFF97316),
-    keywords: ['grillflow', 'app', 'aplicacoes', 'restaurante', 'mrr', 'erros', 'white label', 'simulador', 'ambiente de teste'],
+    keywords: ['grillflow', 'app', 'aplicacoes', 'produtos', 'restaurante', 'mrr', 'erros', 'white label', 'simulador', 'ambiente de teste'],
     description: 'Visão estratégica do app GrillFlow: receita, uso, erros e marca',
   ),
   TriforceScreenItem(
@@ -621,7 +630,7 @@ const triforceScreens = <TriforceScreenItem>[
     category: 'Plataformas',
     icon: Icons.point_of_sale_rounded,
     color: Color(0xFFF97316),
-    keywords: ['pdv', 'desktop', 'versoes', 'erros', 'logs', 'aplicacoes', 'restaurante'],
+    keywords: ['pdv', 'desktop', 'versoes', 'erros', 'logs', 'aplicacoes', 'produtos', 'restaurante'],
     description: 'Visão estratégica do PDV: versões, erros e adoção',
   ),
   TriforceScreenItem(
@@ -639,7 +648,7 @@ const triforceScreens = <TriforceScreenItem>[
     category: 'Plataformas',
     icon: Icons.system_update_rounded,
     color: Color(0xFF10B981),
-    keywords: ['imobgrowth', 'app', 'aplicacoes', 'versoes', 'apk', 'pwa', 'distribuicao', 'erros', 'logs', 'checklist'],
+    keywords: ['imobgrowth', 'app', 'aplicacoes', 'produtos', 'versoes', 'apk', 'pwa', 'distribuicao', 'erros', 'logs', 'checklist'],
     description: 'Central estratégica do app: versões, adoção, saúde e lançamento',
   ),
   TriforceScreenItem(
@@ -657,7 +666,7 @@ const triforceScreens = <TriforceScreenItem>[
     category: 'Plataformas',
     icon: Icons.language_rounded,
     color: Color(0xFF14B8A6),
-    keywords: ['imobgrowth', 'sites', 'dominio', 'leads', 'seo', 'landing', 'aplicacoes'],
+    keywords: ['imobgrowth', 'sites', 'dominio', 'leads', 'seo', 'landing', 'aplicacoes', 'produtos'],
     description: 'Central estratégica dos sites: clientes, leads, saúde e checklist',
   ),
   TriforceScreenItem(

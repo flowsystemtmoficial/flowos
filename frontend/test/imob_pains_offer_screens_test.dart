@@ -72,6 +72,9 @@ void main() {
 
     testWidgets('Oferta mostra solução e piloto (${width.toInt()}px)', (tester) async {
       await _pump(tester, const TriforceImobGrowthOfferScreen(), width);
+      // Solução e piloto ficam na aba interna.
+      await tester.tap(find.text('Economia'));
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Atendimento com IA'), findsOneWidget);
       expect(find.text('Só leads de portal'), findsOneWidget);
       expect(find.text('Tempo de resposta'), findsOneWidget);

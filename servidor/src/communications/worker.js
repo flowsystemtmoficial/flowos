@@ -38,7 +38,7 @@ await boss.work('communications-tick', { batchSize: 1 },async () => {
       const chat=(await db.query('SELECT remote_jid FROM comm_conversations WHERE id=$1 AND channel_id=$2',[message.conversation_id,channel.id])).rows[0];
       const admin=chat && await registeredAdmin(channel,chat.remote_jid);
       if(!admin && Date.now()-new Date(message.created_at).getTime()<5000)continue;
-      if (channel.enabled && channel.state==='open' && message.provider_id && message.source==='whatsapp') {
+      if (channel.enabled && channel.app!=='imobgrowth' && channel.state==='open' && message.provider_id && message.source==='whatsapp') {
         if (chat) await evolution.markRead(channel.instance,message.provider_jid||chat.remote_jid,message.provider_id);
       }
       await processIncoming(channel,message);

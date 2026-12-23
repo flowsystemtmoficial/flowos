@@ -30,6 +30,7 @@ import { pool, getPlanningDataPg, savePlanningDataPg, runWatchdogAlertsPg } from
 import authRouter from './auth.js';
 import marketingRouter from './marketing.js';
 import convexEmu from './convex_emu.js';
+import { setUploadHeaders, uploadGrantRewrite } from './upload_security.js';
 import { traccarWebhookRouter } from './traccar_webhook.js';
 import { telegramTasksWebhookRouter } from './telegram_tasks_webhook.js';
 import { telegramFinanceiroWebhookRouter, registrarWebhookFinanceiro } from './telegram_financeiro_webhook.js';
@@ -56,6 +57,7 @@ import { isValidInfinityPayWebhook } from './infinitypay.js';
 import { autoPool } from './db_auto.js';
 import { processSmsFallbacks } from './sms_helpers.js';
 import { generateMonthlyInvoicesBatch } from './fitflow_fga_billing_helpers.js';
+import { runImobTaskReminders } from './imobgrowth/task_reminders.js';
 import { runSentinelaBillingReminders } from './sentinela_billing_notifications.js';
 import {evolutionWebhook} from './communications/webhook.js';
 import {instagramRouter} from './communications/instagram/webhook.js';
@@ -109,6 +111,8 @@ const HTTP_PORT = parseInt(process.env.HTTP_PORT || '4000');
 // ── Express App ───────────────────────────────────────────────────────────────
 const app = express();
 app.set('trust proxy', 1);
+// Antes de qualquer rota: resolve o prefixo /api/u/<assinatura> das URLs de upload.
+app.use(uploadGrantRewrite);
 
 // Cabeçalhos de segurança. CSP desligada (API/JSON + páginas servidas por outros fronts);
 // CORP cross-origin para /uploads continuar carregando nos apps e sites dos clientes.
@@ -187,7 +191,7 @@ app.use((req, res, next) => {
 });
 
 // Servir arquivos estáticos (upload de logotipo e vídeos)
-app.use('/uploads', express.static('public/uploads'));
+app.use('/uploads', express.static('public/uploads', { setHeaders: setUploadHeaders }));
 
 // Feed Velopack do GrillFlow Desktop (por slug): /desktop/grillflow/<slug>/
 app.use(
@@ -1085,4 +1089,17 @@ app.listen(HTTP_PORT, () => {
   setTimeout(runAlnLembretesSafe, 4 * 60 * 1000);
   setTimeout(() => registrarWebhookFinanceiro().catch((e) => console.error('[Triforce Telegram] webhook:', e.message)), 20 * 1000);
   setInterval(runAlnLembretesSafe, 15 * 60 * 1000);
+
+  // ── ImobGrowth: push diário das visitas e retornos (entre 8h e 11h de Brasília) ──
+  const runImobRemindersSafe = async () => {
+    if (!admin.apps?.length) return;
+    try {
+      const r = await runImobTaskReminders({ db: pool, send: (m) => admin.messaging().send(m) });
+      if (r.sent > 0) console.log(`[ImobGrowth] ${r.sent} lembrete(s) de agenda enviado(s).`);
+    } catch (err) {
+      console.error('[ImobGrowth] Erro no job de lembretes:', err.message);
+    }
+  };
+  setTimeout(runImobRemindersSafe, 5 * 60 * 1000);
+  setInterval(runImobRemindersSafe, 30 * 60 * 1000);
 });

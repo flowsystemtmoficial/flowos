@@ -9,7 +9,7 @@ export async function resolveConversation(channel,jid) {
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`address:${channel.id}:${whatsappAddressKey(jid)}`]);
     const rows=(await client.query('SELECT * FROM comm_conversations WHERE channel_id=$1 AND remote_jid=ANY($2::text[]) AND merged_into IS NULL ORDER BY updated_at DESC',[channel.id,aliases])).rows;
     let chat=rows.find(c=>c.remote_jid===jid)||rows[0];
-    const defaultMode=channel.app==='triforce'?'human':'automatic';
+    const defaultMode=['triforce','imobgrowth'].includes(channel.app)?'human':'automatic';
     if(!chat)chat=(await client.query('INSERT INTO comm_conversations(id,channel_id,remote_jid,mode) VALUES($1,$2,$3,$4) RETURNING *',[randomUUID(),channel.id,jid,defaultMode])).rows[0];
     await client.query('UPDATE comm_conversations SET updated_at=now() WHERE id=$1',[chat.id]);
     for(const address of new Set([jid,chat.remote_jid]))await client.query('INSERT INTO comm_contacts(channel_id,remote_jid) VALUES($1,$2) ON CONFLICT DO NOTHING',[channel.id,address]);

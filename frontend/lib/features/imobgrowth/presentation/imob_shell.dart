@@ -4,17 +4,24 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:flow_os/features/imobgrowth/data/imob_push.dart';
+import 'package:flow_os/features/imobgrowth/data/imob_runtime_config.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
+import 'package:flow_os/core/theme/design_tokens.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_theme.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_top_bar.dart';
 
-const kImobBg = Color(0xFF0B0F17);
-const kImobSurface = Color(0xFF121826);
-const kImobSurfaceAlt = Color(0xFF1A2233);
-const kImobBorder = Color(0xFF243047);
-const kImobTextSec = Color(0xFF94A3B8);
+export 'package:flow_os/features/imobgrowth/presentation/imob_theme.dart';
 
-/// Texto padrão do app (Plus Jakarta Sans, já usada em outros módulos via google_fonts).
-TextStyle imobText(double size, {FontWeight weight = FontWeight.w500, Color color = Colors.white}) =>
-    GoogleFonts.plusJakartaSans(fontSize: size, fontWeight: weight, color: color, height: 1.3);
+/// Texto padrão do app. Sem [color], herda a do tema (ou a do botão onde estiver).
+/// A fonte vem do Design System; título a partir de 18.
+TextStyle imobText(double size, {FontWeight weight = FontWeight.w500, Color? color}) => GoogleFonts.getFont(
+      size >= 18 ? ImobFonts.heading : ImobFonts.body,
+      fontSize: size,
+      fontWeight: weight,
+      color: color,
+      height: 1.3,
+    );
 
 /// Caixa cinza pulsante usada como "esqueleto" enquanto os dados carregam.
 class ImobSkeleton extends StatefulWidget {
@@ -45,7 +52,7 @@ class _ImobSkeletonState extends State<ImobSkeleton> with SingleTickerProviderSt
           height: widget.height,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(widget.radius),
-            color: Color.lerp(kImobSurface, kImobSurfaceAlt, 0.3 + 0.7 * _c.value),
+            color: Color.lerp(context.imob.surface, context.imob.surfaceAlt, 0.3 + 0.7 * _c.value),
           ),
         ),
       );
@@ -74,14 +81,26 @@ class ImobListSkeleton extends StatelessWidget {
       );
 }
 
-/// Cor da marca do tenant (fallback azul ImobGrowth enquanto carrega).
-Color imobAccent(WidgetRef ref) =>
-    ref.watch(imobMyTenantProvider).valueOrNull?.color ?? ImobAccentCache.color ?? const Color(0xFF0EA5E9);
+/// Cor de destaque: a do corretor; sem cor escolhida, a primária do Design System.
+Color imobAccent(WidgetRef ref) {
+  // O banco grava este azul por padrão, então ele conta como "não escolheu".
+  const fallback = Color(0xFF0EA5E9);
+  final chosen = ref.watch(imobMyTenantProvider).valueOrNull?.color ?? ImobAccentCache.color;
+  final system = ref.watch(designTokensProvider)?.color('primary');
+  final whiteLabel = ref.watch(imobRuntimeConfigProvider) != null;
+  var color = chosen ?? fallback;
+  if (!whiteLabel && color.toARGB32() == fallback.toARGB32()) color = system ?? color;
+  // No claro, cor muito clara (amarelo) some no fundo branco: escurece.
+  if (imobIsLight(ref) && color.computeLuminance() > 0.45) {
+    color = HSLColor.fromColor(color).withLightness(0.28).toColor();
+  }
+  return color;
+}
 
 void imobSnack(BuildContext context, String msg, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-    content: Text(msg),
-    backgroundColor: error ? const Color(0xFFB91C1C) : const Color(0xFF065F46),
+    content: Text(msg, style: const TextStyle(color: Colors.white)),
+    backgroundColor: error ? context.imob.danger : context.imob.success,
   ));
 }
 
@@ -101,7 +120,7 @@ class ImobBackdrop extends StatelessWidget {
           child: RepaintBoundary(
             child: IgnorePointer(
               child: Stack(children: [
-                const Positioned.fill(child: ColoredBox(color: kImobBg)),
+                Positioned.fill(child: ColoredBox(color: context.imob.bg)),
                 Positioned(
                   top: -180,
                   right: -120,
@@ -134,29 +153,22 @@ class ImobBackdrop extends StatelessWidget {
       ]);
 }
 
-/// Shell do app ImobGrowth: sidebar (desktop) ou barra flutuante (celular).
+/// Shell do app ImobGrowth: barra superior (computador) ou barra inferior (celular).
 class ImobShell extends ConsumerWidget {
   final Widget child;
   final String location;
   const ImobShell({super.key, required this.child, required this.location});
-
-  static const _tabs = [
-    (path: '/imobgrowth/imoveis', icon: Icons.home_work_outlined, active: Icons.home_work_rounded, label: 'Imóveis'),
-    (path: '/imobgrowth/leads', icon: Icons.mark_chat_unread_outlined, active: Icons.mark_chat_unread_rounded, label: 'Leads'),
-    (path: '/imobgrowth/site', icon: Icons.storefront_outlined, active: Icons.storefront_rounded, label: 'Meu site'),
-    (path: '/imobgrowth/perfil', icon: Icons.person_outline_rounded, active: Icons.person_rounded, label: 'Perfil'),
-  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = imobAccent(ref);
     final acting = ref.watch(imobActingTenantSlugProvider);
     final tenant = ref.watch(imobMyTenantProvider).valueOrNull;
-    // Suporte e Meu plano abrem a partir do Perfil: mantém a aba Perfil destacada.
-    final fromProfile = location.startsWith('/imobgrowth/suporte') || location.startsWith('/imobgrowth/plano');
-    final tabLocation = fromProfile ? '/imobgrowth/perfil' : location;
-    final index = _tabs.indexWhere((t) => tabLocation.startsWith(t.path)).clamp(0, _tabs.length - 1);
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final wide = MediaQuery.sizeOf(context).width >= kImobWideWidth;
+    // Admin gerenciando um cliente não deve receber a agenda dele.
+    if (acting == null && tenant != null) {
+      ImobPush.sync(tenantId: tenant.id, memberId: tenant.memberId, isManager: tenant.isManager);
+    }
 
     final content = Column(children: [
       if (acting != null)
@@ -171,297 +183,137 @@ class ImobShell extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text('Modo admin · gerenciando ${tenant?.name ?? acting}',
-                      style: imobText(12.5, weight: FontWeight.w700)),
+                      style: imobText(12.5, weight: FontWeight.w700, color: Colors.white)),
                 ),
                 TextButton(
                   onPressed: () {
                     ref.read(imobActingTenantSlugProvider.notifier).state = null;
                     context.go('/alinhamento/operacao/clientes');
                   },
-                  child: Text('Voltar ao Triforce', style: imobText(12, weight: FontWeight.w700)),
+                  child: Text('Voltar ao Triforce', style: imobText(12, weight: FontWeight.w700, color: Colors.white)),
                 ),
               ]),
             ),
           ),
         ),
-      Expanded(child: child),
+      if (wide) ImobTopBar(accent: accent, location: location),
+      Expanded(child: wide ? MediaQuery.removePadding(context: context, removeTop: true, child: child) : child),
     ]);
 
-    return Theme(
-      data: Theme.of(context).copyWith(
-        scaffoldBackgroundColor: kImobBg,
-        colorScheme: ColorScheme.dark(primary: accent, secondary: accent, surface: kImobSurface),
-        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-      ),
+    return ImobThemeScope(
+      accent: accent,
       child: Scaffold(
-        backgroundColor: kImobBg,
-        extendBody: !wide,
+        backgroundColor: context.imob.bg,
         body: ImobBackdrop(
           accent: accent,
-          child: wide
-              ? Row(children: [
-                  _Sidebar(
-                    accent: accent,
-                    tenant: tenant,
-                    index: index,
-                    extended: MediaQuery.sizeOf(context).width >= 1100,
-                    onTap: (i) => context.go(_tabs[i].path),
-                  ),
-                  Expanded(child: content),
-                ])
-              : content,
+          child: content,
         ),
-        bottomNavigationBar: wide
+        // Ficha e novo atendimento ocupam a tela toda no celular.
+        bottomNavigationBar: wide || location.startsWith('/imobgrowth/leads/')
             ? null
-            : _FloatingNav(accent: accent, index: index, onTap: (i) => context.go(_tabs[i].path)),
+            : _BottomNav(accent: accent, location: location),
       ),
     );
   }
 }
 
-class _Sidebar extends StatelessWidget {
+/// Barra inferior do celular: Indicadores, Atendimentos, Imóveis e Menu.
+class _BottomNav extends StatelessWidget {
   final Color accent;
-  final ImobTenant? tenant;
-  final int index;
-  final bool extended;
-  final ValueChanged<int> onTap;
-  const _Sidebar({required this.accent, required this.tenant, required this.index, required this.extended, required this.onTap});
+  final String location;
+  const _BottomNav({required this.accent, required this.location});
+
+  static const _tabs = [
+    (path: '/imobgrowth/indicadores', icon: Icons.insights_outlined, label: 'Indicadores'),
+    (path: '/imobgrowth/leads', icon: Icons.assignment_ind_outlined, label: 'Atendimentos'),
+    (path: '/imobgrowth/imoveis', icon: Icons.home_outlined, label: 'Imóveis'),
+    (path: '/imobgrowth/menu', icon: Icons.menu_rounded, label: 'Menu'),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final logo = tenant?.logoUrl;
-    final hasLogo = logo != null && logo.isNotEmpty;
+    // Tudo que não é uma das três primeiras abas foi aberto pelo Menu.
+    var index = _tabs.indexWhere((t) => location.startsWith(t.path));
+    if (index < 0) index = _tabs.length - 1;
     return Container(
-      width: extended ? 248 : 84,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [kImobSurface.withValues(alpha: 0.92), const Color(0xFF0D121D)],
-        ),
-        border: const Border(right: BorderSide(color: kImobBorder)),
+        color: context.imob.surface,
+        border: Border(top: BorderSide(color: context.imob.border)),
       ),
       child: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: extended ? 14 : 12, vertical: 20),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center, children: [
-              Container(
-                padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(colors: [accent, accent.withValues(alpha: 0.2)]),
-                  boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.45), blurRadius: 22)],
-                ),
-                child: CircleAvatar(
-                  radius: 22,
-                  backgroundColor: kImobSurfaceAlt,
-                  backgroundImage: hasLogo ? NetworkImage(logo) : null,
-                  child: hasLogo ? null : Icon(Icons.home_work_rounded, color: accent, size: 22),
-                ),
-              ),
-              if (extended) ...[
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(tenant?.appName?.isNotEmpty == true ? tenant!.appName! : (tenant?.name ?? 'ImobGrowth'),
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(15, weight: FontWeight.w800)),
-                    Text('Painel do corretor', style: imobText(11, color: kImobTextSec)),
+        top: false,
+        child: Row(children: [
+          for (var i = 0; i < _tabs.length; i++)
+            Expanded(
+              child: InkWell(
+                onTap: () => context.go(_tabs[i].path),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(_tabs[i].icon, size: 22, color: i == index ? accent : context.imob.textSec),
+                    const SizedBox(height: 3),
+                    Text(_tabs[i].label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: imobText(11,
+                            weight: i == index ? FontWeight.w800 : FontWeight.w600,
+                            color: i == index ? accent : context.imob.textSec)),
                   ]),
                 ),
-              ],
-            ]),
-            const SizedBox(height: 32),
-            for (var i = 0; i < ImobShell._tabs.length; i++)
-              _SideItem(
-                tab: ImobShell._tabs[i],
-                selected: i == index,
-                extended: extended,
-                accent: accent,
-                onTap: () => onTap(i),
               ),
-            const Spacer(),
-            if (extended)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  gradient: LinearGradient(colors: [accent.withValues(alpha: 0.22), accent.withValues(alpha: 0.04)]),
-                  border: Border.all(color: accent.withValues(alpha: 0.35)),
-                ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Icon(Icons.rocket_launch_rounded, color: accent, size: 20),
-                  const SizedBox(height: 8),
-                  Text('Destaque seus melhores imóveis', style: imobText(12.5, weight: FontWeight.w800)),
-                  const SizedBox(height: 2),
-                  Text('Use a ⭐ para subir no site.', style: imobText(11, color: kImobTextSec)),
-                ]),
-              ),
-          ]),
-        ),
+            ),
+        ]),
       ),
     );
   }
 }
 
-class _SideItem extends StatelessWidget {
-  final ({String path, IconData icon, IconData active, String label}) tab;
-  final bool selected;
-  final bool extended;
-  final Color accent;
-  final VoidCallback onTap;
-  const _SideItem({required this.tab, required this.selected, required this.extended, required this.accent, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = selected ? imobOn(accent) : kImobTextSec;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Tooltip(
-        message: extended ? '' : tab.label,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            height: 48,
-            padding: EdgeInsets.symmetric(horizontal: extended ? 14 : 0),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              gradient: selected ? LinearGradient(colors: [accent, Color.lerp(accent, Colors.white, 0.18)!]) : null,
-              boxShadow: selected ? [BoxShadow(color: accent.withValues(alpha: 0.4), blurRadius: 18, offset: const Offset(0, 6))] : null,
+/// Folha "Novo": imóvel ou atendimento.
+void showImobCreateSheet(BuildContext context, Color accent) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: context.imob.surface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 40, height: 4, decoration: BoxDecoration(color: context.imob.border, borderRadius: BorderRadius.circular(2))),
+          const SizedBox(height: 16),
+          ListTile(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            leading: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(14)),
+              child: Icon(Icons.add_home_rounded, color: imobOn(accent)),
             ),
-            child: Row(mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center, children: [
-              Icon(selected ? tab.active : tab.icon, color: fg, size: 22),
-              if (extended) ...[
-                const SizedBox(width: 12),
-                Text(tab.label, style: imobText(14, weight: selected ? FontWeight.w800 : FontWeight.w600, color: fg)),
-              ],
-            ]),
+            title: Text('Novo imóvel', style: imobText(15, weight: FontWeight.w800)),
+            subtitle: Text('Cadastre e publique no seu site', style: imobText(12, color: context.imob.textSec)),
+            onTap: () {
+              Navigator.pop(ctx);
+              context.push('/imobgrowth/imoveis/novo');
+            },
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FloatingNav extends StatelessWidget {
-  final Color accent;
-  final int index;
-  final ValueChanged<int> onTap;
-  const _FloatingNav({required this.accent, required this.index, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: kImobSurface.withValues(alpha: 0.96),
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: kImobBorder),
-            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 28, offset: const Offset(0, 10))],
-          ),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-            for (var i = 0; i < ImobShell._tabs.length; i++) ...[
-              // Botão "+" central (entre Leads e Meu site) com as ações de criação.
-              if (i == 2)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Builder(
-                    builder: (context) => GestureDetector(
-                      onTap: () {
-                        HapticFeedback.mediumImpact();
-                        _showCreateSheet(context, accent);
-                      },
-                      child: Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: accent,
-                          boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 16, offset: const Offset(0, 4))],
-                        ),
-                        child: Icon(Icons.add_rounded, color: imobOn(accent), size: 28),
-                      ),
-                    ),
-                  ),
-                ),
-              // Aba ativa vira "pílula" com ícone + nome; as demais mostram só o ícone.
-              Tooltip(
-                message: i == index ? '' : ImobShell._tabs[i].label,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    onTap(i);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
-                    height: 46,
-                    padding: EdgeInsets.symmetric(horizontal: i == index ? 16 : 12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(23),
-                      color: i == index ? accent : Colors.transparent,
-                      boxShadow: i == index ? [BoxShadow(color: accent.withValues(alpha: 0.4), blurRadius: 14)] : null,
-                    ),
-                    child: AnimatedSize(
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOutCubic,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(i == index ? ImobShell._tabs[i].active : ImobShell._tabs[i].icon,
-                            size: 22, color: i == index ? imobOn(accent) : kImobTextSec),
-                        if (i == index) ...[
-                          const SizedBox(width: 8),
-                          Text(ImobShell._tabs[i].label,
-                              maxLines: 1,
-                              overflow: TextOverflow.fade,
-                              softWrap: false,
-                              style: imobText(13.5, weight: FontWeight.w800, color: imobOn(accent))),
-                        ],
-                      ]),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ]),
-        ),
-      );
-
-  void _showCreateSheet(BuildContext context, Color accent) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: kImobSurface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 40, height: 4, decoration: BoxDecoration(color: kImobBorder, borderRadius: BorderRadius.circular(2))),
-            const SizedBox(height: 16),
-            ListTile(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              leading: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(14)),
-                child: Icon(Icons.add_home_rounded, color: imobOn(accent)),
-              ),
-              title: Text('Novo imóvel', style: imobText(15, weight: FontWeight.w800)),
-              subtitle: Text('Cadastre e publique no seu site', style: imobText(12, color: kImobTextSec)),
-              onTap: () {
-                Navigator.pop(ctx);
-                context.push('/imobgrowth/imoveis/novo');
-              },
+          ListTile(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            leading: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: context.imob.surfaceAlt, borderRadius: BorderRadius.circular(context.imob.card(14))),
+              child: Icon(Icons.person_add_alt_1_rounded, color: accent),
             ),
-          ]),
-        ),
+            title: Text('Novo atendimento', style: imobText(15, weight: FontWeight.w800)),
+            subtitle: Text('Ligação, indicação ou plantão', style: imobText(12, color: context.imob.textSec)),
+            onTap: () {
+              Navigator.pop(ctx);
+              context.push('/imobgrowth/leads/novo');
+            },
+          ),
+        ]),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Cabeçalho grande das telas (eyebrow + título + ação opcional).
@@ -479,7 +331,7 @@ class ImobHeader extends StatelessWidget {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(eyebrow, style: imobText(13, color: kImobTextSec, weight: FontWeight.w600)),
+                Text(eyebrow, style: imobText(13, color: context.imob.textSec, weight: FontWeight.w600)),
                 const SizedBox(height: 2),
                 Text(title, style: imobText(28, weight: FontWeight.w900).copyWith(letterSpacing: -0.8)),
               ]),
@@ -499,9 +351,9 @@ class ImobHeaderButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: kImobSurface,
-        shape: const CircleBorder(side: BorderSide(color: kImobBorder)),
-        child: IconButton(tooltip: tooltip, onPressed: onPressed, icon: Icon(icon, color: kImobTextSec)),
+        color: context.imob.surface,
+        shape: CircleBorder(side: BorderSide(color: context.imob.border)),
+        child: IconButton(tooltip: tooltip, onPressed: onPressed, icon: Icon(icon, color: context.imob.textSec)),
       );
 }
 
@@ -518,7 +370,6 @@ class ImobCentered extends StatelessWidget {
 
 /// AppBar padrão das telas do app.
 PreferredSizeWidget imobAppBar(String title, {List<Widget>? actions, Widget? leading}) => AppBar(
-      backgroundColor: kImobBg,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       leading: leading,
@@ -526,15 +377,15 @@ PreferredSizeWidget imobAppBar(String title, {List<Widget>? actions, Widget? lea
       actions: actions,
     );
 
-InputDecoration imobInput(String label, {String? hint, String? prefix, String? suffix}) => InputDecoration(
+InputDecoration imobInput(BuildContext context, String label, {String? hint, String? prefix, String? suffix}) => InputDecoration(
       labelText: label,
       hintText: hint,
       prefixText: prefix,
       suffixText: suffix,
       isDense: true,
       filled: true,
-      fillColor: kImobSurfaceAlt,
-      labelStyle: imobText(13, color: kImobTextSec),
-      hintStyle: imobText(13, color: Colors.white24),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+      fillColor: context.imob.surfaceAlt,
+      labelStyle: imobText(13, color: context.imob.textSec),
+      hintStyle: imobText(13, color: context.imob.text.withValues(alpha: 0.24)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(context.imob.input(10)), borderSide: BorderSide.none),
     );

@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS ig_admin_audit (
 
 const INVOICE_STATUSES = new Set(['pending', 'paid']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const LOGIN_FILTER = `(t.role = 'imobgrowth_admin' OR EXISTS (SELECT 1 FROM user_app_access a WHERE a.user_id = t.id AND a.app = 'imobgrowth'))`;
+const LOGIN_FILTER = `(t.role IN ('imobgrowth_admin', 'imobgrowth_corretor') OR EXISTS (SELECT 1 FROM user_app_access a WHERE a.user_id = t.id AND a.app = 'imobgrowth'))`;
 
 const LABELS = {
   active: 'Ativo', suspended: 'Suspenso', em_dia: 'Em dia', atrasado: 'Atrasado', cortesia: 'Cortesia',
@@ -40,8 +40,8 @@ const LABELS = {
   apartment: 'Apartamento', house: 'Casa', condo_house: 'Casa em condomínio', land: 'Terreno',
   commercial: 'Comercial', farm: 'Sítio/Fazenda', studio: 'Studio', other: 'Outro',
   available: 'Disponível', reserved: 'Reservado', sold: 'Vendido', rented: 'Alugado', hidden: 'Oculto',
-  novo: 'Novo', em_contato: 'Em contato', visita: 'Visita', fechado: 'Fechado', perdido: 'Perdido',
-  form: 'Formulário', whatsapp_click: 'Clique no WhatsApp', open: 'Aberto', answered: 'Respondido',
+  novo: 'Novo', em_contato: 'Em contato', visita: 'Visita', proposta: 'Proposta', fechado: 'Fechado', perdido: 'Perdido',
+  form: 'Formulário', whatsapp_click: 'Clique no WhatsApp', manual: 'Cadastro manual', olx: 'Grupo OLX', integracao: 'Integração', open: 'Aberto', answered: 'Respondido',
   closed: 'Fechado', pending: 'Pendente', paid: 'Paga',
 };
 const options = (set) => [...set].map((value) => ({ value, label: LABELS[value] || value }));
@@ -578,7 +578,7 @@ export function createImobDatabase({ db, requireAdmin }) {
         plan.blocked = 'Este cliente tem fatura paga. Em vez de excluir, mude o status para Suspenso e o pagamento para Cancelado.';
       }
       const logins = await q.query(
-        "SELECT email FROM auth_users WHERE organization_slug = $1 AND role = 'imobgrowth_admin'",
+        "SELECT email FROM auth_users WHERE organization_slug = $1 AND role IN ('imobgrowth_admin', 'imobgrowth_corretor')",
         [row.slug],
       );
       if (logins.rows.length) plan.cascade.push({ label: 'Logins desativados', count: logins.rows.length });
@@ -616,7 +616,7 @@ export function createImobDatabase({ db, requireAdmin }) {
         // Quem também tem acesso a outro app continua ativo.
         await q.query(
           `UPDATE auth_users u SET active = false
-            WHERE u.organization_slug = $1 AND u.role = 'imobgrowth_admin'
+            WHERE u.organization_slug = $1 AND u.role IN ('imobgrowth_admin', 'imobgrowth_corretor')
               AND NOT EXISTS (SELECT 1 FROM user_app_access a WHERE a.user_id = u.id AND a.app <> 'imobgrowth')`,
           [plan.row.slug],
         );

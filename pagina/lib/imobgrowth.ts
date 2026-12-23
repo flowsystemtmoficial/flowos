@@ -18,6 +18,22 @@ export type ImobTenant = {
   primaryColor?: string | null;
   about?: string | null;
   customDomain?: string | null;
+  gaId?: string | null;
+  pixelId?: string | null;
+  bannerUrl?: string | null;
+  bannerLink?: string | null;
+  teamOnSite?: boolean;
+};
+
+export type ImobPost = {
+  slug: string;
+  kind: "post" | "launch";
+  title: string;
+  excerpt?: string | null;
+  body: string;
+  coverUrl?: string | null;
+  publishedAt?: string | null;
+  updatedAt?: string | null;
 };
 
 export type ImobProperty = {
@@ -42,6 +58,9 @@ export type ImobProperty = {
   description?: string | null;
   photoUrls: string[];
   featured: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  priceReducedAt?: string | null;
 };
 
 export const PURPOSE_LABEL: Record<string, string> = { sale: "Venda", rent: "Aluguel" };
@@ -99,6 +118,38 @@ export async function fetchImobProperty(slug: string, propertySlug: string) {
   return { tenant: data.tenant, property: normalizeProperty(data.property) };
 }
 
+export async function fetchImobTeam(slug: string) {
+  const data = await getJson<{ team: { name: string }[] }>(`/site/${encodeURIComponent(slug)}/team`);
+  return data?.team || [];
+}
+
+export async function fetchImobPosts(slug: string) {
+  const data = await getJson<{ posts: ImobPost[] }>(`/site/${encodeURIComponent(slug)}/posts`);
+  return data?.posts || [];
+}
+
+export async function fetchImobPost(slug: string, post: string) {
+  const data = await getJson<{ post: ImobPost }>(`/site/${encodeURIComponent(slug)}/posts/${encodeURIComponent(post)}`);
+  return data?.post || null;
+}
+
+/** Origem pública da requisição (domínio próprio do corretor ou o nosso). */
+export function requestOrigin(h: { get(name: string): string | null }) {
+  const host = h.get("x-forwarded-host") || h.get("host") || "sites.fgaos.com.br";
+  return `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Selo calculado do cadastro: preço baixado nos últimos 30 dias ou imóvel novo (14 dias). */
+export function freshnessBadge(p: Pick<ImobProperty, "createdAt" | "priceReducedAt" | "status">) {
+  if (p.status !== "available") return null;
+  const age = (iso?: string | null) => (iso ? Date.now() - new Date(iso).getTime() : Infinity);
+  if (age(p.priceReducedAt) < 30 * DAY) return "Preço reduzido";
+  if (age(p.createdAt) < 14 * DAY) return "Novo";
+  return null;
+}
+
 export function formatBRL(value: number) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(
     value || 0,
@@ -145,7 +196,38 @@ export function trackWhatsappClick(slug: string, propertySlug?: string) {
   }
 }
 
-export type ImobLeadInput = { name: string; phone?: string; email?: string; message?: string; propertySlug?: string };
+export type ImobLeadInput = {
+  name: string;
+  phone?: string;
+  email?: string;
+  message?: string;
+  propertySlug?: string;
+  /** Aceite da política de privacidade (LGPD). */
+  consent?: boolean;
+};
+
+const TRACKING_KEY = "imob_utm";
+
+type Tracking = { utmSource?: string; utmMedium?: string; utmCampaign?: string };
+
+/** Guarda a campanha (utm_*) da visita para enviar junto com o formulário, mesmo depois de navegar. */
+export function captureTracking(): Tracking {
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const found: Tracking = {
+      utmSource: sp.get("utm_source") || undefined,
+      utmMedium: sp.get("utm_medium") || undefined,
+      utmCampaign: sp.get("utm_campaign") || undefined,
+    };
+    if (found.utmSource || found.utmMedium || found.utmCampaign) {
+      sessionStorage.setItem(TRACKING_KEY, JSON.stringify(found));
+      return found;
+    }
+    return JSON.parse(sessionStorage.getItem(TRACKING_KEY) || "{}") as Tracking;
+  } catch {
+    return {};
+  }
+}
 
 /** Envia o formulário "Tenho interesse" do site do corretor. */
 export async function sendImobLead(slug: string, lead: ImobLeadInput): Promise<{ ok: boolean; error?: string }> {
@@ -153,13 +235,34 @@ export async function sendImobLead(slug: string, lead: ImobLeadInput): Promise<{
     const res = await fetch(`${IMOB_API_URL}/api/imobgrowth/public/site/${encodeURIComponent(slug)}/lead`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(lead),
+      body: JSON.stringify({ ...lead, ...captureTracking() }),
     });
-    if (res.ok) return { ok: true };
+    if (res.ok) {
+      // Só existem quando o visitante aceitou os cookies (ImobTracking).
+      const w = window as unknown as { gtag?: (...a: unknown[]) => void; fbq?: (...a: unknown[]) => void };
+      w.gtag?.("event", "generate_lead");
+      w.fbq?.("track", "Lead");
+      return { ok: true };
+    }
     const data = (await res.json().catch(() => null)) as { error?: string } | null;
     return { ok: false, error: data?.error || "Não foi possível enviar. Tente pelo WhatsApp." };
   } catch {
     return { ok: false, error: "Sem conexão. Tente novamente ou chame no WhatsApp." };
+  }
+}
+
+/** Grava o contato do chat do site comercial no funil de vendas. `message` leva o resumo da conversa. */
+export async function sendImobSalesLead(lead: { name: string; phone: string; message: string }): Promise<boolean> {
+  try {
+    const res = await fetch(`${IMOB_API_URL}/api/imobgrowth/public/sales-lead`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(lead),
+      keepalive: true,
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 
@@ -173,6 +276,27 @@ export async function fetchImobPlans(): Promise<PlanCatalog | null> {
     if (!res.ok) return null;
     const data = (await res.json()) as { catalog?: PlanCatalog | null };
     return data.catalog ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Logo salva no Triforce (ImobGrowth › Posicionamento › Marca).
+ * Revalida a cada 60s; null se a API falhar ou não houver logo (o site usa o ícone padrão).
+ */
+export async function fetchImobBrandLogo(): Promise<string | null> {
+  try {
+    const res = await fetch(`${IMOB_API_URL}/api/query`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: "system:getConfigByEcosystem", args: { ecosystem: "imobgrowth" } }),
+      next: { revalidate: 60 },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { value?: { logoUrl?: string | null } | null };
+    const logo = data.value?.logoUrl?.trim();
+    return logo ? new URL(logo, IMOB_API_URL).toString() : null;
   } catch {
     return null;
   }

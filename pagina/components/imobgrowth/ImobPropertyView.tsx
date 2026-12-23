@@ -21,7 +21,9 @@ import {
   STATUS_LABEL,
   TYPE_LABEL,
   accentColor,
+  captureTracking,
   formatBRL,
+  freshnessBadge,
   priceLabel,
   sendImobLead,
   trackWhatsappClick,
@@ -30,6 +32,8 @@ import {
   type ImobTenant,
 } from "@/lib/imobgrowth";
 import { ImobHeader, PropertyCard, WhatsappFab } from "./ImobCatalog";
+import { FinanceSimulator, RegionMap } from "./ImobExtras";
+import { FavoriteButton } from "./ImobFavorites";
 
 type Props = {
   tenant: ImobTenant;
@@ -42,6 +46,10 @@ type Props = {
 const BOX = "rounded-2xl border border-white/10 bg-[#0f1626] p-5 sm:p-6";
 
 export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar = [] }: Props) {
+  useEffect(() => {
+    captureTracking();
+  }, []);
+
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -54,6 +62,7 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar =
     [photos.length],
   );
   const unavailable = p.status !== "available";
+  const badge = freshnessBadge(p);
   const location = [p.address, p.neighborhood, p.city, p.state].filter(Boolean).join(", ");
   const typeLabel = TYPE_LABEL[p.propertyType] || p.propertyType;
   const root = base || "/";
@@ -192,19 +201,30 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar =
             </a>{" "}
             › <span>{typeLabel}</span>
           </nav>
-          <button
-            type="button"
-            onClick={share}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-slate-200 transition hover:border-white/40"
-          >
-            <Share2 className="h-4 w-4" /> {copied ? "Link copiado!" : "Compartilhar"}
-          </button>
+          <div className="flex shrink-0 gap-2">
+            <FavoriteButton
+              tenant={tenant.slug}
+              id={p.id}
+              label
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-slate-200 transition hover:border-white/40"
+            />
+            <button
+              type="button"
+              onClick={share}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-slate-200 transition hover:border-white/40"
+            >
+              <Share2 className="h-4 w-4" /> {copied ? "Link copiado!" : "Compartilhar"}
+            </button>
+          </div>
         </div>
 
         <div className="grid gap-8 lg:grid-cols-[1.7fr_1fr]">
           <div className="space-y-6">
             {/* TÍTULO */}
             <section className={BOX}>
+              {badge && (
+                <span className="mb-2 inline-block rounded-md bg-emerald-500 px-2 py-1 text-xs font-extrabold text-white">{badge}</span>
+              )}
               <h1 className="text-2xl font-extrabold leading-tight sm:text-3xl">{p.title}</h1>
               {location && (
                 <p className="mt-2 flex items-start gap-1.5 text-sm text-slate-300">
@@ -263,6 +283,9 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar =
               </section>
             )}
 
+            {p.purpose === "sale" && p.price > 0 && !unavailable && <FinanceSimulator price={p.price} />}
+            <RegionMap property={p} />
+
             {/* SEGURANÇA */}
             <section className={BOX}>
               <h2 className="mb-3 flex items-center gap-2 text-lg font-extrabold">
@@ -307,7 +330,7 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar =
               </p>
             </div>
 
-            <LeadForm tenant={tenant} property={p} />
+            <LeadForm tenant={tenant} property={p} base={base} />
 
             {wa && (
               <div className={BOX}>
@@ -450,18 +473,31 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar =
 }
 
 /** Formulário "Contatar anunciante": vira lead no app do corretor. */
-function LeadForm({ tenant, property }: { tenant: ImobTenant; property: ImobProperty }) {
+function LeadForm({ tenant, property, base }: { tenant: ImobTenant; property: ImobProperty; base: string }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [msg, setMsg] = useState(`Olá, gostaria de ter mais informações sobre "${property.title}".`);
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [visit, setVisit] = useState(false);
+  const [day, setDay] = useState("");
+  const [period, setPeriod] = useState("manhã");
+  const canVisit = property.status === "available";
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim() || !phone.trim()) {
       setError("Informe seu nome e telefone.");
+      return;
+    }
+    if (visit && !day) {
+      setError("Escolha o dia da visita.");
+      return;
+    }
+    if (!consent) {
+      setError("Marque o aceite da política de privacidade.");
       return;
     }
     setState("sending");
@@ -470,8 +506,11 @@ function LeadForm({ tenant, property }: { tenant: ImobTenant; property: ImobProp
       name: name.trim(),
       phone: phone.trim(),
       email: email.trim() || undefined,
-      message: msg.trim() || `Tenho interesse no imóvel "${property.title}".`,
+      message: visit
+        ? `Quero agendar uma visita ao imóvel "${property.title}" no dia ${day.split("-").reverse().join("/")}, período da ${period}.`
+        : msg.trim() || `Tenho interesse no imóvel "${property.title}".`,
       propertySlug: property.slug,
+      consent,
     });
     if (res.ok) {
       setState("sent");
@@ -497,6 +536,22 @@ function LeadForm({ tenant, property }: { tenant: ImobTenant; property: ImobProp
   return (
     <form id="interesse" onSubmit={submit} className="scroll-mt-24 space-y-3 rounded-2xl border border-white/10 bg-[#0f1626] p-5 sm:p-6">
       <h2 className="text-lg font-extrabold">Contatar anunciante</h2>
+      {canVisit && (
+        <div className="grid grid-cols-2 gap-1 rounded-full bg-white/5 p-1 text-sm font-bold">
+          {[false, true].map((v) => (
+            <button
+              key={String(v)}
+              type="button"
+              aria-pressed={visit === v}
+              onClick={() => setVisit(v)}
+              className="rounded-full py-2 text-slate-200"
+              style={visit === v ? { background: "var(--imob-accent)", color: "#fff" } : undefined}
+            >
+              {v ? "Agendar visita" : "Mensagem"}
+            </button>
+          ))}
+        </div>
+      )}
       <input className={input} placeholder="Seu nome" value={name} onChange={(e) => setName(e.target.value)} maxLength={160} />
       <input
         className={input}
@@ -514,7 +569,28 @@ function LeadForm({ tenant, property }: { tenant: ImobTenant; property: ImobProp
         onChange={(e) => setPhone(e.target.value)}
         maxLength={40}
       />
-      <textarea className={input} rows={4} value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={1000} />
+      {visit ? (
+        <div className="grid grid-cols-2 gap-3">
+          <input className={input} type="date" aria-label="Dia da visita" value={day} onChange={(e) => setDay(e.target.value)} />
+          <select className={`${input} bg-[#0f1626]`} aria-label="Período" value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <option value="manhã">Manhã</option>
+            <option value="tarde">Tarde</option>
+            <option value="noite">Noite</option>
+          </select>
+        </div>
+      ) : (
+        <textarea className={input} rows={4} value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={1000} />
+      )}
+      <label className="flex items-start gap-2 text-xs text-slate-300">
+        <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+        <span>
+          Concordo em ser contatado e com a{" "}
+          <a href={`${base}/privacidade`} target="_blank" rel="noreferrer" className="underline">
+            política de privacidade
+          </a>
+          .
+        </span>
+      </label>
       {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
       <button
         type="submit"
@@ -522,7 +598,7 @@ function LeadForm({ tenant, property }: { tenant: ImobTenant; property: ImobProp
         className="w-full rounded-full py-3 font-bold text-white shadow transition hover:brightness-110 disabled:opacity-60"
         style={{ background: "var(--imob-accent)" }}
       >
-        {state === "sending" ? "Enviando..." : "Enviar mensagem"}
+        {state === "sending" ? "Enviando..." : visit ? "Pedir visita" : "Enviar mensagem"}
       </button>
       <p className="text-center text-xs text-slate-400">Seus dados vão só para {tenant.name}.</p>
     </form>

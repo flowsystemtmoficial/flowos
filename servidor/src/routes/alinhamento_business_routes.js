@@ -1,4 +1,5 @@
 import {createSocialAccountsService} from '../business/social-accounts.js';
+import {createInstagramProfileService} from '../business/instagram-profile.js';
 import { readFile } from 'node:fs/promises';
 import { alinhamentoPool } from '../db_alinhamento.js';
 import { requireOwner } from './alinhamento_routes.js';
@@ -32,6 +33,8 @@ import {sanitizarFluxos} from '../ai/tri_router.js';
 
 const socialAccounts=createSocialAccountsService(alinhamentoPool);
 const socialHandler=operation=>async(req,args={})=>socialAccounts[operation](await requireOwner(req),args);
+const instagramProfile=createInstagramProfileService(alinhamentoPool);
+const instagramHandler=operation=>async(req,args={})=>instagramProfile[operation](await requireOwner(req),args);
 const service = createBusinessService(alinhamentoPool,{dataSourcesForOwner:businessDataProjection});
 const company=createCompanyService(alinhamentoPool);
 const opportunities=createOpportunityService(alinhamentoPool);
@@ -246,6 +249,7 @@ const triRouter=async(req,args={})=>{
 export const alinhamentoBusinessQueries = {
   ...infrastructureDataQueries,
   'alinhamento:listSocialAccounts':socialHandler('list'),
+  'alinhamento:getInstagramProfile':instagramHandler('get'),
   'alinhamento:getWhatsappConfig':socialHandler('getWhatsappConfig'),
   'alinhamento:listBusiness': handler('list'),
   'alinhamento:getBuMetrics':async(req,args={})=>{
@@ -433,6 +437,7 @@ export const alinhamentoBusinessQueries = {
 export const alinhamentoBusinessMutations = {
   ...infrastructureDataMutations,
   'alinhamento:saveSocialAccount':socialHandler('save'),
+  'alinhamento:saveInstagramStrategy':instagramHandler('saveStrategy'),
   'alinhamento:removeSocialAccount':socialHandler('remove'),
   'alinhamento:saveWhatsappConfig':socialHandler('saveWhatsappConfig'),
   'alinhamento:saveFinanceSettings':handler('saveFinanceSettings'),
@@ -743,7 +748,7 @@ export const alinhamentoBusinessMutations = {
     return { success: true };
   },
 };
-export const alinhamentoBusinessActions={'alinhamento:routeTri':triRouter};
+export const alinhamentoBusinessActions={'alinhamento:routeTri':triRouter,'alinhamento:syncInstagramProfile':instagramHandler('sync')};
 
 export async function lembretesIptvPendentes(owner) {
   await ready();

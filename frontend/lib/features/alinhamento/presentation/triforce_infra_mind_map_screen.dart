@@ -5,9 +5,14 @@ import '../../../core/network/convex_client.dart';
 import '../../dashboard/presentation/flowos_mindmap_editor_screen.dart';
 import '../../dashboard/presentation/mindmap_api.dart';
 import '../data/business.dart';
+import '../data/business_market.dart';
+import '../data/company_map.dart';
+import '../data/infra_competitors.dart';
 import '../data/infra_mind_map_builder.dart';
+import '../data/infra_products.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart' show AlnScaffold, AlnBottomNav;
+import 'infra_competitors_screen.dart' show marketDetails;
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
@@ -39,7 +44,7 @@ class _State extends ConsumerState<TriforceInfraMindMapScreen> {
     for (final raw in list) {
       if (raw is! Map) continue;
       final d = raw['data'];
-      if (d is Map && d['source'] == source) return _asMap(raw);
+      if (d is Map && d['source'] == source) return _withProdutos(_asMap(raw), cfg);
     }
     final doc = buildInfraMindMap(infra: infra, data: data, cfg: cfg);
     final title = 'Mapa estratégico · ${cfg.label}';
@@ -49,7 +54,41 @@ class _State extends ConsumerState<TriforceInfraMindMapScreen> {
       'data': doc,
     });
     final map = created is Map ? _asMap(created) : <String, dynamic>{};
+    if (mounted) ref.invalidate(infraProductsProvider);
     return {...map, 'title': map['title'] ?? title, 'data': doc};
+  }
+
+  /// Mapas criados antes do nó fixo "Produtos" ganham o nó (ou fixam o que já existe).
+  Future<Map<String, dynamic>> _withProdutos(Map<String, dynamic> map, InfraWorkspaceConfig cfg) async {
+    final doc = _asMap(map['data']);
+    if (!ensureProdutosNode(doc, cfg)) return map;
+    try {
+      final updated = await ref.read(convexClientProvider).mutation(MindMapApi.triforce.path('update'), {
+        'mapId': _idOf(map),
+        'data': doc,
+        'expectedRevision': map['revision'],
+      });
+      if (mounted) ref.invalidate(infraProductsProvider);
+      return {...map, if (updated is Map) ..._asMap(updated), '_id': _idOf(map), 'data': doc};
+    } catch (_) {
+      return map; // Sem gravar agora: tenta de novo na próxima abertura.
+    }
+  }
+
+  /// Links e concorrentes são vinculados à mão: copia para os nós de mesmo id no mapa regerado.
+  void _keepLinks(Object? oldDoc, Map<String, dynamic> doc) {
+    if (oldDoc is! Map || oldDoc['nodes'] is! List) return;
+    final old = <Object?, Map>{
+      for (final n in oldDoc['nodes'] as List)
+        if (n is Map) n['id']: n,
+    };
+    for (final n in doc['nodes'] as List) {
+      final previous = old[(n as Map)['id']];
+      for (final key in const ['urls', 'competitors']) {
+        final kept = previous?[key];
+        if (kept is List && kept.isNotEmpty) n[key] = kept;
+      }
+    }
   }
 
   Future<void> _refresh(BizInfra infra, BusinessData data, InfraWorkspaceConfig cfg, Map<String, dynamic> map) async {
@@ -76,6 +115,8 @@ class _State extends ConsumerState<TriforceInfraMindMapScreen> {
       final mapId = _idOf(map);
       final current = _asMap(await convex.query(MindMapApi.triforce.path('get'), {'mapId': mapId}));
       final doc = buildInfraMindMap(infra: infra, data: data, cfg: cfg);
+      keepProdutosBranch(current['data'], doc);
+      _keepLinks(current['data'], doc);
       final updated = await convex.mutation(MindMapApi.triforce.path('update'), {
         'mapId': mapId,
         'data': doc,
@@ -83,6 +124,7 @@ class _State extends ConsumerState<TriforceInfraMindMapScreen> {
       });
       final u = updated is Map ? _asMap(updated) : <String, dynamic>{};
       if (!mounted) return;
+      ref.invalidate(infraProductsProvider);
       setState(() {
         _generation++;
         _future = Future.value({...current, ...u, '_id': mapId, 'data': doc});
@@ -121,6 +163,10 @@ class _State extends ConsumerState<TriforceInfraMindMapScreen> {
       _futureInfraId = infra.id;
       _future = _load(infra, data, cfg);
     }
+
+    final market = companyRows(ref.watch(businessMarketsProvider).valueOrNull?['markets'])
+        .where((m) => '${m['id']}' == ws.valueOrNull?.marketId)
+        .firstOrNull;
 
     return FutureBuilder<Map<String, dynamic>>(
       future: _future,
@@ -167,6 +213,9 @@ class _State extends ConsumerState<TriforceInfraMindMapScreen> {
             mapId: _idOf(map),
             initialMap: map,
             api: MindMapApi.triforce,
+            competitors: market == null
+                ? null
+                : CompetitorMap.fromDetails(marketDetails(market)).concorrentes,
           ),
           Positioned(
             left: 16,

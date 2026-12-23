@@ -41,6 +41,7 @@ extension _MindMapWorkspace on _FlowOSMindMapEditorScreenState {
     onSelected: (value) async {
       switch (value) {
         case 'redo': _redo(); break;
+        case 'present': await _startPresentation(); break;
         case 'duplicate': await _duplicateBranch(); break;
         case 'move': await _moveBranch(); break;
         case 'focus': _change(() => _focusRootId = _selectedNodeId); break;
@@ -60,6 +61,7 @@ extension _MindMapWorkspace on _FlowOSMindMapEditorScreenState {
       }
     },
     itemBuilder: (_) => [
+      const PopupMenuItem(value: 'present', child: Text('Apresentar')),
       PopupMenuItem(value: 'redo', enabled: _redoStack.isNotEmpty, child: const Text('Refazer')),
       const PopupMenuItem(value: 'batch', child: Text('Adicionar vários tópicos')),
       PopupMenuItem(value: 'duplicate', enabled: _selectedNodeId != null, child: const Text('Copiar ramo para outro tópico')),
@@ -102,6 +104,7 @@ extension _MindMapWorkspace on _FlowOSMindMapEditorScreenState {
       for (final n in copies) {
         n['id'] = mapping[n['id']]; n['isRoot'] = false;
         n.remove('businessOpportunityId');
+        n.remove('fixed');
         n['x'] = ((n['x'] as num?) ?? 0) + 80;
         n['y'] = ((n['y'] as num?) ?? 0) + 80;
         if (n['id'] == mapping[source]) n['text'] = '${n['text']} (cópia)';
@@ -119,7 +122,7 @@ extension _MindMapWorkspace on _FlowOSMindMapEditorScreenState {
 
   Future<void> _moveBranch() async {
     final source = _selectedNodeId;
-    if (source == null || _nodeById(source)?['isRoot'] == true) return;
+    if (source == null || _nodeById(source)?['isRoot'] == true || _nodeById(source)?['fixed'] == true) return;
     final excluded = {source, ..._descendantsOf(source)};
     final parent = await _pickMapOption(title: 'Mover ramo para',
       items: _nodes.map((n) => n['id'] as String).where((id) => !excluded.contains(id)).toList(),

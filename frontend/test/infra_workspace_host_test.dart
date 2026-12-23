@@ -88,7 +88,7 @@ void main() {
     expect(folhas.any((n) => n.id == 'imobgrowth-clientes' && n.rota!.contains('growth-restaurante')), isFalse);
   });
 
-  test('menu: Growth Restaurante tem Aplicações › Growth Restaurante PDV no lugar de Versões do PDV', () {
+  test('menu: Growth Restaurante tem Produtos › Growth Restaurante PDV no lugar de Versões do PDV', () {
     const rest = InfraWorkspaceConfig.growthRestaurante;
     expect(rest.screens, contains(InfraScreen.aplicacoes));
     expect(InfraScreen.values.map((s) => s.label), isNot(contains('Versões do PDV')));

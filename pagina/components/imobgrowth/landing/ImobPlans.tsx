@@ -93,16 +93,16 @@ function Hero({
           </h1>
         </Reveal>
         <Reveal delay={0.1}>
-          <div className="rounded-2xl border border-black/5 bg-[#F4F5F8] p-5 text-[#0B1020] shadow-2xl">
+          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 text-white shadow-2xl">
             <div className="flex items-center justify-between">
-              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#0B1020]/50">Ciclo de cobrança</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/50">Ciclo de cobrança</p>
               {yearlyDiscount > 0 && (
-                <span className="rounded-full border border-[#16A34A]/30 bg-[#DCFCE7] px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#15803D]">
+                <span className="rounded-full border border-[#4ADE80]/30 bg-[#4ADE80]/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#4ADE80]">
                   Economize {Math.round(yearlyDiscount * 100)}% no anual
                 </span>
               )}
             </div>
-            <div className="mt-3 grid grid-cols-2 rounded-full border border-[#0B1020]/10 bg-white p-1" role="radiogroup" aria-label="Ciclo de cobrança">
+            <div className="mt-3 grid grid-cols-2 rounded-full border border-white/10 bg-white/[0.04] p-1" role="radiogroup" aria-label="Ciclo de cobrança">
               {CYCLES.map((c) => (
                 <button
                   key={c.id}
@@ -111,7 +111,7 @@ function Hero({
                   aria-checked={cycle === c.id}
                   onClick={() => setCycle(c.id)}
                   className={`rounded-full py-2.5 text-sm font-semibold transition-colors ${
-                    cycle === c.id ? "bg-[#0B1020] text-white" : "text-[#0B1020]/60 hover:text-[#0B1020]"
+                    cycle === c.id ? "bg-white text-[#0B1020]" : "text-white/60 hover:text-white"
                   }`}
                 >
                   {c.label}
@@ -132,15 +132,15 @@ function FeatureRow({ label, value }: { label: string; value: FeatureValue }) {
   return (
     <li className="flex items-start gap-2.5 py-2 text-sm">
       {value === false ? (
-        <X className="mt-0.5 h-4 w-4 shrink-0 text-[#0B1020]/35" />
+        <X className="mt-0.5 h-4 w-4 shrink-0 text-white/30" />
       ) : typeof value === "string" && value.toLowerCase().includes("parte") ? (
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0284C7]" />
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" />
       ) : (
-        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0284C7]" />
+        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" />
       )}
-      <span className={included ? "text-[#0B1020]/80" : "text-[#0B1020]/40"}>
+      <span className={included ? "text-white/80" : "text-white/35"}>
         {label}
-        {typeof value === "string" && <span className="ml-1 text-xs text-[#0B1020]/45">· {value}</span>}
+        {typeof value === "string" && <span className="ml-1 text-xs text-white/45">· {value}</span>}
       </span>
     </li>
   );
@@ -159,14 +159,14 @@ function PlanCard({
 }) {
   const { perMonth, yearlyTotal } = planPrice(plan, cycle, catalog.yearlyDiscount);
   return (
-    <div className={`relative flex h-full flex-col p-7 md:p-8 ${plan.popular ? "bg-[#EEF1F6]" : "bg-white"}`}>
+    <div className={`relative flex h-full flex-col p-7 md:p-8 ${plan.popular ? "bg-[#0EA5E9]/10" : "bg-white/[0.02]"}`}>
       {plan.popular && (
-        <span className="absolute right-6 top-6 flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.16em] text-[#0284C7]">
+        <span className="absolute right-6 top-6 flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.16em] text-[#38BDF8]">
           <Star className="h-3 w-3 fill-current" /> Mais popular
         </span>
       )}
       <h2 className="text-4xl font-extrabold tracking-tight">{plan.name}</h2>
-      <p className="mt-2 text-sm text-[#0B1020]/55">{plan.audience}</p>
+      <p className="mt-2 text-sm text-white/55">{plan.audience}</p>
 
       <div className="mt-10 flex items-end gap-1.5">
         <motion.span
@@ -178,23 +178,23 @@ function PlanCard({
         >
           {brl(perMonth)}
         </motion.span>
-        <span className="pb-1.5 text-sm text-[#0B1020]/50">/mês</span>
+        <span className="pb-1.5 text-sm text-white/50">/mês</span>
       </div>
-      <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-[#0B1020]/60">
+      <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-white/60">
         {cycle === "yearly" ? "cobrado anualmente" : "cobrado mensalmente"}
       </p>
-      <p className="mt-2 min-h-[2.5rem] text-xs leading-relaxed text-[#0B1020]/50">
+      <p className="mt-2 min-h-[2.5rem] text-xs leading-relaxed text-white/50">
         {cycle === "yearly"
           ? `Valor equivalente à média mensal do plano anual, totalizando ${brl(yearlyTotal)}.`
           : "Sem fidelidade. Troque para o anual quando quiser e economize."}
       </p>
       {plan.setupPrice > 0 ? (
-        <p className="mt-3 text-xs text-[#0B1020]/55">Implantação: {brl(plan.setupPrice)}</p>
+        <p className="mt-3 text-xs text-white/55">Implantação: {brl(plan.setupPrice)}</p>
       ) : plan.setupNote ? (
-        <p className="mt-3 text-xs italic text-[#0B1020]/45">{plan.setupNote}</p>
+        <p className="mt-3 text-xs italic text-white/45">{plan.setupNote}</p>
       ) : null}
 
-      <ul className="mt-6 flex-1 border-t border-[#0B1020]/10 pt-4">
+      <ul className="mt-6 flex-1 border-t border-white/10 pt-4">
         {catalog.rows.map((row) => (
           <FeatureRow key={row.id} label={row.label} value={planValue(plan, row.id)} />
         ))}
@@ -204,7 +204,9 @@ function PlanCard({
         href={whatsappLink(`Olá! Tenho interesse no plano ${plan.name} (${cycle === "yearly" ? "anual" : "mensal"}) do ImobGrowth.`)}
         target="_blank"
         rel="noopener noreferrer"
-        className="group mt-8 flex items-center justify-center gap-2 rounded-full bg-[#0B1020] py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E2A4A]"
+        className={`group mt-8 flex items-center justify-center gap-2 rounded-full py-3.5 text-sm font-semibold text-white transition-colors ${
+          plan.popular ? "bg-[#0EA5E9] hover:bg-[#38BDF8]" : "border border-white/15 bg-white/5 hover:bg-white/10"
+        }`}
       >
         Quero este plano
         <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -227,9 +229,9 @@ function Plans({ cycle, catalog }: { cycle: BillingCycle; catalog: PlanCatalog }
   return (
     <section className="relative mx-auto max-w-6xl px-5 pb-24">
       <Reveal>
-        <div className={`grid overflow-hidden rounded-sm text-[#0B1020] shadow-[0_40px_80px_-30px_rgba(0,0,0,0.8)] md:divide-x md:divide-[#0B1020]/10 ${cols}`}>
+        <div className={`grid overflow-hidden rounded-sm border border-white/10 text-white shadow-[0_40px_80px_-30px_rgba(0,0,0,0.8)] md:divide-x md:divide-white/10 ${cols}`}>
           {catalog.plans.map((p, i) => (
-            <div key={p.id} className="border-b border-[#0B1020]/10 md:border-b-0">
+            <div key={p.id} className="border-b border-white/10 last:border-b-0 md:border-b-0">
               <PlanCard plan={p} cycle={cycle} index={i} catalog={catalog} />
             </div>
           ))}

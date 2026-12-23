@@ -27,10 +27,10 @@ void main() {
     expect(nodes.where((n) => n['isRoot'] == true).length, 1);
   }
 
-  test('infra vazia gera raiz + 5 camadas', () {
+  test('infra vazia gera raiz + 5 camadas + Produtos', () {
     final doc = buildInfraMindMap(infra: infra({}), data: const BusinessData([], [], []), cfg: cfg);
     expectValidTree(doc);
-    expect((doc['nodes'] as List).length, 6);
+    expect((doc['nodes'] as List).length, 7);
     expect(doc['source'], 'infra:growth-restaurante');
     expect(((doc['tools'] as Map)['business'] as Map)['infrastructureId'], 'infra-1');
   });

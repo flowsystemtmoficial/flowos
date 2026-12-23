@@ -43,9 +43,9 @@ class ImobSiteScreen extends ConsumerWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [accent.withValues(alpha: 0.38), accent.withValues(alpha: 0.06), kImobSurface],
+                      colors: [accent.withValues(alpha: 0.38), accent.withValues(alpha: 0.06), context.imob.surface],
                     ),
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(context.imob.card(24)),
                     border: Border.all(color: accent.withValues(alpha: 0.4)),
                     boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.15), blurRadius: 30, offset: const Offset(0, 10))],
                   ),
@@ -65,7 +65,7 @@ class ImobSiteScreen extends ConsumerWidget {
                         ]),
                       ),
                       const SizedBox(width: 8),
-                      Text('${published.length} imóveis publicados', style: imobText(12, color: kImobTextSec)),
+                      Text('${published.length} imóveis publicados', style: imobText(12, color: context.imob.textSec)),
                     ]),
                     const SizedBox(height: 14),
                     SelectableText(url.replaceFirst('https://', ''),
@@ -78,7 +78,7 @@ class ImobSiteScreen extends ConsumerWidget {
                           backgroundColor: const Color(0xFF22C55E),
                           foregroundColor: const Color(0xFF052E16),
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(context.imob.button(14))),
                         ),
                         onPressed: () => _whats('Confira meus imóveis disponíveis: $url'),
                         icon: const Icon(Icons.chat_rounded, size: 18),
@@ -91,10 +91,10 @@ class ImobSiteScreen extends ConsumerWidget {
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: kImobBorder),
+                            foregroundColor: context.imob.text,
+                            side: BorderSide(color: context.imob.border),
                             padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(context.imob.button(14))),
                           ),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: url));
@@ -108,10 +108,10 @@ class ImobSiteScreen extends ConsumerWidget {
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: kImobBorder),
+                            foregroundColor: context.imob.text,
+                            side: BorderSide(color: context.imob.border),
                             padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(context.imob.button(14))),
                           ),
                           onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
                           icon: const Icon(Icons.open_in_new_rounded, size: 17),
@@ -136,26 +136,28 @@ class ImobSiteScreen extends ConsumerWidget {
                 const SizedBox(height: 18),
                 _FeedCard(accent: accent),
                 const SizedBox(height: 10),
+                _LeadIntakeCard(accent: accent),
+                const SizedBox(height: 10),
                 Center(
-                  child: Text('Use o QR code em placas, cartões e no stories.', style: imobText(12, color: kImobTextSec)),
+                  child: Text('Use o QR code em placas, cartões e no stories.', style: imobText(12, color: context.imob.textSec)),
                 ),
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(20, 26, 20, 10),
-                  child: Text('Link de cada imóvel', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white)),
+                  child: Text('Link de cada imóvel', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: context.imob.text)),
                 ),
                 if (published.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Text('Nenhum imóvel publicado ainda.', style: imobText(13, color: kImobTextSec)),
+                    child: Text('Nenhum imóvel publicado ainda.', style: imobText(13, color: context.imob.textSec)),
                   ),
                 for (final p in published)
                   Container(
                     margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: kImobSurface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: kImobBorder),
+                      color: context.imob.surface,
+                      borderRadius: BorderRadius.circular(context.imob.card(16)),
+                      border: Border.all(color: context.imob.border),
                     ),
                     child: Row(children: [
                       ClipRRect(
@@ -165,8 +167,8 @@ class ImobSiteScreen extends ConsumerWidget {
                           height: 54,
                           child: p.cover != null
                               ? Image.network(p.cover!, fit: BoxFit.cover, cacheWidth: 160, gaplessPlayback: true,
-                                  errorBuilder: (_, _, _) => const ColoredBox(color: kImobSurfaceAlt))
-                              : const ColoredBox(color: kImobSurfaceAlt, child: Icon(Icons.photo_outlined, color: kImobTextSec)),
+                                  errorBuilder: (_, _, _) => ColoredBox(color: context.imob.surfaceAlt))
+                              : ColoredBox(color: context.imob.surfaceAlt, child: Icon(Icons.photo_outlined, color: context.imob.textSec)),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -179,7 +181,7 @@ class ImobSiteScreen extends ConsumerWidget {
                       ),
                       IconButton(
                         tooltip: 'Copiar link',
-                        icon: const Icon(Icons.copy_rounded, size: 18, color: kImobTextSec),
+                        icon: Icon(Icons.copy_rounded, size: 18, color: context.imob.textSec),
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: ImobUrls.property(t, p)));
                           imobSnack(context, 'Link copiado.');
@@ -215,9 +217,9 @@ class _FeedCard extends ConsumerWidget {
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: kImobSurface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kImobBorder),
+        color: context.imob.surface,
+        borderRadius: BorderRadius.circular(context.imob.card(20)),
+        border: Border.all(color: context.imob.border),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Anunciar em portais', style: imobText(15, weight: FontWeight.w800)),
@@ -225,11 +227,11 @@ class _FeedCard extends ConsumerWidget {
         Text(
           '${info.ready} ${info.ready == 1 ? 'imóvel pronto' : 'imóveis prontos'} no feed (ZAP, VivaReal, OLX). '
           'Cole este link no painel do portal; ele atualiza sozinho.',
-          style: imobText(12.5, color: kImobTextSec),
+          style: imobText(12.5, color: context.imob.textSec),
         ),
         const SizedBox(height: 10),
         OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: kImobBorder)),
+          style: OutlinedButton.styleFrom(foregroundColor: context.imob.text, side: BorderSide(color: context.imob.border)),
           onPressed: () {
             Clipboard.setData(ClipboardData(text: info.url));
             imobSnack(context, 'Link do feed copiado.');
@@ -244,8 +246,103 @@ class _FeedCard extends ConsumerWidget {
           for (final p in info.pending.take(5))
             Padding(
               padding: const EdgeInsets.only(top: 3),
-              child: Text('• ${p.title}: ${p.reasons.join(', ')}', style: imobText(12, color: kImobTextSec)),
+              child: Text('• ${p.title}: ${p.reasons.join(', ')}', style: imobText(12, color: context.imob.textSec)),
             ),
+        ],
+        if (info.warnings.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('O portal pode recusar ${info.warnings.length}:',
+              style: imobText(12.5, weight: FontWeight.w700, color: const Color(0xFFF59E0B))),
+          const SizedBox(height: 4),
+          for (final p in info.warnings.take(5))
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text('• ${p.title}: ${p.reasons.join(', ')}', style: imobText(12, color: context.imob.textSec)),
+            ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// Endereços que recebem leads dos portais e de automações direto no funil.
+class _LeadIntakeCard extends ConsumerWidget {
+  final Color accent;
+  const _LeadIntakeCard({required this.accent});
+
+  Future<void> _create(BuildContext context, WidgetRef ref, {bool rotate = false}) async {
+    if (rotate) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: context.imob.surface,
+          title: Text('Trocar os endereços?', style: imobText(16, weight: FontWeight.w800)),
+          content: Text('Os atuais param de funcionar. Você terá de cadastrar os novos no portal.',
+              style: imobText(13, color: context.imob.textSec)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Trocar')),
+          ],
+        ),
+      );
+      if (ok != true || !context.mounted) return;
+    }
+    try {
+      await ref
+          .read(imobGrowthRepositoryProvider)
+          .createLeadToken(rotate: rotate, tenantSlug: ref.read(imobActingTenantSlugProvider));
+      ref.invalidate(imobIntegrationsProvider);
+      ref.invalidate(imobFeedInfoProvider);
+    } catch (e) {
+      if (context.mounted) imobSnack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  Widget _copy(BuildContext context, String label, String url) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: context.imob.text, side: BorderSide(color: context.imob.border)),
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: url));
+            imobSnack(context, 'Endereço copiado.');
+          },
+          icon: const Icon(Icons.copy_rounded, size: 18),
+          label: Text(label),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final info = ref.watch(imobIntegrationsProvider).valueOrNull;
+    if (info == null) return const SizedBox.shrink();
+    final olx = info.olxUrl;
+    final inbound = info.inboundUrl;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.imob.surface,
+        borderRadius: BorderRadius.circular(context.imob.card(20)),
+        border: Border.all(color: context.imob.border),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Receber leads automaticamente', style: imobText(15, weight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text(
+          olx == null
+              ? 'Gere um endereço para os contatos dos portais e anúncios caírem direto no seu funil. '
+                  'Ao ativar, seu e-mail passa a constar no link do feed, porque os portais exigem.'
+              : 'Cadastre o endereço dos portais no Grupo OLX. O outro serve para Make ou Zapier '
+                  '(anúncios do Facebook e Instagram). Não compartilhe com mais ninguém.',
+          style: imobText(12.5, color: context.imob.textSec),
+        ),
+        if (olx == null) ...[
+          const SizedBox(height: 10),
+          FilledButton(onPressed: () => _create(context, ref), child: const Text('Ativar')),
+        ] else ...[
+          _copy(context, 'Copiar endereço dos portais', olx),
+          if (inbound != null) _copy(context, 'Copiar endereço para automações', inbound),
+          TextButton(onPressed: () => _create(context, ref, rotate: true), child: const Text('Trocar endereços')),
         ],
       ]),
     );

@@ -20,7 +20,9 @@ export const startInstagramConnection=async scope=>{
   const epoch=(await db.query('UPDATE comm_instagram_accounts SET connection_epoch=connection_epoch+1 WHERE channel_id=$1 RETURNING connection_epoch',[channel.id])).rows[0].connection_epoch;
   await db.query('INSERT INTO comm_instagram_oauth(state_hash,channel_id,actor,connection_epoch,expires_at) VALUES($1,$2,$3,$4,now()+interval \'10 minutes\')',[hash(state),channel.id,scope.actor,epoch]);
   const url=new URL('https://www.instagram.com/oauth/authorize');
-  for(const [key,value] of Object.entries({enable_fb_login:'0',force_authentication:'1',client_id:config.clientId,redirect_uri:config.redirect,response_type:'code',scope:'instagram_business_basic,instagram_business_manage_messages',state}))url.searchParams.set(key,value);
+  // Métricas só no Triforce (Posicionamento › Instagram); o FitFlow segue pedindo apenas mensagens.
+  const scopes=['instagram_business_basic','instagram_business_manage_messages',...(scope.app==='triforce'?['instagram_business_manage_insights']:[])].join(',');
+  for(const [key,value] of Object.entries({enable_fb_login:'0',force_authentication:'1',client_id:config.clientId,redirect_uri:config.redirect,response_type:'code',scope:scopes,state}))url.searchParams.set(key,value);
   await audit(channel,scope.actor,'instagram_connect_started');
   return {url:url.href,expiresIn:600};
 };

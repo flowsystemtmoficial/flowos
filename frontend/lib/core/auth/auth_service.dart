@@ -31,7 +31,7 @@ const Map<String, List<String>> kAppRoles = {
   'financeiro': ['flowos_admin', 'financeiro_admin'],
   'alinhamento': ['flowos_admin', 'alinhamento_admin'],
   'cerebro':    ['flowos_admin', 'cerebro_admin'],
-  'imobgrowth': ['flowos_admin', 'alinhamento_admin', 'imobgrowth_admin'],
+  'imobgrowth': ['flowos_admin', 'alinhamento_admin', 'imobgrowth_admin', 'imobgrowth_corretor'],
 };
 
 

@@ -28,9 +28,13 @@ function isPlatformHost(hostname: string): boolean {
 }
 
 // Cache em memória de melhor esforço (o runtime do Proxy pode não compartilhar estado entre requisições).
-let imobDomainsCache: { at: number; map: Map<string, string> } | null = null;
+type ImobSite = { slug: string; redirects: Record<string, string> };
+let imobDomainsCache: { at: number; map: Map<string, ImobSite> } | null = null;
 
-async function getImobSlugForHost(hostname: string): Promise<string | null> {
+/** Endereços de sites antigos (PHP, ASP, HTML) que podem ter redirecionamento cadastrado. */
+const LEGACY_FILE = /\.(php|aspx?|html?)$/i;
+
+async function getImobSiteForHost(hostname: string): Promise<ImobSite | null> {
   const host = hostname.toLowerCase().replace(/^www\./, "");
   if (!imobDomainsCache || Date.now() - imobDomainsCache.at > 60_000) {
     const ctrl = new AbortController();
@@ -38,10 +42,14 @@ async function getImobSlugForHost(hostname: string): Promise<string | null> {
     try {
       const res = await fetch(IMOB_DOMAINS_URL, { cache: "no-store", signal: ctrl.signal });
       if (res.ok) {
-        const data = (await res.json()) as { domains?: { host?: string; slug?: string }[] };
-        const map = new Map<string, string>();
+        const data = (await res.json()) as {
+          domains?: { host?: string; slug?: string; redirects?: Record<string, string> }[];
+        };
+        const map = new Map<string, ImobSite>();
         for (const d of data.domains || []) {
-          if (d.host && d.slug) map.set(String(d.host).toLowerCase(), String(d.slug));
+          if (d.host && d.slug) {
+            map.set(String(d.host).toLowerCase(), { slug: String(d.slug), redirects: d.redirects || {} });
+          }
         }
         imobDomainsCache = { at: Date.now(), map };
       }
@@ -88,6 +96,9 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  // Arquivos de SEO só mudam em domínio próprio de corretor; nos demais hosts seguem como estão.
+  const isSeoFile = pathname === "/sitemap.xml" || pathname === "/robots.txt";
+
   const requestHost = (
     request.headers.get("x-forwarded-host") ||
     request.headers.get("host") ||
@@ -98,9 +109,16 @@ export async function proxy(request: NextRequest) {
     .split(":")[0];
 
   if (requestHost && !isPlatformHost(requestHost)) {
-    const imobSlug = await getImobSlugForHost(requestHost);
-    if (imobSlug) {
-      const prefix = `/imoveis/${imobSlug}`;
+    const site = await getImobSiteForHost(requestHost);
+    if (site) {
+      // Link do site antigo do corretor → página nova (só caminhos do próprio domínio).
+      const clean = pathname.replace(/(?!^)\/+$/, "");
+      const moved = [`${clean}${request.nextUrl.search}`, clean].find((k) => Object.hasOwn(site.redirects, k));
+      if (moved !== undefined) {
+        return NextResponse.redirect(new URL(site.redirects[moved], request.url), 301);
+      }
+      if (LEGACY_FILE.test(pathname)) return NextResponse.next();
+      const prefix = `/imoveis/${site.slug}`;
       // Link antigo com o caminho completo no domínio próprio → caminho curto.
       if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
         const url = request.nextUrl.clone();
@@ -115,7 +133,8 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  if (!isOpemHost(request.nextUrl.hostname)) {
+  // Arquivos antigos só interessam em domínio de corretor; nos demais seguem como arquivos estáticos.
+  if (isSeoFile || LEGACY_FILE.test(pathname) || !isOpemHost(request.nextUrl.hostname)) {
     return NextResponse.next();
   }
 
@@ -142,6 +161,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/sitemap.xml",
+    "/robots.txt",
+    "/(.*\\.(?:php|asp|aspx|htm|html))",
     "/((?!api|_next/static|_next/image|assets|downloads|images|alunos|favicon.ico|robots.txt|sitemap.xml|.*\\..*).*)",
   ],
 };

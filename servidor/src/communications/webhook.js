@@ -7,6 +7,8 @@ import {plainText} from './evolution.js';
 import {whatsappDisplayBody} from './whatsapp-history.js';
 
 export const evolutionWebhook = express.Router();
+/** Produtos que reagem a mensagem recebida (ex.: ImobGrowth cria o lead). app → função(channel, {jid,name,text}). */
+export const inboundHooks = new Map();
 evolutionWebhook.post('/', async (req,res) => {
   if (!validSecret(req.headers['x-evolution-secret'],process.env.EVOLUTION_WEBHOOK_SECRET)) return res.sendStatus(401);
   try {
@@ -28,6 +30,7 @@ evolutionWebhook.post('/', async (req,res) => {
       }
     } else if (!event.ignored) {
       const chat = await conversation(channel,event.jid);
+      let received = false;
       await withConversationTransaction(chat.id,async client => {
         const pushName = req.body?.data?.pushName || event.data?.pushName;
         if (!event.fromMe && pushName && typeof pushName === 'string' && pushName.trim()) {
@@ -87,7 +90,12 @@ evolutionWebhook.post('/', async (req,res) => {
         if (event.fromMe && !event.historical && inserted.rowCount) {
           await client.query("UPDATE comm_conversations SET mode='human',pending_reason='Resposta pelo WhatsApp',service_status='waiting_team',followup_due_at=coalesce(followup_due_at,now()+interval '4 hours'),updated_at=now() WHERE id=$1",[chat.id]);
         }
+        received = !event.fromMe && !event.historical && inserted.rowCount > 0;
       });
+      const hook=received && inboundHooks.get(channel.app);
+      // A mensagem já está gravada: falha aqui não pode fazer a Evolution reenviar.
+      if (hook) await hook(channel,{jid:event.jid,name:req.body?.data?.pushName,text:event.body})
+        .catch(err=>console.error('[Evolution webhook] pós-recebimento:',err.message));
     }
     return res.sendStatus(200);
   } catch (err) {

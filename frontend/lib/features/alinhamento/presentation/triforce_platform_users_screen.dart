@@ -19,9 +19,13 @@ class TriforcePlatformUsersScreen extends ConsumerStatefulWidget {
   /// Já abre filtrado por essa organização (restaurante/cliente).
   final String? initialOrgSlug;
 
+  /// `false` esconde "Novo usuário": logins que nascem no cadastro do cliente.
+  final bool podeCriar;
+
   const TriforcePlatformUsersScreen({
     super.key,
     required this.platformSlug,
+    this.podeCriar = true,
     this.embedded = false,
     this.initialOrgSlug,
   });
@@ -684,13 +688,15 @@ class _TriforcePlatformUsersScreenState
     if (widget.embedded) {
       return Scaffold(
         backgroundColor: Colors.transparent,
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: _accentColor,
-          foregroundColor: Colors.white,
-          onPressed: _openCreateUserDialog,
-          icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-          label: const Text('Novo usuário'),
-        ),
+        floatingActionButton: !widget.podeCriar
+            ? null
+            : FloatingActionButton.extended(
+                backgroundColor: _accentColor,
+                foregroundColor: Colors.white,
+                onPressed: _openCreateUserDialog,
+                icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                label: const Text('Novo usuário'),
+              ),
         body: _buildBody(isDark, filtered, total, active, inactive, distinctOrgs),
       );
     }
@@ -736,15 +742,16 @@ class _TriforcePlatformUsersScreenState
           ],
         ),
         actions: [
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: _accentColor,
-              foregroundColor: Colors.white,
+          if (widget.podeCriar)
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: _accentColor,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: _openCreateUserDialog,
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+              label: const Text('Novo Usuário', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
             ),
-            onPressed: _openCreateUserDialog,
-            icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
-            label: const Text('Novo Usuário', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-          ),
           const SizedBox(width: 6),
           IconButton(
             icon: Icon(Icons.refresh, color: _accentColor),

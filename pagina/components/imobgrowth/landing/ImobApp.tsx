@@ -333,7 +333,7 @@ function Customizer() {
 
 const FEATURES = [
   { icon: Camera, title: "Cadastro pelo celular", text: "Tire as fotos na visita e publique o imóvel na hora, com valores, características e endereço." },
-  { icon: KanbanSquare, title: "Funil de leads", text: "Novo, em contato, visita, fechado ou perdido: cada contato do site com o imóvel de interesse." },
+  { icon: KanbanSquare, title: "Funil de leads", text: "Novo, em contato, visita, proposta, fechado ou perdido: cada contato com o imóvel de interesse." },
   { icon: QrCode, title: "QR code do site", text: "Gere o QR code do seu catálogo para placas, cartões de visita e stories." },
   { icon: Link2, title: "Link de cada imóvel", text: "Copie ou envie o link de qualquer imóvel com um toque, pronto para o WhatsApp." },
   { icon: Headphones, title: "Suporte no app", text: "Abra chamados e acompanhe as respostas da nossa equipe sem sair do app." },

@@ -1,22 +1,49 @@
 // ImobGrowth — handlers Convex-emu (app do corretor + Triforce) e rotas públicas do catálogo.
 import crypto from 'node:crypto';
 import express from 'express';
+import admin from 'firebase-admin';
 import rateLimit from 'express-rate-limit';
 import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest } from './convex_emu_core.js';
 import { createImobService } from '../imobgrowth/service.js';
+import { inboundHooks } from '../communications/webhook.js';
 import { createLeadNotifier } from '../imobgrowth/lead_notification.js';
+import { imobTenantTopic, imobUserTopic } from '../imobgrowth/task_reminders.js';
 import { sendEmail } from '../email.js';
 import { createPixPayment } from '../mercadopago.js';
 import { buildVrSyncXml } from '../imobgrowth/portal_feed.js';
 import { resolveRequestOrigin, resolvePublicAssetUrl } from '../fitflow/pwa_manifest.js';
+
+const emailLead = createLeadNotifier(sendEmail);
+
+/** Push (e e-mail, quando o formulário ainda não mandou) para lead novo. Falha nunca derruba o lead. */
+function onNewLead({ tenant, lead, propertyTitle, assignee = null, emailed = false }) {
+  if (!emailed && tenant.email) {
+    emailLead({ tenant, lead, propertyTitle }).catch((err) => console.error('[ImobGrowth] aviso de lead:', err.message));
+  }
+  if (!admin.apps?.length) return;
+  admin
+    .messaging()
+    .send({ topic: assignee ? imobUserTopic(assignee) : imobTenantTopic(tenant.id), notification: { title: 'Novo lead', body: 'Chegou um contato. Responda agora.' } })
+    .catch((err) => console.error('[ImobGrowth] push de lead:', err.message));
+}
+
+function onNewMessage({ tenant, assignee = null }) {
+  if (!admin.apps?.length) return;
+  admin
+    .messaging()
+    .send({ topic: assignee ? imobUserTopic(assignee) : imobTenantTopic(tenant.id), notification: { title: 'Nova mensagem', body: 'Um cliente respondeu no WhatsApp.' } })
+    .catch((err) => console.error('[ImobGrowth] push de mensagem:', err.message));
+}
 
 const imob = createImobService({
   db: pool,
   getEmail: getUserEmailFromRequest,
   toClient: toConvex,
   // Sem RESEND_API_KEY o envio falha e só é logado; o lead é gravado do mesmo jeito.
-  notify: createLeadNotifier(sendEmail),
+  notify: emailLead,
+  onNewLead,
+  onNewMessage,
   createPix: ({ amount, description, email, name, invoiceId }) => createPixPayment(amount, description, email, name, invoiceId),
 });
 
@@ -26,6 +53,7 @@ imob.ensureSchema().catch((err) => {
 
 export const imobQueries = imob.queries;
 export const imobMutations = imob.mutations;
+inboundHooks.set('imobgrowth', imob.receiveWhatsapp);
 
 const router = express.Router();
 
@@ -118,6 +146,7 @@ router.get('/public/site/:slug/feed/vrsync.xml', async (req, res) => {
     const site = t.customDomain ? `https://${t.customDomain}` : `https://sites.fgaos.com.br/imoveis/${t.slug}`;
     const { xml } = buildVrSyncXml({
       tenant: t,
+      contactEmail: await imob.feedContactEmail(t.slug),
       properties: data.properties,
       propertyUrl: (p) => `${site}/${p.slug}`,
       assetUrl: (u) => resolvePublicAssetUrl(origin, u) || u,
@@ -127,6 +156,39 @@ router.get('/public/site/:slug/feed/vrsync.xml', async (req, res) => {
   } catch (err) {
     console.error('[ImobGrowth] public/feed:', err.message);
     res.status(500).type('text/plain').send('Erro ao gerar o feed.');
+  }
+});
+
+// Nomes da equipe (vazio enquanto o gestor não ligar a opção).
+router.get('/public/site/:slug/team', async (req, res) => {
+  try {
+    publicCache(res);
+    res.json({ team: await imob.publicTeam(req.params.slug) });
+  } catch (err) {
+    console.error('[ImobGrowth] public/team:', err.message);
+    res.status(500).json({ error: 'Erro ao listar a equipe.' });
+  }
+});
+
+router.get('/public/site/:slug/posts', async (req, res) => {
+  try {
+    publicCache(res);
+    res.json({ posts: await imob.publicPosts(req.params.slug) });
+  } catch (err) {
+    console.error('[ImobGrowth] public/posts:', err.message);
+    res.status(500).json({ error: 'Erro ao listar artigos.' });
+  }
+});
+
+router.get('/public/site/:slug/posts/:postSlug', async (req, res) => {
+  try {
+    const post = await imob.publicPost(req.params.slug, req.params.postSlug);
+    if (!post) return res.status(404).json({ error: 'Artigo não encontrado.' });
+    publicCache(res);
+    res.json({ post });
+  } catch (err) {
+    console.error('[ImobGrowth] public/post:', err.message);
+    res.status(500).json({ error: 'Erro ao carregar o artigo.' });
   }
 });
 
@@ -198,7 +260,48 @@ async function handleLead(req, res, source) {
   }
 }
 
+// Chat do site comercial (imobgrowth.fgaos.com.br).
+router.post('/public/sales-lead', leadLimiter, async (req, res) => {
+  try {
+    res.status(201).json(await imob.publicCreateSalesLead(req.body || {}));
+  } catch (err) {
+    const status = err.statusCode || 500;
+    if (status >= 500) console.error('[ImobGrowth] public/sales-lead:', err.message);
+    res.status(status).json({ error: status >= 500 ? 'Erro ao registrar o contato.' : err.message });
+  }
+});
+
 router.post('/public/site/:slug/lead', leadLimiter, (req, res) => handleLead(req, res, 'form'));
 router.post('/public/site/:slug/whatsapp-click', leadLimiter, (req, res) => handleLead(req, res, 'whatsapp_click'));
+
+// ── Entrada automática de leads (portais e automações). O token na URL identifica o cliente. ──
+const inboundLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false });
+
+/** O Grupo OLX envia Basic Auth com a chave do CRM; só é conferida quando a chave está configurada. */
+function validOlxAuth(req) {
+  const secret = process.env.IMOB_OLX_SECRET_KEY;
+  if (!secret) return true;
+  const decoded = Buffer.from(String(req.headers.authorization || '').replace(/^Basic\s+/i, ''), 'base64').toString('utf8');
+  const given = Buffer.from(decoded.slice(decoded.indexOf(':') + 1));
+  const expected = Buffer.from(secret);
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+}
+
+async function handleInbound(req, res, kind) {
+  try {
+    res.status(200).json(await imob.receiveLead(req.params.token, kind, req.body || {}));
+  } catch (err) {
+    const status = err.statusCode || 500;
+    // Nunca logar a URL: ela carrega o token do cliente.
+    if (status >= 500) console.error(`[ImobGrowth] lead ${kind}:`, err.message);
+    res.status(status).json({ error: status >= 500 ? 'Erro ao registrar o lead.' : err.message });
+  }
+}
+
+router.post('/public/leads/olx/:token', inboundLimiter, (req, res) => {
+  if (!validOlxAuth(req)) return res.status(401).json({ error: 'Não autorizado.' });
+  return handleInbound(req, res, 'olx');
+});
+router.post('/public/leads/inbound/:token', inboundLimiter, (req, res) => handleInbound(req, res, 'generic'));
 
 export default router;

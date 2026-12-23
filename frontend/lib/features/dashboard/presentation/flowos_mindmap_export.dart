@@ -16,6 +16,12 @@ class MindMapOutlineNode {
   final String description;
   final List<String> bullets;
   final List<Map<String, String>> pdfs;
+
+  /// Links de sites do nó (`node['urls']`).
+  final List<Map<String, String>> urls;
+
+  /// Nomes dos concorrentes vinculados (`node['competitors']`).
+  final List<String> competitors;
   final String? imageUrl;
 
   /// Textos dos nós para os quais este nó aponta (`node['links']`).
@@ -31,6 +37,8 @@ class MindMapOutlineNode {
     this.description = '',
     required this.bullets,
     required this.pdfs,
+    this.urls = const [],
+    this.competitors = const [],
     required this.imageUrl,
     required this.linkedNodes,
     required this.linkedMaps,
@@ -67,6 +75,33 @@ List<Map<String, String>> mindMapNodePdfs(Map<String, dynamic> node) {
         },
       )
       .where((p) => p['url']!.isNotEmpty)
+      .toList();
+}
+
+/// Links de sites de um nó (`node['urls']` = `[{name, url}]`). `node['links']`
+/// é outra coisa: ligação nó → nó.
+List<Map<String, String>> mindMapNodeUrls(Map<String, dynamic> node) {
+  final raw = node['urls'];
+  if (raw is! List) return [];
+  return raw
+      .whereType<Map>()
+      .map(
+        (u) => {
+          'name': u['name']?.toString() ?? 'Link',
+          'url': u['url']?.toString() ?? '',
+        },
+      )
+      .where((u) => u['url']!.isNotEmpty)
+      .toList();
+}
+
+/// Concorrentes vinculados a um nó (`node['competitors']` = `[nome]`).
+List<String> mindMapNodeCompetitors(Map<String, dynamic> node) {
+  final raw = node['competitors'];
+  if (raw is! List) return [];
+  return raw
+      .map((c) => c?.toString() ?? '')
+      .where((c) => c.trim().isNotEmpty)
       .toList();
 }
 
@@ -117,6 +152,8 @@ buildMindMapOutline(
                 .toList()
           : const [],
       pdfs: mindMapNodePdfs(node),
+      urls: mindMapNodeUrls(node),
+      competitors: mindMapNodeCompetitors(node),
       imageUrl: (imageUrl == null || imageUrl.isEmpty) ? null : imageUrl,
       children: [for (final c in childIds) ?build(c)],
     );
@@ -162,11 +199,17 @@ String buildMindMapMarkdown(
     for (final p in n.pdfs) {
       buf.writeln('$indent- 📄 [${_mdEscape(p['name']!)}](${p['url']})');
     }
+    for (final u in n.urls) {
+      buf.writeln('$indent- 🔗 [${_mdEscape(u['name']!)}](${u['url']})');
+    }
     for (final l in n.linkedNodes) {
       buf.writeln('$indent- ↗ Ver: ${_mdEscape(l)}');
     }
     for (final m in n.linkedMaps) {
       buf.writeln('$indent- 🗺 Mapa: ${_mdEscape(m)}');
+    }
+    for (final c in n.competitors) {
+      buf.writeln('$indent- 🥊 Concorrente: ${_mdEscape(c)}');
     }
   }
 
@@ -279,6 +322,7 @@ Future<Uint8List> buildMindMapPdf({
       for (final (prefix, items) in [
         ('Ver: ', n.linkedNodes),
         ('Mapa: ', n.linkedMaps),
+        ('Concorrente: ', n.competitors),
       ])
         for (final item in items)
           pw.Padding(
@@ -311,6 +355,14 @@ Future<Uint8List> buildMindMapPdf({
             child: pw.Text('PDF: ${p['name']}', style: linkStyle),
           ),
         ),
+      for (final u in n.urls)
+        pw.Padding(
+          padding: pw.EdgeInsets.only(left: left + 16, top: 1),
+          child: pw.UrlLink(
+            destination: u['url']!,
+            child: pw.Text('Link: ${u['name']}', style: linkStyle),
+          ),
+        ),
       for (final c in n.children) ...nodeWidgets(c, depth + 1),
     ];
   }
@@ -339,6 +391,13 @@ Future<Uint8List> buildMindMapPdf({
             pw.UrlLink(
               destination: p['url']!,
               child: pw.Text('PDF: ${p['name']}', style: linkStyle),
+            ),
+          for (final c in root.competitors)
+            pw.Text('Concorrente: $c', style: const pw.TextStyle(fontSize: 10)),
+          for (final u in root.urls)
+            pw.UrlLink(
+              destination: u['url']!,
+              child: pw.Text('Link: ${u['name']}', style: linkStyle),
             ),
           for (final c in root.children) ...nodeWidgets(c, 0),
         ],

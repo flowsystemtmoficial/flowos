@@ -201,8 +201,9 @@ void main() {
   ) async {
     final client = await openEditor(tester);
     await tester.tap(find.text('Alpha'));
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(find.text('Alpha'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Editar detalhes do nó'));
     await tester.pumpAndSettle();
 
     expect(find.text('Texto / Número no meio da linha'), findsOneWidget);

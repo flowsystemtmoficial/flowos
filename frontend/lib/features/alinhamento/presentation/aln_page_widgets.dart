@@ -12,6 +12,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/config/dynamic_config_service.dart'
     show appEcosystemLogoUrlProvider, appLogoUrlProvider, ecosystemLogosProvider, ecosystemNamesProvider;
 import '../data/atendimento_unread.dart';
+import '../data/infra_products.dart';
 import '../data/error_logs_unread.dart';
 import '../data/alinhamento_repository.dart'
     show
@@ -760,9 +761,15 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
 
   // ── Seções renderizadas pela árvore (nav_node.dart) ─────────────────────────
 
+  /// Árvore do menu com os produtos dos mapas mentais. O `build` assina as mudanças.
+  List<NavSecao> _secoes() => triforceNavSecoes(
+        produtos: ref.read(infraProductsProvider).valueOrNull ?? const {},
+        nomesMarca: ref.read(ecosystemNamesProvider).asData?.value ?? const {},
+      );
+
   /// Nós de topo renderizados pela árvore: seções Operação e Empresa.
   Iterable<NavNode> _navMigrados() sync* {
-    for (final secao in triforceNavSecoes()) {
+    for (final secao in _secoes()) {
       if (secao.titulo == 'EMPRESA') yield* secao.nos;
       if (secao.titulo == 'OPERAÇÃO') yield* secao.nos;
       if (secao.titulo == 'PILARES') yield* secao.nos.where((n) => n.isGrupo);
@@ -878,7 +885,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
       builder: (context) {
         final uri = alnCurrentUri(context);
         final nos = [
-          for (final secao in triforceNavSecoes())
+          for (final secao in _secoes())
             if (secao.titulo == titulo)
               for (final no in secao.nos)
                 if (ids == null || ids.contains(no.id)) no,
@@ -904,7 +911,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     return Builder(
       builder: (context) {
         final uri = alnCurrentUri(context);
-        final no = [for (final sec in triforceNavSecoes()) ...sec.nos].firstWhere((n) => n.id == id);
+        final no = [for (final sec in _secoes()) ...sec.nos].firstWhere((n) => n.id == id);
         final cor = no.cor ?? kAlnTextSec;
         final ativo = no.ativo(uri);
         final aberto = _navAbertos.contains(id);
@@ -1149,6 +1156,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(infraProductsProvider);
     final concluido = ref.watch(comeceConcluidoProvider).asData?.value ?? true;
     final checkinMatinalFeito = ref.watch(checkinMatinalFeitoProvider);
     final recolhidaPref = ref.watch(alnNavRecolhidaProvider);

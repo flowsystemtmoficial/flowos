@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:flow_os/features/imobgrowth/data/imob_network.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_network_screen.dart';
 import 'imob_shell.dart';
 
 /// Lista de imóveis do corretor, com filtros, destaque e reordenação.
@@ -41,14 +43,14 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: kImobSurface,
+        backgroundColor: context.imob.surface,
         title: Text('Excluir imóvel?', style: imobText(16, weight: FontWeight.w800)),
         content: Text('"${p.title}" sai do app e do site. Essa ação não pode ser desfeita.',
-            style: imobText(13, color: kImobTextSec)),
+            style: imobText(13, color: context.imob.textSec)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Excluir'),
           ),
@@ -109,17 +111,15 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
   Widget build(BuildContext context) {
     final accent = imobAccent(ref);
     final tenant = ref.watch(imobMyTenantProvider).valueOrNull;
+    final shares = ref.watch(imobMySharesProvider).valueOrNull ?? const <String, double>{};
     final async = ref.watch(imobPropertiesProvider);
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final bottomPad = wide ? 110.0 : 130.0;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButtonLocation: wide ? FloatingActionButtonLocation.endFloat : FloatingActionButtonLocation.endFloat,
-      // No celular, "Novo imóvel" fica no "+" da navbar; o botão flutuante só existe no desktop.
-      floatingActionButton: !wide ? null : Padding(
-        padding: EdgeInsets.only(bottom: wide ? 0 : 76),
-        child: Container(
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      floatingActionButton: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 26, offset: const Offset(0, 8))],
@@ -132,7 +132,6 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
             icon: const Icon(Icons.add_home_rounded),
             label: Text('Novo imóvel', style: imobText(14, weight: FontWeight.w800, color: imobOn(accent))),
           ),
-        ),
       ),
       body: async.when(
         loading: () => const ImobListSkeleton(),
@@ -194,6 +193,8 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
                 onFeatured: () => _toggleFeatured(p),
                 onDelete: () => _delete(p),
                 onShare: () => _share(tenant, p),
+                onNetwork: (tenant?.isManager ?? false) ? () => showImobShareDialog(context, ref, p) : null,
+                inNetwork: shares.containsKey(p.id),
                 onCopy: tenant == null
                     ? null
                     : () {
@@ -215,7 +216,7 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
           final empty = list.isEmpty
               ? Padding(
                   padding: const EdgeInsets.all(40),
-                  child: Center(child: Text('Nenhum imóvel com esses filtros.', style: imobText(13, color: kImobTextSec))),
+                  child: Center(child: Text('Nenhum imóvel com esses filtros.', style: imobText(13, color: context.imob.textSec))),
                 )
               : const SizedBox.shrink();
 
@@ -300,8 +301,8 @@ class _Pager extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              color: selected ? accent : kImobSurface,
-              border: Border.all(color: selected ? accent : kImobBorder),
+              color: selected ? accent : context.imob.surface,
+              border: Border.all(color: selected ? accent : context.imob.border),
               boxShadow: selected ? [BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 12)] : null,
             ),
             child: child,
@@ -313,21 +314,21 @@ class _Pager extends StatelessWidget {
         Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
           btn(
             onTap: page > 0 ? () => onPage(page - 1) : null,
-            child: Icon(Icons.chevron_left_rounded, color: page > 0 ? Colors.white : Colors.white24),
+            child: Icon(Icons.chevron_left_rounded, color: page > 0 ? context.imob.text : context.imob.text.withValues(alpha: 0.24)),
           ),
           for (var i = start; i < end; i++)
             btn(
               selected: i == page,
               onTap: () => onPage(i),
-              child: Text('${i + 1}', style: imobText(14, weight: FontWeight.w800, color: i == page ? imobOn(accent) : kImobTextSec)),
+              child: Text('${i + 1}', style: imobText(14, weight: FontWeight.w800, color: i == page ? imobOn(accent) : context.imob.textSec)),
             ),
           btn(
             onTap: page < pages - 1 ? () => onPage(page + 1) : null,
-            child: Icon(Icons.chevron_right_rounded, color: page < pages - 1 ? Colors.white : Colors.white24),
+            child: Icon(Icons.chevron_right_rounded, color: page < pages - 1 ? context.imob.text : context.imob.text.withValues(alpha: 0.24)),
           ),
         ]),
         const SizedBox(height: 10),
-        Text('Mostrando $from–$to de $total imóveis', style: imobText(12, color: kImobTextSec)),
+        Text('Mostrando $from–$to de $total imóveis', style: imobText(12, color: context.imob.textSec)),
       ]),
     );
   }
@@ -388,7 +389,7 @@ class _Header extends StatelessWidget {
           Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(name.isEmpty ? greet : '$greet, $name 👋', style: imobText(13, color: kImobTextSec, weight: FontWeight.w600)),
+                Text(name.isEmpty ? greet : '$greet, $name 👋', style: imobText(13, color: context.imob.textSec, weight: FontWeight.w600)),
                 const SizedBox(height: 2),
                 Text('Seus imóveis', style: imobText(28, weight: FontWeight.w900).copyWith(letterSpacing: -0.8)),
               ]),
@@ -399,11 +400,11 @@ class _Header extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(context.imob.card(22)),
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [accent.withValues(alpha: 0.30), accent.withValues(alpha: 0.06), kImobSurface],
+                colors: [accent.withValues(alpha: 0.30), accent.withValues(alpha: 0.06), context.imob.surface],
               ),
               border: Border.all(color: accent.withValues(alpha: 0.35)),
             ),
@@ -423,14 +424,14 @@ class _Header extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('$total', style: imobText(34, weight: FontWeight.w900).copyWith(height: 1, letterSpacing: -1)),
                   const SizedBox(height: 4),
-                  Text('imóveis no seu portfólio', style: imobText(12.5, color: kImobTextSec)),
+                  Text('imóveis no seu portfólio', style: imobText(12.5, color: context.imob.textSec)),
                 ]),
               ),
               if (total > 0)
                 Column(mainAxisSize: MainAxisSize.min, children: [
                   _Ring(value: available / total, color: const Color(0xFF10B981), label: '${(available / total * 100).round()}%'),
                   const SizedBox(height: 4),
-                  Text('disponíveis', style: imobText(11, weight: FontWeight.w600, color: kImobTextSec)),
+                  Text('disponíveis', style: imobText(11, weight: FontWeight.w600, color: context.imob.textSec)),
                 ]),
             ]),
           ),
@@ -455,9 +456,9 @@ class _Header extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: kImobSurface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: kImobBorder),
+              color: context.imob.surface,
+              borderRadius: BorderRadius.circular(context.imob.card(16)),
+              border: Border.all(color: context.imob.border),
             ),
             child: Row(children: [
               for (final e in const {'all': 'Todos', 'sale': 'Venda', 'rent': 'Aluguel'}.entries)
@@ -475,7 +476,7 @@ class _Header extends StatelessWidget {
                       alignment: Alignment.center,
                       child: Text(e.value,
                           style: imobText(13.5,
-                              weight: FontWeight.w800, color: purpose == e.key ? imobOn(accent) : kImobTextSec)),
+                              weight: FontWeight.w800, color: purpose == e.key ? imobOn(accent) : context.imob.textSec)),
                     ),
                   ),
                 ),
@@ -512,9 +513,9 @@ class _Header extends StatelessWidget {
                         : 'Arraste pelo ícone ≡ para definir a ordem no site.',
                     triggerMode: TooltipTriggerMode.tap,
                     showDuration: const Duration(seconds: 4),
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.all(8),
-                      child: Icon(Icons.swap_vert_rounded, size: 20, color: kImobTextSec),
+                      child: Icon(Icons.swap_vert_rounded, size: 20, color: context.imob.textSec),
                     ),
                   ),
               ]),
@@ -541,7 +542,7 @@ class _Ring extends StatelessWidget {
               value: value.clamp(0.0, 1.0),
               strokeWidth: 5,
               strokeCap: StrokeCap.round,
-              backgroundColor: Colors.white10,
+              backgroundColor: context.imob.text.withValues(alpha: 0.1),
               color: color,
             ),
           ),
@@ -568,16 +569,16 @@ class _StatTile extends StatelessWidget {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            color: selected ? color.withValues(alpha: 0.16) : kImobSurface,
-            border: Border.all(color: selected ? color : kImobBorder),
+            borderRadius: BorderRadius.circular(context.imob.card(16)),
+            color: selected ? color.withValues(alpha: 0.16) : context.imob.surface,
+            border: Border.all(color: selected ? color : context.imob.border),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(icon, size: 18, color: color),
             const SizedBox(height: 8),
             Text('$value', style: imobText(22, weight: FontWeight.w900).copyWith(height: 1)),
             const SizedBox(height: 3),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(11, color: kImobTextSec)),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(11, color: context.imob.textSec)),
           ]),
         ),
       );
@@ -596,6 +597,10 @@ class _PropertyCard extends StatelessWidget {
   final VoidCallback onShare;
   final VoidCallback? onCopy;
 
+  /// Compartilhar na Comunidade (só gestor); [inNetwork] muda o rótulo.
+  final VoidCallback? onNetwork;
+  final bool inNetwork;
+
   const _PropertyCard({
     super.key,
     required this.property,
@@ -608,6 +613,8 @@ class _PropertyCard extends StatelessWidget {
     required this.onFeatured,
     required this.onDelete,
     required this.onShare,
+    this.onNetwork,
+    this.inNetwork = false,
     required this.onCopy,
   });
 
@@ -628,7 +635,7 @@ class _PropertyCard extends StatelessWidget {
     final statusColor = switch (p.status) {
       'available' => const Color(0xFF10B981),
       'reserved' => const Color(0xFFF59E0B),
-      'hidden' => kImobTextSec,
+      'hidden' => context.imob.textSec,
       'sold' || 'rented' => const Color(0xFFA78BFA),
       _ => const Color(0xFFEF4444),
     };
@@ -643,9 +650,9 @@ class _PropertyCard extends StatelessWidget {
     return Container(
       margin: grid ? EdgeInsets.zero : const EdgeInsets.fromLTRB(16, 0, 16, 14),
       decoration: BoxDecoration(
-        color: kImobSurface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: p.featured ? const Color(0xFFFBBF24).withValues(alpha: 0.55) : kImobBorder),
+        color: context.imob.surface,
+        borderRadius: BorderRadius.circular(context.imob.card(22)),
+        border: Border.all(color: p.featured ? const Color(0xFFFBBF24).withValues(alpha: 0.55) : context.imob.border),
         boxShadow: [
           BoxShadow(
             color: (p.featured ? const Color(0xFFFBBF24) : Colors.black).withValues(alpha: p.featured ? 0.12 : 0.35),
@@ -705,13 +712,14 @@ class _PropertyCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   PopupMenuButton<String>(
-                    color: kImobSurfaceAlt,
+                    color: context.imob.surfaceAlt,
                     padding: EdgeInsets.zero,
                     tooltip: 'Mais ações',
                     onSelected: (v) => switch (v) {
                       'edit' => onTap(),
                       'share' => onShare(),
                       'copy' => onCopy?.call(),
+                      'network' => onNetwork?.call(),
                       'up' => onMoveUp?.call(),
                       'down' => onMoveDown?.call(),
                       'delete' => onDelete(),
@@ -721,6 +729,8 @@ class _PropertyCard extends StatelessWidget {
                       const PopupMenuItem(value: 'edit', child: Text('Editar')),
                       const PopupMenuItem(value: 'share', child: Text('Enviar no WhatsApp')),
                       const PopupMenuItem(value: 'copy', child: Text('Copiar link')),
+                      if (onNetwork != null)
+                        PopupMenuItem(value: 'network', child: Text(inNetwork ? 'Comunidade ✓' : 'Compartilhar na Comunidade')),
                       if (onMoveUp != null) const PopupMenuItem(value: 'up', child: Text('Mover para antes')),
                       if (onMoveDown != null) const PopupMenuItem(value: 'down', child: Text('Mover para depois')),
                       const PopupMenuItem(value: 'delete', child: Text('Excluir')),
@@ -735,7 +745,11 @@ class _PropertyCard extends StatelessWidget {
                 right: 14,
                 child: Text(
                   p.purpose == 'rent' ? '${imobBrl(p.price)}/mês' : imobBrl(p.price),
-                  style: imobText(24, weight: FontWeight.w900, color: accent).copyWith(
+                  // Sobre a foto escurecida: no claro o destaque é escurecido e não se lê, então vai branco.
+                  style: imobText(24,
+                          weight: FontWeight.w900,
+                          color: Theme.of(context).brightness == Brightness.light ? Colors.white : accent)
+                      .copyWith(
                     letterSpacing: -0.5,
                     shadows: const [Shadow(color: Colors.black54, blurRadius: 12)],
                   ),
@@ -752,10 +766,10 @@ class _PropertyCard extends StatelessWidget {
                   if (p.location.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Row(children: [
-                      const Icon(Icons.place_rounded, size: 14, color: kImobTextSec),
+                      Icon(Icons.place_rounded, size: 14, color: context.imob.textSec),
                       const SizedBox(width: 3),
                       Expanded(
-                        child: Text(p.location, maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(12, color: kImobTextSec)),
+                        child: Text(p.location, maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(12, color: context.imob.textSec)),
                       ),
                     ]),
                   ],
@@ -766,7 +780,7 @@ class _PropertyCard extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                           decoration: BoxDecoration(
-                            color: kImobSurfaceAlt,
+                            color: context.imob.surfaceAlt,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -787,7 +801,7 @@ class _PropertyCard extends StatelessWidget {
                           '30 dias: ${p.leads30d} ${p.leads30d == 1 ? 'contato' : 'contatos'} · ${p.whatsapp30d} no WhatsApp',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: imobText(11.5, color: kImobTextSec),
+                          style: imobText(11.5, color: context.imob.textSec),
                         ),
                       ),
                     ]),
@@ -797,9 +811,9 @@ class _PropertyCard extends StatelessWidget {
               if (dragIndex != null)
                 ReorderableDragStartListener(
                   index: dragIndex!,
-                  child: const Padding(
+                  child: Padding(
                     padding: EdgeInsets.all(10),
-                    child: Icon(Icons.drag_indicator_rounded, color: kImobTextSec),
+                    child: Icon(Icons.drag_indicator_rounded, color: context.imob.textSec),
                   ),
                 ),
             ]),
@@ -859,8 +873,8 @@ class _NoPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        color: kImobSurfaceAlt,
-        child: const Center(child: Icon(Icons.photo_outlined, color: kImobTextSec)),
+        color: context.imob.surfaceAlt,
+        child: Center(child: Icon(Icons.photo_outlined, color: context.imob.textSec)),
       );
 }
 
@@ -878,7 +892,7 @@ class _EmptyView extends StatelessWidget {
           Text('Cadastre seu primeiro imóvel', style: imobText(16, weight: FontWeight.w800)),
           const SizedBox(height: 6),
           Text('Ele aparece na hora no seu site-catálogo, pronto para enviar aos clientes.',
-              textAlign: TextAlign.center, style: imobText(13, color: kImobTextSec)),
+              textAlign: TextAlign.center, style: imobText(13, color: context.imob.textSec)),
           const SizedBox(height: 16),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: accent),

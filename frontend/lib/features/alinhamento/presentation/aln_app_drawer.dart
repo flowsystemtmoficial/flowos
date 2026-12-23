@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/config/app_config.dart';
+import '../data/infra_products.dart';
 import '../../../core/config/dynamic_config_service.dart'
     show appEcosystemLogoUrlProvider, appLogoUrlProvider, ecosystemLogosProvider, ecosystemNamesProvider;
 import '../../../core/utils/url_helper.dart' show normalizeUrl;
@@ -65,7 +66,10 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
     try {
       final uri = GoRouterState.of(context).uri;
       // Itens condicionais (Comece/Check-in) não mudam a estrutura dos grupos.
-      for (final secao in triforceNavSecoes()) {
+      for (final secao in triforceNavSecoes(
+        produtos: ref.read(infraProductsProvider).valueOrNull ?? const {},
+        nomesMarca: ref.read(ecosystemNamesProvider).asData?.value ?? const {},
+      )) {
         for (final no in secao.nos) {
           no.expandirPara(uri, _abertos);
         }
@@ -148,6 +152,8 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
       mostrarComece: !comeceAquiConcluido,
       mostrarCheckin: !checkinMatinalFeito,
       onCheckin: () => abrirCheckinMatinalGlobal(context, ref),
+      produtos: ref.watch(infraProductsProvider).valueOrNull ?? const {},
+      nomesMarca: ref.watch(ecosystemNamesProvider).asData?.value ?? const {},
     );
     final config = triforceNavConfiguracoes();
 

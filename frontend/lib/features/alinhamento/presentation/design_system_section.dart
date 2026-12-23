@@ -210,7 +210,7 @@ class _DesignSystemState extends ConsumerState<DesignSystemSection> {
       const SizedBox(height: 4),
       Text(
         'A base vale para todas as aplicações; cada uma pode ajustar o que precisar. Campo vazio herda. '
-        'Cliente com marca própria mantém as cores primária e secundária dele.',
+        'Cliente com marca própria mantém as cores primária e secundária dele. No ImobGrowth, a cor que o corretor escolheu no perfil vale no lugar da primária.',
         style: alnText(12.5, color: kAlnTextSec),
       ),
       const SizedBox(height: 14),

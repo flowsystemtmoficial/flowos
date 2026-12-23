@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
@@ -70,14 +70,9 @@ const NAV: NavItem[] = [
     menu: {
       groups: [
         {
-          label: "Sites",
+          label: "Vendas",
           items: [
             { href: "/produtos/sites", icon: Globe, title: "ImobGrowth Sites", text: "Site com domínio próprio que gera leads" },
-          ],
-        },
-        {
-          label: "App",
-          items: [
             { href: "/produtos/app", icon: Smartphone, title: "ImobGrowth App", text: "App com a marca da sua imobiliária" },
           ],
         },
@@ -87,6 +82,26 @@ const NAV: NavItem[] = [
   },
   { href: "/planos", label: "Planos" },
 ];
+
+const BrandLogoContext = createContext<string | null>(null);
+
+export function BrandProvider({ logoUrl, children }: { logoUrl: string | null; children: ReactNode }) {
+  return <BrandLogoContext.Provider value={logoUrl}>{children}</BrandLogoContext.Provider>;
+}
+
+/** Logo da tela de Marca; sem logo salva, a casinha no quadrado em degradê. */
+export function BrandMark({ box, icon }: { box: string; icon: string }) {
+  const logoUrl = useContext(BrandLogoContext);
+  if (logoUrl) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={logoUrl} alt="" className={`${box} object-contain`} />;
+  }
+  return (
+    <span className={`grid ${box} place-items-center bg-gradient-to-br from-[#0EA5E9] to-[#7C3AED]`}>
+      <Home className={`${icon} text-white`} />
+    </span>
+  );
+}
 
 function DropdownPanel({ menu, onNavigate }: { menu: NonNullable<NavItem["menu"]>; onNavigate: () => void }) {
   return (
@@ -286,9 +301,7 @@ export function Header() {
         {/* <a> de propósito: em produção estas rotas são proxy da Vercel; o <Link> navegaria no roteador da `pagina`. */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/" className="flex items-center gap-2 text-white">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-[#0EA5E9] to-[#7C3AED]">
-            <Home className="h-4 w-4" />
-          </span>
+          <BrandMark box="h-8 w-8 rounded-lg" icon="h-4 w-4" />
           <span className="text-sm font-extrabold tracking-[0.22em]">IMOBGROWTH</span>
         </a>
         <DesktopNav />
@@ -319,9 +332,7 @@ export function Footer() {
     <footer className="border-t border-white/10">
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-5 py-10 text-sm text-white/45 md:flex-row">
         <div className="flex items-center gap-2 text-white/80">
-          <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-[#0EA5E9] to-[#7C3AED]">
-            <Home className="h-3.5 w-3.5 text-white" />
-          </span>
+          <BrandMark box="h-7 w-7 rounded-lg" icon="h-3.5 w-3.5" />
           <span className="text-xs font-extrabold tracking-[0.22em]">IMOBGROWTH</span>
         </div>
         <nav className="flex flex-wrap justify-center gap-6">

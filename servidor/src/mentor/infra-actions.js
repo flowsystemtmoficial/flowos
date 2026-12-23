@@ -119,7 +119,7 @@ export const createInfraActions = (pool, { business } = {}) => {
             let marketId = existing?.market_id || null;
             if (!existing) marketId = (await loadMarket(owner, key))?.id || null;
             await service.save(owner, { status: 'rascunho', ...rest, ...patch, entity: 'offer', id: existing?.id, infrastructure_id: infra.id, market_id: marketId, name });
-            return { label: `💎 Oferta ${existing ? 'atualizada' : 'criada'}: ${name}`, route: `${infraRoute(key)}/oferta`, title: name };
+            return { label: `💎 Oferta ${existing ? 'atualizada' : 'criada'}: ${name} (planos não alterados)`, route: `${infraRoute(key)}/oferta`, title: name };
         },
         // Atualiza o plano (status, texto, responsável, evidência) de uma das 5 camadas.
         async infra_salvar_camada(owner, key, p) {

@@ -1,7 +1,7 @@
 // ImobGrowth — helpers puros (sem banco), usados pelo serviço e pelos testes.
 
 export const IMOB_ADMIN_ROLES = new Set(['flowos_admin', 'alinhamento_admin']);
-export const IMOB_TENANT_ROLES = new Set(['imobgrowth_admin']);
+export const IMOB_TENANT_ROLES = new Set(['imobgrowth_admin', 'imobgrowth_corretor']);
 
 export const PURPOSES = new Set(['sale', 'rent']);
 export const PROPERTY_TYPES = new Set([
@@ -11,8 +11,8 @@ export const PROPERTY_STATUSES = new Set(['available', 'reserved', 'sold', 'rent
 export const TENANT_STATUSES = new Set(['active', 'suspended']);
 export const PAYMENT_STATUSES = new Set(['em_dia', 'atrasado', 'cortesia', 'cancelado']);
 export const THEME_MODES = new Set(['dark', 'light']);
-export const LEAD_STATUSES = new Set(['novo', 'em_contato', 'visita', 'fechado', 'perdido']);
-export const LEAD_SOURCES = new Set(['form', 'whatsapp_click']);
+export const LEAD_STATUSES = new Set(['novo', 'em_contato', 'visita', 'proposta', 'fechado', 'perdido']);
+export const LEAD_SOURCES = new Set(['form', 'whatsapp_click', 'manual', 'olx', 'integracao', 'whatsapp']);
 
 const MAX_PHOTOS = 40;
 
@@ -209,7 +209,51 @@ export function cleanLeadInput(args = {}, source = 'form') {
     if (!lead.name) throw imobError('Informe seu nome.');
     if (!lead.phone && !lead.email) throw imobError('Informe telefone ou e-mail.');
   }
+  if (source === 'manual' && !lead.name) throw imobError('Informe o nome do contato.');
   return lead;
+}
+
+/** Edição do contato pelo corretor: substitui nome, telefone e e-mail. */
+export function cleanContactInput(args = {}) {
+  const { name, phone, email } = cleanLeadInput(args, 'manual');
+  return { name, phone, email };
+}
+
+export function cleanNoteText(value) {
+  const text = String(value ?? '').trim().slice(0, 2000);
+  if (!text) throw imobError('Escreva a anotação.');
+  return text;
+}
+
+export const TASK_KINDS = new Set(['visit', 'followup']);
+
+export function cleanTaskInput(args = {}) {
+  const kind = String(args.kind || 'followup');
+  if (!TASK_KINDS.has(kind)) throw imobError('Tipo de tarefa inválido.');
+  const title = String(args.title ?? '').trim().slice(0, 160) || (kind === 'visit' ? 'Visita' : 'Retornar contato');
+  const due = new Date(args.dueAt ?? '');
+  if (Number.isNaN(due.getTime())) throw imobError('Informe data e hora.');
+  return { kind, title, due_at: due.toISOString() };
+}
+
+/** CEP só com dígitos (o portal exige). Vazio limpa. */
+function zipCode(value) {
+  if (value === undefined) return undefined;
+  const digits = String(value ?? '').replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.length !== 8) throw imobError('CEP deve ter 8 dígitos.');
+  return digits;
+}
+
+/** Origem da campanha e consentimento LGPD enviados pelo site. */
+export function cleanLeadTracking(args = {}) {
+  const pick = (v, max) => String(v ?? '').trim().slice(0, max) || null;
+  return {
+    utm_source: pick(args.utmSource, 80),
+    utm_medium: pick(args.utmMedium, 80),
+    utm_campaign: pick(args.utmCampaign, 120),
+    consented: args.consent === true,
+  };
 }
 
 /** Campos editáveis do imóvel (camelCase de entrada → coluna). */
@@ -231,9 +275,11 @@ export function cleanPropertyInput(args = {}) {
     city: str(args.city, 120),
     state: upper(str(args.state, 4)),
     address: str(args.address, 255),
+    zip_code: zipCode(args.zipCode),
     description: str(args.description, 8000),
     photo_urls: photos(args.photoUrls),
     featured: args.featured === undefined ? undefined : Boolean(args.featured),
+    exclusive: args.exclusive === undefined ? undefined : Boolean(args.exclusive),
   });
 }
 

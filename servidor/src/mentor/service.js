@@ -31,10 +31,13 @@ export const createMentorService=({db,storage,budget,context,provider,dailyRollo
    const prepared=await context(owner,question,focus,isPositioning(role)?[]:await extras(focus),{infraKey});
    const result=await provider.answer({question,history,context:prepared,researchTopic:topic,deepMode:Boolean(args.deepMode),attachments,onPartialAnswer});
    // Trava de segurança: ações de dinheiro/cliente/bloqueio/exclusão só executam com confirmação explícita do usuário nesta mensagem.
-   const {allowed,held}=splitHeldActions(question,result.actions);
+   // Lê só a frase do usuário: com o envelope do papel ou do mercado, nenhuma confirmação seria reconhecida.
+   const typed=parseRole(question).question.replace(/^MERCADO_ID:[^\n]*\n/,'');
+   const {allowed,held}=splitHeldActions(typed,result.actions);
    if(held.length){
     result.actions=allowed;
-    result.answer+=`\n\n🔒 Não executei ${held.length} ação(ões) sensível(is) (${[...new Set(held.map(a=>a.type))].join(', ')}) porque falta sua confirmação. Use o botão abaixo para autorizar.`;
+    // O aviso vem antes do texto do modelo, que pode soar como se já tivesse gravado.
+    result.answer=`🔒 Ainda não executei ${held.length} ação(ões) sensível(is) (${[...new Set(held.map(a=>a.type))].join(', ')}): falta sua confirmação. Use o botão abaixo para autorizar.\n\n${result.answer}`;
     result.suggestions=[...(result.suggestions||[]),{label:'✅ Confirmar e executar',prompt:`${CONFIRM_BUTTON_PREFIX} as ações que você deixou pendentes: ${held.map(a=>a.type).join(', ')}.`}].slice(0,4);
    }
    if(result.fallbackFrom)result.answer+=`\n\nℹ️ Respondi com o modelo ${result.model} porque ${result.fallbackFrom} não estava disponível.`;

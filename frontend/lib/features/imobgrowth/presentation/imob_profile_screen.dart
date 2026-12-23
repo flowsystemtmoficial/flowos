@@ -110,7 +110,7 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
           maxLines: maxLines,
           keyboardType: type,
           style: imobText(14),
-          decoration: imobInput(label, hint: hint),
+          decoration: imobInput(context, label, hint: hint),
         ),
       );
 
@@ -124,15 +124,17 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
         loading: () => Center(child: CircularProgressIndicator(color: _color)),
         error: (e, _) => Center(child: Text('$e', style: imobText(13, color: Colors.redAccent))),
         data: (t) {
+          // Corretor da equipe não edita a marca nem vê o plano.
+          if (!t.isManager) return _BrokerProfile(tenantName: t.name, color: _color, canLogout: !isActing);
           _fill(t);
           final hasLogo = _logoUrl != null && _logoUrl!.isNotEmpty;
           Widget section(String title, List<Widget> children) => Container(
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
                 decoration: BoxDecoration(
-                  color: kImobSurface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: kImobBorder),
+                  color: context.imob.surface,
+                  borderRadius: BorderRadius.circular(context.imob.card(20)),
+                  border: Border.all(color: context.imob.border),
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(title, style: imobText(14, weight: FontWeight.w800)),
@@ -151,11 +153,11 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                   margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                   padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(context.imob.card(24)),
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [_color.withValues(alpha: 0.32), kImobSurface],
+                      colors: [_color.withValues(alpha: 0.32), context.imob.surface],
                     ),
                     border: Border.all(color: _color.withValues(alpha: 0.4)),
                   ),
@@ -172,7 +174,7 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                           ),
                           child: CircleAvatar(
                             radius: 48,
-                            backgroundColor: kImobSurfaceAlt,
+                            backgroundColor: context.imob.surfaceAlt,
                             backgroundImage: hasLogo ? NetworkImage(_logoUrl!) : null,
                             child: _uploading
                                 ? CircularProgressIndicator(color: _color)
@@ -184,7 +186,7 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                           bottom: -2,
                           child: Container(
                             padding: const EdgeInsets.all(7),
-                            decoration: BoxDecoration(color: _color, shape: BoxShape.circle, border: Border.all(color: kImobSurface, width: 3)),
+                            decoration: BoxDecoration(color: _color, shape: BoxShape.circle, border: Border.all(color: context.imob.surface, width: 3)),
                             child: Icon(Icons.edit_rounded, size: 14, color: imobOn(_color)),
                           ),
                         ),
@@ -194,7 +196,7 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                     Text(_name.text.isEmpty ? 'Seu nome' : _name.text,
                         textAlign: TextAlign.center, style: imobText(20, weight: FontWeight.w900)),
                     const SizedBox(height: 2),
-                    Text('Toque na logo para trocar', style: imobText(12, color: kImobTextSec)),
+                    Text('Toque na logo para trocar', style: imobText(12, color: context.imob.textSec)),
                   ]),
                 ),
                 section('Identidade', [
@@ -226,7 +228,7 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                               color: c,
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: c.toARGB32() == _color.toARGB32() ? Colors.white : Colors.transparent,
+                                color: c.toARGB32() == _color.toARGB32() ? context.imob.text : Colors.transparent,
                                 width: 3,
                               ),
                               boxShadow: c.toARGB32() == _color.toARGB32()
@@ -244,7 +246,48 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                   child: Material(
-                    color: kImobSurface,
+                    color: context.imob.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(color: context.imob.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(children: [
+                      ListTile(
+                        onTap: () => context.push('/imobgrowth/conteudo'),
+                        leading: Icon(Icons.article_rounded, color: _color),
+                        title: Text('Blog e medição', style: imobText(14, weight: FontWeight.w800)),
+                        subtitle: Text('Artigos, lançamentos, Analytics e Pixel', style: imobText(12, color: context.imob.textSec)),
+                        trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
+                      ),
+                      ListTile(
+                        onTap: () => context.push('/imobgrowth/whatsapp'),
+                        leading: Icon(Icons.chat_rounded, color: _color),
+                        title: Text('WhatsApp', style: imobText(14, weight: FontWeight.w800)),
+                        subtitle: Text('Conecte o número e atenda dentro do lead', style: imobText(12, color: context.imob.textSec)),
+                        trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
+                      ),
+                      ListTile(
+                        onTap: () => context.push('/imobgrowth/indicadores'),
+                        leading: Icon(Icons.insights_rounded, color: _color),
+                        title: Text('Indicadores', style: imobText(14, weight: FontWeight.w800)),
+                        subtitle: Text('Conversão, origem dos leads, vendas e comissões', style: imobText(12, color: context.imob.textSec)),
+                        trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
+                      ),
+                      ListTile(
+                      onTap: () => context.push('/imobgrowth/equipe'),
+                      leading: Icon(Icons.groups_rounded, color: _color),
+                      title: Text('Equipe', style: imobText(14, weight: FontWeight.w800)),
+                      subtitle: Text('Corretores, distribuição de leads e desempenho', style: imobText(12, color: context.imob.textSec)),
+                      trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
+                    ),
+                    ]),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: Material(
+                    color: context.imob.surface,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
                       side: BorderSide(color: _color.withValues(alpha: 0.45)),
@@ -258,19 +301,19 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                         (t.planName ?? '').isNotEmpty
                             ? '${t.planName} · veja o que está incluso'
                             : 'Veja seu plano e o que está incluso',
-                        style: imobText(12, color: kImobTextSec),
+                        style: imobText(12, color: context.imob.textSec),
                       ),
-                      trailing: const Icon(Icons.chevron_right_rounded, color: kImobTextSec),
+                      trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
                     ),
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                   child: Material(
-                    color: kImobSurface,
+                    color: context.imob.surface,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
-                      side: const BorderSide(color: kImobBorder),
+                      side: BorderSide(color: context.imob.border),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: ListTile(
@@ -278,8 +321,8 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                       leading: Icon(Icons.support_agent_rounded, color: _color),
                       title: Text('Suporte', style: imobText(14, weight: FontWeight.w800)),
                       subtitle: Text('Fale com a gente, veja dúvidas frequentes e seus chamados',
-                          style: imobText(12, color: kImobTextSec)),
-                      trailing: const Icon(Icons.chevron_right_rounded, color: kImobTextSec),
+                          style: imobText(12, color: context.imob.textSec)),
+                      trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
                     ),
                   ),
                 ),
@@ -290,7 +333,7 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                       backgroundColor: _color,
                       foregroundColor: imobOn(_color),
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(context.imob.button(16))),
                     ),
                     onPressed: _saving || _uploading ? null : _save,
                     icon: const Icon(Icons.save_rounded),
@@ -303,8 +346,8 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                     padding: const EdgeInsets.only(top: 8),
                     child: TextButton.icon(
                       onPressed: () => ref.read(authStateProvider.notifier).logout(),
-                      icon: const Icon(Icons.logout_rounded, color: kImobTextSec),
-                      label: Text('Sair', style: imobText(14, color: kImobTextSec)),
+                      icon: Icon(Icons.logout_rounded, color: context.imob.textSec),
+                      label: Text('Sair', style: imobText(14, color: context.imob.textSec)),
                     ),
                   ),
               ],
@@ -314,4 +357,37 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
       ),
     );
   }
+}
+
+class _BrokerProfile extends ConsumerWidget {
+  final String tenantName;
+  final Color color;
+  final bool canLogout;
+  const _BrokerProfile({required this.tenantName, required this.color, required this.canLogout});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ImobCentered(
+        maxWidth: 680,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 130),
+          children: [
+            ImobHeader(eyebrow: tenantName, title: 'Perfil'),
+            Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                onTap: () => context.push('/imobgrowth/suporte'),
+                leading: Icon(Icons.support_agent_rounded, color: color),
+                title: Text('Suporte', style: imobText(14, weight: FontWeight.w800)),
+                trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
+              ),
+            ),
+            if (canLogout)
+              TextButton.icon(
+                onPressed: () => ref.read(authStateProvider.notifier).logout(),
+                icon: Icon(Icons.logout_rounded, color: context.imob.textSec),
+                label: Text('Sair', style: imobText(14, color: context.imob.textSec)),
+              ),
+          ],
+        ),
+      );
 }

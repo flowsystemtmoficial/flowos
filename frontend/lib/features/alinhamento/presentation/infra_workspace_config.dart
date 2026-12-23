@@ -37,13 +37,15 @@ enum InfraScreen {
   precificacao('precificacao', 'Precificação', Icons.price_change_outlined),
   relatorios('relatorios', 'Relatórios', Icons.assignment_outlined),
   tarefas('tarefas', 'Tarefas', Icons.task_alt_rounded),
+  /// Logins do produto da infra; no menu, fica dentro do grupo "Operação".
+  usuarios('usuarios', 'Usuários', Icons.people_outline_rounded),
   financeiro('financeiro', 'Financeiro', Icons.account_balance_wallet_outlined),
 
   /// Clientes do app da infra (restaurantes GrillFlow). Só para infras com `appKind` próprio e telas geradas.
   clientes('clientes', 'Clientes', Icons.storefront_rounded),
 
-  /// Grupo "Aplicações" com os apps da infra ([kInfraApplications]); a rota raiz redireciona para o primeiro.
-  aplicacoes('aplicacoes', 'Aplicações', Icons.apps_rounded, prefix: true);
+  /// Grupo "Produtos" com os apps da infra ([kInfraApplications]); a rota raiz redireciona para o primeiro.
+  aplicacoes('aplicacoes', 'Produtos', Icons.apps_rounded, prefix: true);
 
   final String seg;
   final String label;
@@ -118,6 +120,7 @@ const kInfraScreensWithoutApp = <InfraScreen>[
   InfraScreen.precificacao,
   InfraScreen.relatorios,
   InfraScreen.tarefas,
+  InfraScreen.usuarios,
   InfraScreen.financeiro,
 ];
 
@@ -144,6 +147,7 @@ const kInfraScreensWithGrillApp = <InfraScreen>[
   InfraScreen.precificacao,
   InfraScreen.relatorios,
   InfraScreen.tarefas,
+  InfraScreen.usuarios,
   InfraScreen.financeiro,
 ];
 
@@ -190,7 +194,7 @@ class InfraWorkspaceConfig {
   /// Ícone da infra em Marca, quando é diferente do ícone do menu.
   final IconData? brandIcon;
 
-  /// Slug do app em `/plataformas/<slug>/...` mostrado em "Aplicações" (FightGrowth → FitFlow).
+  /// Slug do app em `/plataformas/<slug>/...` mostrado em "Produtos" (FightGrowth → FitFlow).
   /// As telas de cada slug ficam em `nav_node.dart`. Infras com app Imob ou Grill não usam.
   final String? platformSlug;
 

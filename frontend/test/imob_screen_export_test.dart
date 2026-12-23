@@ -56,12 +56,18 @@ void main() {
       'id': 'i1',
       'name': 'ImobGrowth',
       'commercial': {'pricing_model': 'setup_recorrencia', 'setup': 3000, 'monthly': 497},
+      'primary_kpi': {
+        'unique_mechanism': {'one_liner_what': 'IA de atendimento'},
+      },
     });
     final offer = BizOffer.fromJson({'infrastructure_id': 'i1', 'name': 'Oferta', 'headline': 'Venda mais', 'price': 297});
 
-    final o = imobOfferExport(withData, [offer], label: 'ImobGrowth')!;
+    // A folha do corretor não leva JSON; o que volta pela importação é a economia.
+    final sheet = imobOfferExport(withData, [offer], label: 'ImobGrowth')!;
+    final o = imobOfferEconomicsExport(withData, [offer], label: 'ImobGrowth')!;
     final price = imobPricingExport(withData, null, label: 'ImobGrowth')!;
 
+    expect(sheet.markdown, contains('Venda mais'));
     expect(ImobMechanismOfferImport.parse(o.json).offer['headline'], 'Venda mais');
     expect(ImobPricingImport.parse(price.json).models['setup_recorrencia']!['monthly'], 497);
     expect(imobPricingExport(infra, null, label: 'ImobGrowth'), isNull);

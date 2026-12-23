@@ -23,7 +23,7 @@ export const processIncoming = async (channel, message) => withConversationLock(
     await db.query('UPDATE comm_contacts SET opted_out=true WHERE channel_id=$1 AND remote_jid=ANY($2::text[])',[channel.id,whatsappAddresses(chat.remote_jid)]);
     await pauseConversation(chat.id,'Contato pediu para parar');
   } else if (channel.enabled && message.source !== 'whatsapp_disabled' && !contact?.opted_out) {
-    if (channel.app === 'triforce' && !channel.ai_enabled) {
+    if (channel.app === 'imobgrowth' || (channel.app === 'triforce' && !channel.ai_enabled)) {
       await db.query('UPDATE comm_messages SET processed_at=now() WHERE id=$1',[message.id]);
       return;
     }

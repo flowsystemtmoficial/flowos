@@ -81,10 +81,10 @@ class ImobPlanScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: kImobBorder),
+                      foregroundColor: context.imob.text,
+                      side: BorderSide(color: context.imob.border),
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(context.imob.button(16))),
                     ),
                     onPressed: () => context.push('/imobgrowth/suporte'),
                     icon: Icon(Icons.support_agent_rounded, color: accent),
@@ -115,10 +115,10 @@ class _Card extends StatelessWidget {
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: gradient == null ? kImobSurface : null,
+          color: gradient == null ? context.imob.surface : null,
           gradient: gradient,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: borderColor ?? kImobBorder),
+          borderRadius: BorderRadius.circular(context.imob.card(22)),
+          border: Border.all(color: borderColor ?? context.imob.border),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (title != null) ...[
@@ -164,13 +164,13 @@ class _CurrentPlanCard extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Seu plano ainda não foi definido', style: imobText(15, weight: FontWeight.w800)),
               const SizedBox(height: 4),
-              Text('Fale com o suporte para conferir sua assinatura.', style: imobText(12.5, color: kImobTextSec)),
+              Text('Fale com o suporte para conferir sua assinatura.', style: imobText(12.5, color: context.imob.textSec)),
             ]),
           ),
         ]),
       );
     }
-    final statusColor = _kPaymentColors[p.paymentStatus] ?? kImobTextSec;
+    final statusColor = _kPaymentColors[p.paymentStatus] ?? context.imob.textSec;
     final price = p.monthlyFee > 0 ? p.monthlyFee : (p.plan?.monthlyPrice ?? 0);
     final since = _dateBr(p.startedAt);
     final audience = p.plan?.audience ?? '';
@@ -178,7 +178,7 @@ class _CurrentPlanCard extends StatelessWidget {
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [accent.withValues(alpha: 0.30), kImobSurface],
+        colors: [accent.withValues(alpha: 0.30), context.imob.surface],
       ),
       borderColor: accent.withValues(alpha: 0.45),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -191,7 +191,7 @@ class _CurrentPlanCard extends StatelessWidget {
         Text(p.displayName, style: imobText(26, weight: FontWeight.w900).copyWith(letterSpacing: -0.6)),
         if (audience.isNotEmpty) ...[
           const SizedBox(height: 4),
-          Text(audience, style: imobText(13, color: kImobTextSec)),
+          Text(audience, style: imobText(13, color: context.imob.textSec)),
         ],
         const SizedBox(height: 14),
         if (p.paymentStatus == 'cortesia')
@@ -199,7 +199,7 @@ class _CurrentPlanCard extends StatelessWidget {
         else if (price > 0)
           Text.rich(TextSpan(children: [
             TextSpan(text: _brl(price), style: imobText(24, weight: FontWeight.w900, color: accent)),
-            TextSpan(text: ' /mês', style: imobText(13, color: kImobTextSec)),
+            TextSpan(text: ' /mês', style: imobText(13, color: context.imob.textSec)),
           ])),
         const SizedBox(height: 12),
         Wrap(spacing: 16, runSpacing: 8, children: [
@@ -238,9 +238,9 @@ class _Meta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 16, color: kImobTextSec),
+        Icon(icon, size: 16, color: context.imob.textSec),
         const SizedBox(width: 6),
-        Text(text, style: imobText(12.5, color: kImobTextSec)),
+        Text(text, style: imobText(12.5, color: context.imob.textSec)),
       ]);
 }
 
@@ -256,7 +256,7 @@ class _FeatureLine extends StatelessWidget {
     final (icon, color, note) = switch (value) {
       ImobPlanIncluded() => (Icons.check_circle_rounded, const Color(0xFF10B981), null),
       ImobPlanNote(:final note) => (Icons.info_rounded, accent, note),
-      ImobPlanExcluded() => (Icons.remove_circle_outline_rounded, kImobTextSec.withValues(alpha: 0.6), null),
+      ImobPlanExcluded() => (Icons.remove_circle_outline_rounded, context.imob.textSec.withValues(alpha: 0.6), null),
     };
     final excluded = value is ImobPlanExcluded;
     return Padding(
@@ -269,9 +269,9 @@ class _FeatureLine extends StatelessWidget {
             Text(label,
                 style: imobText(13.5,
                         weight: excluded ? FontWeight.w500 : FontWeight.w600,
-                        color: excluded ? kImobTextSec : Colors.white)
+                        color: excluded ? context.imob.textSec : context.imob.text)
                     .copyWith(decoration: excluded ? TextDecoration.lineThrough : null)),
-            if (note != null) Text(note, style: imobText(12, color: kImobTextSec)),
+            if (note != null) Text(note, style: imobText(12, color: context.imob.textSec)),
           ]),
         ),
       ]),
@@ -336,9 +336,9 @@ class _OtherPlanTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: kImobSurfaceAlt,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: plan.popular ? accent.withValues(alpha: 0.5) : kImobBorder),
+        color: context.imob.surfaceAlt,
+        borderRadius: BorderRadius.circular(context.imob.card(16)),
+        border: Border.all(color: plan.popular ? accent.withValues(alpha: 0.5) : context.imob.border),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -351,16 +351,16 @@ class _OtherPlanTile extends StatelessWidget {
           ),
           Text.rich(TextSpan(children: [
             TextSpan(text: _brl(plan.monthlyPrice), style: imobText(15, weight: FontWeight.w900, color: accent)),
-            TextSpan(text: '/mês', style: imobText(11, color: kImobTextSec)),
+            TextSpan(text: '/mês', style: imobText(11, color: context.imob.textSec)),
           ])),
         ]),
         if (plan.audience.isNotEmpty) ...[
           const SizedBox(height: 4),
-          Text(plan.audience, style: imobText(12, color: kImobTextSec)),
+          Text(plan.audience, style: imobText(12, color: context.imob.textSec)),
         ],
         if (gains.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(current == null ? 'Inclui:' : 'Você ganha:', style: imobText(12, weight: FontWeight.w700, color: kImobTextSec)),
+          Text(current == null ? 'Inclui:' : 'Você ganha:', style: imobText(12, weight: FontWeight.w700, color: context.imob.textSec)),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final g in gains.take(6))
@@ -372,7 +372,7 @@ class _OtherPlanTile extends StatelessWidget {
                 ),
                 child: Text('+ $g', style: imobText(11.5, color: const Color(0xFF6EE7B7))),
               ),
-            if (gains.length > 6) Text('e mais ${gains.length - 6}', style: imobText(11.5, color: kImobTextSec)),
+            if (gains.length > 6) Text('e mais ${gains.length - 6}', style: imobText(11.5, color: context.imob.textSec)),
           ]),
         ],
       ]),
@@ -414,7 +414,7 @@ class _Addons extends StatelessWidget {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(a.label, style: imobText(13.5, weight: FontWeight.w700)),
-                    if (a.description.isNotEmpty) Text(a.description, style: imobText(12, color: kImobTextSec)),
+                    if (a.description.isNotEmpty) Text(a.description, style: imobText(12, color: context.imob.textSec)),
                   ]),
                 ),
                 const SizedBox(width: 8),
@@ -481,14 +481,14 @@ class _PixCardState extends ConsumerState<_PixCard> {
             c != null && !c.payable
                 ? 'Sua próxima mensalidade vence em ${_dateBr(c.dueDate) ?? '—'}. O PIX é liberado 10 dias antes.'
                 : 'Pague a mensalidade de ${_brl(widget.plan.monthlyFee)} por PIX. A baixa é automática.',
-            style: imobText(12.5, color: kImobTextSec),
+            style: imobText(12.5, color: context.imob.textSec),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white),
+            style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: imobOn(accent)),
             onPressed: _busy ? null : _generate,
             icon: _busy
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: imobOn(accent)))
                 : const Icon(Icons.qr_code_2_rounded),
             label: const Text('Pagar com PIX'),
           ),
@@ -506,7 +506,7 @@ class _PixCardState extends ConsumerState<_PixCard> {
           const SizedBox(height: 12),
           if ((c.pixCode ?? '').isNotEmpty)
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: kImobBorder)),
+              style: OutlinedButton.styleFrom(foregroundColor: context.imob.text, side: BorderSide(color: context.imob.border)),
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: c.pixCode!));
                 if (context.mounted) {
@@ -517,7 +517,7 @@ class _PixCardState extends ConsumerState<_PixCard> {
               label: const Text('Copiar código PIX'),
             ),
           const SizedBox(height: 8),
-          Text('Depois de pagar, seu plano é atualizado sozinho em instantes.', style: imobText(12, color: kImobTextSec)),
+          Text('Depois de pagar, seu plano é atualizado sozinho em instantes.', style: imobText(12, color: context.imob.textSec)),
         ],
         if (_error != null) ...[
           const SizedBox(height: 10),

@@ -26,6 +26,19 @@ const _kGood = Color(0xFF34D399);
 const _kBad = Color(0xFFF87171);
 const _kAmber = Color(0xFFF59E0B);
 
+/// `details` de um mercado, que chega como mapa ou como texto JSON.
+Map<String, dynamic> marketDetails(CompanyRow market) {
+  final raw = market['details'];
+  if (raw is String) {
+    try {
+      return companyRow(jsonDecode(raw));
+    } on FormatException {
+      return {};
+    }
+  }
+  return companyRow(raw);
+}
+
 /// Triforce › Operação › Infraestruturas de IA › (infra) › Concorrentes.
 ///
 /// Mapeamento completo dos concorrentes: preenchido por IA (prompt + importação) e à mão,
@@ -74,18 +87,6 @@ class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
 
   static String _message(Object e) => '$e'.replaceFirst('Exception: ', '');
 
-  static Map<String, dynamic> _details(CompanyRow market) {
-    final raw = market['details'];
-    if (raw is String) {
-      try {
-        return companyRow(jsonDecode(raw));
-      } on FormatException {
-        return {};
-      }
-    }
-    return companyRow(raw);
-  }
-
   static String _today() {
     final d = DateTime.now();
     return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
@@ -118,7 +119,7 @@ class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
       final data = await ref.read(businessMarketsProvider.future);
       final market = companyRows(data['markets']).where((m) => '${m['id']}' == ws.marketId).firstOrNull;
       if (market == null) throw Exception('Mercado da infra não encontrado. Recarregue a página.');
-      final details = _details(market);
+      final details = marketDetails(market);
       final next = change(CompetitorMap.fromDetails(details)).copyWith(atualizadoEm: _today());
       try {
         await ref.read(marketRepositoryProvider).save({
@@ -259,7 +260,7 @@ class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
     final market = watchImobGrowthMarket(ref);
     final cfg = InfraWorkspaceScope.of(context);
     final client = ref.watch(convexClientProvider);
-    final map = market == null ? const CompetitorMap() : CompetitorMap.fromDetails(_details(market));
+    final map = market == null ? const CompetitorMap() : CompetitorMap.fromDetails(marketDetails(market));
     final current = _selected == null ? null : map.byName(_selected!);
 
     return PopScope(
@@ -332,7 +333,7 @@ class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
                             );
                           },
                         )
-                      : _overview(map, ImobMarketMap.fromDetails(_details(market)).players, client.url),
+                      : _overview(map, ImobMarketMap.fromDetails(marketDetails(market)).players, client.url),
                 ),
               ),
             );

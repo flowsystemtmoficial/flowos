@@ -37,6 +37,10 @@ String? _s(dynamic v) {
   return (s == null || s.isEmpty || s == 'null') ? null : s;
 }
 
+/// O servidor serializa TIMESTAMPTZ como epoch em milissegundos (`toConvex`); aceita texto ISO também.
+DateTime? _date(dynamic v) =>
+    v is num ? DateTime.fromMillisecondsSinceEpoch(v.toInt()) : DateTime.tryParse('${v ?? ''}')?.toLocal();
+
 double _d(dynamic v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;
 int _i(dynamic v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
 
@@ -126,7 +130,13 @@ class ImobTenant {
     this.whatsappClicksMonth = 0,
     this.leadsTotal = 0,
     this.lastLeadAt,
+    this.memberId,
+    this.isManager = true,
   });
+
+  /// Quem está logado dentro da imobiliária (só em `getMyTenant`).
+  final String? memberId;
+  final bool isManager;
 
   bool get isActive => status == 'active';
   bool get isCanceled => paymentStatus == 'cancelado';
@@ -136,6 +146,8 @@ class ImobTenant {
   Color get color => imobParseColor(primaryColor);
 
   factory ImobTenant.fromJson(Map<String, dynamic> j) => ImobTenant(
+        memberId: _s(j['memberId']),
+        isManager: j['isManager'] != false,
         id: '${j['_id'] ?? j['id'] ?? ''}',
         slug: '${j['slug'] ?? ''}',
         name: '${j['name'] ?? ''}',
@@ -237,21 +249,39 @@ class ImobFeedInfo {
   final String feedPath;
   final int ready;
   final List<({String title, List<String> reasons})> pending;
-  const ImobFeedInfo({required this.feedPath, required this.ready, required this.pending});
+  /// Imóveis que vão no feed, mas o portal pode recusar.
+  final List<({String title, List<String> reasons})> warnings;
+  const ImobFeedInfo({required this.feedPath, required this.ready, required this.pending, this.warnings = const []});
 
   String get url => '${ImobUrls.apiBase}$feedPath';
 
   factory ImobFeedInfo.fromJson(Map<String, dynamic> j) => ImobFeedInfo(
         feedPath: _s(j['feedPath']) ?? '',
         ready: _i(j['ready']),
-        pending: [
-          for (final e in (j['pending'] as List? ?? const []))
-            (
-              title: _s((e as Map)['title']) ?? 'Imóvel',
-              reasons: [for (final r in (e['reasons'] as List? ?? const [])) '$r'],
-            ),
-        ],
+        pending: _listings(j['pending']),
+        warnings: _listings(j['warnings']),
       );
+
+  static List<({String title, List<String> reasons})> _listings(dynamic raw) => [
+        for (final e in (raw as List? ?? const []))
+          (
+            title: _s((e as Map)['title']) ?? 'Imóvel',
+            reasons: [for (final r in (e['reasons'] as List? ?? const [])) '$r'],
+          ),
+      ];
+}
+
+/// Endereços de entrada de leads do cliente (null enquanto não ativado).
+class ImobIntegrations {
+  final String? olxPath;
+  final String? inboundPath;
+  const ImobIntegrations({this.olxPath, this.inboundPath});
+
+  String? get olxUrl => olxPath == null ? null : '${ImobUrls.apiBase}$olxPath';
+  String? get inboundUrl => inboundPath == null ? null : '${ImobUrls.apiBase}$inboundPath';
+
+  factory ImobIntegrations.fromJson(Map<String, dynamic> j) =>
+      ImobIntegrations(olxPath: _s(j['olxPath']), inboundPath: _s(j['inboundPath']));
 }
 
 /// `imob:adminKpis`: indicadores do negócio ImobGrowth (Triforce).
@@ -318,6 +348,7 @@ const kImobLeadStatuses = {
   'novo': 'Novo',
   'em_contato': 'Em contato',
   'visita': 'Visita',
+  'proposta': 'Proposta',
   'fechado': 'Fechado',
   'perdido': 'Perdido',
 };
@@ -328,13 +359,20 @@ class ImobLead {
   final String? phone;
   final String? email;
   final String? message;
-  final String source; // form | whatsapp_click
+  final String source; // form | whatsapp_click | manual | olx | integracao
   final String status;
   final String? notes;
   final String? propertyTitle;
   final String? propertySlug;
   final String? propertyCover;
   final DateTime? createdAt;
+  final String? assignedTo;
+  final String? assignedName;
+
+  /// sale | rent, informado no atendimento digitado; senão vale o do imóvel.
+  final String? purpose;
+  final String? propertyPurpose;
+  final String? channel;
 
   const ImobLead({
     required this.id,
@@ -349,7 +387,14 @@ class ImobLead {
     this.propertySlug,
     this.propertyCover,
     this.createdAt,
+    this.assignedTo,
+    this.assignedName,
+    this.purpose,
+    this.propertyPurpose,
+    this.channel,
   });
+
+  String? get dealPurpose => purpose ?? propertyPurpose;
 
   bool get isClick => source == 'whatsapp_click';
 
@@ -365,8 +410,153 @@ class ImobLead {
         propertyTitle: _s(j['propertyTitle']),
         propertySlug: _s(j['propertySlug']),
         propertyCover: _s(j['propertyCover']),
-        createdAt: DateTime.tryParse('${j['createdAt'] ?? ''}')?.toLocal(),
+        createdAt: _date(j['createdAt']),
+        assignedTo: _s(j['assignedTo']),
+        assignedName: _s(j['assignedName']),
+        purpose: _s(j['purpose']),
+        propertyPurpose: _s(j['propertyPurpose']),
+        channel: _s(j['channel']),
       );
+}
+
+/// Visita ou retorno agendado.
+class ImobTask {
+  final String id;
+  final String? leadId;
+  final String kind; // visit | followup
+  final String title;
+  final DateTime? dueAt;
+  final DateTime? doneAt;
+  final String? leadName;
+  final String? leadPhone;
+  final String? propertyTitle;
+
+  const ImobTask({
+    required this.id,
+    this.leadId,
+    this.kind = 'followup',
+    this.title = '',
+    this.dueAt,
+    this.doneAt,
+    this.leadName,
+    this.leadPhone,
+    this.propertyTitle,
+  });
+
+  bool get isVisit => kind == 'visit';
+  bool get isDone => doneAt != null;
+  bool get isLate => !isDone && (dueAt?.isBefore(DateTime.now()) ?? false);
+
+  factory ImobTask.fromJson(Map<String, dynamic> j) => ImobTask(
+        id: '${j['_id'] ?? j['id'] ?? ''}',
+        leadId: _s(j['leadId']),
+        kind: _s(j['kind']) ?? 'followup',
+        title: _s(j['title']) ?? '',
+        dueAt: _date(j['dueAt']),
+        doneAt: _date(j['doneAt']),
+        leadName: _s(j['leadName']),
+        leadPhone: _s(j['leadPhone']),
+        propertyTitle: _s(j['propertyTitle']),
+      );
+}
+
+/// Item da linha do tempo do lead.
+class ImobLeadEvent {
+  final String kind; // created | status | note | task_created | task_done
+  final String? detail;
+  final DateTime? createdAt;
+  const ImobLeadEvent({required this.kind, this.detail, this.createdAt});
+
+  String get label => switch (kind) {
+        'created' => 'Cadastrado por você',
+        'status' => 'Movido para ${kImobLeadStatuses[detail] ?? detail}',
+        'task_created' => 'Agendado: ${detail ?? ''}',
+        'task_done' => 'Concluído: ${detail ?? ''}',
+        _ => detail ?? '',
+      };
+
+  factory ImobLeadEvent.fromJson(Map<String, dynamic> j) => ImobLeadEvent(
+        kind: _s(j['kind']) ?? 'note',
+        detail: _s(j['detail']),
+        createdAt: _date(j['createdAt']),
+      );
+}
+
+/// Ficha completa do lead.
+class ImobLeadDetail {
+  final ImobLead lead;
+  final List<ImobLeadEvent> events;
+  final List<ImobTask> tasks;
+  const ImobLeadDetail({required this.lead, required this.events, required this.tasks});
+
+  factory ImobLeadDetail.fromJson(Map<String, dynamic> j) => ImobLeadDetail(
+        lead: ImobLead.fromJson(Map<String, dynamic>.from(j['lead'] as Map)),
+        events: [for (final e in (j['events'] as List? ?? const [])) ImobLeadEvent.fromJson(Map<String, dynamic>.from(e as Map))],
+        tasks: [for (final e in (j['tasks'] as List? ?? const [])) ImobTask.fromJson(Map<String, dynamic>.from(e as Map))],
+      );
+}
+
+/// Pessoa da equipe com o desempenho do mês.
+class ImobMember {
+  final String userId;
+  final String name;
+  final String email;
+  final bool isBroker;
+  final bool active;
+  final bool inRotation;
+  final int leadsMonth;
+  final int waiting;
+  final int wonMonth;
+  final int lateTasks;
+
+  const ImobMember({
+    required this.userId,
+    required this.name,
+    this.email = '',
+    this.isBroker = true,
+    this.active = true,
+    this.inRotation = true,
+    this.leadsMonth = 0,
+    this.waiting = 0,
+    this.wonMonth = 0,
+    this.lateTasks = 0,
+  });
+
+  factory ImobMember.fromJson(Map<String, dynamic> j) => ImobMember(
+        userId: '${j['userId'] ?? ''}',
+        name: _s(j['name']) ?? _s(j['email']) ?? 'Sem nome',
+        email: _s(j['email']) ?? '',
+        isBroker: j['role'] == 'imobgrowth_corretor',
+        active: j['active'] == true,
+        inRotation: j['inRotation'] == true,
+        leadsMonth: _i(j['leadsMonth']),
+        waiting: _i(j['waiting']),
+        wonMonth: _i(j['wonMonth']),
+        lateTasks: _i(j['lateTasks']),
+      );
+}
+
+class ImobTeam {
+  final List<ImobMember> members;
+  final bool rotation;
+  final int? maxUsers;
+  const ImobTeam({this.members = const [], this.rotation = false, this.maxUsers});
+
+  factory ImobTeam.fromJson(Map<String, dynamic> j) => ImobTeam(
+        members: [for (final e in (j['members'] as List? ?? const [])) ImobMember.fromJson(Map<String, dynamic>.from(e as Map))],
+        rotation: j['rotation'] == true,
+        maxUsers: j['maxUsers'] == null ? null : _i(j['maxUsers']),
+      );
+}
+
+/// Login recém-criado ou com senha redefinida.
+class ImobAccess {
+  final String email;
+  final String tempPassword;
+  const ImobAccess({required this.email, required this.tempPassword});
+
+  factory ImobAccess.fromJson(Map<String, dynamic> j) =>
+      ImobAccess(email: '${j['email'] ?? ''}', tempPassword: '${j['tempPassword'] ?? ''}');
 }
 
 /// Contato do suporte definido pelo admin no Triforce.
@@ -413,8 +603,8 @@ class ImobTicket {
         message: _s(j['message']) ?? '',
         status: _s(j['status']) ?? 'open',
         adminReply: _s(j['adminReply']),
-        repliedAt: DateTime.tryParse('${j['repliedAt'] ?? ''}')?.toLocal(),
-        createdAt: DateTime.tryParse('${j['createdAt'] ?? ''}')?.toLocal(),
+        repliedAt: _date(j['repliedAt']),
+        createdAt: _date(j['createdAt']),
         tenantName: _s(j['tenantName']),
         tenantWhatsapp: _s(j['tenantWhatsapp']),
       );
@@ -460,6 +650,7 @@ class ImobProperty {
   final String? city;
   final String? state;
   final String? address;
+  final String? zipCode;
   final String? description;
   final List<String> photoUrls;
   final bool featured;
@@ -467,6 +658,9 @@ class ImobProperty {
   /// Interesse dos últimos 30 dias (formulários e cliques no WhatsApp).
   final int leads30d;
   final int whatsapp30d;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final bool exclusive;
 
   const ImobProperty({
     required this.id,
@@ -487,11 +681,15 @@ class ImobProperty {
     this.city,
     this.state,
     this.address,
+    this.zipCode,
     this.description,
     this.photoUrls = const [],
     this.featured = false,
     this.leads30d = 0,
     this.whatsapp30d = 0,
+    this.createdAt,
+    this.updatedAt,
+    this.exclusive = false,
   });
 
   String? get cover => photoUrls.isEmpty ? null : photoUrls.first;
@@ -525,11 +723,15 @@ class ImobProperty {
       city: _s(j['city']),
       state: _s(j['state']),
       address: _s(j['address']),
+      zipCode: _s(j['zipCode']),
       description: _s(j['description']),
       photoUrls: photos is List ? photos.map((e) => '$e').where((e) => e.isNotEmpty).toList() : const [],
       featured: j['featured'] == true,
       leads30d: _i(j['leads30d']),
       whatsapp30d: _i(j['whatsapp30d']),
+      createdAt: _date(j['createdAt']),
+      updatedAt: _date(j['updatedAt']),
+      exclusive: j['exclusive'] == true,
     );
   }
 }
@@ -808,6 +1010,76 @@ class ImobGrowthRepository {
   Future<void> updateLead(String id, {String? status, String? notes, String? tenantSlug}) =>
       _client.mutation('imob:updateLead', _t(tenantSlug, {'id': id, 'status': ?status, 'notes': ?notes}));
 
+  Future<ImobLeadDetail> getLead(String id, {String? tenantSlug}) async {
+    final res = await _client.query('imob:getLead', _t(tenantSlug, {'id': id}));
+    return ImobLeadDetail.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  /// Devolve o id do atendimento criado.
+  Future<String> createLead(Map<String, dynamic> data, {String? tenantSlug}) async {
+    final res = await _client.mutation('imob:createLead', _t(tenantSlug, data)) as Map;
+    return '${res['_id'] ?? res['id'] ?? ''}';
+  }
+
+  Future<void> updateLeadContact(String id, Map<String, dynamic> data, {String? tenantSlug}) =>
+      _client.mutation('imob:updateLeadContact', _t(tenantSlug, {...data, 'id': id}));
+
+  Future<void> addLeadNote(String id, String text, {String? tenantSlug}) =>
+      _client.mutation('imob:addLeadNote', _t(tenantSlug, {'id': id, 'text': text}));
+
+  Future<List<ImobTask>> listTasks({String? tenantSlug}) async {
+    final res = await _client.query('imob:listTasks', _t(tenantSlug));
+    return [for (final e in (res as List? ?? const [])) ImobTask.fromJson(Map<String, dynamic>.from(e as Map))];
+  }
+
+  Future<void> createTask({String? leadId, required String kind, required String title, required DateTime dueAt, String? tenantSlug}) =>
+      _client.mutation('imob:createTask', _t(tenantSlug, {
+        'leadId': ?leadId,
+        'kind': kind,
+        'title': title,
+        'dueAt': dueAt.toUtc().toIso8601String(),
+      }));
+
+  Future<void> setTaskDone(String id, {bool done = true, String? tenantSlug}) =>
+      _client.mutation('imob:setTaskDone', _t(tenantSlug, {'id': id, 'done': done}));
+
+  Future<void> deleteTask(String id, {String? tenantSlug}) =>
+      _client.mutation('imob:deleteTask', _t(tenantSlug, {'id': id}));
+
+  // ── Equipe ──
+  Future<ImobTeam> getTeam({String? tenantSlug}) async {
+    final res = await _client.query('imob:getTeam', _t(tenantSlug));
+    return ImobTeam.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<ImobAccess> addMember({required String name, required String email, String? tenantSlug}) async {
+    final res = await _client.mutation('imob:addMember', _t(tenantSlug, {'name': name, 'email': email}));
+    return ImobAccess.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<ImobAccess> resetMemberPassword(String userId, {String? tenantSlug}) async {
+    final res = await _client.mutation('imob:resetMemberPassword', _t(tenantSlug, {'userId': userId}));
+    return ImobAccess.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<void> updateMember(String userId, {bool? inRotation, bool? active, String? tenantSlug}) =>
+      _client.mutation('imob:updateMember', _t(tenantSlug, {'userId': userId, 'inRotation': ?inRotation, 'active': ?active}));
+
+  Future<void> setRotation(bool enabled, {String? tenantSlug}) =>
+      _client.mutation('imob:setRotation', _t(tenantSlug, {'enabled': enabled}));
+
+  Future<void> assignLead(String leadId, String? userId, {String? tenantSlug}) =>
+      _client.mutation('imob:assignLead', _t(tenantSlug, {'id': leadId, 'userId': userId ?? ''}));
+
+  // ── Integrações ──
+  Future<ImobIntegrations> getIntegrations({String? tenantSlug}) async {
+    final res = await _client.query('imob:getIntegrations', _t(tenantSlug));
+    return ImobIntegrations.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<void> createLeadToken({bool rotate = false, String? tenantSlug}) =>
+      _client.mutation('imob:createLeadToken', _t(tenantSlug, {'rotate': rotate}));
+
   // ── Suporte ──
   Future<ImobSupportInfo> getSupportInfo({String? tenantSlug}) async {
     final res = await _client.query('imob:getSupportInfo', _t(tenantSlug));
@@ -960,3 +1232,24 @@ final imobIntegrationStatusProvider = FutureProvider.autoDispose<ImobIntegration
 
 final imobMarketSummaryProvider =FutureProvider.autoDispose<ImobMarketSummary>(
     (ref) => ref.watch(imobGrowthRepositoryProvider).adminMarketSummary());
+
+final imobLeadDetailProvider = FutureProvider.autoDispose.family<ImobLeadDetail, String>((ref, id) {
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).getLead(id, tenantSlug: slug);
+});
+
+final imobTasksProvider = FutureProvider.autoDispose<List<ImobTask>>((ref) {
+  _imobAutoRefresh(ref);
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).listTasks(tenantSlug: slug);
+});
+
+final imobIntegrationsProvider = FutureProvider.autoDispose<ImobIntegrations>((ref) {
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).getIntegrations(tenantSlug: slug);
+});
+
+final imobTeamProvider = FutureProvider.autoDispose<ImobTeam>((ref) {
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).getTeam(tenantSlug: slug);
+});

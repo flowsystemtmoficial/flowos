@@ -25,7 +25,7 @@ void main() {
     );
   });
 
-  test('FightGrowth: o FitFlow fica em Aplicações, não em Plataformas', () {
+  test('FightGrowth: o FitFlow fica em Produtos, não em Plataformas', () {
     final nos = triforceNavSecoes().expand((s) => s.nos);
     final infra = nos.firstWhere((n) => n.id == 'op-infra');
     final fight = infra.filhos.firstWhere((n) => n.id == 'fightgrowth');
@@ -41,7 +41,7 @@ void main() {
     expect(plataformas.folhas().where((f) => f.rota!.startsWith(fitflow)), isEmpty);
   });
 
-  test('AutoGrowth: o AutoFlow fica em Aplicações, não em Plataformas', () {
+  test('AutoGrowth: o AutoFlow fica em Produtos, não em Plataformas', () {
     final nos = triforceNavSecoes().expand((s) => s.nos);
     final infra = nos.firstWhere((n) => n.id == 'op-infra');
     final auto = infra.filhos.firstWhere((n) => n.id == 'autogrowth');

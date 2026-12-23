@@ -105,7 +105,7 @@ const APP_ROLES = {
   conectaplay: ['flowos_admin', 'alinhamento_admin', 'conectaplay_admin', 'conectaplay'],
   // imobgrowth_admin: clientes criados em Triforce > ImobGrowth > Clientes usam o app CorretorLink.
   corretorlink: ['flowos_admin', 'alinhamento_admin', 'corretorlink_admin', 'corretorlink', 'imobgrowth_admin'],
-  imobgrowth: ['flowos_admin', 'alinhamento_admin', 'imobgrowth_admin'],
+  imobgrowth: ['flowos_admin', 'alinhamento_admin', 'imobgrowth_admin', 'imobgrowth_corretor'],
   financeiro: ['flowos_admin', 'financeiro_admin'],
   cerebro: ['flowos_admin', 'cerebro_admin'],
   alinhamento: ['flowos_admin', 'alinhamento_admin'],
@@ -172,6 +172,7 @@ const ROLE_APP = {
   corretorlink_admin: 'corretorlink',
   corretorlink: 'corretorlink',
   imobgrowth_admin: 'imobgrowth',
+  imobgrowth_corretor: 'imobgrowth',
   financeiro_admin: 'financeiro',
   cerebro_admin: 'cerebro',
   alinhamento_admin: 'alinhamento',

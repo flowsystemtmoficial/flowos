@@ -21,17 +21,20 @@ import {
   X,
 } from "lucide-react";
 import {
+  captureTracking,
   PURPOSE_LABEL,
   STATUS_LABEL,
   TYPE_LABEL,
   accentColor,
   formatBRL,
+  freshnessBadge,
   priceLabel,
   trackWhatsappClick,
   whatsappLink,
   type ImobProperty,
   type ImobTenant,
 } from "@/lib/imobgrowth";
+import { FavoriteButton, useFavorites } from "./ImobFavorites";
 
 type Props = { tenant: ImobTenant; properties: ImobProperty[]; base: string };
 
@@ -155,6 +158,12 @@ export function ImobHeader({ tenant, base }: { tenant: ImobTenant; base: string 
           >
             Destaques
           </a>
+          <a
+            href={`${base}/sobre`}
+            className="rounded-full px-3 py-2 text-sm font-semibold text-slate-200 transition hover:text-white"
+          >
+            Sobre
+          </a>
           <NavDropdown label="Alugar" items={rent} open={openMenu === "rent"} onToggle={toggle("rent")} />
           <NavDropdown label="Comprar" items={buy} open={openMenu === "buy"} onToggle={toggle("buy")} />
           {sell.length > 0 && (
@@ -189,6 +198,12 @@ export function ImobHeader({ tenant, base }: { tenant: ImobTenant; base: string 
         <nav className="max-h-[75vh] overflow-y-auto border-t border-white/10 bg-[#0b1020] px-4 py-3 md:hidden" aria-label="Menu principal">
           <a href={`${root}#destaques`} onClick={() => setMobile(false)} className="block py-2 text-sm font-bold text-slate-100">
             Destaques
+          </a>
+          <a href={`${base}/sobre`} className="block py-2 text-sm font-bold text-slate-100">
+            Sobre
+          </a>
+          <a href={`${base}/areas`} className="block py-2 text-sm font-bold text-slate-100">
+            Áreas atendidas
           </a>
           {(
             [
@@ -295,6 +310,7 @@ export function PropertyCard({
   const photos = p.photoUrls;
   const href = `${base}/${p.slug}`;
   const unavailable = p.status !== "available";
+  const badge = freshnessBadge(p);
   const step = (d: number) => (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -334,7 +350,15 @@ export function PropertyCard({
               {STATUS_LABEL[p.status] || p.status}
             </span>
           )}
+          {badge && (
+            <span className="rounded-md bg-emerald-500 px-2 py-1 text-[11px] font-extrabold text-white">{badge}</span>
+          )}
         </div>
+        <FavoriteButton
+          tenant={tenant.slug}
+          id={p.id}
+          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white transition hover:bg-black/75"
+        />
         {photos.length > 1 && (
           <>
             <button
@@ -406,11 +430,16 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
   const [sort, setSort] = useState<"relevance" | "price_asc" | "price_desc" | "area_desc">("relevance");
   const [query, setQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const { favorites } = useFavorites(tenant.slug);
 
   useEffect(() => {
+    captureTracking();
     const sp = new URLSearchParams(window.location.search);
     const f = sp.get("finalidade");
     const t = sp.get("tipo");
+    const q = sp.get("busca");
+    if (q) setQuery(q);
     if (f === "sale" || f === "rent") setPurpose(f);
     if (t) setType(t);
   }, []);
@@ -419,11 +448,12 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
   const featured = useMemo(() => properties.filter((p) => p.featured && p.photoUrls[0]), [properties]);
   const heroPhoto = (featured[0] || properties.find((p) => p.photoUrls[0]))?.photoUrls[0];
   const hasFilters =
-    purpose !== "all" || type !== "all" || bedrooms > 0 || bathrooms > 0 || parking > 0 || query.trim() !== "";
+    purpose !== "all" || type !== "all" || bedrooms > 0 || bathrooms > 0 || parking > 0 || query.trim() !== "" || onlyFavorites;
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     const out = properties.filter((p) => {
+      if (onlyFavorites && !favorites.has(p.id)) return false;
       if (purpose !== "all" && p.purpose !== purpose) return false;
       if (type !== "all" && p.propertyType !== type) return false;
       if (bedrooms > 0 && p.bedrooms < bedrooms) return false;
@@ -437,7 +467,7 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
     else if (sort === "price_desc") out.sort((a, b) => b.price - a.price);
     else if (sort === "area_desc") out.sort((a, b) => b.areaM2 - a.areaM2);
     return out;
-  }, [properties, purpose, type, bedrooms, bathrooms, parking, query, sort]);
+  }, [properties, purpose, type, bedrooms, bathrooms, parking, query, sort, onlyFavorites, favorites]);
 
   const style = { "--imob-accent": accentColor(tenant) } as CSSProperties;
   const waHref = whatsappLink(tenant, "Olá! Vi seu catálogo de imóveis e gostaria de mais informações.");
@@ -454,6 +484,7 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
     setBathrooms(0);
     setParking(0);
     setQuery("");
+    setOnlyFavorites(false);
   };
 
   const numberSelect = (label: string, value: number, set: (n: number) => void, max = 4) => (
@@ -561,6 +592,25 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
         </div>
       </section>
 
+      {/* BANNER DE CAMPANHA */}
+      {tenant.bannerUrl && (
+        <section className="mx-auto max-w-7xl px-4 pt-8">
+          {(() => {
+            const image = (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={tenant.bannerUrl} alt={`Campanha de ${tenant.name}`} className="max-h-80 w-full rounded-2xl object-cover" />
+            );
+            return tenant.bannerLink ? (
+              <a href={tenant.bannerLink} target="_blank" rel="noopener noreferrer">
+                {image}
+              </a>
+            ) : (
+              image
+            );
+          })()}
+        </section>
+      )}
+
       {/* DESTAQUES */}
       {featured.length > 0 && (
         <section id="destaques" className="mx-auto max-w-7xl scroll-mt-20 px-4 pt-10">
@@ -630,6 +680,17 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
             {numberSelect("Quartos", bedrooms, setBedrooms)}
             {numberSelect("Banheiros", bathrooms, setBathrooms)}
             {numberSelect("Vagas", parking, setParking)}
+            {(favorites.size > 0 || onlyFavorites) && (
+              <button
+                type="button"
+                aria-pressed={onlyFavorites}
+                onClick={() => setOnlyFavorites((v) => !v)}
+                className={SELECT}
+                style={onlyFavorites ? { borderColor: "var(--imob-accent)", color: "var(--imob-accent)" } : undefined}
+              >
+                Favoritos ({properties.filter((p) => favorites.has(p.id)).length})
+              </button>
+            )}
             {hasFilters && (
               <button
                 type="button"
@@ -712,6 +773,31 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
           {tenant.creci ? ` · CRECI ${tenant.creci}${tenant.creciState ? `/${tenant.creciState}` : ""}` : ""}
         </p>
         <p className="mt-1">Catálogo por ImobGrowth</p>
+        <p className="mt-1">
+          <a href={`${base}/sobre`} className="underline">
+            Sobre
+          </a>
+          {" · "}
+          {tenant.teamOnSite && (
+            <>
+              <a href={`${base}/equipe`} className="underline">
+                Equipe
+              </a>
+              {" · "}
+            </>
+          )}
+          <a href={`${base}/areas`} className="underline">
+            Áreas atendidas
+          </a>
+          {" · "}
+          <a href={`${base}/blog`} className="underline">
+            Blog e lançamentos
+          </a>
+          {" · "}
+          <a href={`${base}/privacidade`} className="underline">
+            Política de privacidade
+          </a>
+        </p>
       </footer>
 
       <WhatsappFab tenant={tenant} message="Olá! Vi seu catálogo de imóveis e gostaria de mais informações." />

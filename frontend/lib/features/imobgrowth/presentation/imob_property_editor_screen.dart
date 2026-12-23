@@ -7,6 +7,9 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'imob_shell.dart';
+import 'imob_top_bar.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_owner_sheet.dart';
+import 'package:flow_os/features/imobgrowth/data/imob_ai.dart';
 
 /// Cadastro/edição de imóvel. [propertyId] nulo = novo imóvel.
 class ImobPropertyEditorScreen extends ConsumerStatefulWidget {
@@ -33,11 +36,14 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
   final _city = TextEditingController();
   final _state = TextEditingController();
   final _address = TextEditingController();
+  final _zipCode = TextEditingController();
   final _description = TextEditingController();
   String _purpose = 'sale';
   String _type = 'apartment';
   String _status = 'available';
   bool _featured = false;
+  bool _exclusive = false;
+  bool _describing = false;
   List<String> _photos = [];
   bool _loading = false;
   bool _saving = false;
@@ -59,7 +65,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
   void dispose() {
     for (final c in [
       _title, _price, _condo, _iptu, _area, _bedrooms, _suites, _bathrooms,
-      _parking, _neighborhood, _city, _state, _address, _description,
+      _parking, _neighborhood, _city, _state, _address, _zipCode, _description,
     ]) {
       c.dispose();
     }
@@ -93,11 +99,13 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
     _city.text = p.city ?? '';
     _state.text = p.state ?? '';
     _address.text = p.address ?? '';
+    _zipCode.text = p.zipCode ?? '';
     _description.text = p.description ?? '';
     _purpose = p.purpose;
     _type = kImobTypes.containsKey(p.propertyType) ? p.propertyType : 'other';
     _status = p.status;
     _featured = p.featured;
+    _exclusive = p.exclusive;
     _photos = [...p.photoUrls];
     if (mounted) setState(() {});
   }
@@ -125,24 +133,24 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
   Future<void> _addPhotos() async {
     final source = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: kImobSurface,
+      backgroundColor: context.imob.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 40, height: 4, decoration: BoxDecoration(color: kImobBorder, borderRadius: BorderRadius.circular(2))),
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: context.imob.border, borderRadius: BorderRadius.circular(2))),
             const SizedBox(height: 12),
             ListTile(
               leading: const Icon(Icons.photo_library_rounded),
               title: Text('Galeria', style: imobText(15, weight: FontWeight.w700)),
-              subtitle: Text('Fotos do aparelho', style: imobText(12, color: kImobTextSec)),
+              subtitle: Text('Fotos do aparelho', style: imobText(12, color: context.imob.textSec)),
               onTap: () => Navigator.pop(ctx, 'gallery'),
             ),
             ListTile(
               leading: const Icon(Icons.folder_open_rounded),
               title: Text('Arquivos e pastas', style: imobText(15, weight: FontWeight.w700)),
-              subtitle: Text('Abra a pasta do imóvel e marque várias fotos', style: imobText(12, color: kImobTextSec)),
+              subtitle: Text('Abra a pasta do imóvel e marque várias fotos', style: imobText(12, color: context.imob.textSec)),
               onTap: () => Navigator.pop(ctx, 'files'),
             ),
           ]),
@@ -240,7 +248,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
   Future<void> _photoActions(int i) async {
     final action = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: kImobSurface,
+      backgroundColor: context.imob.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -288,6 +296,33 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
     });
   }
 
+  Future<void> _describe() async {
+    setState(() => _describing = true);
+    try {
+      final text = await ref.read(imobAiRepositoryProvider).describe({
+        'title': _title.text.trim(),
+        'purpose': _purpose,
+        'propertyType': _type,
+        'price': _num(_price),
+        'condoFee': _num(_condo),
+        'iptu': _num(_iptu),
+        'areaM2': _num(_area),
+        'bedrooms': _num(_bedrooms).round(),
+        'suites': _num(_suites).round(),
+        'bathrooms': _num(_bathrooms).round(),
+        'parkingSpots': _num(_parking).round(),
+        'neighborhood': _neighborhood.text.trim(),
+        'city': _city.text.trim(),
+        'description': _description.text.trim(),
+      });
+      if (mounted) _description.text = text;
+    } catch (e) {
+      if (mounted) imobSnack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _describing = false);
+    }
+  }
+
   Future<void> _save() async {
     if (!(_form.currentState?.validate() ?? false)) return;
     if (_uploading > 0) {
@@ -303,6 +338,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
           'propertyType': _type,
           'status': _status,
           'featured': _featured,
+          'exclusive': _exclusive,
           'price': _num(_price),
           'condoFee': _num(_condo),
           'iptu': _num(_iptu),
@@ -315,6 +351,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
           'city': _city.text.trim(),
           'state': _state.text.trim(),
           'address': _address.text.trim(),
+          'zipCode': _zipCode.text.trim(),
           'description': _description.text.trim(),
           'photoUrls': _photos,
         },
@@ -340,19 +377,19 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
         margin: const EdgeInsets.only(bottom: 14),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: kImobSurface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: kImobBorder),
+          color: context.imob.surface,
+          borderRadius: BorderRadius.circular(context.imob.card(20)),
+          border: Border.all(color: context.imob.border),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             Container(
               padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(
-                color: (accent ?? kImobTextSec).withValues(alpha: 0.16),
+                color: (accent ?? context.imob.textSec).withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, size: 16, color: accent ?? kImobTextSec),
+              child: Icon(icon, size: 16, color: accent ?? context.imob.textSec),
             ),
             const SizedBox(width: 10),
             Text(title, style: imobText(15, weight: FontWeight.w800)),
@@ -374,7 +411,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
         style: imobText(14),
         keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : null,
         inputFormatters: number ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))] : null,
-        decoration: imobInput(label, prefix: prefix, suffix: suffix),
+        decoration: imobInput(context, label, prefix: prefix, suffix: suffix),
       ),
     );
   }
@@ -394,21 +431,21 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
         child: DropdownButtonFormField<String>(
           initialValue: value,
           isExpanded: true,
-          dropdownColor: kImobSurfaceAlt,
+          dropdownColor: context.imob.surfaceAlt,
           style: imobText(14),
-          decoration: imobInput(label),
+          decoration: imobInput(context, label),
           items: [for (final e in options.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
           onChanged: (v) => onChanged(v ?? value),
         ),
       );
 
   Widget _statusChips(Color accent) {
-    const colors = {
+    final colors = {
       'available': Color(0xFF10B981),
       'reserved': Color(0xFFF59E0B),
       'sold': Color(0xFFA78BFA),
       'rented': Color(0xFFA78BFA),
-      'hidden': kImobTextSec,
+      'hidden': context.imob.textSec,
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -420,15 +457,15 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
               duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(context.imob.card(20)),
                 color: _status == e.key ? colors[e.key]!.withValues(alpha: 0.18) : Colors.transparent,
-                border: Border.all(color: _status == e.key ? colors[e.key]! : kImobBorder),
+                border: Border.all(color: _status == e.key ? colors[e.key]! : context.imob.border),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(width: 7, height: 7, decoration: BoxDecoration(color: colors[e.key], shape: BoxShape.circle)),
                 const SizedBox(width: 7),
                 Text(e.value,
-                    style: imobText(12.5, weight: FontWeight.w700, color: _status == e.key ? Colors.white : kImobTextSec)),
+                    style: imobText(12.5, weight: FontWeight.w700, color: _status == e.key ? context.imob.text : context.imob.textSec)),
               ]),
             ),
           ),
@@ -440,9 +477,9 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: kImobBg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: kImobBorder),
+          color: context.imob.bg,
+          borderRadius: BorderRadius.circular(context.imob.card(14)),
+          border: Border.all(color: context.imob.border),
         ),
         child: Row(children: [
           for (final e in kImobPurposes.entries)
@@ -459,7 +496,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                     boxShadow: _purpose == e.key ? [BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 12)] : null,
                   ),
                   child: Text(e.value,
-                      style: imobText(14, weight: FontWeight.w800, color: _purpose == e.key ? imobOn(accent) : kImobTextSec)),
+                      style: imobText(14, weight: FontWeight.w800, color: _purpose == e.key ? imobOn(accent) : context.imob.textSec)),
                 ),
               ),
             ),
@@ -470,21 +507,20 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
   Widget build(BuildContext context) {
     final accent = imobAccent(ref);
     final price = _num(_price);
-    return Theme(
-      data: Theme.of(context).copyWith(
-        scaffoldBackgroundColor: kImobBg,
-        colorScheme: ColorScheme.dark(primary: accent, secondary: accent, surface: kImobSurface),
-        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-      ),
-      child: Scaffold(
-        backgroundColor: kImobBg,
+    return ImobThemeScope(
+      accent: accent,
+      child: ImobWithTopBar(
+        accent: accent,
+        location: '/imobgrowth/imoveis',
+        child: Scaffold(
+        backgroundColor: context.imob.bg,
         bottomNavigationBar: _loading
             ? null
             : Container(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                decoration: const BoxDecoration(
-                  color: kImobSurface,
-                  border: Border(top: BorderSide(color: kImobBorder)),
+                decoration: BoxDecoration(
+                  color: context.imob.surface,
+                  border: Border(top: BorderSide(color: context.imob.border)),
                 ),
                 child: SafeArea(
                   top: false,
@@ -498,7 +534,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                       Expanded(
                         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(_purpose == 'rent' ? 'Aluguel mensal' : 'Preço de venda',
-                              style: imobText(11, color: kImobTextSec)),
+                              style: imobText(11, color: context.imob.textSec)),
                           Text(price > 0 ? imobBrl(price) : '—',
                               style: imobText(20, weight: FontWeight.w900, color: accent)),
                         ]),
@@ -513,7 +549,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                             backgroundColor: accent,
                             foregroundColor: imobOn(accent),
                             padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 15),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(context.imob.button(16))),
                           ),
                           onPressed: _saving ? null : _save,
                           icon: _saving
@@ -556,7 +592,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                                   _selecting
                                       ? 'Toque nas fotos para marcar e remova várias de uma vez.'
                                       : 'A primeira foto é a capa. Toque numa foto para capa, mover ou remover; ou segure e arraste.',
-                                  style: imobText(12, color: kImobTextSec)),
+                                  style: imobText(12, color: context.imob.textSec)),
                               const SizedBox(height: 8),
                               if (_photos.isNotEmpty)
                                 Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -580,7 +616,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                                       child: Text(_selected.length == _photos.length ? 'Limpar' : 'Selecionar todas'),
                                     ),
                                     FilledButton.icon(
-                                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+                                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
                                       onPressed: _selected.isEmpty ? null : _removeSelected,
                                       icon: const Icon(Icons.delete_outline_rounded, size: 18),
                                       label: Text('Remover (${_selected.length})'),
@@ -639,14 +675,14 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                                   validator: (v) => (v ?? '').trim().isEmpty ? 'Informe o título' : null),
                               _purposeToggle(accent),
                               _dropdown('Tipo', _type, kImobTypes, (v) => setState(() => _type = v)),
-                              Text('Status', style: imobText(12.5, color: kImobTextSec, weight: FontWeight.w600)),
+                              Text('Status', style: imobText(12.5, color: context.imob.textSec, weight: FontWeight.w600)),
                               const SizedBox(height: 8),
                               _statusChips(accent),
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 12),
                                 // Material (não Container colorido) para o ListTile pintar o fundo/ripple corretamente.
                                 child: Material(
-                                color: _featured ? const Color(0xFFFBBF24).withValues(alpha: 0.1) : kImobSurfaceAlt,
+                                color: _featured ? const Color(0xFFFBBF24).withValues(alpha: 0.1) : context.imob.surfaceAlt,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                   side: BorderSide(color: _featured ? const Color(0xFFFBBF24).withValues(alpha: 0.5) : Colors.transparent),
@@ -659,12 +695,21 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                                   value: _featured,
                                   activeThumbColor: const Color(0xFFFBBF24),
                                   onChanged: (v) => setState(() => _featured = v),
-                                  secondary: Icon(Icons.star_rounded, color: _featured ? const Color(0xFFFBBF24) : kImobTextSec),
+                                  secondary: Icon(Icons.star_rounded, color: _featured ? const Color(0xFFFBBF24) : context.imob.textSec),
                                   title: Text('Destaque no site', style: imobText(14, weight: FontWeight.w700)),
-                                  subtitle: Text('Aparece primeiro no catálogo', style: imobText(12, color: kImobTextSec)),
+                                  subtitle: Text('Aparece primeiro no catálogo', style: imobText(12, color: context.imob.textSec)),
                                 ),
                                 ),
                                 ),
+                              ),
+                              const SizedBox(height: 10),
+                              SwitchListTile(
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                                value: _exclusive,
+                                onChanged: (v) => setState(() => _exclusive = v),
+                                secondary: Icon(Icons.verified_outlined, color: context.imob.textSec),
+                                title: Text('Exclusivo', style: imobText(14, weight: FontWeight.w700)),
+                                subtitle: Text('Captado com exclusividade', style: imobText(12, color: context.imob.textSec)),
                               ),
                             ]),
                             _section('Valores', accent: accent, icon: Icons.payments_rounded, [
@@ -690,9 +735,27 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                               _field(_neighborhood, 'Bairro'),
                               _row([_field(_city, 'Cidade'), SizedBox(width: 80, child: _field(_state, 'UF'))]),
                               _field(_address, 'Endereço (opcional, aparece no site)'),
+                              _field(_zipCode, 'CEP (os portais exigem)', number: true),
                             ]),
+                            if (!_isNew)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: OutlinedButton.icon(
+                                  onPressed: () => showImobOwnerSheet(context, ref, widget.propertyId!),
+                                  icon: const Icon(Icons.badge_rounded, size: 18),
+                                  label: const Text('Proprietário e captação'),
+                                ),
+                              ),
                             _section('Descrição', accent: accent, icon: Icons.notes_rounded, [
                               _field(_description, 'Conte os diferenciais do imóvel', maxLines: 6),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  onPressed: _describing ? null : _describe,
+                                  icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                                  label: Text(_describing ? 'Escrevendo…' : 'Escrever com IA'),
+                                ),
+                              ),
                             ]),
                           ]),
                         ),
@@ -701,6 +764,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                   ),
                 ),
         ),
+      ),
       ),
     );
   }
@@ -734,13 +798,13 @@ class _PhotoTile extends StatelessWidget {
           width: 124,
           height: 124,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: isCover ? accent : kImobBorder, width: isCover ? 2 : 1),
+            borderRadius: BorderRadius.circular(context.imob.card(16)),
+            border: Border.all(color: isCover ? accent : context.imob.border, width: isCover ? 2 : 1),
             boxShadow: isCover ? [BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 16)] : null,
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(fit: StackFit.expand, children: [
-            Image.network(url, fit: BoxFit.cover, cacheWidth: 300, gaplessPlayback: true, errorBuilder: (_, _, _) => Container(color: kImobSurfaceAlt)),
+            Image.network(url, fit: BoxFit.cover, cacheWidth: 300, gaplessPlayback: true, errorBuilder: (_, _, _) => Container(color: context.imob.surfaceAlt)),
             if (isCover)
               Positioned(
                 left: 6,
@@ -799,11 +863,11 @@ class _AddPhotoTile extends StatelessWidget {
           width: 124,
           height: 124,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(context.imob.card(16)),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [accent.withValues(alpha: 0.18), kImobSurfaceAlt],
+              colors: [accent.withValues(alpha: 0.18), context.imob.surfaceAlt],
             ),
             border: Border.all(color: accent.withValues(alpha: 0.6)),
           ),
@@ -812,7 +876,7 @@ class _AddPhotoTile extends StatelessWidget {
                 ? Column(mainAxisSize: MainAxisSize.min, children: [
                     SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: accent)),
                     const SizedBox(height: 8),
-                    Text('Enviando $uploading…', style: imobText(11, color: kImobTextSec)),
+                    Text('Enviando $uploading…', style: imobText(11, color: context.imob.textSec)),
                   ])
                 : Column(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.add_photo_alternate_rounded, color: accent, size: 30),

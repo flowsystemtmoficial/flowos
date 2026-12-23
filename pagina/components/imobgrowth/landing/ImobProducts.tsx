@@ -110,7 +110,7 @@ const PLATFORM = [
     icon: KanbanSquare,
     name: "Funil de leads",
     sub: "Do contato ao fechamento",
-    text: "Leads do formulário e dos cliques no WhatsApp entram no painel e avançam por etapa: novo, em contato, visita, fechado.",
+    text: "Contatos do formulário e os que você cadastra avançam por etapa: novo, em contato, visita, proposta, fechado. Cliques no WhatsApp são contados.",
     chips: ["Origem do lead", "Imóvel de interesse", "Anotações"],
     tint: "from-[#F3E8FF] to-[#FAF5FF]",
     accent: "#7C3AED",

@@ -90,9 +90,9 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
         padding: padding,
         decoration: BoxDecoration(
-          color: kImobSurface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: kImobBorder),
+          color: context.imob.surface,
+          borderRadius: BorderRadius.circular(context.imob.card(20)),
+          border: Border.all(color: context.imob.border),
         ),
         child: child,
       );
@@ -104,11 +104,11 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(context.imob.card(24)),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [accent.withValues(alpha: 0.28), kImobSurface],
+          colors: [accent.withValues(alpha: 0.28), context.imob.surface],
         ),
         border: Border.all(color: accent.withValues(alpha: 0.4)),
       ),
@@ -116,7 +116,7 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
         Row(children: [
           CircleAvatar(
             radius: 30,
-            backgroundColor: kImobSurfaceAlt,
+            backgroundColor: context.imob.surfaceAlt,
             backgroundImage: hasPhoto ? NetworkImage(info.photoUrl!) : null,
             child: hasPhoto ? null : Icon(Icons.support_agent_rounded, color: accent, size: 30),
           ),
@@ -127,7 +127,7 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
                   style: imobText(16, weight: FontWeight.w900)),
               const SizedBox(height: 2),
               Text(available ? 'Atendimento pelo WhatsApp' : 'WhatsApp ainda não configurado',
-                  style: imobText(12.5, color: kImobTextSec)),
+                  style: imobText(12.5, color: context.imob.textSec)),
             ]),
           ),
         ]),
@@ -139,7 +139,7 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
               backgroundColor: const Color(0xFF22C55E),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(context.imob.button(16))),
             ),
             onPressed: available ? () => _openWhatsapp(info!) : null,
             icon: const Icon(Icons.chat_rounded),
@@ -149,7 +149,7 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
         if (!available)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text('Enquanto isso, abra um chamado abaixo.', style: imobText(12, color: kImobTextSec)),
+            child: Text('Enquanto isso, abra um chamado abaixo.', style: imobText(12, color: context.imob.textSec)),
           ),
       ]),
     );
@@ -158,7 +158,7 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
   Widget _faq() => _card(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Theme(
-          data: Theme.of(context).copyWith(dividerColor: kImobBorder),
+          data: Theme.of(context).copyWith(dividerColor: context.imob.border),
           child: Column(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
@@ -171,12 +171,12 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
               ExpansionTile(
                 shape: const Border(),
                 collapsedShape: const Border(),
-                iconColor: kImobTextSec,
-                collapsedIconColor: kImobTextSec,
+                iconColor: context.imob.textSec,
+                collapsedIconColor: context.imob.textSec,
                 title: Text(q, style: imobText(13.5, weight: FontWeight.w700)),
                 childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                 expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                children: [Text(a, style: imobText(13, color: kImobTextSec))],
+                children: [Text(a, style: imobText(13, color: context.imob.textSec))],
               ),
           ]),
         ),
@@ -186,13 +186,13 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Abrir chamado', style: imobText(14, weight: FontWeight.w800)),
           const SizedBox(height: 4),
-          Text('Descreva o problema e responderemos aqui no app.', style: imobText(12, color: kImobTextSec)),
+          Text('Descreva o problema e responderemos aqui no app.', style: imobText(12, color: context.imob.textSec)),
           const SizedBox(height: 12),
           TextField(
             controller: _subject,
             maxLength: 140,
             style: imobText(14),
-            decoration: imobInput('Assunto').copyWith(counterText: ''),
+            decoration: imobInput(context, 'Assunto').copyWith(counterText: ''),
           ),
           const SizedBox(height: 10),
           TextField(
@@ -200,7 +200,7 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
             maxLines: 5,
             maxLength: 4000,
             style: imobText(14),
-            decoration: imobInput('Conte o que aconteceu'),
+            decoration: imobInput(context, 'Conte o que aconteceu'),
           ),
           const SizedBox(height: 6),
           FilledButton.icon(
@@ -208,7 +208,7 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
               backgroundColor: accent,
               foregroundColor: imobOn(accent),
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(context.imob.button(16))),
             ),
             onPressed: _sending ? null : _send,
             icon: _sending
@@ -222,10 +222,10 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
 
   Widget _tickets(List<ImobTicket> list) {
     if (list.isEmpty) return const SizedBox.shrink();
-    const colors = {
+    final colors = {
       'open': Color(0xFFF59E0B),
       'answered': Color(0xFF10B981),
-      'closed': kImobTextSec,
+      'closed': context.imob.textSec,
     };
     return _card(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -236,8 +236,8 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: kImobSurfaceAlt,
-              borderRadius: BorderRadius.circular(14),
+              color: context.imob.surfaceAlt,
+              borderRadius: BorderRadius.circular(context.imob.card(14)),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
@@ -245,15 +245,15 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: (colors[t.status] ?? kImobTextSec).withValues(alpha: 0.18),
+                    color: (colors[t.status] ?? context.imob.textSec).withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(kImobTicketStatuses[t.status] ?? t.status,
-                      style: imobText(11, weight: FontWeight.w800, color: colors[t.status] ?? kImobTextSec)),
+                      style: imobText(11, weight: FontWeight.w800, color: colors[t.status] ?? context.imob.textSec)),
                 ),
               ]),
               const SizedBox(height: 6),
-              Text(t.message, style: imobText(12.5, color: kImobTextSec)),
+              Text(t.message, style: imobText(12.5, color: context.imob.textSec)),
               if (t.adminReply != null) ...[
                 const SizedBox(height: 10),
                 Container(

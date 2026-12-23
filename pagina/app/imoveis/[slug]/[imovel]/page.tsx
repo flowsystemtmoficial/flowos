@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ImobPropertyView } from "@/components/imobgrowth/ImobPropertyView";
+import { JsonLd } from "@/components/imobgrowth/ImobSeo";
 import { catalogBase, fetchImobProperty, fetchImobSite, priceLabel } from "@/lib/imobgrowth";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +62,41 @@ export default async function ImobPropertyPage({ params }: Params) {
         Number(b.propertyType === data.property.propertyType) - Number(a.propertyType === data.property.propertyType),
     )
     .slice(0, 8);
+  const p = data.property;
   return (
-    <ImobPropertyView tenant={data.tenant} property={data.property} base={base} pageUrl={pageUrl} similar={similar} />
+    <>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "RealEstateListing",
+          name: p.title,
+          url: pageUrl,
+          description: p.description || undefined,
+          image: p.photoUrls.slice(0, 8),
+          datePosted: p.createdAt,
+          offers: p.price
+            ? {
+                "@type": "Offer",
+                price: p.price,
+                priceCurrency: "BRL",
+                businessFunction: p.purpose === "rent" ? "http://purl.org/goodrelations/v1#LeaseOut" : undefined,
+                availability: `https://schema.org/${p.status === "available" ? "InStock" : "SoldOut"}`,
+              }
+            : undefined,
+          contentLocation: p.city
+            ? {
+                "@type": "Place",
+                address: {
+                  "@type": "PostalAddress",
+                  addressLocality: p.city,
+                  addressRegion: p.state || undefined,
+                  addressCountry: "BR",
+                },
+              }
+            : undefined,
+        }}
+      />
+      <ImobPropertyView tenant={data.tenant} property={p} base={base} pageUrl={pageUrl} similar={similar} />
+    </>
   );
 }

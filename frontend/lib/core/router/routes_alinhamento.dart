@@ -56,6 +56,7 @@ import '../../features/alinhamento/presentation/triforce_imobgrowth_clients_scre
 import '../../features/alinhamento/presentation/triforce_imobgrowth_support_screen.dart';
 import '../../features/alinhamento/presentation/infra_workspace_config.dart';
 import '../../features/alinhamento/presentation/triforce_infra_mind_map_screen.dart';
+import '../../features/alinhamento/presentation/infra_product_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_niche_common.dart' show InfraWorkspaceHost;
 import '../../features/alinhamento/presentation/triforce_imobgrowth_market_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_niches_screen.dart';
@@ -170,6 +171,7 @@ import '../../features/dashboard/presentation/flowos_mindmap_editor_screen.dart'
 import '../../features/dashboard/presentation/mindmap_api.dart';
 import '../../features/alinhamento/presentation/infra_jarvis_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_manuals_screen.dart';
+import '../../features/alinhamento/presentation/posicionamento_instagram_screen.dart';
 import '../../features/alinhamento/presentation/posicionamento_jarvis_screen.dart';
 import '../../features/alinhamento/presentation/infra_grill_pdv_screen.dart';
 import '../../features/alinhamento/presentation/infra_grill_app_screen.dart';
@@ -407,6 +409,20 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               redirect: (context, state) => '$base/aplicacoes/pdv',
             ),
           ],
+        InfraScreen.usuarios => [
+            GoRoute(
+              path: '$base/usuarios',
+              name: name('usuarios'),
+              // Logins de Imob e Grill nascem no cadastro do cliente: aqui não se cria.
+              builder: (context, state) => cfg.hasImobApp
+                  ? const TriforcePlatformUsersScreen(platformSlug: 'imobgrowth', podeCriar: false)
+                  : cfg.hasGrillApp
+                      ? const TriforcePlatformUsersScreen(platformSlug: 'grillflow', podeCriar: false)
+                      : cfg.platformSlug == 'fitflow'
+                          ? const TriforceFitflowUsersScreen()
+                          : TriforcePlatformUsersScreen(platformSlug: cfg.platformSlug!),
+            ),
+          ],
         InfraScreen.financeiro => [
             for (final (i, seg) in const [(0, ''), (1, '/investimentos'), (2, '/estoque')])
               GoRoute(
@@ -450,8 +466,20 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
 }
 
 /// Rotas de todas as infras geradas por config.
-List<RouteBase> buildInfraWorkspaceRoutes() =>
-    [for (final cfg in InfraWorkspaceConfig.generated) ..._buildInfraRoutes(cfg)];
+List<RouteBase> buildInfraWorkspaceRoutes() => [
+      for (final cfg in InfraWorkspaceConfig.generated) ...[
+        ..._buildInfraRoutes(cfg),
+        // Produto criado no mapa mental da infra, ainda sem tela própria.
+        GoRoute(
+          path: '${cfg.basePath}/produtos/:nodeId',
+          name: 'alinhamento_operacao_${cfg.key.replaceAll('-', '_')}_produto',
+          builder: (context, state) => InfraWorkspaceHost(
+            config: cfg,
+            child: InfraProductScreen(config: cfg, nodeId: state.pathParameters['nodeId']!),
+          ),
+        ),
+      ],
+    ];
 
 List<RouteBase> buildAlinhamentoRoutes() => [
   // === ROTAS: ALINHAMENTO ===
@@ -1554,6 +1582,11 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     path: kPosicionamentoJarvisRota,
     name: 'alinhamento_operacao_empresa_posicionamento_jarvis',
     builder: (context, state) => const PosicionamentoJarvisScreen(),
+  ),
+  GoRoute(
+    path: kPosicionamentoInstagramRota,
+    name: 'alinhamento_operacao_empresa_posicionamento_instagram',
+    builder: (context, state) => const PosicionamentoInstagramScreen(),
   ),
   GoRoute(
     path: '/alinhamento/odisseia',

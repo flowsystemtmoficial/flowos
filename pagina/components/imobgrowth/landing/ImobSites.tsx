@@ -17,7 +17,11 @@ import {
   Link2,
   ListFilter,
   Lock,
+  Calculator,
+  Heart,
   MapPin,
+  Megaphone,
+  Newspaper,
   MessageCircle,
   MousePointerClick,
   Ruler,
@@ -232,6 +236,18 @@ const CATALOG = [
     text: "Atalhos “Quero vender meu imóvel” e “Quero alugar meu imóvel” levam o proprietário direto até você.",
     bullets: ["Novos imóveis para a carteira", "Contato direto no WhatsApp"],
   },
+  {
+    icon: Newspaper,
+    title: "Blog e lançamentos",
+    text: "Publique artigos e páginas de lançamento com formulário próprio, direto pelo app.",
+    bullets: ["Conteúdo que ajuda o Google a encontrar você", "Leads do lançamento no painel"],
+  },
+  {
+    icon: Megaphone,
+    title: "Portais e anúncios",
+    text: "Um link de feed leva seus imóveis para ZAP, VivaReal e OLX, e os contatos voltam para o funil (conforme o plano).",
+    bullets: ["Feed que atualiza sozinho", "Leads de portais, Make ou Zapier no painel"],
+  },
 ];
 
 function Catalog() {
@@ -365,6 +381,9 @@ const CONVERSION = [
   { icon: Tag, title: "Ficha de valores", text: "Preço, condomínio, IPTU e, no aluguel, o total estimado por mês." },
   { icon: Share2, title: "Compartilhar", text: "O visitante envia o imóvel para a família com um toque." },
   { icon: Sparkles, title: "Imóveis parecidos", text: "Sugestões no fim da página mantêm o cliente navegando." },
+  { icon: Calculator, title: "Simulador de financiamento", text: "Estimativa das parcelas pelas tabelas Price e SAC, nos imóveis à venda." },
+  { icon: MapPin, title: "Mapa da região", text: "O visitante vê o bairro no mapa sem sair da página." },
+  { icon: Heart, title: "Favoritos e visita", text: "O visitante salva os imóveis que gostou e pede o agendamento de uma visita." },
 ];
 
 function Conversion() {
@@ -407,6 +426,9 @@ const SEO = [
   { icon: Gauge, title: "Carregamento rápido", text: "Páginas renderizadas no servidor, leves no celular." },
   { icon: Smartphone, title: "Mobile first", text: "Layout pensado primeiro para a tela do celular." },
   { icon: Lock, title: "HTTPS", text: "Certificado SSL em todas as páginas, inclusive no seu domínio." },
+  { icon: Globe, title: "Sitemap e dados estruturados", text: "O Google recebe a lista das páginas e os dados de cada imóvel." },
+  { icon: Gauge, title: "Analytics e Pixel", text: "Ligue seu Google Analytics e o Pixel da Meta, com aviso de cookies." },
+  { icon: Link2, title: "Troca de site sem perder links", text: "Endereços do site antigo redirecionam para os novos." },
 ];
 
 function Seo() {
@@ -555,6 +577,22 @@ const FAQ = [
     a: "Pelo formulário “Contatar anunciante” de cada imóvel e pelos cliques no WhatsApp. Os leads do formulário entram no painel com o imóvel de interesse, e você acompanha cada um por etapa.",
   },
   {
+    q: "Tem blog e página de lançamento?",
+    a: "Sim. Você escreve artigos e lançamentos pelo app. O lançamento tem formulário próprio, e o contato entra no painel.",
+  },
+  {
+    q: "Posso medir visitas e anúncios?",
+    a: "Sim. Basta informar o ID do seu Google Analytics e do Pixel da Meta. Eles só carregam depois que o visitante aceita os cookies.",
+  },
+  {
+    q: "Já tenho um site. O que acontece com os links antigos?",
+    a: "Você cadastra os endereços antigos e para onde cada um deve ir. Quem clicar no link antigo é levado à página nova.",
+  },
+  {
+    q: "O site tem páginas institucionais e banners?",
+    a: "Sim. Sobre, Áreas atendidas e, se você quiser, a página da equipe. Você também coloca um banner de campanha pelo app.",
+  },
+  {
     q: "O site funciona bem no celular?",
     a: "Sim. Todo o layout foi pensado primeiro para o celular, onde está a maior parte dos visitantes de sites de imóveis.",
   },
@@ -592,7 +630,7 @@ function Faq() {
               <AccordionItem key={f.q} value={`q${i}`} className="border-white/10 last:border-b-0">
                 <AccordionTrigger className="py-5 text-left text-base font-semibold text-white hover:no-underline">
                   <span className="flex items-center gap-4">
-                    <span className="font-mono text-xs text-white/30">0{i + 1}</span>
+                    <span className="font-mono text-xs text-white/30">{String(i + 1).padStart(2, "0")}</span>
                     {f.q}
                   </span>
                 </AccordionTrigger>

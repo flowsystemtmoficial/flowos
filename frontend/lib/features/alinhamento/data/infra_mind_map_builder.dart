@@ -33,6 +33,111 @@ String _clip(String s, [int max = 90]) {
   return t.length <= max ? t : '${t.substring(0, max - 1)}…';
 }
 
+/// Id do nó fixo "Produtos": o que estiver abaixo dele aparece no menu da infra.
+const kInfraProdutosNodeId = 'produtos';
+
+/// Nó "Produtos" do mapa: o fixo ou, em mapas antigos, um filho da raiz com esse nome.
+Map? findProdutosNode(List nodes, List edges) {
+  final byId = <Object?, Map>{for (final n in nodes) if (n is Map) n['id']: n};
+  if (byId[kInfraProdutosNodeId] != null) return byId[kInfraProdutosNodeId];
+  Object? rootId;
+  for (final n in byId.values) {
+    if (n['isRoot'] == true) rootId = n['id'];
+  }
+  for (final e in edges) {
+    if (e is! Map || e['from'] != rootId) continue;
+    final n = byId[e['to']];
+    if (n == null) continue;
+    if (n['fixed'] == true || '${n['text']}'.trim().toLowerCase() == 'produtos') return n;
+  }
+  return null;
+}
+
+/// Garante o nó "Produtos" fixo em um documento já salvo. Devolve se algo mudou.
+bool ensureProdutosNode(Map<String, dynamic> doc, InfraWorkspaceConfig cfg) {
+  final nodes = doc['nodes'];
+  final edges = doc['edges'];
+  if (nodes is! List || edges is! List) return false;
+  final current = findProdutosNode(nodes, edges);
+  if (current != null) {
+    if (current['fixed'] == true) return false;
+    current['fixed'] = true;
+    return true;
+  }
+  final root = nodes.whereType<Map>().where((n) => n['isRoot'] == true).firstOrNull;
+  if (root == null) return false;
+  nodes.add(<String, dynamic>{
+    'id': kInfraProdutosNodeId,
+    'text': 'Produtos',
+    'x': ((root['x'] as num?) ?? 0) + 300,
+    'y': ((root['y'] as num?) ?? 0) + 120,
+    'color': _accentHex(cfg),
+    'bold': true,
+    'fixed': true,
+  });
+  edges.add(<String, dynamic>{'from': root['id'], 'to': kInfraProdutosNodeId});
+  return true;
+}
+
+/// Ao regerar o mapa, traz o ramo "Produtos" inteiro (criado à mão) do documento antigo.
+void keepProdutosBranch(Object? oldDoc, Map<String, dynamic> doc) {
+  if (oldDoc is! Map || oldDoc['nodes'] is! List || oldDoc['edges'] is! List) return;
+  final oldNodes = oldDoc['nodes'] as List;
+  final oldEdges = oldDoc['edges'] as List;
+  final old = findProdutosNode(oldNodes, oldEdges);
+  if (old == null) return;
+
+  final nodes = (doc['nodes'] as List).cast<Map<String, dynamic>>();
+  final edges = (doc['edges'] as List).cast<Map<String, dynamic>>();
+  final branch = <Object?>{old['id']};
+  final branchEdges = <Map<String, dynamic>>[];
+  final queue = <Object?>[old['id']];
+  for (var i = 0; i < queue.length; i++) {
+    for (final e in oldEdges) {
+      if (e is Map && e['from'] == queue[i] && branch.add(e['to'])) {
+        queue.add(e['to']);
+        branchEdges.add(Map<String, dynamic>.from(e));
+      }
+    }
+  }
+
+  nodes.removeWhere((n) => n['id'] == kInfraProdutosNodeId || branch.contains(n['id']));
+  final ids = {for (final n in nodes) n['id']};
+  for (final e in edges) {
+    if (e['to'] == kInfraProdutosNodeId) e['to'] = old['id'];
+  }
+  nodes.addAll([
+    for (final n in oldNodes)
+      if (n is Map && branch.contains(n['id']))
+        {...Map<String, dynamic>.from(n), if (n['id'] == old['id']) 'fixed': true},
+  ]);
+  ids.addAll(branch);
+  edges.addAll(branchEdges);
+  edges.removeWhere((e) => !ids.contains(e['from']) || !ids.contains(e['to']));
+  _arrange(nodes, edges);
+}
+
+/// Organiza tudo aberto (para os filhos terem posição) e devolve os nós fechados como estavam.
+void _arrange(List<Map<String, dynamic>> nodes, List<Map<String, dynamic>> edges) {
+  final collapsed = [for (final n in nodes) if (n['collapsed'] == true) n];
+  for (final n in collapsed) {
+    n.remove('collapsed');
+  }
+  arrangeMindMap(
+    nodes,
+    edges,
+    'logical',
+    sizeOf: (n) {
+      final bullets = (n['bullets'] as List?)?.length ?? 0;
+      final lines = '${n['text']}'.split('\n').length;
+      return Size(220, 44.0 + lines * 16 + bullets * 18);
+    },
+  );
+  for (final n in collapsed) {
+    n['collapsed'] = true;
+  }
+}
+
 /// Monta o mapa mental estratégico de uma infraestrutura (raiz → camadas → tipos → itens, mais
 /// módulos encaixados). Só ligações pai→filho, como o servidor exige (árvore, ids únicos).
 Map<String, dynamic> buildInfraMindMap({
@@ -130,16 +235,10 @@ Map<String, dynamic> buildInfraMindMap({
     }
   }
 
-  arrangeMindMap(
-    nodes,
-    edges,
-    'logical',
-    sizeOf: (n) {
-      final bullets = (n['bullets'] as List?)?.length ?? 0;
-      final lines = '${n['text']}'.split('\n').length;
-      return Size(220, 44.0 + lines * 16 + bullets * 18);
-    },
-  );
+  add(kInfraProdutosNodeId, 'root', 'Produtos', accent, bold: true);
+  nodes.last['fixed'] = true;
+
+  _arrange(nodes, edges);
 
   // Tudo fechado por padrão: só a raiz e as camadas aparecem. Fecha depois do layout para que
   // os filhos já tenham posição quando o nó for aberto.

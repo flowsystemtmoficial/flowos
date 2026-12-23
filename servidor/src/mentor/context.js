@@ -3,6 +3,7 @@ import { selectMemoryContext } from './memory-context.js';
 import { selectMarketContext } from './market-context.js';
 import { buildInfraLayers } from './infra-context.js';
 import { ecosystemPortfolioRecord } from './portfolio.js';
+import { instagramMentorRecord } from '../business/instagram-profile.js';
 import { parseRole, isPositioning, buildPositioningContext } from './role-scope.js';
 const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const qSafe = async (pool, sql, params) => pool ? pool.query(sql, params).then(r => r.rows).catch(() => []) : [];
@@ -337,6 +338,10 @@ export const buildMentorContext = async (pools, owner, fullQuestion, focus = 'ge
     catch { coverage.push({ source: 'market:selection', label: 'Mercado escolhido', available: false, total: 0, selected: 0 }); }
     // Jarvis da infra só vê a própria camada: o portfólio evita que ele proponha construir o que o dono já tem (ex.: PDV).
     if (infraKey) extras = [...extras, ecosystemPortfolioRecord()];
+    if (!infraKey && /instagram|conteudo|seguidor|perfil|reels|social/i.test(terms)) {
+        const instagram = await instagramMentorRecord(pools.alinhamento, owner);
+        if (instagram) extras = [...extras, instagram];
+    }
     for (const extra of extras) { const data = sanitizeMentorData(extra.data), size = JSON.stringify(data).length; if (size <= 25000 && size <= remaining) { records.push({ id: `S${records.length + 1}`, source: extra.source, label: extra.label, route: extra.route, data }); remaining -= size; } }
     for (const [name, pool] of Object.entries(pools)) {
         const specs = mentorCatalog.filter(spec => spec.db === name);

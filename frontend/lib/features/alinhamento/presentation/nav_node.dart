@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'business_financeiro_screen.dart' show kBizFinanceiroSubItems;
 import 'infra_workspace_config.dart';
 import '../data/imob_database.dart';
+import '../data/infra_products.dart';
 
 /// Predicado que diz se um nó corresponde à rota atual.
 typedef NavMatch = bool Function(Uri uri);
@@ -214,10 +215,16 @@ NavNode _infraFinanceiro(InfraWorkspaceConfig infra, {NavNode? precificacao}) {
 }
 
 /// Nó de uma infra gerada por [InfraWorkspaceConfig.screens]: mesmas telas das rotas e do menu lateral.
-NavNode _infraNode(InfraWorkspaceConfig cfg) {
+NavNode _infraNode(
+  InfraWorkspaceConfig cfg,
+  List<InfraProductCategory> categorias,
+  String? nomeMarca,
+) {
+  NavNode grupoProdutos(NavNode base) => _produtosDoMapa(cfg, base, categorias, nomeMarca);
+
   NavNode screen(InfraScreen s) {
     if (s == InfraScreen.aplicacoes) {
-      return NavNode(
+      return grupoProdutos(NavNode(
         id: '${cfg.key}-aplicacoes',
         label: s.label,
         icon: s.icon,
@@ -233,6 +240,16 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
               sufixo: label,
             ),
         ],
+      ));
+    }
+    if (s == InfraScreen.usuarios) {
+      final prefixo = cfg.key == InfraWorkspaceConfig.imobgrowth.key ? 'imob' : cfg.key;
+      return NavNode(
+        id: '$prefixo-operacao-grupo',
+        label: 'Operação',
+        icon: Icons.support_agent_rounded,
+        cor: cfg.accent,
+        filhos: [_imob(s.seg, s.label, s.icon, infra: cfg)],
       );
     }
     if (s == InfraScreen.financeiro) {
@@ -359,8 +376,8 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
         // Planejamento entra logo depois da Visão geral.
         if (s == InfraScreen.visaoGeral) planejamento,
       ],
-      if (cfg.platformSlug != null) _platformAplicacoes(cfg),
-      if (cfg.hasImobApp) _imobAplicacoes(cfg),
+      if (cfg.platformSlug != null) grupoProdutos(_platformAplicacoes(cfg)),
+      if (cfg.hasImobApp) grupoProdutos(_imobAplicacoes(cfg)),
     ],
   );
 }
@@ -385,10 +402,10 @@ NavNode _imobBancoDados(InfraWorkspaceConfig cfg) => NavNode(
       ],
     );
 
-/// Aplicações do ImobGrowth: o app do corretor e os sites (no lugar do PDV/App do GrillFlow).
+/// Produtos do ImobGrowth: o app do corretor e os sites (no lugar do PDV/App do GrillFlow).
 NavNode _imobAplicacoes(InfraWorkspaceConfig cfg) => NavNode(
       id: 'imob-apps',
-      label: 'Aplicações',
+      label: 'Produtos',
       icon: Icons.apps_rounded,
       filhos: [
         NavNode(
@@ -427,11 +444,11 @@ const _kTelasDoApp = <String, List<_Tela>>{
   ],
 };
 
-/// Aplicações de uma infra cujo app é uma plataforma (FightGrowth → FitFlow).
+/// Produtos de uma infra cujo app é uma plataforma (FightGrowth → FitFlow).
 /// As rotas seguem em `/plataformas/<slug>/...`.
 NavNode _platformAplicacoes(InfraWorkspaceConfig cfg) => NavNode(
       id: '${cfg.key}-aplicacoes',
-      label: 'Aplicações',
+      label: 'Produtos',
       icon: Icons.apps_rounded,
       cor: cfg.accent,
       filhos: [
@@ -447,6 +464,90 @@ NavNode _platformAplicacoes(InfraWorkspaceConfig cfg) => NavNode(
       ],
     );
 
+/// Minúsculas, sem acentos e sem o "s" final, para comparar nomes de produto.
+String _semAcento(String s) {
+  const de = 'áàâãäéèêëíìîïóòôõöúùûüç';
+  const para = 'aaaaaeeeeiiiiooooouuuuc';
+  var r = s.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' ');
+  for (var i = 0; i < de.length; i++) {
+    r = r.replaceAll(de[i], para[i]);
+  }
+  return r.endsWith('s') ? r.substring(0, r.length - 1) : r;
+}
+
+/// Quantas letras separam dois textos (Levenshtein).
+int _distancia(String a, String b) {
+  var anterior = List<int>.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final atual = List<int>.filled(b.length + 1, i);
+    for (var j = 1; j <= b.length; j++) {
+      final troca = anterior[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1);
+      final menor = anterior[j] < atual[j - 1] ? anterior[j] : atual[j - 1];
+      atual[j] = troca < menor + 1 ? troca : menor + 1;
+    }
+    anterior = atual;
+  }
+  return anterior[b.length];
+}
+
+/// O nome escrito no mapa aponta para a tela pronta [real]? A última palavra (App, Sites, PDV) tem
+/// de bater; o nome da infra antes dela aceita até 2 letras erradas ("Imobgrowht App").
+bool _mesmoProduto(String noMapa, NavNode real, List<String> nomesInfra) {
+  final partes = _semAcento(noMapa).split(' ');
+  if (partes.last != _semAcento(real.label.split(' ').last)) return false;
+  final prefixo = partes.sublist(0, partes.length - 1).join(' ');
+  if (prefixo.isEmpty) return true;
+  return nomesInfra.any((n) => _distancia(prefixo, _semAcento(n)) <= 2);
+}
+
+/// Grupo "Produtos" espelhando o mapa mental (categoria → produto). Produto com tela pronta usa o
+/// nó de [base]; os demais abrem o aviso "em desenvolvimento". Telas prontas fora do mapa ficam no
+/// fim, para não perderem o acesso.
+NavNode _produtosDoMapa(
+  InfraWorkspaceConfig cfg,
+  NavNode base,
+  List<InfraProductCategory> categorias,
+  String? nomeMarca,
+) {
+  if (categorias.isEmpty) return base;
+  final reais = [...base.filhos];
+  final nomesInfra = [cfg.label, if (nomeMarca != null && nomeMarca.isNotEmpty) nomeMarca];
+
+  NavNode produto(String id, String nome) {
+    for (final real in reais) {
+      if (_mesmoProduto(nome, real, nomesInfra)) {
+        reais.remove(real);
+        return real;
+      }
+    }
+    return NavNode(
+      id: '${cfg.key}-produto-$id',
+      label: nome,
+      icon: Icons.construction_rounded,
+      rota: '${cfg.basePath}/produtos/${Uri.encodeComponent(id)}',
+    );
+  }
+
+  final itens = [
+    for (final c in categorias)
+      c.products.isEmpty
+          ? produto(c.id, c.name)
+          : NavNode(
+              id: '${cfg.key}-categoria-${c.id}',
+              label: c.name,
+              icon: Icons.folder_outlined,
+              filhos: [for (final p in c.products) produto(p.id, p.name)],
+            ),
+  ];
+  return NavNode(
+    id: base.id,
+    label: base.label,
+    icon: base.icon,
+    cor: cfg.accent,
+    filhos: [...itens, ...reais],
+  );
+}
+
 /// Árvore completa de navegação do Triforce.
 ///
 /// [mostrarComece] / [mostrarCheckin] controlam itens condicionais da seção
@@ -455,6 +556,8 @@ List<NavSecao> triforceNavSecoes({
   bool mostrarComece = false,
   bool mostrarCheckin = false,
   VoidCallback? onCheckin,
+  Map<String, List<InfraProductCategory>> produtos = const {},
+  Map<String, String> nomesMarca = const {},
 }) {
   const ciano = Color(0xFF00E5FF);
   const roxo = Color(0xFF8B5CF6);
@@ -904,7 +1007,8 @@ List<NavSecao> triforceNavSecoes({
           cor: ciano,
           badge: 'IA',
           filhos: [
-            for (final c in InfraWorkspaceConfig.generated) _infraNode(c),
+            for (final c in InfraWorkspaceConfig.generated)
+              _infraNode(c, produtos[c.key] ?? const [], nomesMarca[c.brandEcosystem]),
           ],
         ),
         NavNode(
@@ -1106,6 +1210,19 @@ List<NavSecao> triforceNavSecoes({
         icon: Icons.track_changes_rounded,
         cor: ciano,
         filhos: [
+          NavNode(
+            id: 'op-posicionamento-redes',
+            label: 'Redes Sociais',
+            icon: Icons.share_rounded,
+            filhos: [
+              NavNode(
+                id: 'op-posicionamento-instagram',
+                label: 'Instagram',
+                icon: Icons.camera_alt_outlined,
+                rota: '$opBase/empresa/posicionamento/redes-sociais/instagram',
+              ),
+            ],
+          ),
           NavNode(
             id: 'op-posicionamento-jarvis',
             label: 'Jarvis',

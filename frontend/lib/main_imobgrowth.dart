@@ -30,7 +30,7 @@ void main() {
       final config = AppConfig(
         flavor: Flavor.imobgrowth,
         appName: runtime?.appName ?? 'ImobGrowth',
-        initialRoute: '/imobgrowth/imoveis',
+        initialRoute: '/imobgrowth/indicadores',
         primaryColor: runtime?.primaryColor ?? ImobAccentCache.color ?? const Color(0xFF0EA5E9),
         isWhiteLabel: runtime != null,
         orgSlug: runtime?.orgSlug,

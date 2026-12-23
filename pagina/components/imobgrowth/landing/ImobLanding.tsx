@@ -414,7 +414,7 @@ function HowItWorks() {
         <Reveal className="max-w-2xl">
           <Eyebrow>Como funciona</Eyebrow>
           <h2 className="mt-5 text-4xl font-extrabold tracking-tight text-white md:text-5xl">
-            Do cadastro ao contrato em três passos.
+            Do cadastro ao fechamento em três passos.
           </h2>
         </Reveal>
         <div className="relative mt-16 grid gap-10 md:grid-cols-3">

@@ -91,6 +91,8 @@ void main() {
         final existe = paths.contains(rota) ||
             // camada: .../infraestrutura/<seg> casa com .../infraestrutura/:camada
             (rota.startsWith('${c.basePath}/infraestrutura/') && paths.contains('${c.basePath}/infraestrutura/:camada')) ||
+            // banco de dados: .../banco-de-dados/<tabela> casa com .../banco-de-dados/:tabela
+            (rota.startsWith('${c.basePath}/banco-de-dados/') && paths.contains('${c.basePath}/banco-de-dados/:tabela')) ||
             // Odisseia por produto: .../odisseia/<produto> casa com .../odisseia/:produto
             c.odisseiaProducts.any((p) => rota == '${c.basePath}/odisseia/${p.$1}' && paths.contains('${c.basePath}/odisseia/:produto'));
         expect(existe, isTrue, reason: 'menu aponta para rota inexistente: $rota');

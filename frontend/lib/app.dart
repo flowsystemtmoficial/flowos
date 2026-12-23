@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/config/app_config.dart';
 import 'core/config/dynamic_config_service.dart';
 import 'features/imobgrowth/data/imob_runtime_config.dart';
+import 'features/imobgrowth/presentation/imob_theme.dart';
 import 'core/desktop/velopack_update_host.dart';
 import 'fitflow/core/update/android_ota_update_host.dart';
 import 'core/router/route_registry.dart';
@@ -257,14 +258,20 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
     final savedTokens = ref.watch(designTokensProvider);
     final clientBrightness = (imobRt?.isLight ?? false) ? Brightness.light : Brightness.dark;
     final tokens = config.isWhiteLabel ? savedTokens?.forWhiteLabel(clientBrightness) : savedTokens;
-    ThemeData brand(ThemeData t) {
-      final styled = tokens?.applyTo(t) ?? t;
-      return imobRt?.applyTo(styled) ?? styled;
-    }
-
     final isLight = (tokens?.mode.isNotEmpty ?? false)
         ? tokens!.mode == 'light'
         : clientBrightness == Brightness.light;
+
+    // ImobGrowth: as telas do corretor leem cores e cantos desta paleta.
+    final imobPalette = config.flavor == Flavor.imobgrowth
+        ? ImobPalette.from(tokens, isLight ? Brightness.light : Brightness.dark)
+        : null;
+
+    ThemeData brand(ThemeData t) {
+      final styled = tokens?.applyTo(t) ?? t;
+      final client = imobRt?.applyTo(styled) ?? styled;
+      return imobPalette == null ? client : imobApplyPalette(client, imobPalette);
+    }
 
     return MaterialApp.router(
       title: config.appName,

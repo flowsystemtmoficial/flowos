@@ -83,6 +83,7 @@ extension _MindMapOutline on _FlowOSMindMapEditorScreenState {
   }
 
   Future<void> _quickEdit(String id) async {
+    if (_nodeById(id)?['fixed'] == true) return;
     final text = await _dictatedText('Editar tópico', _nodeById(id)?['text']?.toString() ?? '');
     if (!mounted || text == null || text.isEmpty || _nodeById(id) == null) return;
     _pushUndo(); _change(() => _nodeById(id)!['text'] = text); _markDirty();
@@ -90,21 +91,13 @@ extension _MindMapOutline on _FlowOSMindMapEditorScreenState {
 
   Future<void> _addBatch() async {
     final parent = _selectedNodeId ?? _nodes.first['id'] as String;
-    final text = await _dictatedText('Um tópico por linha', '');
+    final text = await _dictatedText('Um tópico por linha (recuo cria subtópico)', '');
     if (!mounted || text == null || text.isEmpty || _nodeById(parent) == null) return;
-    _pushUndo();
-    _change(() {
-      for (final line in text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty)) {
-        final id = _FlowOSMindMapEditorScreenState._uuid.v4();
-        _nodes.add({'id': id, 'text': line, 'x': 0.0, 'y': 0.0, 'color': '#8B5CF6'});
-        _edges.add({'from': parent, 'to': id});
-      }
-      _relayoutTree();
-    });
-    _markDirty();
+    _insertOutline(parent, text);
   }
 
   Future<void> _reparent(String id) async {
+    if (_nodeById(id)?['fixed'] == true) return;
     final excluded = {id, ..._descendantsOf(id)};
     final parent = await _pickMapOption(title: 'Mover para',
       items: _nodes.map((n) => n['id'] as String).where((n) => !excluded.contains(n)).toList(),

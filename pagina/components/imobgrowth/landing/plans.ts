@@ -74,7 +74,7 @@ export const FALLBACK_CATALOG: PlanCatalog = {
       setupNote: "Sem taxa de implantação",
       popular: false,
       items: {
-        "app-leads": true, imoveis: "até 30", site: false, "ia-whatsapp": "Em breve", "follow-up": "3 retomadas",
+        "app-leads": true, imoveis: "até 30", site: false, "ia-whatsapp": "Em breve", "follow-up": "Lembretes na agenda",
         configuracao: "Você faz (guia em vídeo)", corretores: "1", portais: false, revisao: false,
         suporte: "Mensagem (horário comercial)",
       },
@@ -88,7 +88,7 @@ export const FALLBACK_CATALOG: PlanCatalog = {
       setupNote: "Configuração feita junto com você",
       popular: true,
       items: {
-        "app-leads": true, imoveis: "até 100", site: true, "ia-whatsapp": "Em breve", "follow-up": "Completo, por estágio",
+        "app-leads": true, imoveis: "até 100", site: true, "ia-whatsapp": "Em breve", "follow-up": "Lembretes na agenda",
         configuracao: "Feita junto com você", corretores: "1", portais: false, revisao: "Revisão de 30 min",
         suporte: "WhatsApp prioritário",
       },
@@ -102,7 +102,7 @@ export const FALLBACK_CATALOG: PlanCatalog = {
       setupNote: "Implantação com treinamento da equipe",
       popular: false,
       items: {
-        "app-leads": true, imoveis: "+100", site: true, "ia-whatsapp": "Em breve", "follow-up": "Completo, por estágio",
+        "app-leads": true, imoveis: "+100", site: true, "ia-whatsapp": "Em breve", "follow-up": "Lembretes na agenda",
         configuracao: "Feita por nós", corretores: "até 5", portais: true, revisao: "Relatório + reunião",
         suporte: "Dedicado",
       },

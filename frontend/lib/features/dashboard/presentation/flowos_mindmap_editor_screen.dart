@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../alinhamento/data/business.dart';
+import '../../alinhamento/data/infra_competitors.dart';
+import '../../alinhamento/data/infra_products.dart';
 import '../../alinhamento/data/mentor_repository.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -27,6 +29,7 @@ import '../../../core/widgets/flow_app_bar_title.dart';
 import '../../../core/widgets/dictation_button.dart';
 import '../../../core/speech/dictation_session.dart';
 import 'mindmap_layout.dart';
+import 'mindmap_text.dart';
 import '../../alinhamento/data/creative_journey.dart';
 import '../../alinhamento/presentation/creative_journey_screen.dart';
 import '../../alinhamento/presentation/widgets/mapa_mental_estrategico_card.dart';
@@ -40,6 +43,9 @@ part 'mindmap_outline.dart';
 part 'mindmap_workspace.dart';
 part 'mindmap_business_tools.dart';
 part 'mindmap_mentor_tools.dart';
+part 'mindmap_quick_edit.dart';
+part 'mindmap_motion.dart';
+part 'mindmap_presentation.dart';
 
 class FlowOSMindMapEditorScreen extends ConsumerStatefulWidget {
   final String mapId;
@@ -48,11 +54,16 @@ class FlowOSMindMapEditorScreen extends ConsumerStatefulWidget {
   /// FGA OS (padrão) ou Triforce.
   final MindMapApi api;
 
+  /// Concorrentes que podem ser vinculados aos nós (só nos mapas de infra).
+  /// Nulo esconde o recurso.
+  final List<Competitor>? competitors;
+
   const FlowOSMindMapEditorScreen({
     super.key,
     required this.mapId,
     this.initialMap,
     this.api = MindMapApi.fga,
+    this.competitors,
   });
 
   @override
@@ -347,18 +358,6 @@ class _RenderRegionRepaintBoundary extends RenderRepaintBoundary {
   }
 }
 
-class _AddChildNodeIntent extends Intent {
-  const _AddChildNodeIntent();
-}
-
-class _DeleteNodeIntent extends Intent {
-  const _DeleteNodeIntent();
-}
-
-class _UndoIntent extends Intent {
-  const _UndoIntent();
-}
-
 class _MindMapSnapshot {
   final List<Map<String, dynamic>> nodes;
   final List<Map<String, dynamic>> edges;
@@ -374,8 +373,35 @@ class _MindMapSnapshot {
 }
 
 class _FlowOSMindMapEditorScreenState
-    extends ConsumerState<FlowOSMindMapEditorScreen> {
+    extends ConsumerState<FlowOSMindMapEditorScreen>
+    with TickerProviderStateMixin {
   static const _uuid = Uuid();
+
+  // Edição no próprio nó, teclado e arrasto.
+  String? _inlineId, _dropTargetId;
+  bool _inlineIsNew = false;
+  final TextEditingController _inlineCtrl = TextEditingController();
+  final FocusNode _inlineFocus = FocusNode();
+  final FocusNode _canvasFocus = FocusNode(debugLabel: 'mindmap-canvas');
+
+  // Animações.
+  late final AnimationController _motion, _camera;
+  Animation<Matrix4>? _cameraTween;
+  Map<String, Offset> _motionFrom = {};
+  Set<String> _lastVisible = {};
+
+  // Apresentação.
+  List<String>? _slides;
+  int _slide = 0;
+  ({
+    List<Map<String, dynamic>> nodes,
+    String? selected,
+    String? focus,
+    String? study,
+    bool list,
+    Matrix4 camera,
+  })?
+  _restore;
 
   bool _isLoading = true;
   String? _errorMsg;
@@ -413,6 +439,18 @@ class _FlowOSMindMapEditorScreenState
   @override
   void initState() {
     super.initState();
+    _motion = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    _camera =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 280),
+        )..addListener(() {
+          final value = _cameraTween?.value;
+          if (value != null) _transformCtrl.value = value;
+        });
     _draftOwner = ref.read(currentUserProvider)?.email ?? '';
     if (widget.initialMap != null && widget.initialMap!['data'] != null) {
       _hydrate(widget.initialMap!);
@@ -431,6 +469,11 @@ class _FlowOSMindMapEditorScreenState
     _autosaveTimer?.cancel();
     if (_dirty) unawaited(_storeDraft());
     _transformCtrl.dispose();
+    _motion.dispose();
+    _camera.dispose();
+    _inlineCtrl.dispose();
+    _inlineFocus.dispose();
+    _canvasFocus.dispose();
     super.dispose();
   }
 
@@ -726,7 +769,7 @@ class _FlowOSMindMapEditorScreenState
   /// ficam centralizados entre seus filhos. Isso evita que um novo nó "fuja"
   /// para longe do seu pai quando um ramo vizinho na mesma coluna está no caminho.
   /// Nós órfãos (sem ligação com a raiz) não são tocados.
-  void _relayoutTree() {
+  void _computeLayout() {
     if (_nodes.isEmpty) return;
     final mode = _tools['layout']?.toString() ?? 'logical';
     if (mode != 'logical') {
@@ -917,7 +960,9 @@ class _FlowOSMindMapEditorScreenState
     }
   }
 
-  void _addChildNode(String? parentId) {
+  /// Com [after], o novo nó entra logo depois desse irmão.
+  void _addChildNode(String? parentId, {String? after}) {
+    _commitInline();
     final parent = parentId != null ? _nodeById(parentId) : null;
     final basisNode =
         parent ??
@@ -947,12 +992,19 @@ class _FlowOSMindMapEditorScreenState
         'color': colorHex,
         'isRoot': false,
       });
-      _edges.add({'from': basisId, 'to': newId});
+      final index = after == null
+          ? -1
+          : _edges.indexWhere((e) => e['to'] == after);
+      final edge = {'from': basisId, 'to': newId};
+      index < 0 ? _edges.add(edge) : _edges.insert(index + 1, edge);
+      basisNode['collapsed'] = false;
       _relayoutTree();
       _selectedNodeId = newId;
     });
     _markDirty();
-    _editNodeText(newId, focusImmediately: true);
+    _listMode
+        ? _editNodeText(newId, focusImmediately: true)
+        : _startInlineEdit(newId, isNew: true);
   }
 
   void _applyTemplate(Map<String, dynamic> template) {
@@ -1143,7 +1195,7 @@ class _FlowOSMindMapEditorScreenState
 
   void _deleteNode(String id) {
     final node = _nodeById(id);
-    if (node == null || node['isRoot'] == true) return;
+    if (node == null || node['isRoot'] == true || node['fixed'] == true) return;
 
     // Identifica o pai anterior (quem apontava para este nó)
     final parentEdgeIndex = _edges.indexWhere((e) => e['to'] == id);
@@ -1235,7 +1287,12 @@ class _FlowOSMindMapEditorScreenState
     );
   }
 
-  Future<Map<String, String>?> _askPdfLink(BuildContext dialogContext) async {
+  /// Pede URL + nome. Com [isPdf] falso é um link comum: aceita endereço sem
+  /// esquema (`site.com.br`) e usa o domínio como nome padrão.
+  Future<Map<String, String>?> _askLink(
+    BuildContext dialogContext, {
+    required bool isPdf,
+  }) async {
     final urlCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
     String? error;
@@ -1247,9 +1304,9 @@ class _FlowOSMindMapEditorScreenState
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
-          title: const Text(
-            'Vincular PDF por link',
-            style: TextStyle(color: Colors.white),
+          title: Text(
+            isPdf ? 'Vincular PDF por link' : 'Adicionar link',
+            style: const TextStyle(color: Colors.white),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1259,7 +1316,7 @@ class _FlowOSMindMapEditorScreenState
                 autofocus: true,
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
-                  labelText: 'URL do PDF',
+                  labelText: isPdf ? 'URL do PDF' : 'URL',
                   hintText: 'https://...',
                   errorText: error,
                   labelStyle: const TextStyle(color: Colors.white54),
@@ -1290,16 +1347,20 @@ class _FlowOSMindMapEditorScreenState
                 backgroundColor: const Color(0xFF8B5CF6),
               ),
               onPressed: () {
-                final url = urlCtrl.text.trim();
+                var url = urlCtrl.text.trim();
+                if (!isPdf && url.isNotEmpty && !url.contains('://')) {
+                  url = 'https://$url';
+                }
                 final uri = Uri.tryParse(url);
                 if (uri == null ||
                     !(uri.scheme == 'http' || uri.scheme == 'https') ||
-                    uri.host.isEmpty) {
+                    uri.host.isEmpty ||
+                    (!isPdf && (url.contains(' ') || !uri.host.contains('.')))) {
                   setLinkState(() => error = 'Informe um link http(s) válido');
                   return;
                 }
                 final name = nameCtrl.text.trim();
-                final fallbackName = uri.pathSegments.isNotEmpty
+                final fallbackName = isPdf && uri.pathSegments.isNotEmpty
                     ? Uri.decodeComponent(uri.pathSegments.last)
                     : uri.host;
                 Navigator.pop(ctx, {
@@ -1318,7 +1379,7 @@ class _FlowOSMindMapEditorScreenState
     return result;
   }
 
-  Future<void> _openPdf(String url) async {
+  Future<void> _openUrl(String url) async {
     final ok = await launchUrl(
       Uri.parse(url),
       mode: LaunchMode.externalApplication,
@@ -1326,16 +1387,21 @@ class _FlowOSMindMapEditorScreenState
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Não foi possível abrir o PDF.'),
+          content: Text('Não foi possível abrir o link.'),
           backgroundColor: Colors.redAccent,
         ),
       );
     }
   }
 
-  void _showNodePdfs(List<Map<String, String>> pdfs) {
-    if (pdfs.length == 1) {
-      _openPdf(pdfs.first['url']!);
+  /// Abre o único item direto; com vários (PDFs ou links), mostra a lista.
+  void _showNodeFiles(
+    List<Map<String, String>> items, {
+    IconData icon = Icons.picture_as_pdf,
+    Color color = const Color(0xFFEF4444),
+  }) {
+    if (items.length == 1) {
+      _openUrl(items.first['url']!);
       return;
     }
     showModalBottomSheet<void>(
@@ -1345,20 +1411,17 @@ class _FlowOSMindMapEditorScreenState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final pdf in pdfs)
+            for (final item in items)
               ListTile(
-                leading: const Icon(
-                  Icons.picture_as_pdf,
-                  color: Color(0xFFEF4444),
-                ),
+                leading: Icon(icon, color: color),
                 title: Text(
-                  pdf['name']!,
+                  item['name']!,
                   style: const TextStyle(color: Colors.white),
                 ),
                 trailing: const Icon(Icons.open_in_new, color: Colors.white54),
                 onTap: () {
                   Navigator.pop(ctx);
-                  _openPdf(pdf['url']!);
+                  _openUrl(item['url']!);
                 },
               ),
           ],
@@ -1603,6 +1666,123 @@ class _FlowOSMindMapEditorScreenState
                   ? null
                   : 'em: ${_nodeById(parentOf[n['id']] as String)?['text'] ?? ''}',
             ),
+      ],
+    );
+  }
+
+  Competitor? _competitorByName(String name) {
+    final key = name.trim().toLowerCase();
+    for (final c in widget.competitors ?? const <Competitor>[]) {
+      if (c.nome.trim().toLowerCase() == key) return c;
+    }
+    return null;
+  }
+
+  Future<String?> _pickCompetitorToLink(
+    BuildContext dialogContext,
+    List<String> alreadyLinked,
+  ) {
+    return _pickFromList<String>(
+      dialogContext: dialogContext,
+      title: 'Vincular concorrente',
+      emptyText:
+          'Nenhum concorrente disponível. Cadastre em Mapeamento › Concorrentes.',
+      options: [
+        for (final c in widget.competitors ?? const <Competitor>[])
+          if (!alreadyLinked.contains(c.nome))
+            (
+              value: c.nome,
+              label: c.nome,
+              subtitle: c.tipo.isEmpty ? null : c.tipo,
+            ),
+      ],
+    );
+  }
+
+  /// Resumo dos concorrentes vinculados, sem sair do mapa.
+  void _showCompetitors(List<String> names) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1F2833),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.8,
+          ),
+          child: ListView.separated(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(20),
+            itemCount: names.length,
+            separatorBuilder: (_, _) =>
+                const Divider(color: Colors.white24, height: 28),
+            itemBuilder: (_, i) => _competitorSummary(names[i]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _competitorSummary(String name) {
+    final c = _competitorByName(name);
+    final site = c?.site ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          c?.nome ?? name,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        if (c == null)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'Concorrente renomeado ou removido. Edite o nó para vincular de novo.',
+              style: TextStyle(color: Colors.white54, fontSize: 13),
+            ),
+          )
+        else
+          for (final (label, value) in [
+            ('Tipo', c.tipo),
+            ('Menor preço', c.menorPreco),
+            ('Força', c.forca),
+            ('Fraqueza', c.fraqueza),
+            ('Brecha para nós', c.brecha),
+            ('O que copiar', c.copiar),
+          ])
+            if (value.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '$label: ',
+                        style: const TextStyle(
+                          color: Color(0xFFFBBF24),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      TextSpan(text: value),
+                    ],
+                  ),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+              ),
+        if (site.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: OutlinedButton.icon(
+              onPressed: () =>
+                  _openUrl(site.contains('://') ? site : 'https://$site'),
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: const Text('Abrir site'),
+            ),
+          ),
       ],
     );
   }
@@ -2005,6 +2185,8 @@ class _FlowOSMindMapEditorScreenState
     bool uploading = false;
     bool uploadingPdf = false;
     final pendingPdfs = mindMapNodePdfs(node);
+    final pendingUrls = mindMapNodeUrls(node);
+    final pendingCompetitors = mindMapNodeCompetitors(node);
     final pendingLinks = [..._nodeLinkIds(node)];
     final pendingMapLinks = mindMapNodeMapLinks(node);
     bool pendingBold = node['bold'] == true;
@@ -2526,13 +2708,36 @@ class _FlowOSMindMapEditorScreenState
                     ),
                   ),
                 _dlgHeader('Links', Icons.link_rounded),
-                if (pendingLinks.isNotEmpty || pendingMapLinks.isNotEmpty)
+                if (pendingLinks.isNotEmpty ||
+                    pendingMapLinks.isNotEmpty ||
+                    pendingUrls.isNotEmpty)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       children: [
+                        for (final link in pendingUrls)
+                          InputChip(
+                            backgroundColor: const Color(
+                              0xFF3B82F6,
+                            ).withValues(alpha: 0.2),
+                            avatar: const Icon(
+                              Icons.link,
+                              size: 16,
+                              color: Color(0xFF60A5FA),
+                            ),
+                            label: Text(
+                              link['name']!,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            tooltip: link['url'],
+                            onPressed: () => _openUrl(link['url']!),
+                            deleteIconColor: Colors.white54,
+                            onDeleted: () => setDialogState(
+                              () => pendingUrls.remove(link),
+                            ),
+                          ),
                         for (final linkId in pendingLinks)
                           InputChip(
                             backgroundColor: const Color(
@@ -2611,6 +2816,64 @@ class _FlowOSMindMapEditorScreenState
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final link = await _askLink(ctx, isPdf: false);
+                      if (link != null) {
+                        setDialogState(() => pendingUrls.add(link));
+                      }
+                    },
+                    icon: const Icon(Icons.add_link),
+                    label: const Text('Adicionar link'),
+                  ),
+                ),
+                if (widget.competitors != null) ...[
+                  _dlgHeader('Concorrentes', Icons.groups_2_rounded),
+                  if (pendingCompetitors.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final name in pendingCompetitors)
+                            InputChip(
+                              backgroundColor: const Color(
+                                0xFFF59E0B,
+                              ).withValues(alpha: 0.2),
+                              label: Text(
+                                name,
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                              deleteIconColor: Colors.white54,
+                              onDeleted: () => setDialogState(
+                                () => pendingCompetitors.remove(name),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final name = await _pickCompetitorToLink(
+                          ctx,
+                          pendingCompetitors,
+                        );
+                        if (name != null) {
+                          setDialogState(() => pendingCompetitors.add(name));
+                        }
+                      },
+                      icon: const Icon(Icons.groups_2_rounded),
+                      label: const Text('Vincular concorrente'),
+                    ),
+                  ),
+                ],
                 _dlgHeader('PDFs vinculados', Icons.picture_as_pdf_outlined),
                 ...pendingPdfs.asMap().entries.map((entry) {
                   final pdf = entry.value;
@@ -2632,7 +2895,7 @@ class _FlowOSMindMapEditorScreenState
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white),
                       ),
-                      onTap: () => _openPdf(pdf['url']!),
+                      onTap: () => _openUrl(pdf['url']!),
                       trailing: IconButton(
                         icon: const Icon(
                           Icons.close,
@@ -2703,7 +2966,7 @@ class _FlowOSMindMapEditorScreenState
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () async {
-                          final link = await _askPdfLink(ctx);
+                          final link = await _askLink(ctx, isPdf: true);
                           if (link != null) {
                             setDialogState(() => pendingPdfs.add(link));
                           }
@@ -2771,7 +3034,7 @@ class _FlowOSMindMapEditorScreenState
             ),
           ),
           actions: [
-            if (node['isRoot'] != true)
+            if (node['isRoot'] != true && node['fixed'] != true)
               TextButton(
                 onPressed: () {
                   Navigator.pop(ctx, false);
@@ -2832,9 +3095,11 @@ class _FlowOSMindMapEditorScreenState
           '#${selectedColor.toARGB32().toRadixString(16).substring(2)}';
       _pushUndo();
       setState(() {
-        node['text'] = ctrl.text.trim().isEmpty
-            ? 'Sem título'
-            : ctrl.text.trim();
+        if (node['fixed'] != true) {
+          node['text'] = ctrl.text.trim().isEmpty
+              ? 'Sem título'
+              : ctrl.text.trim();
+        }
         node['color'] = colorHex;
         node['imageUrl'] = pendingImageUrl;
         node['icon'] = pendingIcon;
@@ -2845,6 +3110,8 @@ class _FlowOSMindMapEditorScreenState
           node['description'] = descText;
         }
         node['pdfs'] = pendingPdfs;
+        node['urls'] = pendingUrls;
+        node['competitors'] = pendingCompetitors;
         node['links'] = pendingLinks;
         node['mapLinks'] = pendingMapLinks;
         node['bold'] = pendingBold;
@@ -2932,7 +3199,9 @@ class _FlowOSMindMapEditorScreenState
       _groupSelection.clear();
     });
     _markDirty();
-    _editNodeText(newId, focusImmediately: true);
+    _listMode
+        ? _editNodeText(newId, focusImmediately: true)
+        : _startInlineEdit(newId, isNew: true);
   }
 
   void _zoomBy(double factor) {
@@ -2954,45 +3223,9 @@ class _FlowOSMindMapEditorScreenState
   /// Centraliza e ajusta o zoom para enquadrar todos os nós visíveis do mapa.
   void _centerView() {
     final hidden = _hiddenNodeIds();
-    final visible = _nodes.where((n) => !hidden.contains(n['id'])).toList();
-    if (visible.isEmpty) return;
-
-    double minX = double.infinity, maxX = -double.infinity;
-    double minY = double.infinity, maxY = -double.infinity;
-    for (final n in visible) {
-      final x = (n['x'] as num).toDouble();
-      final y = (n['y'] as num).toDouble();
-      final (above, below) = _nodeVerticalExtent(n);
-      minX = math.min(minX, x - _nodeWidth(n) / 2);
-      maxX = math.max(maxX, x + _nodeWidth(n) / 2);
-      minY = math.min(minY, y - above);
-      maxY = math.max(maxY, y + below);
-    }
-
-    final contentWidth = math.max(maxX - minX, 1.0);
-    final contentHeight = math.max(maxY - minY, 1.0);
-    final centerX = (minX + maxX) / 2;
-    final centerY = (minY + maxY) / 2;
-
-    final box = _viewerKey.currentContext?.findRenderObject() as RenderBox?;
-    final size = box?.size ?? MediaQuery.of(context).size;
-
-    const padding = 80.0;
-    final scaleX = (size.width - padding * 2) / contentWidth;
-    final scaleY = (size.height - padding * 2) / contentHeight;
-    var scale = math.min(scaleX, scaleY);
-    if (!scale.isFinite || scale <= 0) scale = 1.0;
-    scale = scale.clamp(_kMinScale, _kMaxScale);
-
-    final canvasX = _kCanvasCenter + centerX;
-    final canvasY = _kCanvasCenter + centerY;
-    final tx = size.width / 2 - scale * canvasX;
-    final ty = size.height / 2 - scale * canvasY;
-
-    final matrix = Matrix4.identity()
-      ..translateByDouble(tx, ty, 0, 1)
-      ..scaleByDouble(scale, scale, scale, 1);
-
+    final matrix = _matrixFor(_nodes.where((n) => !hidden.contains(n['id'])));
+    if (matrix == null) return;
+    _camera.stop();
     setState(() => _transformCtrl.value = matrix);
   }
 
@@ -3041,45 +3274,22 @@ class _FlowOSMindMapEditorScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Shortcuts(
-      shortcuts: <LogicalKeySet, Intent>{
-        LogicalKeySet(LogicalKeyboardKey.tab): const _AddChildNodeIntent(),
-        LogicalKeySet(LogicalKeyboardKey.delete): const _DeleteNodeIntent(),
-        LogicalKeySet(LogicalKeyboardKey.control, LogicalKeyboardKey.keyZ):
-            const _UndoIntent(),
-        LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyZ):
-            const _UndoIntent(),
-      },
-      child: Actions(
-        actions: <Type, Action<Intent>>{
-          _AddChildNodeIntent: CallbackAction<_AddChildNodeIntent>(
-            onInvoke: (intent) {
-              _addChildNode(_selectedNodeId);
-              return null;
-            },
-          ),
-          _DeleteNodeIntent: CallbackAction<_DeleteNodeIntent>(
-            onInvoke: (intent) {
-              _deleteSelectedNodes();
-              return null;
-            },
-          ),
-          _UndoIntent: CallbackAction<_UndoIntent>(
-            onInvoke: (intent) {
-              _undo();
-              return null;
-            },
-          ),
-        },
-        child: Focus(autofocus: true, child: _buildScaffold(context)),
-      ),
+    return Focus(
+      focusNode: _canvasFocus,
+      autofocus: true,
+      onKeyEvent: _handleCanvasKey,
+      child: _buildScaffold(context),
     );
   }
 
   Widget _buildScaffold(BuildContext context) {
     return PopScope(
-      canPop: !_dirty,
+      canPop: !_dirty && _slides == null,
       onPopInvokedWithResult: (didPop, _) async {
+        if (!didPop && _slides != null) {
+          _stopPresentation();
+          return;
+        }
         if (!didPop && _dirty) {
           final navigator = Navigator.of(context);
           await _save();
@@ -3088,7 +3298,7 @@ class _FlowOSMindMapEditorScreenState
       },
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
+        appBar: _slides != null ? null : AppBar(
           backgroundColor: const Color(0xFF0D1117),
           title: FlowAppBarTitle(title: _title, icon: Icons.account_tree),
           bottom: _workspaceBar(),
@@ -3212,7 +3422,7 @@ class _FlowOSMindMapEditorScreenState
               ),
           ],
         ),
-        floatingActionButton: Column(
+        floatingActionButton: _slides != null ? null : Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -3260,10 +3470,11 @@ class _FlowOSMindMapEditorScreenState
           child: Stack(
             children: [
               _listMode ? _buildOutline() : _buildBody(),
-              if (!_listMode && !_isLoading && _errorMsg == null) _buildZoomControls(),
+              if (_slides == null && !_listMode && !_isLoading && _errorMsg == null) _buildZoomControls(),
               if (_groupSelection.isNotEmpty) _buildGroupSelectionBanner(),
               if (_studyNodeId != null) _studyControls(),
-              if (!_isLoading && _errorMsg == null) _buildFlowchartLegendCard(),
+              if (_slides == null && !_isLoading && _errorMsg == null) _buildFlowchartLegendCard(),
+              if (_slides != null) _presentationOverlay(),
             ],
           ),
         ),
@@ -3314,6 +3525,7 @@ class _FlowOSMindMapEditorScreenState
     final visibleNodes = _nodes
         .where((n) => !hidden.contains(n['id']))
         .toList();
+    _lastVisible = {for (final n in visibleNodes) n['id'] as String};
     final visibleEdges = _edges
         .where((e) => !hidden.contains(e['from']) && !hidden.contains(e['to']))
         .toList();
@@ -3327,10 +3539,13 @@ class _FlowOSMindMapEditorScreenState
     };
 
     return GestureDetector(
-      onTap: () => setState(() {
-        _selectedNodeId = null;
-        _groupSelection.clear();
-      }),
+      onTap: () {
+        _canvasFocus.requestFocus();
+        setState(() {
+          _selectedNodeId = null;
+          _groupSelection.clear();
+        });
+      },
       child: InteractiveViewer(
         key: _viewerKey,
         transformationController: _transformCtrl,
@@ -3338,24 +3553,35 @@ class _FlowOSMindMapEditorScreenState
         minScale: _kMinScale,
         maxScale: _kMaxScale,
         constrained: false,
+        onInteractionStart: (_) => _camera.stop(),
         child: _RegionRepaintBoundary(
           key: _canvasKey,
-          child: SizedBox(
+          child: AnimatedBuilder(
+            animation: _motion,
+            builder: (context, _) {
+              final shown = [
+                for (final n in visibleNodes)
+                  {
+                    ..._shownNode(n),
+                    if (_slides != null) '_dim': !_isInSlide(n['id'] as String),
+                  },
+              ];
+              return SizedBox(
             width: _kCanvasSize,
             height: _kCanvasSize,
             child: Stack(
               children: [
-                ..._annotationWidgets(visibleNodes),
-                ..._tableWidgets(visibleNodes),
+                ..._annotationWidgets(shown),
+                ..._tableWidgets(shown),
                 Positioned.fill(
                   child: CustomPaint(
                     painter: _MindMapEdgePainter(
-                      nodes: visibleNodes,
+                      nodes: shown,
                       edges: visibleEdges,
                       boxSizes: nodeBoxSizes,
                       isLightBackground: _isLightBackground,
                       crossLinks: [
-                        for (final n in visibleNodes)
+                        for (final n in shown)
                           for (final target in _nodeLinkIds(n))
                             if (!hidden.contains(target))
                               (n['id'] as String, target),
@@ -3364,19 +3590,26 @@ class _FlowOSMindMapEditorScreenState
                   ),
                 ),
                 ..._buildEdgeLabelWidgets(
-                  visibleNodes,
+                  shown,
                   visibleEdges,
                   nodeBoxSizes,
                 ),
                 for (final node in [
-                  ...visibleNodes.where((n) => n['id'] != _selectedNodeId),
-                  ...visibleNodes.where((n) => n['id'] == _selectedNodeId),
+                  ...shown.where((n) => n['id'] != _selectedNodeId),
+                  ...shown.where((n) => n['id'] == _selectedNodeId),
                 ])
                   _buildNode(node),
-                if (_selectedNodeId != null && !hidden.contains(_selectedNodeId))
+                if (_slides == null &&
+                    _inlineId == null &&
+                    _selectedNodeId != null &&
+                    !hidden.contains(_selectedNodeId))
                   _buildSelectedNodeFloatingToolbar(),
+                for (final node in shown)
+                  if (node['id'] == _inlineId) _buildInlineEditor(node),
               ],
             ),
+              );
+            },
           ),
         ),
       ),
@@ -3710,6 +3943,10 @@ class _FlowOSMindMapEditorScreenState
     final childCount = _edges.where((e) => e['from'] == id).length;
     final isCollapsed = node['collapsed'] == true;
     final pdfs = mindMapNodePdfs(node);
+    final urls = mindMapNodeUrls(node);
+    final competitors = widget.competitors == null
+        ? const <String>[]
+        : mindMapNodeCompetitors(node);
     final mapLinks = mindMapNodeMapLinks(node);
     final nodeLinks = _nodeLinkIds(node);
     final scale = _nodeScale(node);
@@ -3725,6 +3962,7 @@ class _FlowOSMindMapEditorScreenState
       top: _kCanvasCenter + y - boxHeight / 2,
       child: GestureDetector(
         onTap: () {
+          _canvasFocus.requestFocus();
           if (HardwareKeyboard.instance.isControlPressed) {
             _toggleGroupSelection(id);
           } else {
@@ -3736,9 +3974,11 @@ class _FlowOSMindMapEditorScreenState
             });
           }
         },
-        onDoubleTap: () => _editNodeText(id),
+        onDoubleTap: () => _startInlineEdit(id),
         onLongPress: () => _toggleGroupSelection(id),
         onPanStart: (_) {
+          _canvasFocus.requestFocus();
+          _motionFrom = {};
           _pushUndo();
           setState(() {
             _selectedNodeId = id;
@@ -3754,6 +3994,7 @@ class _FlowOSMindMapEditorScreenState
           final targetNode = _nodeById(id);
           if (targetNode == null) return;
           setState(() {
+            _dropTargetId = _dropTargetAt(id, details.globalPosition);
             if (_groupSelection.length > 1 && _groupSelection.contains(id)) {
               for (final groupId in _groupSelection) {
                 final groupNode = _nodeById(groupId);
@@ -3768,7 +4009,11 @@ class _FlowOSMindMapEditorScreenState
           });
           _markDirty();
         },
-        child: Column(
+        onPanEnd: (_) => _finishDrag(id),
+        onPanCancel: () => _dropTargetId = null,
+        child: Opacity(
+          opacity: node['_dim'] == true ? 0.18 : 1,
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -3778,10 +4023,15 @@ class _FlowOSMindMapEditorScreenState
                 Builder(
                   builder: (context) {
                     final shape = node['shape']?.toString();
-                    final borderColor = isGroupSelected
+                    final isDropTarget = _dropTargetId == id;
+                    final borderColor = isDropTarget
+                        ? const Color(0xFF34D399)
+                        : isGroupSelected
                         ? const Color(0xFFFFD60A)
                         : (isSelected ? Colors.white : Colors.white24);
-                    final borderWidth = isGroupSelected ? 3.0 : (isSelected ? 2.5 : 1.0);
+                    final borderWidth = isDropTarget
+                        ? 4.0
+                        : (isGroupSelected ? 3.0 : (isSelected ? 2.5 : 1.0));
 
                     BorderRadius borderRadius;
                     if (shape == 'circle') {
@@ -3946,6 +4196,8 @@ class _FlowOSMindMapEditorScreenState
                     ),
                   ),
                 if (pdfs.isNotEmpty ||
+                    urls.isNotEmpty ||
+                    competitors.isNotEmpty ||
                     mapLinks.isNotEmpty ||
                     nodeLinks.isNotEmpty)
                   Positioned(
@@ -3976,6 +4228,32 @@ class _FlowOSMindMapEditorScreenState
                             tooltip: mapLinks.map((m) => m['title']).join('\n'),
                             onTap: () => _showMapLinks(mapLinks),
                           ),
+                        if (competitors.isNotEmpty)
+                          _buildLinkBadge(
+                            color: const Color(0xFFD97706),
+                            icon: Icons.groups_2_rounded,
+                            label: competitors.length == 1
+                                ? (competitors.first.length > 14
+                                      ? '${competitors.first.substring(0, 13)}…'
+                                      : competitors.first)
+                                : '${competitors.length} concorrentes',
+                            tooltip: competitors.join('\n'),
+                            onTap: () => _showCompetitors(competitors),
+                          ),
+                        if (urls.isNotEmpty)
+                          _buildLinkBadge(
+                            color: const Color(0xFF3B82F6),
+                            icon: Icons.link,
+                            label: urls.length == 1
+                                ? 'Link'
+                                : '${urls.length} links',
+                            tooltip: urls.map((u) => u['name']).join('\n'),
+                            onTap: () => _showNodeFiles(
+                              urls,
+                              icon: Icons.link,
+                              color: const Color(0xFF60A5FA),
+                            ),
+                          ),
                         if (pdfs.isNotEmpty)
                           _buildLinkBadge(
                             color: const Color(0xFFEF4444),
@@ -3984,7 +4262,7 @@ class _FlowOSMindMapEditorScreenState
                                 ? 'PDF'
                                 : '${pdfs.length} PDFs',
                             tooltip: pdfs.map((p) => p['name']).join('\n'),
-                            onTap: () => _showNodePdfs(pdfs),
+                            onTap: () => _showNodeFiles(pdfs),
                           ),
                       ],
                     ),
@@ -4029,6 +4307,7 @@ class _FlowOSMindMapEditorScreenState
             if (_nodeDescription(node).isNotEmpty || bullets.isNotEmpty)
               _buildNodeInfoButtons(node, bullets),
           ],
+          ),
         ),
       ),
     );
@@ -4263,7 +4542,7 @@ class _FlowOSMindMapEditorScreenState
               ),
 
               // Botão Excluir e Emendar
-              if (!isRoot)
+              if (!isRoot && node['fixed'] != true)
                 Tooltip(
                   message: 'Excluir nó (emendar conexões)',
                   child: IconButton(

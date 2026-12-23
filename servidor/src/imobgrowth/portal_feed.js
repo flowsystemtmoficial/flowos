@@ -1,6 +1,8 @@
 // ImobGrowth — feed de imóveis para portais (ZAP, VivaReal, OLX), formato VRSync (XML).
 // Melhor esforço: valide o XML na ferramenta de teste do portal antes de cadastrar a URL.
-// E-mail do corretor NÃO entra no feed (não é público no site); o portal usa o cadastro dele.
+// O e-mail do corretor só entra no feed (público) depois que ele ativa as integrações: o portal exige.
+
+import crypto from 'node:crypto';
 
 const TYPES = {
   apartment: { usage: 'Residential', type: 'Residential / Apartment' },
@@ -25,7 +27,28 @@ const esc = (v) =>
 
 const num = (v) => Number(v) || 0;
 const money = (v) => num(v).toFixed(2);
+const area = (tag, v) => `<${tag} unit="square metres">${Math.round(num(v))}</${tag}>`;
 const photosOf = (p) => (Array.isArray(p.photoUrls) ? p.photoUrls : []).filter((u) => typeof u === 'string' && u.trim());
+
+/** ListingID aceita até 50 caracteres; slugs longos são encurtados com um sufixo estável. */
+export function listingId(slug) {
+  const s = String(slug ?? '');
+  if (s.length <= 50) return s;
+  return `${s.slice(0, 41)}-${crypto.createHash('sha1').update(s).digest('hex').slice(0, 8)}`;
+}
+
+/** Vai no feed, mas o Grupo OLX pode recusar ou alterar o anúncio. */
+export function listingWarnings(p) {
+  const warnings = [];
+  const photos = photosOf(p);
+  const title = String(p.title || '').trim();
+  if (String(p.zipCode || '').length !== 8) warnings.push('Sem CEP');
+  if (photos.length < 5) warnings.push('Menos de 5 fotos');
+  if (photos.some((u) => !/\.jpe?g($|\?)/i.test(u))) warnings.push('Há foto que não é JPG');
+  if (String(p.description || '').trim().length < 50) warnings.push('Descrição com menos de 50 caracteres');
+  if (title.length < 10) warnings.push('Título com menos de 10 caracteres');
+  return warnings;
+}
 
 /**
  * Por que o imóvel não vai para o feed? Retorna uma lista de motivos (vazia = pronto).
@@ -49,7 +72,7 @@ export function listingIssues(p) {
  * @param {(u: string) => string} [o.assetUrl]    torna a URL de foto absoluta
  * @param {Date} [o.now]
  */
-export function buildVrSyncXml({ tenant, properties, propertyUrl, assetUrl = (u) => u, now = new Date() }) {
+export function buildVrSyncXml({ tenant, properties, propertyUrl, assetUrl = (u) => u, contactEmail = null, now = new Date() }) {
   const items = properties.filter((p) => listingIssues(p).length === 0);
   const phone = String(tenant.whatsapp || '').replace(/\D/g, '');
   const listings = items.map((p) => {
@@ -64,19 +87,19 @@ export function buildVrSyncXml({ tenant, properties, propertyUrl, assetUrl = (u)
       : `<ListPrice currency="BRL">${money(p.price)}</ListPrice>`;
     return [
       '<Listing>',
-      `<ListingID>${esc(p.slug)}</ListingID>`,
-      `<Title>${esc(p.title)}</Title>`,
+      `<ListingID>${esc(listingId(p.slug))}</ListingID>`,
+      `<Title>${esc(String(p.title ?? '').slice(0, 100))}</Title>`,
       `<TransactionType>${rent ? 'For Rent' : 'For Sale'}</TransactionType>`,
       `<DetailViewUrl>${esc(propertyUrl(p))}</DetailViewUrl>`,
       `<Media>${media}</Media>`,
       '<Details>',
       `<UsageType>${t.usage}</UsageType>`,
       `<PropertyType>${t.type}</PropertyType>`,
-      p.description ? `<Description>${esc(p.description)}</Description>` : '',
+      p.description ? `<Description>${esc(p.description.slice(0, 3000))}</Description>` : '',
       price,
       num(p.condoFee) > 0 ? `<PropertyAdministrationFee currency="BRL">${money(p.condoFee)}</PropertyAdministrationFee>` : '',
       num(p.iptu) > 0 ? `<YearlyTax currency="BRL">${money(p.iptu)}</YearlyTax>` : '',
-      num(p.areaM2) > 0 ? `<LivingArea unit="square metres">${Math.round(num(p.areaM2))}</LivingArea>` : '',
+      num(p.areaM2) > 0 ? area(p.propertyType === 'land' || p.propertyType === 'farm' ? 'LotArea' : 'LivingArea', p.areaM2) : '',
       num(p.bedrooms) > 0 ? `<Bedrooms>${Math.round(num(p.bedrooms))}</Bedrooms>` : '',
       num(p.bathrooms) > 0 ? `<Bathrooms>${Math.round(num(p.bathrooms))}</Bathrooms>` : '',
       num(p.suites) > 0 ? `<Suites>${Math.round(num(p.suites))}</Suites>` : '',
@@ -88,9 +111,11 @@ export function buildVrSyncXml({ tenant, properties, propertyUrl, assetUrl = (u)
       `<City>${esc(p.city)}</City>`,
       p.neighborhood ? `<Neighborhood>${esc(p.neighborhood)}</Neighborhood>` : '',
       p.address ? `<Address>${esc(p.address)}</Address>` : '',
+      p.zipCode ? `<PostalCode>${esc(p.zipCode)}</PostalCode>` : '',
       '</Location>',
       '<ContactInfo>',
       `<Name>${esc(tenant.name)}</Name>`,
+      contactEmail ? `<Email>${esc(contactEmail)}</Email>` : '',
       tenant.logoUrl ? `<Logo>${esc(assetUrl(tenant.logoUrl))}</Logo>` : '',
       phone ? `<Telephone>${esc(phone)}</Telephone>` : '',
       '</ContactInfo>',
