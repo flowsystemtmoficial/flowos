@@ -370,7 +370,7 @@ class _OtherPlanTile extends StatelessWidget {
                   color: const Color(0xFF10B981).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Text('+ $g', style: imobText(11.5, color: const Color(0xFF6EE7B7))),
+                child: Text('+ $g', style: imobText(11.5, color: context.imob.successText)),
               ),
             if (gains.length > 6) Text('e mais ${gains.length - 6}', style: imobText(11.5, color: context.imob.textSec)),
           ]),

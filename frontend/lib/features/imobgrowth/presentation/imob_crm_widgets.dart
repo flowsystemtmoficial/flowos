@@ -196,7 +196,7 @@ class ImobTaskTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final color = task.isDone
-        ? const Color(0xFF34D399)
+        ? context.imob.successText
         : task.isLate
             ? const Color(0xFFF87171)
             : context.imob.textSec;

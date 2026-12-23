@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flow_os/core/theme/design_tokens.dart';
-import 'package:flow_os/features/imobgrowth/data/imob_runtime_config.dart';
+import 'package:flow_os/features/imobgrowth/data/imob_theme_mode.dart';
 
 /// Cores e cantos do app do corretor. Vêm do Design System (Triforce › ImobGrowth › Marca);
 /// sem nada salvo, o escuro é o visual de sempre do app.
@@ -16,6 +16,9 @@ class ImobPalette extends ThemeExtension<ImobPalette> {
   final Color textSec;
   final Color success;
   final Color danger;
+
+  /// Verde para texto sobre fundo ou superfície.
+  final Color successText;
 
   /// Fim do degradê da barra lateral.
   final Color navEnd;
@@ -35,6 +38,7 @@ class ImobPalette extends ThemeExtension<ImobPalette> {
     required this.textSec,
     required this.success,
     required this.danger,
+    required this.successText,
     required this.navEnd,
     this.error,
     this.headingFont = '',
@@ -51,6 +55,7 @@ class ImobPalette extends ThemeExtension<ImobPalette> {
     textSec: Color(0xFF94A3B8),
     success: Color(0xFF065F46),
     danger: Color(0xFFB91C1C),
+    successText: Color(0xFF34D399),
     navEnd: Color(0xFF0D121D),
   );
 
@@ -63,6 +68,7 @@ class ImobPalette extends ThemeExtension<ImobPalette> {
     textSec: Color(0xFF5B6778),
     success: Color(0xFF047857),
     danger: Color(0xFFB91C1C),
+    successText: Color(0xFF047857),
     navEnd: Color(0xFFF1F4F9),
   );
 
@@ -80,6 +86,7 @@ class ImobPalette extends ThemeExtension<ImobPalette> {
       textSec: tokens.color('textMuted') ?? d.textSec,
       success: tokens.color('success') ?? d.success,
       danger: tokens.color('danger') ?? d.danger,
+      successText: d.successText,
       navEnd: tokens.color('background') ?? d.navEnd,
       error: tokens.color('danger'),
       headingFont: tokens.headingFont,
@@ -122,12 +129,8 @@ ThemeData imobApplyPalette(ThemeData base, ImobPalette p) {
   );
 }
 
-/// O app do corretor está no modo claro? Cliente white-label usa o modo dele.
-bool imobIsLight(WidgetRef ref) {
-  final runtime = ref.watch(imobRuntimeConfigProvider);
-  if (runtime != null) return runtime.isLight;
-  return ref.watch(designTokensProvider)?.mode == 'light';
-}
+/// O app do corretor está no modo claro? Vale a escolha dele; sem escolha, o modo da marca.
+bool imobIsLight(WidgetRef ref) => ref.watch(imobBrightnessProvider) == Brightness.light;
 
 /// Tema das telas do corretor, com a cor de destaque [accent].
 class ImobThemeScope extends StatelessWidget {

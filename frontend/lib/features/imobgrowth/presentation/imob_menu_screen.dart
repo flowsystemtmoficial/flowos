@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
+import 'package:flow_os/core/config/app_config.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_notifications_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
@@ -57,6 +58,8 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
         if (isManager) (label: 'Equipe', icon: Icons.groups_outlined, path: '/imobgrowth/equipe'),
         (label: 'Meu plano', icon: Icons.workspace_premium_outlined, path: '/imobgrowth/plano'),
         (label: 'Meu perfil', icon: Icons.person_outline_rounded, path: '/imobgrowth/perfil'),
+        if (ref.watch(appConfigProvider).flavor == Flavor.imobgrowth)
+          (label: 'Configurações', icon: Icons.settings_outlined, path: '/imobgrowth/configuracoes'),
         if (!acting) (label: 'Sair', icon: Icons.logout_rounded, path: 'sair'),
       ],
     };

@@ -386,6 +386,6 @@ InputDecoration imobInput(BuildContext context, String label, {String? hint, Str
       filled: true,
       fillColor: context.imob.surfaceAlt,
       labelStyle: imobText(13, color: context.imob.textSec),
-      hintStyle: imobText(13, color: context.imob.text.withValues(alpha: 0.24)),
+      hintStyle: imobText(13, color: context.imob.textSec.withValues(alpha: 0.6)),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(context.imob.input(10)), borderSide: BorderSide.none),
     );

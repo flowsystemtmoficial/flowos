@@ -166,7 +166,7 @@ class ImobTeamScreen extends ConsumerWidget {
             Wrap(spacing: 14, runSpacing: 6, children: [
               _stat(context, 'Leads no mês', m.leadsMonth, accent),
               _stat(context, 'Aguardando', m.waiting, const Color(0xFF38BDF8)),
-              _stat(context, 'Fechados', m.wonMonth, const Color(0xFF34D399)),
+              _stat(context, 'Fechados', m.wonMonth, context.imob.successText),
               _stat(context, 'Atrasados', m.lateTasks, const Color(0xFFF87171)),
               if (!m.inRotation) Text('Fora da distribuição', style: imobText(11.5, color: context.imob.textSec)),
             ]),

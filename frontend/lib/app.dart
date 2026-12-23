@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/config/app_config.dart';
 import 'core/config/dynamic_config_service.dart';
 import 'features/imobgrowth/data/imob_runtime_config.dart';
+import 'features/imobgrowth/data/imob_theme_mode.dart';
 import 'features/imobgrowth/presentation/imob_theme.dart';
 import 'core/desktop/velopack_update_host.dart';
 import 'fitflow/core/update/android_ota_update_host.dart';
@@ -37,7 +38,7 @@ class FlowOSApp extends ConsumerStatefulWidget {
   ConsumerState<FlowOSApp> createState() => _FlowOSAppState();
 }
 
-class _FlowOSAppState extends ConsumerState<FlowOSApp> {
+class _FlowOSAppState extends ConsumerState<FlowOSApp> with WidgetsBindingObserver {
   bool _initialized = false;
   bool _splashVideoFinished = false;
   bool _prefsLoaded = false;
@@ -46,7 +47,20 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initApp();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    ref.read(imobPlatformBrightnessProvider.notifier).state =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
   }
 
   Future<void> _initApp() async {
@@ -257,7 +271,12 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
     // Design System da infra (Triforce › Marca). Cliente white-label mantém as cores e o modo dele.
     final savedTokens = ref.watch(designTokensProvider);
     final clientBrightness = (imobRt?.isLight ?? false) ? Brightness.light : Brightness.dark;
-    final tokens = config.isWhiteLabel ? savedTokens?.forWhiteLabel(clientBrightness) : savedTokens;
+    var tokens = config.isWhiteLabel ? savedTokens?.forWhiteLabel(clientBrightness) : savedTokens;
+    // ImobGrowth: a escolha do corretor (Configurações) vence a marca.
+    if (config.flavor == Flavor.imobgrowth && ref.watch(imobThemeChoiceProvider) != null) {
+      tokens = (tokens ?? DesignTokens.empty)
+          .forMode(ref.watch(imobBrightnessProvider), ref.watch(imobBrandBrightnessProvider));
+    }
     final isLight = (tokens?.mode.isNotEmpty ?? false)
         ? tokens!.mode == 'light'
         : clientBrightness == Brightness.light;
@@ -322,7 +341,7 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
             child: Scaffold(
               backgroundColor:
                   tokens?.color('background') ??
-                  (tokens?.mode == 'light'
+                  (tokens?.mode == 'light' || (config.flavor == Flavor.imobgrowth && isLight)
                       ? FlowTheme.backgroundLight
                       : config.flavor == Flavor.grillflow ||
                             config.flavor == Flavor.fitflow

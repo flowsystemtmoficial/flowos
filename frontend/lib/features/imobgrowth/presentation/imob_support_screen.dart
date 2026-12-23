@@ -265,7 +265,7 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
                   ),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('Resposta do suporte',
-                        style: imobText(11, weight: FontWeight.w800, color: const Color(0xFF34D399))),
+                        style: imobText(11, weight: FontWeight.w800, color: context.imob.successText)),
                     const SizedBox(height: 4),
                     Text(t.adminReply!, style: imobText(13)),
                   ]),

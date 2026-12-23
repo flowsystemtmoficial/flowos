@@ -14,6 +14,7 @@ String _slugDoCliente(_R r) {
 Map<String, _Fluxo> _fluxosClientes({String imobNome = 'ImobGrowth', String grillNome = 'Growth Restaurante'}) {
   final imob = _Fluxo(
     chave: 'cliente_imob',
+    rotas: const [r'infra-ia/imobgrowth/usuarios'],
     emoji: '🏠',
     titulo: 'Novo cliente $imobNome',
     sub: 'Corretor ou imobiliária',
@@ -69,6 +70,7 @@ Map<String, _Fluxo> _fluxosClientes({String imobNome = 'ImobGrowth', String gril
 
   final restaurante = _Fluxo(
     chave: 'cliente_restaurante',
+    rotas: const [r'infra-ia/growth-restaurante/usuarios'],
     emoji: '🍽️',
     titulo: 'Novo restaurante',
     sub: 'Cliente $grillNome (GrillFlow)',

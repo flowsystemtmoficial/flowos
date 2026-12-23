@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
+import 'package:flow_os/core/config/app_config.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_runtime_config.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_notifications_screen.dart';
@@ -32,6 +33,8 @@ class ImobTopBar extends ConsumerWidget {
     final notifications = imobNotificationCount(ref);
     final compact = MediaQuery.sizeOf(context).width < 1150;
     final isManager = tenant?.isManager ?? false;
+    // Pelo Triforce o tema é o do painel: a tela de Configurações não teria efeito.
+    final hasSettings = ref.watch(appConfigProvider).flavor == Flavor.imobgrowth;
     final name = tenant?.appName?.isNotEmpty == true ? tenant!.appName! : (tenant?.name ?? 'ImobGrowth');
     final logo = tenant?.logoUrl;
     final hasLogo = logo != null && logo.isNotEmpty;
@@ -42,6 +45,8 @@ class ImobTopBar extends ConsumerWidget {
     const team = (label: 'Equipe', icon: Icons.groups_outlined, path: '/imobgrowth/equipe');
     const plan = (label: 'Meu plano', icon: Icons.workspace_premium_outlined, path: '/imobgrowth/plano');
     const profile = (label: 'Meu perfil', icon: Icons.person_outline_rounded, path: '/imobgrowth/perfil');
+
+    const settings = (label: 'Configurações', icon: Icons.settings_outlined, path: '/imobgrowth/configuracoes');
 
     final avatar = CircleAvatar(
       radius: 18,
@@ -64,131 +69,136 @@ class ImobTopBar extends ConsumerWidget {
           height: 64,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => context.go('/imobgrowth/indicadores'),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    avatar,
-                    if (!compact) ...[
-                      const SizedBox(width: 10),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 180),
-                        child: Text(name,
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(15, weight: FontWeight.w800)),
-                      ),
-                    ],
-                  ]),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(children: [
-                    _NavLink(
-                      label: 'Indicadores',
-                      accent: accent,
-                      selected: location.startsWith('/imobgrowth/indicadores'),
-                      onTap: () => context.go('/imobgrowth/indicadores'),
-                    ),
-                    _NavMenu(
-                      label: 'Atendimentos',
-                      accent: accent,
-                      selected: location.startsWith('/imobgrowth/leads') ||
-                          location.startsWith(agenda.path) ||
-                          location.startsWith(whatsapp.path),
-                      entries: const [
-                        (label: 'Quadro de atendimentos', icon: Icons.view_kanban_outlined, path: '/imobgrowth/leads'),
-                        (label: 'Novo atendimento', icon: Icons.person_add_alt_1_outlined, path: '/imobgrowth/leads/novo'),
-                        (label: 'Clientes', icon: Icons.people_outline_rounded, path: '/imobgrowth/clientes'),
-                        agenda,
-                        whatsapp,
+            child: NavigationToolbar(
+              // Centraliza os menus em relação à tela, não ao vão entre logo e ícones.
+              centerMiddle: true,
+              leading: Center(
+                widthFactor: 1,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => context.go('/imobgrowth/indicadores'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      avatar,
+                      if (!compact) ...[
+                        const SizedBox(width: 10),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 180),
+                          child: Text(name,
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(15, weight: FontWeight.w800)),
+                        ),
                       ],
-                      onSelected: (path) => _go(context, path),
-                    ),
-                    _NavMenu(
-                      label: 'Imóveis',
-                      accent: accent,
-                      selected: location.startsWith('/imobgrowth/imoveis') ||
-                          location.startsWith('/imobgrowth/comunidade'),
-                      entries: const [
-                        (label: 'Meus imóveis', icon: Icons.home_work_outlined, path: '/imobgrowth/imoveis'),
-                        (label: 'Novo imóvel', icon: Icons.add_home_outlined, path: '/imobgrowth/imoveis/novo'),
-                        (label: 'Comunidade', icon: Icons.hub_outlined, path: '/imobgrowth/comunidade'),
-                      ],
-                      onSelected: (path) => _go(context, path),
-                    ),
-                    _NavMenu(
-                      // Cliente com marca própria não vê o nome ImobGrowth.
-                      label: whiteLabel ? 'Sites' : 'ImobGrowth Sites',
-                      accent: accent,
-                      selected: location.startsWith('/imobgrowth/site') || location.startsWith(blog.path),
-                      entries: const [
-                        (label: 'Meu site', icon: Icons.storefront_outlined, path: '/imobgrowth/site'),
-                        blog,
-                      ],
-                      onSelected: (path) => _go(context, path),
-                    ),
-                  ]),
-                ),
-              ),
-              if (compact)
-                IconButton(
-                  tooltip: 'Suporte',
-                  onPressed: () => context.go('/imobgrowth/suporte'),
-                  icon: Icon(Icons.help_outline_rounded, color: accent),
-                )
-              else
-                TextButton.icon(
-                  onPressed: () => context.go('/imobgrowth/suporte'),
-                  icon: Icon(Icons.help_outline_rounded, size: 18, color: accent),
-                  label: Text('Suporte', style: imobText(13, weight: FontWeight.w700, color: accent)),
-                ),
-              const SizedBox(width: 4),
-              IconButton(
-                tooltip: 'Notificações',
-                onPressed: () => context.go('/imobgrowth/notificacoes'),
-                icon: Badge(
-                  isLabelVisible: notifications > 0,
-                  label: Text(notifications > 99 ? '99+' : '$notifications'),
-                  child: Icon(Icons.notifications_none_rounded, color: context.imob.textSec),
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Menu',
-                position: PopupMenuPosition.under,
-                color: context.imob.surfaceAlt,
-                icon: Icon(Icons.apps_rounded, color: context.imob.textSec),
-                onSelected: (path) => _go(context, path),
-                itemBuilder: (_) => [
-                  for (final e in [agenda, whatsapp, blog, if (isManager) team, plan]) _menuItem(context, e),
-                ],
-              ),
-              const SizedBox(width: 4),
-              PopupMenuButton<String>(
-                tooltip: 'Perfil',
-                position: PopupMenuPosition.under,
-                color: context.imob.surfaceAlt,
-                onSelected: (path) => path == 'sair' ? ref.read(authStateProvider.notifier).logout() : _go(context, path),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    enabled: false,
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(name, style: imobText(14, weight: FontWeight.w800, color: context.imob.text)),
-                      Text(isManager ? 'Gestor' : 'Corretor', style: imobText(12, color: context.imob.textSec)),
                     ]),
                   ),
-                  const PopupMenuDivider(),
-                  for (final e in [profile, plan, if (isManager) team]) _menuItem(context, e),
-                  // Admin do Triforce gerenciando o cliente não sai por aqui.
-                  if (!acting) _menuItem(context, (label: 'Sair', icon: Icons.logout_rounded, path: 'sair')),
-                ],
-                child: Padding(padding: const EdgeInsets.all(4), child: avatar),
+                ),
               ),
-            ]),
+              middle: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  _NavLink(
+                    label: 'Indicadores',
+                    accent: accent,
+                    selected: location.startsWith('/imobgrowth/indicadores'),
+                    onTap: () => context.go('/imobgrowth/indicadores'),
+                  ),
+                  _NavMenu(
+                    label: 'Atendimentos',
+                    accent: accent,
+                    selected: location.startsWith('/imobgrowth/leads') ||
+                        location.startsWith(agenda.path) ||
+                        location.startsWith(whatsapp.path),
+                    entries: const [
+                      (label: 'Quadro de atendimentos', icon: Icons.view_kanban_outlined, path: '/imobgrowth/leads'),
+                      (label: 'Novo atendimento', icon: Icons.person_add_alt_1_outlined, path: '/imobgrowth/leads/novo'),
+                      (label: 'Clientes', icon: Icons.people_outline_rounded, path: '/imobgrowth/clientes'),
+                      agenda,
+                      whatsapp,
+                    ],
+                    onSelected: (path) => _go(context, path),
+                  ),
+                  _NavMenu(
+                    label: 'Imóveis',
+                    accent: accent,
+                    selected: location.startsWith('/imobgrowth/imoveis') ||
+                        location.startsWith('/imobgrowth/comunidade'),
+                    entries: const [
+                      (label: 'Meus imóveis', icon: Icons.home_work_outlined, path: '/imobgrowth/imoveis'),
+                      (label: 'Novo imóvel', icon: Icons.add_home_outlined, path: '/imobgrowth/imoveis/novo'),
+                      (label: 'Comunidade', icon: Icons.hub_outlined, path: '/imobgrowth/comunidade'),
+                    ],
+                    onSelected: (path) => _go(context, path),
+                  ),
+                  _NavMenu(
+                    // Cliente com marca própria não vê o nome ImobGrowth.
+                    label: whiteLabel ? 'Sites' : 'ImobGrowth Sites',
+                    accent: accent,
+                    selected: location.startsWith('/imobgrowth/site') || location.startsWith(blog.path),
+                    entries: const [
+                      (label: 'Meu site', icon: Icons.storefront_outlined, path: '/imobgrowth/site'),
+                      blog,
+                    ],
+                    onSelected: (path) => _go(context, path),
+                  ),
+                ]),
+              ),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (compact)
+                  IconButton(
+                    tooltip: 'Suporte',
+                    onPressed: () => context.go('/imobgrowth/suporte'),
+                    icon: Icon(Icons.help_outline_rounded, color: accent),
+                  )
+                else
+                  TextButton.icon(
+                    onPressed: () => context.go('/imobgrowth/suporte'),
+                    icon: Icon(Icons.help_outline_rounded, size: 18, color: accent),
+                    label: Text('Suporte', style: imobText(13, weight: FontWeight.w700, color: accent)),
+                  ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Notificações',
+                  onPressed: () => context.go('/imobgrowth/notificacoes'),
+                  icon: Badge(
+                    isLabelVisible: notifications > 0,
+                    label: Text(notifications > 99 ? '99+' : '$notifications'),
+                    child: Icon(Icons.notifications_none_rounded, color: context.imob.textSec),
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Menu',
+                  position: PopupMenuPosition.under,
+                  color: context.imob.surfaceAlt,
+                  icon: Icon(Icons.apps_rounded, color: context.imob.textSec),
+                  onSelected: (path) => _go(context, path),
+                  itemBuilder: (_) => [
+                    for (final e in [agenda, whatsapp, blog, if (isManager) team, plan, if (hasSettings) settings])
+                      _menuItem(context, e),
+                  ],
+                ),
+                const SizedBox(width: 4),
+                PopupMenuButton<String>(
+                  tooltip: 'Perfil',
+                  position: PopupMenuPosition.under,
+                  color: context.imob.surfaceAlt,
+                  onSelected: (path) => path == 'sair' ? ref.read(authStateProvider.notifier).logout() : _go(context, path),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      enabled: false,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(name, style: imobText(14, weight: FontWeight.w800, color: context.imob.text)),
+                        Text(isManager ? 'Gestor' : 'Corretor', style: imobText(12, color: context.imob.textSec)),
+                      ]),
+                    ),
+                    const PopupMenuDivider(),
+                    for (final e in [profile, plan, if (isManager) team, if (hasSettings) settings]) _menuItem(context, e),
+                    // Admin do Triforce gerenciando o cliente não sai por aqui.
+                    if (!acting) _menuItem(context, (label: 'Sair', icon: Icons.logout_rounded, path: 'sair')),
+                  ],
+                  child: Padding(padding: const EdgeInsets.all(4), child: avatar),
+                ),
+              ]),
+            ),
           ),
         ),
       ),

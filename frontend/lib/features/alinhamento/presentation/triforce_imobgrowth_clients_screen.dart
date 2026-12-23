@@ -1703,7 +1703,8 @@ class _DomainSteps extends StatelessWidget {
       _step(1, 'Salve o domínio aqui',
           'Digite o domínio do cliente acima (sem https://) e toque em Salvar, no rodapé.'),
       _step(2, 'Adicione na Vercel',
-          'Projeto da página (sites.fgaos.com.br) → Settings → Domains → Add. '
+          'Na Vercel, abra o projeto que tem o endereço sites-three-beta.vercel.app '
+          '(não o que tem sites.fgaos.com.br) → Settings → Domains → Add. '
           'Adicione os dois: $d e www.$d.',
           extra: Wrap(spacing: 8, runSpacing: 6, children: [
             _CopyChip(label: d, value: d),
@@ -1720,7 +1721,8 @@ class _DomainSteps extends StatelessWidget {
           ])),
       _step(4, 'Aguarde e teste',
           'A propagação e o certificado SSL levam de alguns minutos a algumas horas. '
-          'Se aparecer 404 da Vercel, falta o passo 2 ou o DNS ainda não propagou.',
+          'Se aparecer 404 da Vercel, falta o passo 2 ou o DNS ainda não propagou. '
+          'Se aparecer a tela "FGA OS · Plataformas", o domínio foi adicionado no projeto errado.',
           extra: OutlinedButton.icon(
             onPressed: () => launchUrl(Uri.parse('https://$d'), mode: LaunchMode.externalApplication),
             icon: const Icon(Icons.open_in_new, size: 14),

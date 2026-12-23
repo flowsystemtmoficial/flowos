@@ -61,7 +61,7 @@ class ImobSiteScreen extends ConsumerWidget {
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           Container(width: 7, height: 7, decoration: const BoxDecoration(color: Color(0xFF10B981), shape: BoxShape.circle)),
                           const SizedBox(width: 6),
-                          Text('No ar', style: imobText(11.5, weight: FontWeight.w800, color: const Color(0xFF34D399))),
+                          Text('No ar', style: imobText(11.5, weight: FontWeight.w800, color: context.imob.successText)),
                         ]),
                       ),
                       const SizedBox(width: 8),

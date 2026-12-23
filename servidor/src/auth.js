@@ -719,6 +719,15 @@ router.get('/users', requireAuth, async (req, res) => {
 });
 
 
+/** Corretor ImobGrowth que sai não pode ficar segurando atendimento (mesma regra de team.js). */
+async function releaseImobWork(userId) {
+  await pool.query(
+    "UPDATE ig_leads SET assigned_to = NULL WHERE assigned_to = $1 AND status NOT IN ('fechado', 'perdido')",
+    [String(userId)]
+  );
+  await pool.query('UPDATE ig_tasks SET assigned_to = NULL WHERE assigned_to = $1 AND done_at IS NULL', [String(userId)]);
+}
+
 // ── PUT /auth/users/:id — Atualiza um usuário (flowos_admin only) ─────────────
 router.put('/users/:id', requireAuth, async (req, res) => {
   if (req.user.role !== 'flowos_admin' && req.user.role !== 'alinhamento_admin') {
@@ -762,7 +771,8 @@ router.put('/users/:id', requireAuth, async (req, res) => {
       params.push(passwordHash);
     }
 
-    query += ' WHERE id = $' + (params.length + 1) + ' RETURNING *';
+    query += ' WHERE id = $' + (params.length + 1)
+      + ' RETURNING id, username, email, role, app, organization_slug, active';
     params.push(id);
 
     const updateRes = await pool.query(query, params);
@@ -802,9 +812,17 @@ router.put('/users/:id', requireAuth, async (req, res) => {
       }
     }
 
+    if (appFlavor === 'imobgrowth' && role === 'imobgrowth_corretor' && active === false) {
+      await releaseImobWork(id);
+    }
+
     console.log(`[Auth] ✅ Usuário ID ${id} atualizado por ${req.user.email}`);
     res.json({ message: 'Usuário atualizado com sucesso.', user: updatedUser });
   } catch (err) {
+    if (err.code === '23505') {
+      const field = String(err.constraint || '').includes('username') ? 'nome de usuário' : 'e-mail';
+      return res.status(409).json({ error: `Este ${field} já está em uso.` });
+    }
     console.error('[Auth] Erro ao atualizar usuário:', err.message);
     res.status(500).json({ error: 'Erro interno no servidor.' });
   }
@@ -964,6 +982,10 @@ router.delete('/users/:id', requireAuth, async (req, res) => {
 
   const { id } = req.params;
 
+  if (String(req.user.sub) === String(id)) {
+    return res.status(400).json({ error: 'Você não pode excluir a própria conta.' });
+  }
+
   try {
     // 1. Busca os dados atuais do usuário para obter o email e app
     const userRes = await pool.query('SELECT email, app FROM auth_users WHERE id = $1', [id]);
@@ -973,6 +995,12 @@ router.delete('/users/:id', requireAuth, async (req, res) => {
     const user = userRes.rows[0];
     const email = user.email;
     const appFlavor = user.app;
+
+    // Antes de apagar o login: ig_members e os responsáveis não têm chave estrangeira para auth_users.
+    if (appFlavor === 'imobgrowth') {
+      await releaseImobWork(id);
+      await pool.query('DELETE FROM ig_members WHERE user_id = $1', [String(id)]);
+    }
 
     // 2. Exclui da tabela auth_users (user_app_access é excluído em cascata)
     await pool.query('DELETE FROM auth_users WHERE id = $1', [id]);

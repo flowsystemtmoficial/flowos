@@ -39,6 +39,7 @@ class _TriforcePlatformUsersScreenState
     extends ConsumerState<TriforcePlatformUsersScreen> {
   bool _isLoading = true;
   bool _isRefreshing = false;
+  bool _reloadPending = false;
   String? _error;
   Timer? _autoRefreshTimer;
   List<Map<String, dynamic>> _users = [];
@@ -130,8 +131,13 @@ class _TriforcePlatformUsersScreenState
   }
 
   Future<void> _loadData({bool silent = false}) async {
-    if (_isRefreshing) return;
+    // Pedido no meio de uma carga não se perde: roda de novo ao terminar.
+    if (_isRefreshing) {
+      _reloadPending = true;
+      return;
+    }
     _isRefreshing = true;
+    var failed = false;
     if (!silent) {
       setState(() {
         _isLoading = true;
@@ -163,6 +169,7 @@ class _TriforcePlatformUsersScreenState
           }
         } catch (e) {
           debugPrint('[PlatformUsers] Aviso grill:listOrganizations: $e');
+          failed = true;
         }
       }
 
@@ -175,6 +182,7 @@ class _TriforcePlatformUsersScreenState
           }
         } catch (e) {
           debugPrint('[PlatformUsers] Aviso getAutoflowAgencies: $e');
+          failed = true;
         }
       }
 
@@ -201,7 +209,11 @@ class _TriforcePlatformUsersScreenState
           'email': u['email'] ?? email,
           'role': role.isNotEmpty ? role : appKey,
           'organizationSlug': slug,
+          'rawOrganizationSlug': '${u['organization_slug'] ?? ''}',
           'organizationName': orgName,
+          'app': '${u['app'] ?? ''}'.trim().toLowerCase(),
+          'extraOnly': '${u['app'] ?? ''}'.trim().toLowerCase() != appKey &&
+              (u['extra_apps'] as List? ?? []).any((e) => e is Map && '${e['app']}'.toLowerCase() == appKey),
           'active': u['active'] != false,
           'photoUrl': u['photo_url'],
           'createdAt': u['created_at'],
@@ -216,6 +228,7 @@ class _TriforcePlatformUsersScreenState
         }
       } catch (e) {
         debugPrint('[PlatformUsers] Aviso getUsers($appKey): $e');
+        failed = true;
       }
 
       if (usersMap.length < 10) {
@@ -237,11 +250,17 @@ class _TriforcePlatformUsersScreenState
                 extraApps.contains(appKey);
             if (matches) addUserEntry(u);
           }
-        } catch (_) {}
+        } catch (_) {
+          failed = true;
+        }
       }
+
+      // Recarga automática que falhou não troca a lista boa por uma incompleta.
+      if (silent && failed) return;
 
       if (mounted) {
         setState(() {
+          _error = null;
           _users = usersMap.values.toList();
           _organizations = orgs;
           _isLoading = false;
@@ -256,6 +275,10 @@ class _TriforcePlatformUsersScreenState
       }
     } finally {
       _isRefreshing = false;
+      if (_reloadPending && mounted) {
+        _reloadPending = false;
+        _loadData(silent: true);
+      }
     }
   }
 
@@ -625,6 +648,198 @@ class _TriforcePlatformUsersScreenState
     );
   }
 
+  int _userIdOf(Map<String, dynamic> user) =>
+      user['id'] is int ? user['id'] as int : int.tryParse('${user['id']}') ?? 0;
+
+  String? _orgSlugOf(Map<String, dynamic> user) {
+    final slug = '${user['rawOrganizationSlug'] ?? ''}';
+    return slug.isEmpty ? null : slug;
+  }
+
+  void _showMessage(String text, Color color) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
+  }
+
+  Future<String> _authToken() async =>
+      (await SharedPreferences.getInstance()).getString('auth_jwt_token') ?? '';
+
+  Future<void> _openEditUserDialog(Map<String, dynamic> user) async {
+    final userId = _userIdOf(user);
+    if (userId == 0) return;
+
+    final nameCtrl = TextEditingController(text: '${user['username'] ?? ''}');
+    final emailCtrl = TextEditingController(text: '${user['email'] ?? ''}');
+    final passCtrl = TextEditingController();
+    var role = '${user['role'] ?? widget.platformSlug}';
+    const imobRoles = {
+      'imobgrowth_admin': 'Gestor',
+      'imobgrowth_corretor': 'Corretor',
+    };
+    final canChangeRole = widget.platformSlug == 'imobgrowth' && imobRoles.containsKey(role);
+    var submitting = false;
+
+    InputDecoration decoration(String label) =>
+        InputDecoration(labelText: label, labelStyle: const TextStyle(color: Colors.white54));
+    const fieldStyle = TextStyle(color: Colors.white, fontSize: 13);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          backgroundColor: const Color(0xFF14161D),
+          title: const Text(
+            'Editar usuário',
+            style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          scrollable: true,
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: nameCtrl, style: fieldStyle, decoration: decoration('Nome / Usuário')),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  style: fieldStyle,
+                  decoration: decoration('E-mail *'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: passCtrl,
+                  obscureText: true,
+                  style: fieldStyle,
+                  decoration: decoration('Nova senha (deixe em branco para manter)'),
+                ),
+                if (canChangeRole) ...[
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    initialValue: role,
+                    dropdownColor: const Color(0xFF1A1D26),
+                    style: fieldStyle,
+                    decoration: decoration('Perfil'),
+                    items: [
+                      for (final r in imobRoles.entries) DropdownMenuItem(value: r.key, child: Text(r.value)),
+                    ],
+                    onChanged: (v) => setS(() => role = v ?? role),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancelar')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: _accentColor),
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final email = emailCtrl.text.trim().toLowerCase();
+                      final pass = passCtrl.text;
+                      if (email.isEmpty || !email.contains('@')) {
+                        _showMessage('Informe um e-mail válido.', Colors.redAccent);
+                        return;
+                      }
+                      if (pass.isNotEmpty && pass.length < 6) {
+                        _showMessage('A nova senha precisa de ao menos 6 caracteres.', Colors.redAccent);
+                        return;
+                      }
+                      setS(() => submitting = true);
+                      try {
+                        await ref.read(authServiceProvider).updateUser(
+                              token: await _authToken(),
+                              id: userId,
+                              email: email,
+                              username: nameCtrl.text.trim(),
+                              role: role,
+                              organizationSlug: _orgSlugOf(user),
+                              active: user['active'] != false,
+                              password: pass,
+                            );
+                        if (!ctx.mounted) return;
+                        Navigator.of(ctx).pop();
+                        _showMessage('Usuário atualizado!', const Color(0xFF00E676));
+                        _loadData(silent: true);
+                      } catch (e) {
+                        if (ctx.mounted) setS(() => submitting = false);
+                        _showMessage('Erro: $e', Colors.redAccent);
+                      }
+                    },
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameCtrl.dispose();
+    emailCtrl.dispose();
+    passCtrl.dispose();
+  }
+
+  /// Conta de outro app que só aparece aqui por acesso extra perde o acesso, não a conta.
+  Future<void> _confirmDeleteUser(Map<String, dynamic> user) async {
+    final userId = _userIdOf(user);
+    if (userId == 0) return;
+
+    final extraOnly = user['extraOnly'] == true;
+    final email = '${user['email'] ?? ''}';
+    final lastManager = widget.platformSlug == 'imobgrowth' &&
+        user['role'] == 'imobgrowth_admin' &&
+        _users
+                .where((u) => u['role'] == 'imobgrowth_admin' && u['organizationSlug'] == user['organizationSlug'])
+                .length ==
+            1;
+    final action = extraOnly ? 'Remover acesso' : 'Excluir';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF14161D),
+        title: Text(
+          extraOnly ? 'Remover acesso?' : 'Excluir usuário?',
+          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          [
+            '${user['name'] ?? ''}\n$email',
+            extraOnly
+                ? 'A conta é de outro produto: só o acesso a esta plataforma será removido.'
+                : 'A conta será apagada. Não dá para desfazer.',
+            if (lastManager) 'É o único gestor deste cliente, que ficará sem login.',
+          ].join('\n\n'),
+          style: const TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final auth = ref.read(authServiceProvider);
+      final token = await _authToken();
+      if (extraOnly) {
+        await auth.removeExtraApp(token: token, userId: userId, app: widget.platformSlug);
+      } else {
+        await auth.deleteUser(token: token, id: userId);
+      }
+      if (!mounted) return;
+      setState(() => _users.removeWhere((u) => u['id'] == user['id']));
+      _showMessage(extraOnly ? 'Acesso removido.' : 'Usuário excluído.', const Color(0xFF00E676));
+      _loadData(silent: true);
+    } catch (e) {
+      _showMessage('Erro: $e', Colors.redAccent);
+    }
+  }
+
   Future<void> _toggleUserActive(Map<String, dynamic> user) async {
     final userId = user['id'] is int
         ? user['id'] as int
@@ -641,13 +856,12 @@ class _TriforcePlatformUsersScreenState
             email: '${user['email'] ?? ''}',
             username: '${user['username'] ?? user['name'] ?? ''}',
             role: '${user['role'] ?? widget.platformSlug}',
-            organizationSlug: '${user['organizationSlug'] ?? ''}'.isNotEmpty
-                ? '${user['organizationSlug']}'
-                : null,
+            organizationSlug: _orgSlugOf(user),
             active: newActive,
           );
       if (mounted) {
         setState(() => user['active'] = newActive);
+        _loadData(silent: true);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -752,12 +966,6 @@ class _TriforcePlatformUsersScreenState
               icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
               label: const Text('Novo Usuário', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
             ),
-          const SizedBox(width: 6),
-          IconButton(
-            icon: Icon(Icons.refresh, color: _accentColor),
-            tooltip: 'Atualizar',
-            onPressed: _loadData,
-          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -1029,6 +1237,7 @@ class _TriforcePlatformUsersScreenState
     final role = '${user['role'] ?? ''}';
     final orgName = '${user['organizationName'] ?? ''}';
     final isActive = user['active'] != false;
+    final isSelf = email.toLowerCase() == ref.read(currentUserProvider)?.email.toLowerCase();
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -1140,6 +1349,17 @@ class _TriforcePlatformUsersScreenState
             tooltip: isActive ? 'Desativar' : 'Ativar',
             onPressed: () => _toggleUserActive(user),
           ),
+          IconButton(
+            icon: Icon(Icons.edit_rounded, color: _accentColor, size: 20),
+            tooltip: 'Editar',
+            onPressed: () => _openEditUserDialog(user),
+          ),
+          if (!isSelf)
+            IconButton(
+              icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
+              tooltip: user['extraOnly'] == true ? 'Remover acesso' : 'Excluir',
+              onPressed: () => _confirmDeleteUser(user),
+            ),
         ],
       ),
     );

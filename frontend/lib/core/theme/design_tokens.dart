@@ -162,6 +162,21 @@ class DesignTokens {
     );
   }
 
+  /// Força o modo [target]. As cores neutras salvas foram pensadas para o modo [base]:
+  /// no outro modo elas saem e entram as padrão.
+  DesignTokens forMode(Brightness target, Brightness base) {
+    const neutrals = {'background', 'surface', 'border', 'text', 'textMuted'};
+    return copyWith(
+      mode: target.name,
+      colors: target == base
+          ? colors
+          : {
+              for (final e in colors.entries)
+                if (!neutrals.contains(e.key)) e.key: e.value,
+            },
+    );
+  }
+
   /// Aplica os tokens sobre o tema do app. Usado pelos apps e pelo preview do Triforce.
   ThemeData applyTo(ThemeData base) {
     if (isEmpty) return base;

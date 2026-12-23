@@ -8,6 +8,7 @@ import 'core/utils/http_overrides.dart';
 import 'core/services/app_error_reporter.dart';
 import 'app.dart';
 import 'features/imobgrowth/data/imob_runtime_config.dart';
+import 'features/imobgrowth/data/imob_theme_mode.dart';
 import 'features/imobgrowth/data/imobgrowth_repository.dart' show ImobAccentCache;
 
 /// ImobGrowth — infraestrutura de IA white-label para corretores.
@@ -25,6 +26,7 @@ void main() {
       await AppConfig.initEnv(Flavor.imobgrowth);
       // White-label: marca do cliente via --dart-define (dashboard) ou API pública.
       await ImobAccentCache.load();
+      await ImobThemePrefs.load();
       final runtime = await ImobRuntimeBootstrap.load();
 
       final config = AppConfig(
