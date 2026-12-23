@@ -40,6 +40,8 @@ String _ago(DateTime date) {
   return days == 1 ? 'ontem' : 'há $days dias';
 }
 
+String _br(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
 String _dated(String subtitle, DateTime? date) => date == null ? subtitle : '$subtitle · atualizado ${_ago(date)}';
 
 /// Triforce › Operação › Infraestruturas de IA › `<infra>` › Mapeamento › Visão geral
@@ -163,10 +165,13 @@ class _Content extends StatelessWidget {
         lastChapters.add(chapter);
       }
     }
+    // Vence 6 meses depois; mesma regra do lembrete (servidor/src/business/mapping-review.js).
+    final dueDay = lastDay == null ? null : DateTime(lastDay.year, lastDay.month + 6, lastDay.day);
+    final overdue = dueDay != null && !DateTime.now().isBefore(dueDay);
     final lastLabel = lastDay == null
         ? 'Sem data de mapeamento registrada'
-        : 'Último mapeamento: ${lastDay.day.toString().padLeft(2, '0')}/${lastDay.month.toString().padLeft(2, '0')}/${lastDay.year}'
-            ' · ${_ago(lastDay)} · ${lastChapters.join(', ')}';
+        : 'Último mapeamento: ${_br(lastDay)} · ${_ago(lastDay)} · ${lastChapters.join(', ')}'
+            '${overdue ? '' : ' · próximo em ${_br(dueDay!)}'}';
 
     // Etapas do mapeamento, na ordem do menu: (preenchida, o que falta, tela).
     final steps = [
@@ -184,6 +189,10 @@ class _Content extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (overdue) ...[
+              _overdueNotice(dueDay),
+              const SizedBox(height: 16),
+            ],
             _hero(context, cfg, map, lastLabel, steps.length - missing.length, steps.length),
             const SizedBox(height: 16),
             _strategicLine(focus, pains.firstOrNull, loss),
@@ -194,6 +203,7 @@ class _Content extends StatelessWidget {
               subtitle: _dated('Tamanho, segmentos e para onde está indo', marketDate),
               color: _kMarket,
               editLabel: 'Abrir',
+              collapsible: true,
               onEdit: () => open('mercado'),
               child: hasMarket ? _market(map, sizes) : const ImobEmptyHint('Mercado ainda não mapeado.'),
             ),
@@ -203,6 +213,7 @@ class _Content extends StatelessWidget {
               subtitle: _dated('Onde eles deixam brecha', competitorsDate),
               color: _kCompetitors,
               editLabel: 'Abrir',
+              collapsible: true,
               onEdit: () => open('concorrentes'),
               child: competitors.isEmpty
                   ? const ImobEmptyHint('Nenhum concorrente levantado.')
@@ -221,6 +232,7 @@ class _Content extends StatelessWidget {
               subtitle: _dated('Onde a energia está concentrada agora', nicheDate),
               color: _kNiches,
               editLabel: 'Abrir',
+              collapsible: true,
               onEdit: () => open('nichos'),
               child: focus == null
                   ? const ImobEmptyHint('Nenhum nicho em foco.')
@@ -232,6 +244,7 @@ class _Content extends StatelessWidget {
               subtitle: _dated(focus == null ? 'Do nicho em foco' : 'Do nicho em foco: ${focus.name}', painsDate),
               color: _kPains,
               editLabel: 'Abrir',
+              collapsible: true,
               onEdit: () => open('dores'),
               child: pains.isEmpty
                   ? const ImobEmptyHint('Nenhuma dor mapeada no nicho em foco.')
@@ -259,6 +272,7 @@ class _Content extends StatelessWidget {
               subtitle: _dated(persona?.name ?? 'Quem compra', personaDate),
               color: _kPersona,
               editLabel: 'Abrir',
+              collapsible: true,
               onEdit: () => open('personas'),
               child: persona == null
                   ? const ImobEmptyHint('Persona ainda não definida.')
@@ -297,6 +311,25 @@ class _Content extends StatelessWidget {
       ),
     );
   }
+
+  Widget _overdueNotice(DateTime due) => Container(
+        padding: const EdgeInsets.all(18),
+        decoration: imobPanel(_kPains, border: 0.9),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.warning_amber_rounded, color: _kPains),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Mapeamento com mais de 6 meses', style: alnText(15, weight: FontWeight.w900)),
+              const SizedBox(height: 4),
+              Text(
+                'Venceu em ${_br(due)}. Revise mercado, concorrentes, nicho, dores e persona.',
+                style: alnText(12.5, color: kAlnTextSec),
+              ),
+            ]),
+          ),
+        ]),
+      );
 
   Widget _hero(BuildContext context, InfraWorkspaceConfig cfg, ImobMarketMap map, String lastLabel, int filled, int total) =>
       Container(

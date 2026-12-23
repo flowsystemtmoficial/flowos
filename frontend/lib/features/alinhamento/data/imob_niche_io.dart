@@ -399,7 +399,7 @@ const _kOfferScalarKeys = [
 ];
 
 const _kOfferPricingModels = {
-  'mensal', 'uso', 'gratuito', 'recorrente_mensal', 'unico', 'setup_mais_mensal', 'por_performance', 'outro',
+  'recorrente_mensal', 'unico', 'setup_mais_mensal', 'por_performance', 'outro',
 };
 
 const _kOfferTextLimits = {'headline': 255, 'guarantee': 255, 'name': 160, 'positioning': 1000, 'personality': 1000};
@@ -459,7 +459,8 @@ class ImobMechanismOfferImport {
       if (limit != null && t.length > limit) t = t.substring(0, limit).trim();
       if (t.isNotEmpty) offer[k] = t;
     }
-    final model = _cleanText(rawOffer['pricing_model']);
+    var model = _cleanText(rawOffer['pricing_model']);
+    if (model == 'mensal') model = 'recorrente_mensal';
     if (_kOfferPricingModels.contains(model)) offer['pricing_model'] = model;
     final price = _cleanMoney(rawOffer['price']);
     if (price > 0) offer['price'] = price;
@@ -771,7 +772,7 @@ String buildImobMechanismOfferPrompt({
       'personality': 'personalidade da oferta (até 1000 caracteres)',
       'headline': 'promessa central em 1 frase (até 255 caracteres)',
       'expanded_promise': 'a promessa expandida, em um parágrafo',
-      'pricing_model': 'setup_mais_mensal (ou: mensal, recorrente_mensal, unico, por_performance, outro)',
+      'pricing_model': 'setup_mais_mensal (ou: recorrente_mensal, unico, por_performance, outro)',
       'price': 297,
       'guarantee': 'garantia em 1 frase (até 255 caracteres)',
       'deliverables': ['o que o cliente recebe, um por item'],

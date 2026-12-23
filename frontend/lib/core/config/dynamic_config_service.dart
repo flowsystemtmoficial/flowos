@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../network/convex_client.dart';
 import '../services/convex_service.dart';
+import '../theme/design_tokens.dart';
 import '../utils/web_utils.dart';
 import '../utils/url_helper.dart';
 import 'app_config.dart';
@@ -251,6 +253,66 @@ class DynamicConfigService {
         ConvexService.baseUrl = "https://api.fgaos.com.br";
       }
     }
+
+    await _loadDesignSystem(masterClient, config.flavor);
+  }
+
+  /// Infra e aplicação cujo Design System vale para o app em execução.
+  static DesignTarget? _designTarget(Flavor flavor) => switch (flavor) {
+        Flavor.imobgrowth => (ecosystem: 'imobgrowth', app: 'app'),
+        Flavor.grillflow => (ecosystem: 'growth_restaurante', app: 'app'),
+        Flavor.fitflow => (ecosystem: 'fightgrowth', app: 'app'),
+        Flavor.autoflow => (ecosystem: 'autogrowth', app: 'app'),
+        _ => null,
+      };
+
+  /// Aplica na hora o último Design System guardado (abre sem rede) e busca o atual sem segurar o boot.
+  Future<void> _loadDesignSystem(ConvexClient client, Flavor flavor) async {
+    final target = _designTarget(flavor);
+    if (target == null) return;
+    final cacheKey = 'design_system_${target.ecosystem}';
+    final prefs = await SharedPreferences.getInstance();
+
+    try {
+      final cached = prefs.getString(cacheKey);
+      if (cached != null) _applyDesignSystem(DesignSystem.fromJson(jsonDecode(cached)), target.app);
+    } catch (e) {
+      debugPrint('[DynamicConfig] Design System em cache ilegível: $e');
+    }
+
+    unawaited(() async {
+      try {
+        final res = await client.query('system:getConfigByEcosystem', {'ecosystem': target.ecosystem});
+        if (res == null) return;
+        final system = DesignSystem.fromJson(res['designSystem']);
+        if (system.isEmpty) {
+          await prefs.remove(cacheKey);
+        } else {
+          await prefs.setString(cacheKey, jsonEncode(system.toJson()));
+        }
+        _applyDesignSystem(system, target.app);
+      } catch (e) {
+        debugPrint('[DynamicConfig] Falha ao buscar o Design System: $e');
+      }
+    }());
+  }
+
+  void _applyDesignSystem(DesignSystem system, String app) {
+    final tokens = system.resolve(app);
+    ref.read(designTokensProvider.notifier).state = tokens.isEmpty ? null : tokens;
+
+    // Telas que leem a cor direto do AppConfig também seguem. Cliente white-label mantém a dele.
+    final current = ref.read(appConfigProvider);
+    final primary = tokens.color('primary');
+    if (primary == null || current.isWhiteLabel) return;
+    ref.read(appConfigProvider.notifier).state = AppConfig(
+      flavor: current.flavor,
+      appName: current.appName,
+      initialRoute: current.initialRoute,
+      primaryColor: primary,
+      isWhiteLabel: current.isWhiteLabel,
+      orgSlug: current.orgSlug,
+    );
   }
 
   Color? _parseColor(String hexString) {

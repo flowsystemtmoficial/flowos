@@ -194,6 +194,10 @@ class InfraWorkspaceConfig {
   /// As telas de cada slug ficam em `nav_node.dart`. Infras com app Imob ou Grill não usam.
   final String? platformSlug;
 
+  /// Aplicações que aceitam ajuste próprio no Design System (chave salva, nome). Mantenha as chaves
+  /// iguais às de `servidor/src/design_system.js`.
+  final List<(String, String)> designApps;
+
   /// Telas geradas (rotas + menu). Vazio = infra sem menu nem rotas gerados.
   final List<InfraScreen> screens;
 
@@ -221,6 +225,7 @@ class InfraWorkspaceConfig {
     this.hasSitePlans = false,
     this.extraTaskKeywords = const [],
     this.odisseiaProducts = const [],
+    this.designApps = const [('app', 'App')],
   });
 
   /// Mesma infra com outro nome de exibição (o salvo em Marca › Nome da infraestrutura).
@@ -243,6 +248,7 @@ class InfraWorkspaceConfig {
           hasSitePlans: hasSitePlans,
           extraTaskKeywords: extraTaskKeywords,
           odisseiaProducts: odisseiaProducts,
+          designApps: designApps,
         );
 
   /// Nome do produto (`app` → "App") ou o próprio segmento se não for conhecido.
@@ -302,6 +308,7 @@ class InfraWorkspaceConfig {
     brandAppLabel: 'Growth Restaurante',
     brandSubtitle: 'Infraestrutura de Growth para Restaurantes',
     odisseiaProducts: [('pdv', 'PDV'), ('app', 'App')],
+    designApps: [('app', 'App'), ('pdv', 'PDV')],
   );
 
   static const fightGrowth = InfraWorkspaceConfig(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'business_financeiro_screen.dart' show kBizFinanceiroSubItems;
 import 'infra_workspace_config.dart';
+import '../data/imob_database.dart';
 
 /// Predicado que diz se um nó corresponde à rota atual.
 typedef NavMatch = bool Function(Uri uri);
@@ -354,6 +355,7 @@ NavNode _infraNode(InfraWorkspaceConfig cfg) {
     filhos: [
       for (final s in cfg.screens.where((s) => !agrupadas.contains(s))) ...[
         screen(s),
+        if (s == InfraScreen.infraestrutura && cfg.hasImobApp) _imobBancoDados(cfg),
         // Planejamento entra logo depois da Visão geral.
         if (s == InfraScreen.visaoGeral) planejamento,
       ],
@@ -369,6 +371,18 @@ NavNode _imobExtracaoMaps() => NavNode(
       label: 'Google Maps',
       icon: Icons.travel_explore_rounded,
       rota: '${InfraWorkspaceConfig.imobgrowth.basePath}/extracao-maps',
+    );
+
+/// Banco de dados do ImobGrowth: um item por tabela.
+NavNode _imobBancoDados(InfraWorkspaceConfig cfg) => NavNode(
+      id: 'imob-banco',
+      label: 'Banco de dados',
+      icon: Icons.storage_rounded,
+      cor: cfg.accent,
+      filhos: [
+        for (final (seg, label, icon) in kImobDbTables)
+          NavNode(id: 'imob-banco-$seg', label: label, icon: icon, rota: '${cfg.basePath}/banco-de-dados/$seg'),
+      ],
     );
 
 /// Aplicações do ImobGrowth: o app do corretor e os sites (no lugar do PDV/App do GrillFlow).

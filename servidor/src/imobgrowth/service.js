@@ -28,6 +28,7 @@ import { IMOB_BILLING_SQL, getOrCreatePix, nextCharge, ymd } from './billing.js'
 import bcrypt from 'bcrypt';
 import { generateTempPassword } from '../temp_password.js';
 import { SITES_OVERVIEW_SQL, mapSiteOverviewRow } from './sites_overview.js';
+import { IMOB_AUDIT_SQL, createImobDatabase } from './database.js';
 
 export const IMOB_SCHEMA_SQL = `
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -150,6 +151,7 @@ CREATE TABLE IF NOT EXISTS ig_plan_catalog (
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS plan_id VARCHAR(60);
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS site_enabled BOOLEAN NOT NULL DEFAULT TRUE;
 ${IMOB_BILLING_SQL}
+${IMOB_AUDIT_SQL}
 `;
 
 /** Métricas por cliente usadas no Triforce (mês corrente e últimos 30 dias). */
@@ -1150,6 +1152,8 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     };
   }
 
+  const database = createImobDatabase({ db, requireAdmin });
+
   return {
     ensureSchema,
     getImobTenant,
@@ -1174,6 +1178,9 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       'imob:listMyTickets': listMyTickets,
       'imob:adminListTickets': adminListTickets,
       'imob:adminGetPlanCatalog': adminGetPlanCatalog,
+      'imob:adminDbTables': database.adminDbTables,
+      'imob:adminDbRows': database.adminDbRows,
+      'imob:adminDbDeletePreview': database.adminDbDeletePreview,
     },
     mutations: {
       'imob:adminCreateTenant': adminCreateTenant,
@@ -1192,6 +1199,8 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       'imob:adminReplyTicket': adminReplyTicket,
       'imob:adminSavePlanCatalog': adminSavePlanCatalog,
       'imob:adminPublishPlanCatalog': adminPublishPlanCatalog,
+      'imob:adminDbSave': database.adminDbSave,
+      'imob:adminDbDelete': database.adminDbDelete,
     },
     publicPlans,
     publicSite,

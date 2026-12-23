@@ -8,6 +8,8 @@ import {
   SENTINELA_CONTRACT_CANONICAL_HASH,
   isValidContractAcceptance,
 } from '../sentinela_contract.js';
+import { requireFlowosAdmin } from '../fitflow_fga_billing_helpers.js';
+import { DESIGN_ECOSYSTEMS, parseDesignSystem, serializeDesignSystem } from '../design_system.js';
 
 function parseGtTaskDueAt(value) {
   if (value === null || value === '') return null;
@@ -136,6 +138,7 @@ export const trackerQueries = {
       marginPercent: row?.margin_percent != null ? parseFloat(row.margin_percent) : null,
       agendaOsFeatures: row?.agenda_os_features ?? null,
       grillOsFeatures: row?.grill_os_features ?? null,
+      designSystem: parseDesignSystem(row?.design_system),
       updatedAt: row?.updated_at ? row.updated_at.getTime() : Date.now(),
     });
 
@@ -997,7 +1000,14 @@ export const trackerMutations = {
     return true;
   },
 
+  // Marca e preços de todas as infras: só admin da plataforma grava.
   'system:updateEcosystemVisuals': async (req, args) => {
+    try {
+      requireFlowosAdmin(req);
+    } catch (e) {
+      e.statusCode = 401;
+      throw e;
+    }
     const { ecosystem, logoUrl, videoUrl, primaryColor, monthlyPrice, setupFee, marginPercent, agendaOsFeatures, displayName } = args;
     // displayName só é gravado quando enviado (undefined mantém o atual; vazio limpa e volta ao padrão).
     const hasDisplayName = displayName !== undefined && displayName !== null;
@@ -1020,6 +1030,29 @@ export const trackerMutations = {
         cleanName,
         hasDisplayName,
       ]
+    );
+    return true;
+  },
+
+  // Só grava a coluna design_system: logo, cor e preços da linha ficam como estão.
+  'system:updateDesignSystem': async (req, args) => {
+    try {
+      requireFlowosAdmin(req);
+    } catch (e) {
+      e.statusCode = 401;
+      throw e;
+    }
+    const { ecosystem, designSystem } = args;
+    if (!DESIGN_ECOSYSTEMS.includes(ecosystem)) {
+      const err = new Error('Infra sem Design System.');
+      err.statusCode = 400;
+      throw err;
+    }
+    await pool.query(
+      `INSERT INTO ecosystem_configs (ecosystem, design_system, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (ecosystem) DO UPDATE SET design_system = $2, updated_at = NOW()`,
+      [ecosystem, serializeDesignSystem(designSystem)]
     );
     return true;
   },

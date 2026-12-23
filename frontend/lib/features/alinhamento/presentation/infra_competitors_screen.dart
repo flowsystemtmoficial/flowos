@@ -39,6 +39,8 @@ class InfraCompetitorsScreen extends ConsumerStatefulWidget {
 
 class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
   String? _selected;
+  /// Filtro dos cards: null = todos, true = mapeados, false = pendentes.
+  bool? _filter;
   int _pending = 0;
   Future<void> _queue = Future.value();
   late final void Function() _stopPaste;
@@ -342,6 +344,9 @@ class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
 
   Widget _overview(CompetitorMap map, List<ImobPlayer> players, String baseUrl) {
     final missing = players.where((p) => map.byName(p.nome) == null).length;
+    final total = map.concorrentes.length;
+    final mapped = map.concorrentes.where((c) => c.mapeado).length;
+    final visible = [for (final c in map.concorrentes) if (_filter == null || c.mapeado == _filter) c];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Wrap(spacing: 10, runSpacing: 10, children: [
         FilledButton.icon(
@@ -369,15 +374,33 @@ class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
       Text(
         map.concorrentes.isEmpty
             ? 'Nenhum concorrente mapeado ainda.'
-            : '${map.concorrentes.length} ${map.concorrentes.length == 1 ? 'mapeado' : 'mapeados'}${map.atualizadoEm.isEmpty ? '' : ' · atualizado em ${map.atualizadoEm}'}',
+            : '$mapped de $total ${mapped == 1 ? 'mapeado' : 'mapeados'}${map.atualizadoEm.isEmpty ? '' : ' · atualizado em ${map.atualizadoEm}'}',
         style: alnText(12.5, color: kAlnTextSec),
       ),
+      if (total > 0) ...[
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (value, label) in [
+            (null, 'Todos ($total)'),
+            (false, 'Pendentes (${total - mapped})'),
+            (true, 'Mapeados ($mapped)'),
+          ])
+            ChoiceChip(
+              label: Text(label),
+              selected: _filter == value,
+              onSelected: (_) => setState(() => _filter = value),
+            ),
+        ]),
+      ],
       const SizedBox(height: 16),
+      if (total > 0 && visible.isEmpty)
+        Text(_filter == true ? 'Nenhum concorrente mapeado.' : 'Nenhum concorrente pendente.',
+            style: alnText(13, color: kAlnTextSec)),
       LayoutBuilder(builder: (context, c) {
         final columns = c.maxWidth >= 900 ? 3 : (c.maxWidth >= 580 ? 2 : 1);
         final width = (c.maxWidth - (columns - 1) * 12) / columns;
         return Wrap(spacing: 12, runSpacing: 12, children: [
-          for (final competitor in map.concorrentes)
+          for (final competitor in visible)
             SizedBox(width: width, child: _card(competitor, baseUrl)),
         ]);
       }),
@@ -441,6 +464,24 @@ class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
                     child: Text(c.brecha, maxLines: 3, overflow: TextOverflow.ellipsis, style: alnText(12.5)),
                   ),
               ]),
+            ),
+            // InkWell próprio: marcar não abre a ficha, mesmo enquanto está desativado.
+            InkWell(
+              onTap: () {
+                if (!_busy) _updateCompetitor(c.nome, (x) => x.copyWith(mapeado: !c.mapeado));
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(children: [
+                  Icon(c.mapeado ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+                      size: 20, color: c.mapeado ? _kGood : kAlnTextSec),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text('Concorrente Mapeado',
+                        style: alnText(12.5, weight: FontWeight.w700, color: c.mapeado ? _kGood : kAlnTextSec)),
+                  ),
+                ]),
+              ),
             ),
           ]),
         ),

@@ -11,6 +11,7 @@ import 'core/desktop/velopack_update_host.dart';
 import 'fitflow/core/update/android_ota_update_host.dart';
 import 'core/router/route_registry.dart';
 import 'core/router/router.dart';
+import 'core/theme/design_tokens.dart';
 import 'core/theme/flow_theme.dart';
 import 'core/widgets/splash_video_screen.dart';
 import 'core/notifications/ignition_listener.dart';
@@ -252,7 +253,18 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
     final imobRt = config.flavor == Flavor.imobgrowth
         ? ref.watch(imobRuntimeConfigProvider)
         : null;
-    ThemeData brand(ThemeData t) => imobRt?.applyTo(t) ?? t;
+    // Design System da infra (Triforce › Marca). Cliente white-label mantém as cores e o modo dele.
+    final savedTokens = ref.watch(designTokensProvider);
+    final clientBrightness = (imobRt?.isLight ?? false) ? Brightness.light : Brightness.dark;
+    final tokens = config.isWhiteLabel ? savedTokens?.forWhiteLabel(clientBrightness) : savedTokens;
+    ThemeData brand(ThemeData t) {
+      final styled = tokens?.applyTo(t) ?? t;
+      return imobRt?.applyTo(styled) ?? styled;
+    }
+
+    final isLight = (tokens?.mode.isNotEmpty ?? false)
+        ? tokens!.mode == 'light'
+        : clientBrightness == Brightness.light;
 
     return MaterialApp.router(
       title: config.appName,
@@ -260,21 +272,25 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
       scaffoldMessengerKey: scaffoldMessengerKey,
       themeMode: config.flavor == Flavor.flowos
           ? ThemeMode.system
-          : (imobRt?.isLight ?? false)
+          : isLight
               ? ThemeMode.light
               : ThemeMode.dark,
-      theme: config.flavor == Flavor.fitflow
-          ? fitflow_theme.AppTheme.buildTheme(
-              primary: config.primaryColor,
-              secondary: config.primaryColor.withValues(alpha: 0.85),
-            )
-          : brand(FlowTheme.buildLightTheme(primaryColor: config.primaryColor)),
-      darkTheme: config.flavor == Flavor.fitflow
-          ? fitflow_theme.AppTheme.buildTheme(
-              primary: config.primaryColor,
-              secondary: config.primaryColor.withValues(alpha: 0.85),
-            )
-          : brand(FlowTheme.buildDarkTheme(primaryColor: config.primaryColor)),
+      theme: brand(
+        config.flavor == Flavor.fitflow
+            ? fitflow_theme.AppTheme.buildTheme(
+                primary: config.primaryColor,
+                secondary: config.primaryColor.withValues(alpha: 0.85),
+              )
+            : FlowTheme.buildLightTheme(primaryColor: config.primaryColor),
+      ),
+      darkTheme: brand(
+        config.flavor == Flavor.fitflow
+            ? fitflow_theme.AppTheme.buildTheme(
+                primary: config.primaryColor,
+                secondary: config.primaryColor.withValues(alpha: 0.85),
+              )
+            : FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
+      ),
       routerConfig: router,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
@@ -298,10 +314,13 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
           child: VelopackUpdateHost(
             child: Scaffold(
               backgroundColor:
-                  config.flavor == Flavor.grillflow ||
-                      config.flavor == Flavor.fitflow
-                  ? Colors.black
-                  : bgColor,
+                  tokens?.color('background') ??
+                  (tokens?.mode == 'light'
+                      ? FlowTheme.backgroundLight
+                      : config.flavor == Flavor.grillflow ||
+                            config.flavor == Flavor.fitflow
+                      ? Colors.black
+                      : bgColor),
               body: Stack(
                 children: [
                   if (showEcosystemBackground)

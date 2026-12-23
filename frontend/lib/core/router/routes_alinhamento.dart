@@ -178,6 +178,8 @@ import '../../features/alinhamento/presentation/infra_overview_screen.dart';
 import '../../features/alinhamento/presentation/infra_competitors_screen.dart';
 import '../../features/alinhamento/presentation/triforce_infra_mapping_screen.dart';
 import '../../features/alinhamento/presentation/triforce_infra_positioning_screen.dart';
+import '../../features/alinhamento/presentation/imob_database_screen.dart';
+import '../../features/alinhamento/data/imob_database.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -423,7 +425,29 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
           ],
       };
 
-  return [for (final s in cfg.screens) ...routesOf(s)];
+  return [
+    for (final s in cfg.screens) ...routesOf(s),
+    // Banco de dados: só o ImobGrowth.
+    if (cfg.hasImobApp) ...[
+      GoRoute(
+        path: '$base/banco-de-dados',
+        name: name('banco_de_dados'),
+        redirect: (context, state) => '$base/banco-de-dados/${kImobDbTables.first.$1}',
+      ),
+      GoRoute(
+        path: '$base/banco-de-dados/:tabela',
+        name: name('banco_de_dados_tabela'),
+        redirect: (context, state) => kImobDbTables.any((t) => t.$1 == state.pathParameters['tabela'])
+            ? null
+            : '$base/banco-de-dados',
+        builder: (context, state) {
+          final table = state.pathParameters['tabela'] ?? kImobDbTables.first.$1;
+          // A chave zera busca, ordem e página ao trocar de tabela.
+          return host(ImobDatabaseScreen(key: ValueKey(table), table: table));
+        },
+      ),
+    ],
+  ];
 }
 
 /// Rotas de todas as infras geradas por config.

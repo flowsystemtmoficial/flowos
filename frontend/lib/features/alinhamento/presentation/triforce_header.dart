@@ -401,6 +401,7 @@ class _CentralNotificacoesSheetState extends ConsumerState<_CentralNotificacoesS
     'trimestre' => 'Trimestre',
     'ano' => 'Ano',
     'capsula' => 'Cápsula',
+    'mapeamento' => 'Mapeamento',
     _ => 'Lembrete',
   };
 

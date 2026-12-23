@@ -87,6 +87,9 @@ class Competitor {
   /// Chave = nome da funcionalidade em minúsculas; valor = chave de [kFeatureStates].
   final Map<String, String> funcionalidades;
 
+  /// Marcado à mão na tela ("Concorrente Mapeado"). A IA não marca.
+  final bool mapeado;
+
   const Competitor({
     required this.nome,
     this.site = '',
@@ -103,6 +106,7 @@ class Competitor {
     this.reclamacoes = const [],
     this.images = const [],
     this.funcionalidades = const {},
+    this.mapeado = false,
   });
 
   factory Competitor.fromJson(Map<String, dynamic> j) {
@@ -126,6 +130,7 @@ class Competitor {
         for (final e in _m(j['funcionalidades']).entries)
           if (_state(e.value).isNotEmpty) _key(e.key): _state(e.value),
       },
+      mapeado: j['mapeado'] == true,
     );
   }
 
@@ -142,6 +147,7 @@ class Competitor {
         'reclamacoes': [for (final e in reclamacoes) e.toJson()],
         'images': [for (final e in images) e.toJson()],
         'funcionalidades': funcionalidades,
+        'mapeado': mapeado,
       };
 
   Competitor copyWith({
@@ -160,6 +166,7 @@ class Competitor {
     List<CompetitorComplaint>? reclamacoes,
     List<CompetitorImage>? images,
     Map<String, String>? funcionalidades,
+    bool? mapeado,
   }) =>
       Competitor(
         nome: nome ?? this.nome,
@@ -177,6 +184,7 @@ class Competitor {
         reclamacoes: reclamacoes ?? this.reclamacoes,
         images: images ?? this.images,
         funcionalidades: funcionalidades ?? this.funcionalidades,
+        mapeado: mapeado ?? this.mapeado,
       );
 
   Competitor merge(Competitor o, bool r) => Competitor(
@@ -195,6 +203,7 @@ class Competitor {
         reclamacoes: _mergeBy(reclamacoes, o.reclamacoes, (e) => e.texto, (a, _) => a),
         images: _mergeBy(images, o.images, (e) => e.id, (a, _) => a),
         funcionalidades: r ? {...funcionalidades, ...o.funcionalidades} : {...o.funcionalidades, ...funcionalidades},
+        mapeado: mapeado,
       );
 
   /// Preço do plano mais barato, como foi escrito. Vazio se nenhum tiver valor em número.
@@ -308,8 +317,9 @@ class CompetitorMap {
     if (map.concorrentes.isEmpty) {
       throw const FormatException('O JSON não trouxe nenhum concorrente. Confira se a IA seguiu o formato do prompt.');
     }
-    // Prints são sempre enviados pela tela: a IA não tem os arquivos.
-    return map.copyWith(concorrentes: [for (final c in map.concorrentes) c.copyWith(images: const [])]);
+    // Prints são sempre enviados pela tela (a IA não tem os arquivos) e a marca de mapeado é só manual.
+    return map.copyWith(
+        concorrentes: [for (final c in map.concorrentes) c.copyWith(images: const [], mapeado: false)]);
   }
 }
 

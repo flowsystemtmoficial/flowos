@@ -264,6 +264,8 @@ export async function lembretesPendentes(owner, cfg) {
   out.push(...await novosVideosYoutubePendentes(owner));
   const { lembretesIptvPendentes } = await import('./alinhamento_business_routes.js');
   out.push(...await lembretesIptvPendentes(owner));
+  const { lembretesMapeamentoPendentes } = await import('../business/mapping-review.js');
+  out.push(...await lembretesMapeamentoPendentes(owner, today));
   const vistosRows = await qs('SELECT chave FROM aln_lembretes_vistos WHERE owner_email = $1', [owner]);
   const vistosSet = new Set(vistosRows.map((r) => r.chave));
   return out.filter((item) => !vistosSet.has(item.chave));

@@ -11,6 +11,7 @@ import '../data/business.dart';
 import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'design_system_section.dart';
 import 'business_brands.dart' show BrandDialog, BrandLogoWidget;
 import 'imob_ai_io_dialogs.dart';
 import '../data/imob_screen_export.dart';
@@ -252,6 +253,16 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
             ]),
             const SizedBox(height: 12),
             TriforceBrandStudioScreen(key: ValueKey(_visualVersion), initialEcosystem: ecosystem, lockEcosystem: true, embedded: true, aiContext: aiContext),
+            DesignSystemSection(
+              key: ValueKey('design-$ecosystem'),
+              config: cfg,
+              brandContext: brand == null
+                  ? ''
+                  : [
+                      if (brand.voiceTone.trim().isNotEmpty) 'Tom de voz: ${brand.voiceTone.trim()}',
+                      if (brand.personality.trim().isNotEmpty) 'Personalidade: ${_lines(brand.personality).join(', ')}',
+                    ].join('\n'),
+            ),
           ]);
 
     return AlnScaffold(

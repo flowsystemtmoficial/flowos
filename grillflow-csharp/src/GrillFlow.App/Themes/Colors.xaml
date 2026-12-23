@@ -8,6 +8,11 @@
   <Color x:Key="TextPrimaryColor">#FFF5F5F5</Color>
   <Color x:Key="TextMutedColor">#FF9AA0A6</Color>
 
+  <!-- Cantos ajustáveis pelo Design System (Services/DesignTokensService.cs) -->
+  <CornerRadius x:Key="PdvButtonRadius">8</CornerRadius>
+  <CornerRadius x:Key="PdvInputRadius">12</CornerRadius>
+  <CornerRadius x:Key="PdvCardRadius">16</CornerRadius>
+
   <SolidColorBrush x:Key="BgDeepBrush" Color="{StaticResource BgDeepColor}" />
   <SolidColorBrush x:Key="BgPanelBrush" Color="{StaticResource BgPanelColor}" />
   <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
@@ -62,7 +67,7 @@
     <Setter Property="Background" Value="#E618191F" />
     <Setter Property="BorderBrush" Value="#66FF4500" />
     <Setter Property="BorderThickness" Value="1.5" />
-    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="CornerRadius" Value="{DynamicResource PdvCardRadius}" />
     <Setter Property="Padding" Value="20" />
     <Setter Property="Margin" Value="6" />
     <Style.Triggers>
@@ -91,7 +96,7 @@
     <Setter Property="Background" Value="#CC14151C" />
     <Setter Property="BorderBrush" Value="#40FF4500" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="CornerRadius" Value="{DynamicResource PdvCardRadius}" />
     <Setter Property="Padding" Value="18" />
     <Setter Property="Effect">
       <Setter.Value>
@@ -325,7 +330,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+          <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource PdvButtonRadius}" Padding="{TemplateBinding Padding}">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
         </ControlTemplate>
@@ -440,7 +445,7 @@
             Background="{TemplateBinding Background}"
             BorderBrush="{TemplateBinding BorderBrush}"
             BorderThickness="{TemplateBinding BorderThickness}"
-            CornerRadius="12"
+            CornerRadius="{DynamicResource PdvInputRadius}"
             Padding="{TemplateBinding Padding}"
             SnapsToDevicePixels="True">
       <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
@@ -463,7 +468,7 @@
             Background="{TemplateBinding Background}"
             BorderBrush="{TemplateBinding BorderBrush}"
             BorderThickness="{TemplateBinding BorderThickness}"
-            CornerRadius="12"
+            CornerRadius="{DynamicResource PdvInputRadius}"
             Padding="{TemplateBinding Padding}"
             SnapsToDevicePixels="True">
       <ScrollViewer x:Name="PART_ContentHost" Focusable="False"

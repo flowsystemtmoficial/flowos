@@ -203,6 +203,7 @@ public partial class App : Application
         });
 
         services.AddSingleton<MainWindow>();
+        services.AddSingleton<DesignTokensService>();
         Services = services.BuildServiceProvider();
 
         var branding = Services.GetRequiredService<BrandingService>();
@@ -215,6 +216,11 @@ public partial class App : Application
             // branding opcional
             AppLog.Warn("Startup", "Branding não carregou", ex);
         }
+
+        // Antes de qualquer tela: os estilos usam StaticResource.
+        var design = Services.GetRequiredService<DesignTokensService>();
+        await design.LoadAndApplyAsync(
+            branding.OrgSlug.Length > 0 && !string.Equals(branding.OrgSlug, "grillflow", StringComparison.OrdinalIgnoreCase));
 
         var auth = Services.GetRequiredService<Core.Services.AuthService>();
         await auth.TryRestoreAsync();
@@ -238,6 +244,10 @@ public partial class App : Application
         var window = Services.GetRequiredService<MainWindow>();
         var shell = Services.GetRequiredService<ShellViewModel>();
         window.DataContext = shell;
+        if (design.BodyFont is { } font)
+        {
+            window.FontFamily = new System.Windows.Media.FontFamily($"{font}, Segoe UI");
+        }
         if (!string.IsNullOrWhiteSpace(branding.AppName))
         {
             window.Title = branding.AppName;

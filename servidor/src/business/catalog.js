@@ -223,6 +223,8 @@ export const validateBusiness = (entity, input) => {
     if(field==='status' && entity==='module' && !value)value='ativo';
     if (field === 'category' && !value) value = entity === 'offer' ? 'Oferta' : 'ferramenta';
     if (field === 'pricing_model' && !value) value = entity === 'offer' ? 'recorrente_mensal' : 'mensal';
+    // A tabela de ofertas não aceita os valores de ferramenta (check constraint).
+    if (field === 'pricing_model' && entity === 'offer') value = { mensal: 'recorrente_mensal', uso: 'outro', gratuito: 'outro' }[value] ?? value;
     const TEXT_LIMITS = {
       pains: 10000,
       mechanism: 10000,

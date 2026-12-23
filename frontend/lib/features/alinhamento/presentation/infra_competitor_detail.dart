@@ -170,6 +170,15 @@ class CompetitorDetail extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = competitor;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      CheckboxListTile(
+        value: c.mapeado,
+        onChanged: busy ? null : (v) => onChanged((x) => x.copyWith(mapeado: v ?? false)),
+        title: Text('Concorrente Mapeado', style: alnText(13.5, weight: FontWeight.w700)),
+        activeColor: const Color(0xFF34D399),
+        controlAffinity: ListTileControlAffinity.leading,
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+      ),
       _section(
         'Prints do site',
         actions: [_addButton('Adicionar imagens', onAddImages)],
