@@ -444,11 +444,11 @@ class _Board extends StatelessWidget {
         child: ListView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          children: [for (final s in kImobLeadStatuses.entries) _column(s.key, s.value)],
+          children: [for (final s in kImobLeadStatuses.entries) _column(context, s.key, s.value)],
         ),
       );
 
-  Widget _column(String status, String title) {
+  Widget _column(BuildContext context, String status, String title) {
     final color = kImobStatusColors[status] ?? context.imob.textSec;
     final items = leads.where((l) => l.status == status).toList();
     return DragTarget<ImobLead>(
@@ -474,9 +474,9 @@ class _Board extends StatelessWidget {
                 for (final l in items)
                   LongPressDraggable<ImobLead>(
                     data: l,
-                    feedback: Material(type: MaterialType.transparency, child: SizedBox(width: 224, child: _tile(l, color))),
-                    childWhenDragging: Opacity(opacity: 0.35, child: _tile(l, color)),
-                    child: GestureDetector(onTap: () => onOpen(l), child: _tile(l, color)),
+                    feedback: Material(type: MaterialType.transparency, child: SizedBox(width: 224, child: _tile(context, l, color))),
+                    childWhenDragging: Opacity(opacity: 0.35, child: _tile(context, l, color)),
+                    child: GestureDetector(onTap: () => onOpen(l), child: _tile(context, l, color)),
                   ),
               ],
             ),
@@ -486,7 +486,7 @@ class _Board extends StatelessWidget {
     );
   }
 
-  Widget _tile(ImobLead l, Color color) => Container(
+  Widget _tile(BuildContext context, ImobLead l, Color color) => Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(

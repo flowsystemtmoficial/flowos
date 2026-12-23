@@ -488,7 +488,7 @@ class _PixCardState extends ConsumerState<_PixCard> {
             style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: imobOn(accent)),
             onPressed: _busy ? null : _generate,
             icon: _busy
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: imobOn(accent)))
+                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: imobOn(accent)))
                 : const Icon(Icons.qr_code_2_rounded),
             label: const Text('Pagar com PIX'),
           ),
