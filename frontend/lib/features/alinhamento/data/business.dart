@@ -308,6 +308,7 @@ class BizConnection {
 }
 
 class BizOffer {
+  final String updatedAt;
   final String id, name, description, category, positioning, personality, headline, expandedPromise, pricingModel, guarantee, status, notes, strategyName, marketName, infrastructureName;
   final String? strategyId, marketId, infrastructureId;
   final double price;
@@ -317,6 +318,7 @@ class BizOffer {
 
   BizOffer.fromJson(Map<String, dynamic> j)
     : id = _s(j, 'id'),
+      updatedAt = _s(j, 'updated_at'),
       strategyId = j['strategy_id']?.toString(),
       marketId = j['market_id']?.toString(),
       infrastructureId = j['infrastructure_id']?.toString(),
@@ -627,6 +629,7 @@ class BizPersona {
 class BizBrand {
   final String id, infrastructureId, infrastructureName, name, logoUrl, voiceTone, personality;
   final String keywords, serviceTerms, avoidTerms, masterMessage, commercialMessage, status, notes;
+  final String updatedAt;
 
   BizBrand.fromJson(Map<String, dynamic> j)
       : id = _s(j, 'id'),
@@ -641,13 +644,14 @@ class BizBrand {
         avoidTerms = _s(j, 'avoid_terms'),
         masterMessage = _s(j, 'master_message'),
         commercialMessage = _s(j, 'commercial_message'),
+        updatedAt = _s(j, 'updated_at'),
         status = _s(j, 'status').isEmpty ? 'ativa' : _s(j, 'status'),
         notes = _s(j, 'notes');
 }
 
 /// Manuais da infra: o que sai da Marca (vendas, onboarding, suporte e jurídico).
 class BizManual {
-  final String id, infrastructureId, salesScript, onboardingPlan, supportManual, legalChecklist;
+  final String id, infrastructureId, salesScript, onboardingPlan, supportManual, legalChecklist, updatedAt;
 
   BizManual.fromJson(Map<String, dynamic> j)
       : id = _s(j, 'id'),
@@ -655,7 +659,8 @@ class BizManual {
         salesScript = _s(j, 'sales_script'),
         onboardingPlan = _s(j, 'onboarding_plan'),
         supportManual = _s(j, 'support_manual'),
-        legalChecklist = _s(j, 'legal_checklist');
+        legalChecklist = _s(j, 'legal_checklist'),
+        updatedAt = _s(j, 'updated_at');
 }
 
 class BusinessData {

@@ -285,6 +285,86 @@ class _ImobChapterState extends State<ImobChapter> {
   }
 }
 
+/// Aceita `dd/MM/yyyy` (mercado e concorrentes) ou ISO (nicho, persona, marca, manuais e oferta).
+DateTime? imobParseDate(String? raw) {
+  final text = (raw ?? '').trim();
+  final br = RegExp(r'^(\d{2})/(\d{2})/(\d{4})$').firstMatch(text);
+  if (br != null) return DateTime(int.parse(br[3]!), int.parse(br[2]!), int.parse(br[1]!));
+  return DateTime.tryParse(text)?.toLocal();
+}
+
+/// "hoje", "ontem" ou "há N dias", comparando só o dia.
+String imobAgo(DateTime date) {
+  final now = DateTime.now();
+  // Em UTC para o horário de verão não comer um dia da diferença.
+  final days = DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(date.year, date.month, date.day)).inDays;
+  if (days <= 0) return 'hoje';
+  return days == 1 ? 'ontem' : 'há $days dias';
+}
+
+String imobBrDate(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+/// Subtítulo de capítulo, com "atualizado há N dias" quando há data.
+String imobDated(String subtitle, DateTime? date) => date == null ? subtitle : '$subtitle · atualizado ${imobAgo(date)}';
+
+/// Última data entre os capítulos e o vencimento, 6 meses depois. No Mapeamento, a mesma regra do
+/// lembrete (servidor/src/business/mapping-review.js).
+({String label, DateTime? due, bool overdue}) imobReview(
+  List<(DateTime?, String)> chapters, {
+  required String prefix,
+  required String empty,
+}) {
+  // Só o dia conta: há fontes sem hora, então empates são listados juntos.
+  DateTime? lastDay;
+  var lastChapters = <String>[];
+  for (final (date, chapter) in chapters) {
+    if (date == null) continue;
+    final day = DateTime(date.year, date.month, date.day);
+    if (lastDay == null || day.isAfter(lastDay)) {
+      lastDay = day;
+      lastChapters = [chapter];
+    } else if (day == lastDay) {
+      lastChapters.add(chapter);
+    }
+  }
+  if (lastDay == null) return (label: empty, due: null, overdue: false);
+  final due = DateTime(lastDay.year, lastDay.month + 6, lastDay.day);
+  final overdue = !DateTime.now().isBefore(due);
+  return (
+    label: '$prefix: ${imobBrDate(lastDay)} · ${imobAgo(lastDay)} · ${lastChapters.join(', ')}'
+        '${overdue ? '' : ' · próximo em ${imobBrDate(due)}'}',
+    due: due,
+    overdue: overdue,
+  );
+}
+
+/// Linha com ícone de calendário usada no topo das visões gerais.
+Widget imobReviewLine(String label) => Row(mainAxisSize: MainAxisSize.min, children: [
+      const Icon(Icons.event_rounded, size: 16, color: kAlnTextSec),
+      const SizedBox(width: 6),
+      Flexible(child: Text(label, style: alnText(12.5, color: kAlnTextSec))),
+    ]);
+
+/// Aviso de que a última revisão passou do prazo.
+Widget imobOverdueNotice(String title, String text) {
+  const color = Color(0xFFF87171);
+  return Container(
+    padding: const EdgeInsets.all(18),
+    decoration: imobPanel(color, border: 0.9),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Icon(Icons.warning_amber_rounded, color: color),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: alnText(15, weight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          Text(text, style: alnText(12.5, color: kAlnTextSec)),
+        ]),
+      ),
+    ]),
+  );
+}
+
 /// Dica de capítulo vazio, com o ícone da IA.
 class ImobChapterHint extends StatelessWidget {
   final String text;

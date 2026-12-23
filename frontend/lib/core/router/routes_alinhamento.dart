@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart' show Consumer;
-import 'package:flutter/material.dart' show Color, Widget;
+import 'package:flutter/material.dart' show Color, ValueKey, Widget;
 import 'package:go_router/go_router.dart';
 import '../../features/alinhamento/data/visao.dart' show TipoVisao;
 import '../../features/alinhamento/presentation/business_leads_screen.dart';
@@ -416,8 +416,7 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
                   builder: (context, ref, _) => TriforcePlatformCostsScreen(
                     platformSlug: cfg.key,
                     platformTitle: infraDisplayName(ref, cfg),
-                    abaInicial: i,
-                    abaRotas: [for (final s in const ['', '/investimentos', '/estoque']) '$base/financeiro$s'],
+                    aba: i,
                     custoPorCliente: const NicheCostsMirror(),
                   ),
                 )),

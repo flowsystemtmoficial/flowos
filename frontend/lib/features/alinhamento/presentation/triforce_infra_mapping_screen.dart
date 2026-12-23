@@ -23,27 +23,6 @@ const _kNiches = Color(0xFFF59E0B);
 const _kPains = Color(0xFFF87171);
 const _kPersona = Color(0xFFA78BFA);
 
-/// Aceita `dd/MM/yyyy` (mercado e concorrentes) ou ISO (nicho e persona).
-DateTime? _parseDate(String? raw) {
-  final text = (raw ?? '').trim();
-  final br = RegExp(r'^(\d{2})/(\d{2})/(\d{4})$').firstMatch(text);
-  if (br != null) return DateTime(int.parse(br[3]!), int.parse(br[2]!), int.parse(br[1]!));
-  return DateTime.tryParse(text)?.toLocal();
-}
-
-/// "hoje", "ontem" ou "há N dias", comparando só o dia.
-String _ago(DateTime date) {
-  final now = DateTime.now();
-  // Em UTC para o horário de verão não comer um dia da diferença.
-  final days = DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(date.year, date.month, date.day)).inDays;
-  if (days <= 0) return 'hoje';
-  return days == 1 ? 'ontem' : 'há $days dias';
-}
-
-String _br(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
-
-String _dated(String subtitle, DateTime? date) => date == null ? subtitle : '$subtitle · atualizado ${_ago(date)}';
-
 /// Triforce › Operação › Infraestruturas de IA › `<infra>` › Mapeamento › Visão geral
 ///
 /// Junta mercado, concorrentes, nichos, dores e persona numa tela só. Só lê: cada
@@ -140,38 +119,19 @@ class _Content extends StatelessWidget {
     void open(String sub) => context.go('${cfg.basePath}/$sub');
 
     // Capítulo vazio não tem data, mesmo que já tenha sido carimbado.
-    final marketDate = hasMarket ? _parseDate(map.atualizadoEm) : null;
-    final competitorsDate = competitors.isEmpty ? null : _parseDate(competitorMap.atualizadoEm);
-    final nicheDate = _parseDate(focus?.lastMappedAt);
+    final marketDate = hasMarket ? imobParseDate(map.atualizadoEm) : null;
+    final competitorsDate = competitors.isEmpty ? null : imobParseDate(competitorMap.atualizadoEm);
+    final nicheDate = imobParseDate(focus?.lastMappedAt);
     final painsDate = pains.isEmpty ? null : nicheDate;
-    final personaDate = _parseDate(persona?.updatedAt);
+    final personaDate = imobParseDate(persona?.updatedAt);
 
-    // Só o dia conta: mercado e concorrentes não gravam hora, então empates são listados juntos.
-    DateTime? lastDay;
-    var lastChapters = <String>[];
-    for (final (date, chapter) in [
+    final review = imobReview([
       (marketDate, 'Mercado'),
       (competitorsDate, 'Concorrentes'),
       (nicheDate, 'Nicho em foco'),
       (painsDate, 'Dores'),
       (personaDate, 'Persona'),
-    ]) {
-      if (date == null) continue;
-      final day = DateTime(date.year, date.month, date.day);
-      if (lastDay == null || day.isAfter(lastDay)) {
-        lastDay = day;
-        lastChapters = [chapter];
-      } else if (day == lastDay) {
-        lastChapters.add(chapter);
-      }
-    }
-    // Vence 6 meses depois; mesma regra do lembrete (servidor/src/business/mapping-review.js).
-    final dueDay = lastDay == null ? null : DateTime(lastDay.year, lastDay.month + 6, lastDay.day);
-    final overdue = dueDay != null && !DateTime.now().isBefore(dueDay);
-    final lastLabel = lastDay == null
-        ? 'Sem data de mapeamento registrada'
-        : 'Último mapeamento: ${_br(lastDay)} · ${_ago(lastDay)} · ${lastChapters.join(', ')}'
-            '${overdue ? '' : ' · próximo em ${_br(dueDay!)}'}';
+    ], prefix: 'Último mapeamento', empty: 'Sem data de mapeamento registrada');
 
     // Etapas do mapeamento, na ordem do menu: (preenchida, o que falta, tela).
     final steps = [
@@ -189,18 +149,21 @@ class _Content extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (overdue) ...[
-              _overdueNotice(dueDay),
+            if (review.overdue) ...[
+              imobOverdueNotice(
+                'Mapeamento com mais de 6 meses',
+                'Venceu em ${imobBrDate(review.due!)}. Revise mercado, concorrentes, nicho, dores e persona.',
+              ),
               const SizedBox(height: 16),
             ],
-            _hero(context, cfg, map, lastLabel, steps.length - missing.length, steps.length),
+            _hero(context, cfg, map, review.label, steps.length - missing.length, steps.length),
             const SizedBox(height: 16),
             _strategicLine(focus, pains.firstOrNull, loss),
             const SizedBox(height: 24),
             ImobChapter(
               number: 1,
               title: 'Mercado',
-              subtitle: _dated('Tamanho, segmentos e para onde está indo', marketDate),
+              subtitle: imobDated('Tamanho, segmentos e para onde está indo', marketDate),
               color: _kMarket,
               editLabel: 'Abrir',
               collapsible: true,
@@ -210,7 +173,7 @@ class _Content extends StatelessWidget {
             ImobChapter(
               number: 2,
               title: 'Concorrentes',
-              subtitle: _dated('Onde eles deixam brecha', competitorsDate),
+              subtitle: imobDated('Onde eles deixam brecha', competitorsDate),
               color: _kCompetitors,
               editLabel: 'Abrir',
               collapsible: true,
@@ -229,7 +192,7 @@ class _Content extends StatelessWidget {
             ImobChapter(
               number: 3,
               title: 'Nicho em foco',
-              subtitle: _dated('Onde a energia está concentrada agora', nicheDate),
+              subtitle: imobDated('Onde a energia está concentrada agora', nicheDate),
               color: _kNiches,
               editLabel: 'Abrir',
               collapsible: true,
@@ -241,7 +204,7 @@ class _Content extends StatelessWidget {
             ImobChapter(
               number: 4,
               title: 'Dores',
-              subtitle: _dated(focus == null ? 'Do nicho em foco' : 'Do nicho em foco: ${focus.name}', painsDate),
+              subtitle: imobDated(focus == null ? 'Do nicho em foco' : 'Do nicho em foco: ${focus.name}', painsDate),
               color: _kPains,
               editLabel: 'Abrir',
               collapsible: true,
@@ -269,7 +232,7 @@ class _Content extends StatelessWidget {
             ImobChapter(
               number: 5,
               title: 'Persona',
-              subtitle: _dated(persona?.name ?? 'Quem compra', personaDate),
+              subtitle: imobDated(persona?.name ?? 'Quem compra', personaDate),
               color: _kPersona,
               editLabel: 'Abrir',
               collapsible: true,
@@ -312,25 +275,6 @@ class _Content extends StatelessWidget {
     );
   }
 
-  Widget _overdueNotice(DateTime due) => Container(
-        padding: const EdgeInsets.all(18),
-        decoration: imobPanel(_kPains, border: 0.9),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.warning_amber_rounded, color: _kPains),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Mapeamento com mais de 6 meses', style: alnText(15, weight: FontWeight.w900)),
-              const SizedBox(height: 4),
-              Text(
-                'Venceu em ${_br(due)}. Revise mercado, concorrentes, nicho, dores e persona.',
-                style: alnText(12.5, color: kAlnTextSec),
-              ),
-            ]),
-          ),
-        ]),
-      );
-
   Widget _hero(BuildContext context, InfraWorkspaceConfig cfg, ImobMarketMap map, String lastLabel, int filled, int total) =>
       Container(
         padding: const EdgeInsets.all(22),
@@ -351,11 +295,7 @@ class _Content extends StatelessWidget {
                   style: alnText(22, weight: FontWeight.w900).copyWith(height: 1.25),
                 ),
                 const SizedBox(height: 10),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.event_rounded, size: 16, color: kAlnTextSec),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text(lastLabel, style: alnText(12.5, color: kAlnTextSec))),
-                ]),
+                imobReviewLine(lastLabel),
                 const SizedBox(height: 14),
                 ImobDocExportButton(doc: imobMappingExport(market, persona, label: cfg.label)),
               ]),

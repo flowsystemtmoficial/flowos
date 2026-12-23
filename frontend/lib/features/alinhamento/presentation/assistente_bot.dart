@@ -336,7 +336,7 @@ bool _diaria(_R r) => RegExp(
 Map<String, _Fluxo> _montarFluxos(Map<String, dynamic> d, {String rota = ''}) => {
   // Só existe na tela Financeiro & Custos de uma plataforma/infra.
   if (_plataformaDaRotaCustos(rota) case final plataforma?)
-    'custo_plataforma': _fluxoCusto(d, plataforma),
+    ..._fluxosCustos(d, plataforma, rota),
   ..._fluxosPlanejamento(d),
   ..._fluxosFinanceiros(d),
   ..._fluxosDiarios(),
@@ -762,6 +762,10 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
       final nomes = await ref.read(ecosystemNamesProvider.future).catchError((_) => <String, String>{});
       for (final c in InfraWorkspaceConfig.all) {
         d['infraNome_${c.key}'] = nomes[c.brandEcosystem] ?? c.label;
+      }
+      if (_plataformaDaRotaCustos(widget.rotaAtual) case final plataforma?) {
+        if (!mounted) return;
+        await _carregarInsumos(ref, d, plataforma);
       }
       if (!mounted) return;
       setState(() => _fluxos = _montarFluxos(d, rota: widget.rotaAtual));
@@ -1587,7 +1591,9 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
       final sugeridos = (declarados.isNotEmpty
               ? declarados
               : _chavesRecomendadasParaRota(widget.rotaAtual))
-          .where((k) => k != 'checkin_dia' && k != 'fechamento_dia' && k != 'visao' && !(isTelaPlanner && k == 'plano')).take(2);
+          .where((k) => k != 'checkin_dia' && k != 'fechamento_dia' && k != 'visao' && !(isTelaPlanner && k == 'plano'))
+          // Financeiro & Custos: o cadastro só existe aqui, então mostra todos.
+          .take(_plataformaDaRotaCustos(widget.rotaAtual) != null ? 4 : 2);
       return caixa(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

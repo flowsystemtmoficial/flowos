@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'infra_workspace_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/convex_client.dart';
+import '../data/business.dart' show businessProvider;
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 
@@ -41,21 +43,18 @@ class TriforcePlatformCostsScreen extends ConsumerStatefulWidget {
   final String platformSlug;
   final String platformTitle;
 
-  /// Aba aberta ao entrar: 0 Custos SaaS, 1 Investimentos & Compras, 2 Estoque de Insumos.
-  final int abaInicial;
+  /// Bloco exibido: 0 Custos, 1 Investimentos & Compras, 2 Estoque de Insumos.
+  /// Nulo (Plataformas, sem submenu) mostra os três empilhados.
+  final int? aba;
 
-  /// Rotas das 3 abas. Com elas, tocar numa aba navega (o menu lateral acompanha).
-  final List<String>? abaRotas;
-
-  /// Bloco extra na aba de custos: o custo por cliente do nicho (só nas infras).
+  /// Bloco extra nos custos: o custo por cliente do nicho (só nas infras).
   final Widget? custoPorCliente;
 
   const TriforcePlatformCostsScreen({
     super.key,
     required this.platformSlug,
     required this.platformTitle,
-    this.abaInicial = 0,
-    this.abaRotas,
+    this.aba,
     this.custoPorCliente,
   });
 
@@ -100,17 +99,32 @@ class _TriforcePlatformCostsScreenState
 
   bool _loading = true;
   String? _error;
-  late int _tabIndex = widget.abaInicial.clamp(0, 2);
   List<Map<String, dynamic>> _costs = [];
   List<Map<String, dynamic>> _domains = [];
   List<Map<String, dynamic>> _invItems = [];
   List<Map<String, dynamic>> _investments = [];
   Map<String, dynamic> _invSummary = const {};
+  Timer? _autoRefresh;
+  int _cargas = 0;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _autoRefresh = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!mounted || _loading) return;
+      // Custo por cliente do nicho (mesma fonte da Precificação).
+      if (widget.custoPorCliente != null && (widget.aba ?? 0) == 0) {
+        ref.invalidate(businessProvider);
+      }
+      _load(silencioso: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoRefresh?.cancel();
+    super.dispose();
   }
 
   @override
@@ -133,8 +147,10 @@ class _TriforcePlatformCostsScreenState
 
   String _brl(num value) => 'R\$ ${value.toStringAsFixed(2).replaceAll('.', ',')}';
 
-  Future<void> _load() async {
-    if (mounted) {
+  /// [silencioso]: atualização automática, sem spinner; se falhar, mantém o que está na tela.
+  Future<void> _load({bool silencioso = false}) async {
+    final carga = ++_cargas;
+    if (!silencioso && mounted) {
       setState(() {
         _loading = true;
         _error = null;
@@ -142,43 +158,37 @@ class _TriforcePlatformCostsScreenState
     }
     try {
       final client = ref.read(convexClientProvider);
+      var estoque = client.query(
+          'platform_inventory:overview', {'platform': widget.platformSlug});
+      if (!silencioso) {
+        estoque = estoque.catchError((_) => <String, dynamic>{});
+      }
       final results = await Future.wait([
         client.query('platform_costs:list', {'platform': widget.platformSlug}),
-        client.query('operacao:listDomains', {}).catchError((_) => <dynamic>[]),
-        client
-            .query('platform_inventory:overview', {'platform': widget.platformSlug})
-            .catchError((_) => <String, dynamic>{}),
+        client.query('operacao:listDomains', {}).catchError((_) => null),
+        estoque,
       ]);
-      if (!mounted) return;
-      final res = results[0];
-      final domRes = results[1];
+      if (!mounted || carga != _cargas) return;
+      List<Map<String, dynamic>> maps(dynamic v) => (v as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
       final invOverview = results[2] is Map
           ? Map<String, dynamic>.from(results[2] as Map)
           : <String, dynamic>{};
       setState(() {
-        _costs = (res as List? ?? const [])
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList();
-        _domains = (domRes as List? ?? const [])
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList();
-        _invItems = (invOverview['items'] as List? ?? const [])
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList();
-        _investments = (invOverview['investments'] as List? ?? const [])
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList();
+        _costs = maps(results[0]);
+        if (results[1] != null) _domains = maps(results[1]);
+        _invItems = maps(invOverview['items']);
+        _investments = maps(invOverview['investments']);
         _invSummary = invOverview['summary'] is Map
             ? Map<String, dynamic>.from(invOverview['summary'] as Map)
             : const {};
+        _error = null;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || carga != _cargas || silencioso) return;
       setState(() {
         _error = '$e';
         _loading = false;
@@ -186,29 +196,25 @@ class _TriforcePlatformCostsScreenState
     }
   }
 
-  Future<void> _openCostModal({Map<String, dynamic>? existing}) async {
-    final isEdit = existing != null;
-    final nomeCtrl = TextEditingController(text: existing?['nome']?.toString() ?? '');
-    final val = _asDouble(existing?['valor']);
+  Future<void> _openCostModal(Map<String, dynamic> existing) async {
+    final nomeCtrl = TextEditingController(text: existing['nome']?.toString() ?? '');
+    final val = _asDouble(existing['valor']);
     final valorCtrl = TextEditingController(
       text: val > 0 ? val.toStringAsFixed(2).replaceAll('.', ',') : '',
     );
-    final obsCtrl = TextEditingController(text: existing?['observacoes']?.toString() ?? '');
-    String categoria = existing?['categoria']?.toString() ?? _categories.first;
+    final obsCtrl = TextEditingController(text: existing['observacoes']?.toString() ?? '');
+    String categoria = existing['categoria']?.toString() ?? _categories.first;
     if (!_categories.contains(categoria)) categoria = 'Outros';
-    String recorrencia = existing?['recorrencia']?.toString() ?? 'mensal';
-    bool ativo = existing?['ativo'] != false;
-    final selectedPlatforms = (existing != null
-            ? _extractPlatforms(existing)
-            : [widget.platformSlug.toLowerCase()])
-        .toSet();
+    String recorrencia = existing['recorrencia']?.toString() ?? 'mensal';
+    bool ativo = existing['ativo'] != false;
+    final selectedPlatforms = _extractPlatforms(existing).toSet();
     String? selectedDomainId =
-        (existing?['domain_id'] ?? existing?['domainId'])?.toString().trim();
+        (existing['domain_id'] ?? existing['domainId'])?.toString().trim();
     if (selectedDomainId != null && selectedDomainId.isEmpty) {
       selectedDomainId = null;
     }
     String? selectedDomainName =
-        (existing?['domain_name'] ?? existing?['domainName'])?.toString().trim();
+        (existing['domain_name'] ?? existing['domainName'])?.toString().trim();
     if (selectedDomainName != null && selectedDomainName.isEmpty) {
       selectedDomainName = null;
     }
@@ -246,7 +252,7 @@ class _TriforcePlatformCostsScreenState
         builder: (ctx, setModalState) => AlertDialog(
           backgroundColor: kAlnSurface,
           title: Text(
-            isEdit ? 'Editar Custo — ${widget.platformTitle}' : 'Novo Custo — ${widget.platformTitle}',
+            'Editar Custo — ${widget.platformTitle}',
             style: alnText(16, weight: FontWeight.w800),
           ),
           content: SizedBox(
@@ -461,14 +467,10 @@ class _TriforcePlatformCostsScreenState
                           'domainId': selectedDomainId,
                           'domainName': selectedDomainName,
                         };
-                        if (isEdit) {
-                          await client.mutation('platform_costs:update', {
-                            'costId': existing['_id'] ?? existing['id'],
-                            ...payload,
-                          });
-                        } else {
-                          await client.mutation('platform_costs:create', payload);
-                        }
+                        await client.mutation('platform_costs:update', {
+                          'costId': existing['_id'] ?? existing['id'],
+                          ...payload,
+                        });
                         if (ctx.mounted) Navigator.pop(ctx, true);
                       } catch (e) {
                         setModalState(() => saving = false);
@@ -483,7 +485,7 @@ class _TriforcePlatformCostsScreenState
                       }
                     },
               child: Text(
-                saving ? 'Salvando...' : (isEdit ? 'Salvar' : 'Cadastrar'),
+                saving ? 'Salvando...' : 'Salvar',
                 style: alnText(12.5, weight: FontWeight.w800, color: Colors.black),
               ),
             ),
@@ -540,355 +542,24 @@ class _TriforcePlatformCostsScreenState
     return d.toStringAsFixed(2).replaceAll('.', ',');
   }
 
-  Future<void> _openPurchaseModal({String? preselectedItemId}) async {
-    String tipo = 'compra';
-    String? selectedItemId = preselectedItemId ??
-        (_invItems.isNotEmpty
-            ? '${_invItems.first['_id'] ?? _invItems.first['id'] ?? ''}'
-            : '__new__');
-    if (selectedItemId.isEmpty) selectedItemId = '__new__';
-
-    final preItem = _invItems.cast<Map<String, dynamic>?>().firstWhere(
-          (it) => '${it?['_id'] ?? it?['id'] ?? ''}' == selectedItemId,
-          orElse: () => null,
-        );
-
-    final nomeCtrl = TextEditingController();
-    final novoItemCtrl = TextEditingController();
-    final qtyCtrl = TextEditingController(text: '10');
-    final valorCtrl = TextEditingController();
-    final fornCtrl = TextEditingController(
-      text: preItem?['fornecedor']?.toString() ?? 'Mercado Livre',
-    );
-    final linkCtrl = TextEditingController(
-      text: preItem?['link_recompra']?.toString() ?? '',
-    );
-    final minCtrl = TextEditingController(text: '3');
-    final perKitCtrl = TextEditingController(text: '1');
-    final obsCtrl = TextEditingController();
-    bool essencial = true;
-    bool saving = false;
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final qty = _asDouble(qtyCtrl.text);
-          final total = _asDouble(valorCtrl.text);
-          final unit = qty > 0 ? total / qty : 0.0;
-          final isNewItem = tipo == 'compra' && selectedItemId == '__new__';
-
-          return AlertDialog(
-            backgroundColor: kAlnSurface,
-            title: Text(
-              'Nova Compra / Investimento — ${widget.platformTitle}',
-              style: alnText(16, weight: FontWeight.w800),
-            ),
-            content: SizedBox(
-              width: 500,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    DropdownButtonFormField<String>(
-                      initialValue: tipo,
-                      dropdownColor: kAlnSurfaceAlt,
-                      style: alnText(13),
-                      decoration: const InputDecoration(labelText: 'Tipo de lançamento'),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'compra',
-                          child: Text('Compra de Insumo (soma no estoque)'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'investimento',
-                          child: Text('Investimento Avulso (sem estoque)'),
-                        ),
-                      ],
-                      onChanged: (v) => setModalState(() => tipo = v ?? 'compra'),
-                    ),
-                    if (tipo == 'compra') ...[
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: selectedItemId,
-                        isExpanded: true,
-                        dropdownColor: kAlnSurfaceAlt,
-                        style: alnText(13),
-                        decoration: const InputDecoration(
-                          labelText: 'Insumo no Estoque',
-                          prefixIcon: Icon(Icons.inventory_2_rounded, size: 18, color: _cyan),
-                        ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: '__new__',
-                            child: Text('+ Criar novo insumo automaticamente'),
-                          ),
-                          for (final it in _invItems)
-                            DropdownMenuItem(
-                              value: '${it['_id'] ?? it['id']}',
-                              child: Text(
-                                '${it['nome']} (Saldo: ${_fmtQty(it['quantidade_atual'])} ${it['unidade'] ?? 'un'})',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: (v) {
-                          setModalState(() {
-                            selectedItemId = v ?? '__new__';
-                            final match = _invItems.cast<Map<String, dynamic>?>().firstWhere(
-                                  (it) => '${it?['_id'] ?? it?['id'] ?? ''}' == selectedItemId,
-                                  orElse: () => null,
-                                );
-                            if (match != null) {
-                              if ((match['fornecedor']?.toString() ?? '').isNotEmpty) {
-                                fornCtrl.text = match['fornecedor'].toString();
-                              }
-                              if ((match['link_recompra']?.toString() ?? '').isNotEmpty) {
-                                linkCtrl.text = match['link_recompra'].toString();
-                              }
-                            }
-                          });
-                        },
-                      ),
-                    ],
-                    if (isNewItem) ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: novoItemCtrl,
-                        style: alnText(13),
-                        decoration: const InputDecoration(
-                          labelText: 'Nome do insumo no estoque (opcional)',
-                          hintText: 'Ex: Tag NFC 13,56MHz ou Display A6 Preto',
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: nomeCtrl,
-                      style: alnText(13),
-                      decoration: const InputDecoration(
-                        labelText: 'Descrição da compra / lote *',
-                        hintText: 'Ex: Kit 10 Tag NFC 13,56MHz - Mercado Livre',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: qtyCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            style: alnText(13),
-                            onChanged: (_) => setModalState(() {}),
-                            decoration: const InputDecoration(
-                              labelText: 'Qtd no pacote *',
-                              hintText: '10',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextField(
-                            controller: valorCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            style: alnText(13),
-                            onChanged: (_) => setModalState(() {}),
-                            decoration: const InputDecoration(
-                              labelText: 'Valor total pago (R\$) *',
-                              hintText: '19,00',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (total > 0 && qty > 0) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: _emerald.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: _emerald.withValues(alpha: 0.35)),
-                        ),
-                        child: Text(
-                          'Custo unitário calculado: ${_brl(unit)} / un',
-                          style: alnText(12, weight: FontWeight.w700, color: _emerald),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: fornCtrl,
-                            style: alnText(13),
-                            decoration: const InputDecoration(
-                              labelText: 'Fornecedor',
-                              hintText: 'Mercado Livre',
-                            ),
-                          ),
-                        ),
-                        if (isNewItem) ...[
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: minCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              style: alnText(13),
-                              decoration: const InputDecoration(
-                                labelText: 'Estoque mínimo',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: perKitCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              style: alnText(13),
-                              decoration: const InputDecoration(
-                                labelText: 'Qtd p/ 1 kit',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: linkCtrl,
-                      style: alnText(13),
-                      decoration: const InputDecoration(
-                        labelText: 'Link do anúncio / recompra (opcional)',
-                        hintText: 'https://www.mercadolivre.com.br/...',
-                        prefixIcon: Icon(Icons.link_rounded, size: 18, color: _cyan),
-                      ),
-                    ),
-                    if (isNewItem) ...[
-                      const SizedBox(height: 6),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        value: essencial,
-                        activeThumbColor: _emerald,
-                        onChanged: (v) => setModalState(() => essencial = v),
-                        title: Text('Insumo essencial para montar o produto/kit',
-                            style: alnText(12.5)),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: obsCtrl,
-                      maxLines: 2,
-                      style: alnText(13),
-                      decoration: const InputDecoration(labelText: 'Observações (opcional)'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: saving ? null : () => Navigator.pop(ctx, false),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: _emerald),
-                onPressed: saving
-                    ? null
-                    : () async {
-                        final rawDesc = nomeCtrl.text.trim();
-                        final rawItem = novoItemCtrl.text.trim();
-                        final desc = rawDesc.isNotEmpty ? rawDesc : rawItem;
-                        if (desc.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Informe a descrição da compra ou o nome do insumo.'),
-                              backgroundColor: Colors.orangeAccent,
-                            ),
-                          );
-                          return;
-                        }
-                        setModalState(() => saving = true);
-                        try {
-                          await ref.read(convexClientProvider).mutation(
-                            'platform_inventory:registerPurchase',
-                            {
-                              'platform': widget.platformSlug,
-                              'tipo': tipo,
-                              'inventoryItemId':
-                                  (tipo == 'compra' && selectedItemId != '__new__')
-                                      ? selectedItemId
-                                      : null,
-                              'createNewItem': isNewItem,
-                              'novoItemNome': novoItemCtrl.text.trim().isNotEmpty
-                                  ? novoItemCtrl.text.trim()
-                                  : desc,
-                              'nome': desc,
-                              'quantidade': _asDouble(qtyCtrl.text) <= 0
-                                  ? 1
-                                  : _asDouble(qtyCtrl.text),
-                              'valorTotal': _asDouble(valorCtrl.text),
-                              'fornecedor': fornCtrl.text.trim(),
-                              'linkProduto': linkCtrl.text.trim(),
-                              'estoqueMinimo': _asDouble(minCtrl.text),
-                              'kitPorProduto': _asDouble(perKitCtrl.text),
-                              'essencial': essencial,
-                              'observacoes': obsCtrl.text.trim(),
-                            },
-                          );
-                          if (ctx.mounted) Navigator.pop(ctx, true);
-                        } catch (e) {
-                          setModalState(() => saving = false);
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Erro ao registrar: $e'),
-                                backgroundColor: Colors.redAccent,
-                              ),
-                            );
-                          }
-                        }
-                      },
-                child: Text(
-                  saving ? 'Salvando...' : 'Registrar',
-                  style: alnText(12.5, weight: FontWeight.w800, color: Colors.black),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    if (saved == true) _load();
-  }
-
-  Future<void> _openInventoryItemModal({Map<String, dynamic>? existing}) async {
-    final isEdit = existing != null;
-    final nomeCtrl = TextEditingController(text: existing?['nome']?.toString() ?? '');
-    final unCtrl = TextEditingController(text: existing?['unidade']?.toString() ?? 'un');
-    final qtyCtrl = TextEditingController(
-      text: existing != null ? _fmtQty(existing['quantidade_atual']) : '0',
-    );
-    final minCtrl = TextEditingController(
-      text: existing != null ? _fmtQty(existing['estoque_minimo']) : '3',
-    );
+  Future<void> _openInventoryItemModal(Map<String, dynamic> existing) async {
+    final nomeCtrl = TextEditingController(text: existing['nome']?.toString() ?? '');
+    final unCtrl = TextEditingController(text: existing['unidade']?.toString() ?? 'un');
+    final qtyCtrl = TextEditingController(text: _fmtQty(existing['quantidade_atual']));
+    final minCtrl = TextEditingController(text: _fmtQty(existing['estoque_minimo']));
     final unitCostCtrl = TextEditingController(
-      text: existing != null && _asDouble(existing['custo_unitario']) > 0
+      text: _asDouble(existing['custo_unitario']) > 0
           ? _asDouble(existing['custo_unitario']).toStringAsFixed(2).replaceAll('.', ',')
           : '',
     );
-    final perKitCtrl = TextEditingController(
-      text: existing != null ? _fmtQty(existing['kit_por_produto']) : '1',
-    );
+    final perKitCtrl = TextEditingController(text: _fmtQty(existing['kit_por_produto']));
     final fornCtrl = TextEditingController(
-      text: existing?['fornecedor']?.toString() ?? 'Mercado Livre',
+      text: existing['fornecedor']?.toString() ?? 'Mercado Livre',
     );
     final linkCtrl = TextEditingController(
-      text: existing?['link_recompra']?.toString() ?? '',
+      text: existing['link_recompra']?.toString() ?? '',
     );
-    bool essencial = existing?['essencial'] != false;
+    bool essencial = existing['essencial'] != false;
     bool saving = false;
 
     final saved = await showDialog<bool>(
@@ -897,7 +568,7 @@ class _TriforcePlatformCostsScreenState
         builder: (ctx, setModalState) => AlertDialog(
           backgroundColor: kAlnSurface,
           title: Text(
-            isEdit ? 'Editar Insumo' : 'Novo Insumo — ${widget.platformTitle}',
+            'Editar Insumo',
             style: alnText(16, weight: FontWeight.w800),
           ),
           content: SizedBox(
@@ -1013,7 +684,7 @@ class _TriforcePlatformCostsScreenState
                         await ref.read(convexClientProvider).mutation(
                           'platform_inventory:upsertItem',
                           {
-                            if (isEdit) 'itemId': existing['_id'] ?? existing['id'],
+                            'itemId': existing['_id'] ?? existing['id'],
                             'platform': widget.platformSlug,
                             'nome': nome,
                             'unidade': unCtrl.text.trim().isEmpty ? 'un' : unCtrl.text.trim(),
@@ -1040,141 +711,7 @@ class _TriforcePlatformCostsScreenState
                       }
                     },
               child: Text(
-                saving ? 'Salvando...' : (isEdit ? 'Salvar' : 'Cadastrar'),
-                style: alnText(12.5, weight: FontWeight.w800, color: Colors.black),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (saved == true) _load();
-  }
-
-  Future<void> _openConsumeStockModal({
-    String defaultMode = 'kit',
-    String? preselectedItemId,
-  }) async {
-    if (_invItems.isEmpty) return;
-    String mode = defaultMode;
-    String? selectedItemId = preselectedItemId ??
-        '${_invItems.first['_id'] ?? _invItems.first['id']}';
-    final qtyCtrl = TextEditingController(text: '1');
-    final obsCtrl = TextEditingController();
-    bool saving = false;
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => AlertDialog(
-          backgroundColor: kAlnSurface,
-          title: Text(
-            'Registrar Saída / Baixa de Estoque',
-            style: alnText(16, weight: FontWeight.w800),
-          ),
-          content: SizedBox(
-            width: 440,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: mode,
-                  dropdownColor: kAlnSurfaceAlt,
-                  style: alnText(13),
-                  decoration: const InputDecoration(labelText: 'Tipo de baixa'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'kit',
-                      child: Text('Kit Montado (desconta todos insumos essenciais)'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'item',
-                      child: Text('Insumo Avulso (apenas 1 item)'),
-                    ),
-                  ],
-                  onChanged: (v) => setModalState(() => mode = v ?? 'kit'),
-                ),
-                if (mode == 'item') ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedItemId,
-                    isExpanded: true,
-                    dropdownColor: kAlnSurfaceAlt,
-                    style: alnText(13),
-                    decoration: const InputDecoration(labelText: 'Insumo'),
-                    items: [
-                      for (final it in _invItems)
-                        DropdownMenuItem(
-                          value: '${it['_id'] ?? it['id']}',
-                          child: Text(
-                            '${it['nome']} (Saldo: ${_fmtQty(it['quantidade_atual'])})',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) => setModalState(() => selectedItemId = v),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                TextField(
-                  controller: qtyCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  style: alnText(13),
-                  decoration: InputDecoration(
-                    labelText: mode == 'kit' ? 'Quantidade de kits *' : 'Quantidade *',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: obsCtrl,
-                  style: alnText(13),
-                  decoration: const InputDecoration(
-                    labelText: 'Motivo / Cliente (opcional)',
-                    hintText: 'Ex: Entrega Plaquinha - Barbearia Talento Fino',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: _amber),
-              onPressed: saving
-                  ? null
-                  : () async {
-                      final qty = _asDouble(qtyCtrl.text);
-                      if (qty <= 0) return;
-                      setModalState(() => saving = true);
-                      try {
-                        await ref.read(convexClientProvider).mutation(
-                          'platform_inventory:consumeStock',
-                          {
-                            'platform': widget.platformSlug,
-                            'mode': mode,
-                            'inventoryItemId': mode == 'item' ? selectedItemId : null,
-                            'quantidade': qty,
-                            'observacoes': obsCtrl.text.trim(),
-                          },
-                        );
-                        if (ctx.mounted) Navigator.pop(ctx, true);
-                      } catch (e) {
-                        setModalState(() => saving = false);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('$e'),
-                              backgroundColor: Colors.redAccent,
-                            ),
-                          );
-                        }
-                      }
-                    },
-              child: Text(
-                saving ? 'Processando...' : 'Confirmar Baixa',
+                saving ? 'Salvando...' : 'Salvar',
                 style: alnText(12.5, weight: FontWeight.w800, color: Colors.black),
               ),
             ),
@@ -1246,7 +783,8 @@ class _TriforcePlatformCostsScreenState
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<int>(platformCostsReloadProvider, (_, _) => _load());
+    ref.listen<int>(platformCostsReloadProvider,
+        (_, _) => _load(silencioso: !_loading && _error == null));
     double monthlyCost = 0;
     double annualExtra = 0;
     double oneTimeCost = 0;
@@ -1267,373 +805,217 @@ class _TriforcePlatformCostsScreenState
     }
     final projectedAnnual = monthlyCost * 12.0;
 
+    Widget custos() => _buildCostsTab(
+          monthlyCost: monthlyCost,
+          projectedAnnual: projectedAnnual,
+          annualExtra: annualExtra,
+          oneTimeCost: oneTimeCost,
+        );
+    Widget titulo(String texto) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(texto, style: alnText(16, weight: FontWeight.w800)),
+        );
+
     return AlnScaffold(
       navIndex: AlnBottomNav.plataformas,
-      body: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            decoration: const BoxDecoration(
-              color: kAlnSurface,
-              border: Border(bottom: BorderSide(color: kAlnBorder)),
-            ),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: _emerald.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.account_balance_wallet_rounded,
-                          color: _emerald, size: 20),
-                    ),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('${widget.platformTitle} · Financeiro & Custos',
-                              overflow: TextOverflow.ellipsis,
-                              style: alnText(16, weight: FontWeight.w800)),
-                          Text('Custos mensais, anuais e de infraestrutura para manter o SaaS',
-                              style: alnText(11.5, color: kAlnTextSec)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_tabIndex == 2 && _invItems.isNotEmpty) ...[
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _amber,
-                          side: BorderSide(color: _amber.withValues(alpha: 0.5)),
-                        ),
-                        onPressed: () => _openConsumeStockModal(defaultMode: 'kit'),
-                        icon: const Icon(Icons.remove_circle_outline_rounded, size: 17),
-                        label: Text('Baixar Kit (-1)',
-                            style: alnText(12, weight: FontWeight.w700, color: _amber)),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _tabIndex == 1
-                            ? _cyan
-                            : (_tabIndex == 2 ? _amber : _emerald),
-                      ),
-                      onPressed: () {
-                        if (_tabIndex == 0) {
-                          _openCostModal();
-                        } else if (_tabIndex == 1) {
-                          _openPurchaseModal();
-                        } else {
-                          _openInventoryItemModal();
-                        }
-                      },
-                      icon: const Icon(Icons.add_rounded, size: 17, color: Colors.black),
-                      label: Text(
-                        _tabIndex == 0
-                            ? 'Novo Custo'
-                            : (_tabIndex == 1 ? 'Nova Compra' : 'Novo Insumo'),
-                        style: alnText(12.5,
-                            weight: FontWeight.w800, color: Colors.black),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      tooltip: 'Atualizar',
-                      onPressed: _loading ? null : _load,
-                      icon: const Icon(Icons.refresh_rounded,
-                          size: 20, color: Colors.white70),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            decoration: const BoxDecoration(
-              color: kAlnSurfaceAlt,
-              border: Border(bottom: BorderSide(color: kAlnBorder)),
-            ),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _tabChip(
-                  index: 0,
-                  icon: Icons.repeat_rounded,
-                  label: 'Custos SaaS (${_costs.length})',
-                  color: _emerald,
-                ),
-                _tabChip(
-                  index: 1,
-                  icon: Icons.shopping_bag_rounded,
-                  label: 'Investimentos & Compras (${_investments.length})',
-                  color: _cyan,
-                ),
-                _tabChip(
-                  index: 2,
-                  icon: Icons.inventory_2_rounded,
-                  label: 'Estoque de Insumos (${_invItems.length})',
-                  color: _amber,
-                  alertCount: (_invSummary['itensCriticos'] as num?)?.toInt() ?? 0,
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator(color: _emerald))
-                : _error != null
-                    ? Center(
-                        child: Text('Erro ao carregar custos: $_error',
-                            style: alnText(13, color: Colors.white70)),
-                      )
-                    : SingleChildScrollView(
-                        padding: const EdgeInsets.all(20),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1120),
-                            child: _tabIndex == 0
-                                ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Wrap(
-                                  spacing: 14,
-                                  runSpacing: 14,
-                                  children: [
-                                    _kpi('Custo Mensal (OPEX)', _brl(monthlyCost),
-                                        'Inclui mensalidades + anuais/12', _emerald),
-                                    _kpi('Projeção Anual', _brl(projectedAnnual),
-                                        'Anuais diretos: ${_brl(annualExtra)}', _cyan),
-                                    _kpi('Setup / Únicos', _brl(oneTimeCost),
-                                        '${_costs.where((c) => c['ativo'] != false).length} custos ativos', _amber),
-                                  ],
-                                ),
-                                const SizedBox(height: 20),
-                                if (widget.custoPorCliente != null) ...[
-                                  widget.custoPorCliente!,
-                                  const SizedBox(height: 20),
-                                ],
-                                Container(
-                                  padding: const EdgeInsets.all(18),
-                                  decoration: BoxDecoration(
-                                    color: kAlnSurface,
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(color: kAlnBorder),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text('Custos Cadastrados (${_costs.length})',
-                                          style: alnText(14, weight: FontWeight.w700)),
-                                      const SizedBox(height: 12),
-                                      if (_costs.isEmpty)
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(vertical: 28),
-                                          child: Center(
-                                            child: Text(
-                                              'Nenhum custo cadastrado para ${widget.platformTitle} ainda.',
-                                              style: alnText(12.5, color: kAlnTextSec),
-                                            ),
-                                          ),
-                                        )
-                                      else
-                                        ListView.separated(
-                                          shrinkWrap: true,
-                                          physics: const NeverScrollableScrollPhysics(),
-                                          itemCount: _costs.length,
-                                          separatorBuilder: (_, _) =>
-                                              const Divider(color: kAlnBorder, height: 14),
-                                          itemBuilder: (_, index) {
-                                            final c = _costs[index];
-                                            final ativo = c['ativo'] != false;
-                                            final rec = c['recorrencia']?.toString() ?? 'mensal';
-                                            final plats = _extractPlatforms(c);
-                                            final totalVal = _asDouble(c['valor']);
-                                            final shareVal = totalVal / plats.length;
-                                            final sharedLabel = plats.length > 1
-                                                ? ' · Rateado em ${plats.length} SaaS (Total ${_brl(totalVal)}: ${plats.map(_saasLabel).join(', ')})'
-                                                : '';
-                                            final domainName =
-                                                (c['domain_name'] ?? c['domainName'])
-                                                        ?.toString()
-                                                        .trim() ??
-                                                    '';
-                                            return Row(
-                                              children: [
-                                                Container(
-                                                  width: 9,
-                                                  height: 9,
-                                                  decoration: BoxDecoration(
-                                                    color: ativo ? _emerald : Colors.white24,
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 10),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                    children: [
-                                                      Wrap(
-                                                        spacing: 8,
-                                                        runSpacing: 4,
-                                                        crossAxisAlignment: WrapCrossAlignment.center,
-                                                        children: [
-                                                          Text('${c['nome'] ?? '-'}',
-                                                              style: alnText(13,
-                                                                  weight: FontWeight.w700,
-                                                                  color: ativo
-                                                                      ? Colors.white
-                                                                      : Colors.white38)),
-                                                          if (domainName.isNotEmpty)
-                                                            Container(
-                                                              padding: const EdgeInsets.symmetric(
-                                                                  horizontal: 7, vertical: 2),
-                                                              decoration: BoxDecoration(
-                                                                color: _cyan.withValues(alpha: 0.14),
-                                                                borderRadius:
-                                                                    BorderRadius.circular(999),
-                                                                border: Border.all(
-                                                                    color: _cyan.withValues(
-                                                                        alpha: 0.45)),
-                                                              ),
-                                                              child: Row(
-                                                                mainAxisSize: MainAxisSize.min,
-                                                                children: [
-                                                                  const Icon(
-                                                                    Icons.language_rounded,
-                                                                    size: 11,
-                                                                    color: _cyan,
-                                                                  ),
-                                                                  const SizedBox(width: 4),
-                                                                  Text(
-                                                                    domainName,
-                                                                    style: alnText(10.5,
-                                                                        weight: FontWeight.w700,
-                                                                        color: _cyan),
-                                                                  ),
-                                                                ],
-                                                              ),
-                                                            ),
-                                                        ],
-                                                      ),
-                                                      Text(
-                                                        '${c['categoria'] ?? 'Geral'} · $rec$sharedLabel${(c['observacoes']?.toString() ?? '').isNotEmpty ? ' · ${c['observacoes']}' : ''}',
-                                                        style: alnText(11, color: kAlnTextSec),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                                Text(
-                                                  _brl(shareVal),
-                                                  style: alnText(13,
-                                                      weight: FontWeight.w800,
-                                                      color: ativo ? _emerald : Colors.white38),
-                                                ),
-                                                IconButton(
-                                                  tooltip: 'Editar',
-                                                  onPressed: () => _openCostModal(existing: c),
-                                                  icon: const Icon(Icons.edit_rounded,
-                                                      size: 17, color: Colors.white60),
-                                                ),
-                                                IconButton(
-                                                  tooltip: 'Excluir',
-                                                  onPressed: () => _deleteCost(c),
-                                                  icon: const Icon(Icons.delete_outline_rounded,
-                                                      size: 17, color: Colors.redAccent),
-                                                ),
-                                              ],
-                                            );
-                                          },
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            )
-                                : (_tabIndex == 1
-                                    ? _buildInvestmentsTab()
-                                    : _buildInventoryTab()),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator(color: _emerald))
+          : _error != null
+              ? Center(
+                  child: Text('Erro ao carregar custos: $_error',
+                      style: alnText(13, color: Colors.white70)),
+                )
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1120),
+                      child: switch (widget.aba) {
+                        0 => custos(),
+                        1 => _buildInvestmentsTab(),
+                        2 => _buildInventoryTab(),
+                        _ => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              titulo('Custos'),
+                              custos(),
+                              const SizedBox(height: 28),
+                              titulo('Investimentos'),
+                              _buildInvestmentsTab(),
+                              const SizedBox(height: 28),
+                              titulo('Estoque'),
+                              _buildInventoryTab(),
+                            ],
                           ),
-                        ),
-                      ),
-          ),
-        ],
-      ),
+                      },
+                    ),
+                  ),
+                ),
     );
   }
 
-  Widget _tabChip({
-    required int index,
-    required IconData icon,
-    required String label,
-    required Color color,
-    int alertCount = 0,
+  Widget _buildCostsTab({
+    required double monthlyCost,
+    required double projectedAnnual,
+    required double annualExtra,
+    required double oneTimeCost,
   }) {
-    final active = _tabIndex == index;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () {
-        final rotas = widget.abaRotas;
-        if (rotas != null && rotas.length > index) {
-          context.go(rotas[index]);
-        } else {
-          setState(() => _tabIndex = index);
-        }
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: active ? color.withValues(alpha: 0.18) : kAlnSurface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: active ? color : kAlnBorder),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 14,
+          runSpacing: 14,
           children: [
-            Icon(icon, size: 15, color: active ? color : kAlnTextSec),
-            const SizedBox(width: 7),
-            Text(
-              label,
-              style: alnText(
-                12,
-                weight: active ? FontWeight.w700 : FontWeight.w500,
-                color: active ? Colors.white : kAlnTextSec,
-              ),
-            ),
-            if (alertCount > 0) ...[
-              const SizedBox(width: 7),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: Colors.redAccent,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '$alertCount',
-                  style: alnText(10, weight: FontWeight.w800, color: Colors.white),
-                ),
-              ),
-            ],
+            _kpi('Custo Mensal (OPEX)', _brl(monthlyCost),
+                'Inclui mensalidades + anuais/12', _emerald),
+            _kpi('Projeção Anual', _brl(projectedAnnual),
+                'Anuais diretos: ${_brl(annualExtra)}', _cyan),
+            _kpi('Setup / Únicos', _brl(oneTimeCost),
+                '${_costs.where((c) => c['ativo'] != false).length} custos ativos', _amber),
           ],
         ),
-      ),
+        const SizedBox(height: 20),
+        if (widget.custoPorCliente != null) ...[
+          widget.custoPorCliente!,
+          const SizedBox(height: 20),
+        ],
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: kAlnSurface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: kAlnBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Custos Cadastrados (${_costs.length})',
+                  style: alnText(14, weight: FontWeight.w700)),
+              const SizedBox(height: 12),
+              if (_costs.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  child: Center(
+                    child: Text(
+                      'Nenhum custo cadastrado para ${widget.platformTitle} ainda. Peça ao Tri para cadastrar.',
+                      style: alnText(12.5, color: kAlnTextSec),
+                    ),
+                  ),
+                )
+              else
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _costs.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(color: kAlnBorder, height: 14),
+                  itemBuilder: (_, index) {
+                    final c = _costs[index];
+                    final ativo = c['ativo'] != false;
+                    final rec = c['recorrencia']?.toString() ?? 'mensal';
+                    final plats = _extractPlatforms(c);
+                    final totalVal = _asDouble(c['valor']);
+                    final shareVal = totalVal / plats.length;
+                    final sharedLabel = plats.length > 1
+                        ? ' · Rateado em ${plats.length} SaaS (Total ${_brl(totalVal)}: ${plats.map(_saasLabel).join(', ')})'
+                        : '';
+                    final domainName =
+                        (c['domain_name'] ?? c['domainName'])
+                                ?.toString()
+                                .trim() ??
+                            '';
+                    return Row(
+                      children: [
+                        Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: ativo ? _emerald : Colors.white24,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text('${c['nome'] ?? '-'}',
+                                      style: alnText(13,
+                                          weight: FontWeight.w700,
+                                          color: ativo
+                                              ? Colors.white
+                                              : Colors.white38)),
+                                  if (domainName.isNotEmpty)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: _cyan.withValues(alpha: 0.14),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(
+                                            color: _cyan.withValues(
+                                                alpha: 0.45)),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.language_rounded,
+                                            size: 11,
+                                            color: _cyan,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            domainName,
+                                            style: alnText(10.5,
+                                                weight: FontWeight.w700,
+                                                color: _cyan),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              Text(
+                                '${c['categoria'] ?? 'Geral'} · $rec$sharedLabel${(c['observacoes']?.toString() ?? '').isNotEmpty ? ' · ${c['observacoes']}' : ''}',
+                                style: alnText(11, color: kAlnTextSec),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          _brl(shareVal),
+                          style: alnText(13,
+                              weight: FontWeight.w800,
+                              color: ativo ? _emerald : Colors.white38),
+                        ),
+                        IconButton(
+                          tooltip: 'Editar',
+                          onPressed: () => _openCostModal(c),
+                          icon: const Icon(Icons.edit_rounded,
+                              size: 17, color: Colors.white60),
+                        ),
+                        IconButton(
+                          tooltip: 'Excluir',
+                          onPressed: () => _deleteCost(c),
+                          icon: const Icon(Icons.delete_outline_rounded,
+                              size: 17, color: Colors.redAccent),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -1681,19 +1063,9 @@ class _TriforcePlatformCostsScreenState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Compras, Investimentos & Baixas (${_investments.length})',
-                    style: alnText(14, weight: FontWeight.w700),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => _openPurchaseModal(),
-                    icon: const Icon(Icons.add_shopping_cart_rounded, size: 16, color: _cyan),
-                    label: Text('Registrar Compra', style: alnText(12, color: _cyan, weight: FontWeight.w700)),
-                  ),
-                ],
+              Text(
+                'Compras, Investimentos & Baixas (${_investments.length})',
+                style: alnText(14, weight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
               if (_investments.isEmpty)
@@ -1701,7 +1073,7 @@ class _TriforcePlatformCostsScreenState
                   padding: const EdgeInsets.symmetric(vertical: 28),
                   child: Center(
                     child: Text(
-                      'Nenhuma compra ou investimento físico lançado para ${widget.platformTitle} ainda.',
+                      'Nenhuma compra ou investimento físico lançado para ${widget.platformTitle} ainda. Peça ao Tri para cadastrar.',
                       style: alnText(12.5, color: kAlnTextSec),
                     ),
                   ),
@@ -1839,32 +1211,9 @@ class _TriforcePlatformCostsScreenState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    'Insumos & Materiais Essenciais (${_invItems.length})',
-                    style: alnText(14, weight: FontWeight.w700),
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () => _openPurchaseModal(),
-                        icon: const Icon(Icons.add_shopping_cart_rounded, size: 15, color: _cyan),
-                        label: Text('Repor / Comprar', style: alnText(11.5, color: _cyan, weight: FontWeight.w700)),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => _openInventoryItemModal(),
-                        icon: const Icon(Icons.add_rounded, size: 15, color: _amber),
-                        label: Text('Novo Insumo', style: alnText(11.5, color: _amber, weight: FontWeight.w700)),
-                      ),
-                    ],
-                  ),
-                ],
+              Text(
+                'Insumos & Materiais Essenciais (${_invItems.length})',
+                style: alnText(14, weight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
               if (_invItems.isEmpty)
@@ -1872,7 +1221,7 @@ class _TriforcePlatformCostsScreenState
                   padding: const EdgeInsets.symmetric(vertical: 28),
                   child: Center(
                     child: Text(
-                      'Nenhum insumo cadastrado ainda. Registre uma compra do Mercado Livre ou crie um insumo manualmente.',
+                      'Nenhum insumo cadastrado ainda. Peça ao Tri para cadastrar um insumo ou registrar uma compra.',
                       style: alnText(12.5, color: kAlnTextSec),
                     ),
                   ),
@@ -1885,7 +1234,6 @@ class _TriforcePlatformCostsScreenState
                   separatorBuilder: (_, _) => const Divider(color: kAlnBorder, height: 14),
                   itemBuilder: (_, index) {
                     final it = _invItems[index];
-                    final id = '${it['_id'] ?? it['id']}';
                     final qty = _asDouble(it['quantidade_atual']);
                     final min = _asDouble(it['estoque_minimo']);
                     final isLow = qty <= min;
@@ -1975,23 +1323,8 @@ class _TriforcePlatformCostsScreenState
                                 size: 17, color: _cyan),
                           ),
                         IconButton(
-                          tooltip: 'Adicionar compra',
-                          onPressed: () => _openPurchaseModal(preselectedItemId: id),
-                          icon: const Icon(Icons.add_circle_outline_rounded,
-                              size: 17, color: _emerald),
-                        ),
-                        IconButton(
-                          tooltip: 'Dar baixa',
-                          onPressed: () => _openConsumeStockModal(
-                            defaultMode: 'item',
-                            preselectedItemId: id,
-                          ),
-                          icon: const Icon(Icons.remove_circle_outline_rounded,
-                              size: 17, color: _amber),
-                        ),
-                        IconButton(
                           tooltip: 'Editar insumo',
-                          onPressed: () => _openInventoryItemModal(existing: it),
+                          onPressed: () => _openInventoryItemModal(it),
                           icon: const Icon(Icons.edit_rounded, size: 17, color: Colors.white60),
                         ),
                         IconButton(

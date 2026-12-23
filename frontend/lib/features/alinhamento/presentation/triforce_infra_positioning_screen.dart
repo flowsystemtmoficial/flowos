@@ -102,6 +102,16 @@ class _Content extends StatelessWidget {
 
     void open(String sub) => context.go('${cfg.basePath}/$sub');
 
+    // Capítulo vazio não tem data.
+    final brandDate = imobParseDate(b?.updatedAt);
+    final manualDate = manuals.every((m) => m.$2.isEmpty) ? null : imobParseDate(manual?.updatedAt);
+    final offerDate = imobParseDate(o?.updatedAt);
+    final review = imobReview([
+      (brandDate, 'Marca'),
+      (manualDate, 'Manuais'),
+      (offerDate, 'Oferta'),
+    ], prefix: 'Última análise', empty: 'Sem data de análise registrada');
+
     // Etapas do posicionamento, na ordem do menu: (preenchida, o que falta, tela).
     final steps = [
       (
@@ -122,14 +132,21 @@ class _Content extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _hero(cfg, steps.length - missing.length, steps.length),
+            if (review.overdue) ...[
+              imobOverdueNotice(
+                'Posicionamento com mais de 6 meses',
+                'Venceu em ${imobBrDate(review.due!)}. Revise marca, manuais e oferta.',
+              ),
+              const SizedBox(height: 16),
+            ],
+            _hero(cfg, review.label, steps.length - missing.length, steps.length),
             const SizedBox(height: 16),
             _strategicLine(price),
             const SizedBox(height: 24),
             ImobChapter(
               number: 1,
               title: 'Marca',
-              subtitle: (b?.name.isNotEmpty ?? false) ? b!.name : 'Quem é e como fala',
+              subtitle: imobDated((b?.name.isNotEmpty ?? false) ? b!.name : 'Quem é e como fala', brandDate),
               color: _kBrand,
               editLabel: 'Abrir',
               onEdit: () => open('marca'),
@@ -138,7 +155,7 @@ class _Content extends StatelessWidget {
             ImobChapter(
               number: 2,
               title: 'Manuais',
-              subtitle: 'Vendas, onboarding, suporte e jurídico',
+              subtitle: imobDated('Vendas, onboarding, suporte e jurídico', manualDate),
               color: _kManuals,
               editLabel: 'Abrir',
               onEdit: () => open('manuais'),
@@ -160,7 +177,7 @@ class _Content extends StatelessWidget {
             ImobChapter(
               number: 3,
               title: 'Oferta',
-              subtitle: 'O que o cliente vê',
+              subtitle: imobDated('O que o cliente vê', offerDate),
               color: _kOffer,
               editLabel: 'Abrir',
               onEdit: () => open('oferta'),
@@ -190,7 +207,7 @@ class _Content extends StatelessWidget {
     );
   }
 
-  Widget _hero(InfraWorkspaceConfig cfg, int filled, int total) {
+  Widget _hero(InfraWorkspaceConfig cfg, String lastLabel, int filled, int total) {
     final promise = (offer?.headline.trim().isNotEmpty ?? false) ? offer!.headline : (brand?.masterMessage ?? '');
     return Container(
       padding: const EdgeInsets.all(22),
@@ -210,6 +227,8 @@ class _Content extends StatelessWidget {
                 promise.trim().isEmpty ? 'A promessa ainda não foi escrita.' : promise.trim(),
                 style: alnText(22, weight: FontWeight.w900).copyWith(height: 1.25),
               ),
+              const SizedBox(height: 10),
+              imobReviewLine(lastLabel),
               const SizedBox(height: 14),
               ImobDocExportButton(doc: imobPositioningExport(infra, brand, manual, offer, label: cfg.label)),
             ]),
