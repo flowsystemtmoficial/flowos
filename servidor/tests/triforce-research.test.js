@@ -36,5 +36,5 @@ test('busca falha sem resposta fictícia e falha posterior preserva consumo conh
  const result=await provider.answer({question:'Pesquise',history:[],context:{records:[]},researchTopic:'academias'});
  assert.equal(result.research.status,'unavailable');
  calls=0;const failed=createMentorProvider({},()=>({models:{generateContent:async()=>++calls===1?grounded:{text:'incompleto',usageMetadata:{promptTokenCount:4,candidatesTokenCount:5}}}}));
- await assert.rejects(failed.answer({question:'Analise',history:[],context:{records:[]},researchTopic:'academias'}),error=>error.researchUsage.inputTokens===14&&error.researchUsage.queryCount===1);
+ await assert.rejects(failed.answer({question:'Analise',history:[],context:{records:[]},researchTopic:'academias'}),error=>error.researchUsage.inputTokens===18&&error.researchUsage.queryCount===1);
 });

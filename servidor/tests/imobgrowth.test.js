@@ -246,7 +246,7 @@ test('corretor só lista e atualiza leads do próprio tenant', async () => {
   await assert.rejects(svc.mutations['imob:updateLead'](maria, { id: 'l1', status: 'visita' }), (e) => e.statusCode === 404);
   const ok = await svc.mutations['imob:updateLead']({ email: 'assis@x.com' }, { id: 'l1', status: 'visita' });
   assert.equal(ok.status, 'visita');
-  await assert.rejects(svc.mutations['imob:updateLead']({ email: 'assis@x.com' }, { id: 'l1', status: 'xyz' }), /inválido/);
+  await assert.rejects(svc.mutations['imob:updateLead']({ email: 'assis@x.com' }, { id: 'l1', status: 'xyz' }), /não existe no funil/);
 });
 
 test('corretor não vê anotações internas de cobrança', async () => {

@@ -19,7 +19,7 @@ test('contexto de posicionamento não carrega financeiro, operação nem extras,
         { raw: { id: '1', name: 'ImobGrowth', system_key: 'imobgrowth' } },
         { raw: { id: '2', name: 'ChefGrowth', system_key: 'growth-restaurante' } },
     ];
-    const pool = { query: async sql => { sqls.push(sql); return { rows: sql.includes('system_key=ANY') ? infras : [] }; } };
+    const pool = { query: async sql => { sqls.push(sql); return { rows: sql.includes('to_jsonb(i) AS raw FROM aln_business_infrastructures') ? infras : [] }; } };
     const result = await buildMentorContext({ alinhamento: pool, financeiro: pool, guardian: pool }, 'a@b.c', prompt, 'business', [{ source: 'financeiro:resumo', data: {} }]);
     const sources = result.records.map(r => r.source);
     assert.ok(!sources.some(s => /financeiro|infra_ia|plataformas|iptv/.test(s)), sources.join(','));
