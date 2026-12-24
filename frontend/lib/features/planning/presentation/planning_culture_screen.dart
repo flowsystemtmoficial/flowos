@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../../alinhamento/presentation/alinhamento_theme.dart';
 import '../../alinhamento/presentation/imob_ai_io_dialogs.dart';
+import '../../alinhamento/presentation/triforce_infraestruturas_screen.dart' show infraestruturasProvider;
 import '../data/culture_ai.dart';
 import '../data/culture_identity.dart';
 import 'culture_widgets.dart';
@@ -36,15 +37,27 @@ class _PlanningCultureScreenState extends ConsumerState<PlanningCultureScreen> {
     ref.read(planningProvider.notifier).updateCulture({field: result.first});
   }
 
-  Future<void> _prompt() async {
-    if (_read(CultureField.companyName).trim().isEmpty) {
-      await _edit(CultureField.companyName);
-      if (!mounted || _read(CultureField.companyName).trim().isEmpty) return;
+  /// Todas as infras da empresa; vazio se a consulta falhar (o prompt usa as fixas).
+  Future<List<CultureInfra>> _infras() async {
+    // O provider é autoDispose: o listener o mantém vivo até a resposta chegar.
+    final sub = ref.listenManual(infraestruturasProvider, (_, _) {});
+    try {
+      final infras = await ref.read(infraestruturasProvider.future);
+      return [for (final i in infras) (key: '${i['key']}', nome: '${i['nome']}', estagio: '${i['estagio']}')];
+    } catch (_) {
+      return const [];
+    } finally {
+      sub.close();
     }
+  }
+
+  Future<void> _prompt() async {
+    final infras = await _infras();
+    if (!mounted) return;
     await showImobPrompt(
       context,
       title: 'Prompt IA · Cultura & Propósito',
-      prompt: buildCulturePrompt(_read),
+      prompt: buildCulturePrompt(_read, infras: infras),
       onImport: _import,
     );
   }

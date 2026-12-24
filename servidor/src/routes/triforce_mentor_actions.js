@@ -21,6 +21,7 @@ import { pool } from '../db.js';
 import { barberPool } from '../db_barber.js';
 import { grillPool } from '../db_grill.js';
 import { autoPool } from '../db_auto.js';
+import { createInstagramProfileService } from '../business/instagram-profile.js';
 
 const todayBr = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const isoDate = (value, fallback) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? value : fallback;
@@ -39,6 +40,9 @@ const POSICIONAMENTO_TIPOS = {
     nome: 'Nome e marca',
     decisao: 'Decisão de posicionamento',
 };
+
+// Bio sem alvo ou do perfil pessoal também vai para a aba do Instagram; bio de produto, não.
+const ALVO_PESSOAL = /^(meu )?(perfil )?(founder[ -]?brand|instagram( pessoal)?|pessoal)?$/i;
 
 export const mentorActionHandlers = {
     criar_livro: {
@@ -440,7 +444,17 @@ export const mentorActionHandlers = {
                 source: 'Jarvis · Posicionamento',
                 use_in_mentor: true,
             });
-            return { type: t, label: `🎯 ${existing ? 'Posicionamento atualizado' : 'Posicionamento salvo'}: ${rotulo}${alvo ? ` (${alvo})` : ''}`, route: '/alinhamento/memoria', title };
+            let aba = '';
+            if (tipo === 'bio' && ALVO_PESSOAL.test(alvo)) {
+                // A memória já foi gravada: falha aqui só vira aviso no rótulo.
+                aba = await createInstagramProfileService(alinhamentoPool).saveBio(owner, body)
+                    .then(() => ' · também na aba do Instagram')
+                    .catch(error => {
+                        console.error('[MentorSupremo] Falha ao gravar a bio do Instagram', error?.message);
+                        return ' · não consegui atualizar a aba do Instagram';
+                    });
+            }
+            return { type: t, label: `🎯 ${existing ? 'Posicionamento atualizado' : 'Posicionamento salvo'}: ${rotulo}${alvo ? ` (${alvo})` : ''}${aba}`, route: '/alinhamento/memoria', title, texto: body };
         },
     },
     criar_biosite: {

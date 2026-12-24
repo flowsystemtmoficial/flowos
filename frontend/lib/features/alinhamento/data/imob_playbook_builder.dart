@@ -5,6 +5,7 @@ import 'business_layers.dart';
 import 'business_market.dart';
 import 'company_map.dart';
 import 'imob_market_map.dart';
+import 'infra_connections.dart' show userAttrs;
 
 /// Uma seção do Playbook ImobGrowth (Mercado, Nichos, Dores…), já em Markdown.
 class ImobPlaybookSection {
@@ -350,7 +351,7 @@ ImobPlaybook buildImobPlaybook({
               ('Evidência', plan.evidence),
             ]);
             final items = plan.items.map((i) {
-              final attrs = _lines(i.attrs, 1).join('\n');
+              final attrs = _lines(userAttrs(i.attrs), 1).join('\n');
               final line = '- **${i.name}** (${i.type}, ${i.status})'
                   '${i.owner.isEmpty ? '' : ' — resp.: ${i.owner}'}'
                   '${i.description.isEmpty ? '' : ': ${_scalar(i.description)}'}';

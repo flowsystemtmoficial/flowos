@@ -187,6 +187,7 @@ import '../../features/alinhamento/presentation/funil_vendas_screen.dart';
 import '../../features/alinhamento/presentation/empresa_financeiro_screen.dart';
 import '../../features/alinhamento/presentation/placar_dia_screen.dart';
 import '../../features/alinhamento/presentation/funil_detalhe_screen.dart';
+import '../../features/alinhamento/presentation/infra_connections_screen.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -333,6 +334,11 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
                 builder: (context, state) => host(const InfraSiteScreen()),
               ),
             ],
+            GoRoute(
+              path: '$base/infraestrutura/conexoes',
+              name: name('infraestrutura_conexoes'),
+              builder: (context, state) => host(const InfraConnectionsScreen()),
+            ),
             GoRoute(
               path: '$base/infraestrutura/:camada',
               name: name('infraestrutura_camada'),

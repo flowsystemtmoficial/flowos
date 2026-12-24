@@ -6,6 +6,7 @@ import '../data/business_layers.dart';
 import '../data/imob_capability_contract.dart';
 import '../data/imob_infra_layer_catalog.dart';
 import '../data/imob_niche_io.dart';
+import '../data/infra_connections.dart' show kLinkAttrKeys, linkAttrs, userAttrs;
 import 'alinhamento_theme.dart';
 import 'imob_ai_io_dialogs.dart';
 import '../data/imob_screen_export.dart';
@@ -78,7 +79,7 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
         description: memory.description,
         owner: items[idx].owner,
         status: memory.status,
-        attrs: memory.attrs,
+        attrs: {...memory.attrs, ...linkAttrs(items[idx].attrs)},
       );
     } else {
       next.add(memory);
@@ -723,7 +724,7 @@ class _ItemTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final statusColor = _kStatusColors[item.status] ?? kAlnTextSec;
     final labels = {for (final f in type.fields) f.key: f.label};
-    final attrs = item.attrs.entries.where((e) => e.value.trim().isNotEmpty).take(4).toList();
+    final attrs = userAttrs(item.attrs).entries.where((e) => e.value.trim().isNotEmpty).take(4).toList();
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -1159,9 +1160,9 @@ class _ItemDialogState extends State<_ItemDialog> {
     for (final e in _attrCtrls.entries) {
       attrs[e.key] = e.value.text.trim();
     }
-    // Mantém só os campos do tipo atual (ou todos, se o tipo saiu do catálogo).
+    // Mantém só os campos do tipo atual (ou todos, se o tipo saiu do catálogo) e as ligações do mapa.
     final allowed = _type?.fields.map((f) => f.key).toSet();
-    if (allowed != null) attrs.removeWhere((k, _) => !allowed.contains(k));
+    if (allowed != null) attrs.removeWhere((k, _) => !allowed.contains(k) && !kLinkAttrKeys.contains(k));
     attrs.removeWhere((_, v) => v.trim().isEmpty);
 
     final base = widget.item ?? BizLayerItem(type: _typeId, name: name);

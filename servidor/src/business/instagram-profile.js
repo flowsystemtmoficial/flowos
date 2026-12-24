@@ -225,7 +225,16 @@ export function createInstagramProfileService(db, communications = communication
     return get(owner);
   };
 
-  return { get, sync, saveStrategy, saveProfile };
+  /** Troca só a bio do perfil preenchido à mão; `saveProfile` substituiria o objeto inteiro. */
+  const saveBio = async (owner, biography) => {
+    await ready();
+    await db.query(
+      'INSERT INTO aln_instagram_strategy(owner_email, manual) VALUES($1,$2) ON CONFLICT (owner_email) DO UPDATE SET manual=aln_instagram_strategy.manual || EXCLUDED.manual, updated_at=now()',
+      [owner, JSON.stringify({ biography: text(biography, 1000) })],
+    );
+  };
+
+  return { get, sync, saveStrategy, saveProfile, saveBio };
 }
 
 const mentorServices = new WeakMap();
@@ -250,6 +259,7 @@ export const instagramMentorRecord = async (db, owner) => {
       route: '/alinhamento/operacao/empresa/posicionamento/redes-sociais/instagram',
       data: {
         conectado: view.connected,
+        origem: view.connected ? 'Instagram conectado' : 'preenchido à mão no Triforce, não conferido com o Instagram',
         dadosDe: view.syncedAt,
         perfil: hasProfile ? { ...view.profile, picture: undefined, ...perfil } : null,
         estrategia: strategy,

@@ -6,8 +6,10 @@ import 'business_layers.dart';
 import 'business_market.dart';
 import 'imob_infra_layer_catalog.dart';
 import 'imob_market_map.dart' show extractAiJson;
+import 'infra_connections.dart';
 import 'infra_sector.dart';
 
+part 'imob_connections_io.dart';
 part 'imob_data_layer_io.dart';
 part 'imob_modules_io.dart';
 part 'imob_plans_io.dart';

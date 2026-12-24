@@ -11,6 +11,7 @@ import 'imob_niche_export.dart';
 import 'imob_niche_map.dart';
 import 'imob_playbook_builder.dart';
 import 'infra_competitors.dart';
+import 'infra_connections.dart' show userAttrs;
 import 'market_dossier.dart';
 import 'meses.dart' show AnoRegistro;
 
@@ -326,7 +327,7 @@ ImobExportDoc? imobLayerExport(BizInfra infra, String layerId, BizLayerPlan plan
             'descricao': i.description,
             'responsavel': i.owner,
             'status': i.status,
-            'atributos': i.attrs,
+            'atributos': userAttrs(i.attrs),
           },
       ],
     },

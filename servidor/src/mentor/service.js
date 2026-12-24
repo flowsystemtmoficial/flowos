@@ -44,6 +44,8 @@ export const createMentorService=({db,storage,budget,context,provider,dailyRollo
    if(result.cachedTokens)console.log('[mentor] cache implícito do Gemini',{requestId:args.requestId,model:result.model,cachedTokens:result.cachedTokens,inputTokens:result.inputTokens});
    const results=result.actions?.length?await executeActions(result.actions,{infraKey}):[];
    const executed=results.filter(act=>!act.failed),failedActions=results.filter(act=>act.failed);
+   // Mostra o texto exato que foi gravado: um erro de digitação do modelo aparece na hora.
+   for(const act of executed.filter(act=>act.texto))result.answer+=`\n\n${act.label}\n"${act.texto}"`;
    if(failedActions.length)result.answer+=`\n\n${failedActions.map(act=>act.label).join('\n')}\nO que falhou não foi salvo; tente de novo ou faça manualmente.`;
    const sources=prepared.records.filter(row=>result.sourceIds.includes(row.id)).map(({id,source,label,route,data})=>({id,source,label,route,title:String(data?.titulo||data?.name||data?.nome||'').slice(0,120)}));
    sources.push(...(result.research?.sources||[]).filter(row=>result.sourceIds.includes(row.id)).map(row=>({id:row.id,source:'web:google',label:row.title,route:row.url})));

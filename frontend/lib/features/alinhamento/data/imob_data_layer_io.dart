@@ -99,7 +99,7 @@ class ImobLayerImport {
             description: i.description,
             owner: i.owner,
             status: i.status,
-            attrs: i.attrs,
+            attrs: {...i.attrs, ...linkAttrs(oldByKey[key(i)]?.attrs ?? const {})},
           ),
       ];
     } else {

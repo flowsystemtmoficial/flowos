@@ -326,8 +326,14 @@ NavNode _infraNode(
       icon: s.icon,
       cor: cfg.accent,
       filhos: [
+        NavNode(
+          id: '${cfg.key}-infra-conexoes',
+          label: 'Mapa de Conexões',
+          icon: Icons.schema_rounded,
+          rota: '${cfg.basePath}/infraestrutura/conexoes',
+        ),
         for (final (seg, label, icon) in kInfraLayers)
-          NavNode(id: '${cfg.key}-infra-$seg', label: label, icon: icon, rota: '${cfg.basePath}/infraestrutura/$seg'),
+          NavNode(id: '${cfg.key}-infra-$seg',label: label, icon: icon, rota: '${cfg.basePath}/infraestrutura/$seg'),
         if (cfg.hasGrillApp)
           NavNode(
             id: '${cfg.key}-infra-recursos',
