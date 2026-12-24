@@ -45,6 +45,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
   String _status = 'available';
   bool _featured = false;
   bool _exclusive = false;
+  final Set<String> _amenities = {};
   bool _describing = false;
   List<String> _photos = [];
   bool _loading = false;
@@ -109,6 +110,9 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
     _status = p.status;
     _featured = p.featured;
     _exclusive = p.exclusive;
+    _amenities
+      ..clear()
+      ..addAll(p.amenities);
     _photos = [...p.photoUrls];
     if (mounted) setState(() {});
   }
@@ -394,6 +398,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
           'suites': _num(_suites).round(),
           'bathrooms': _num(_bathrooms).round(),
           'parkingSpots': _num(_parking).round(),
+          'amenities': _amenities.toList(),
           'neighborhood': _neighborhood.text.trim(),
           'city': _city.text.trim(),
           'state': _state.text.trim(),
@@ -801,6 +806,14 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                                 _field(_suites, 'Suítes', number: true),
                                 _field(_bathrooms, 'Banheiros', number: true),
                                 _field(_parking, 'Vagas', number: true),
+                              ]),
+                              Wrap(spacing: 8, runSpacing: 8, children: [
+                                for (final e in kImobAmenities.entries)
+                                  FilterChip(
+                                    label: Text(e.value),
+                                    selected: _amenities.contains(e.key),
+                                    onSelected: (v) => setState(() => v ? _amenities.add(e.key) : _amenities.remove(e.key)),
+                                  ),
                               ]),
                             ]),
                             _section('Localização', accent: accent, icon: Icons.place_rounded, [

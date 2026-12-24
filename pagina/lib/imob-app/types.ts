@@ -13,7 +13,7 @@ export type Tenant = {
 export type Property = {
   _id: Id; slug: string; title: string; purpose: string; propertyType: string; status: string;
   price?: number | string; condoFee?: number | string; iptu?: number | string; areaM2?: number | string;
-  bedrooms?: number; suites?: number; bathrooms?: number; parkingSpots?: number;
+  bedrooms?: number; suites?: number; bathrooms?: number; parkingSpots?: number; amenities?: string[];
   neighborhood?: string | null; city?: string | null; state?: string | null; address?: string | null;
   zipCode?: string | null; description?: string | null; photoUrls?: string[];
   featured?: boolean; exclusive?: boolean; leads30d?: number; whatsapp30d?: number;

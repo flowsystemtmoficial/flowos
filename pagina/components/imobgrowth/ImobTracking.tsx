@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Script from "next/script";
+import { usePathname } from "next/navigation";
 
 type Props = { slug: string; gaId?: string | null; pixelId?: string | null; base: string };
 
@@ -30,8 +31,10 @@ export function ImobTracking({ slug, gaId, pixelId, base }: Props) {
   );
   const [session, setSession] = useState("");
   const choice = session || saved;
+  // A página do cliente tem link secreto: ele não pode ir para o Google nem para a Meta.
+  const secret = usePathname()?.includes("/selecao/");
 
-  if (!ga && !pixel) return null;
+  if (secret || (!ga && !pixel)) return null;
 
   function decide(value: "yes" | "no") {
     try {

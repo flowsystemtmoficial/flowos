@@ -59,7 +59,8 @@ import { autoPool } from './db_auto.js';
 import { processSmsFallbacks } from './sms_helpers.js';
 import { generateMonthlyInvoicesBatch } from './fitflow_fga_billing_helpers.js';
 import { runImobTaskReminders } from './imobgrowth/task_reminders.js';
-import { runImobRentReminders } from './imobgrowth/erp/reminders.js';
+import { runImobRentEmails, runImobRentReminders } from './imobgrowth/erp/reminders.js';
+import { sendEmail } from './email.js';
 import { runImobLeadRedistribution } from './imobgrowth/redistribution.js';
 import { runSentinelaBillingReminders } from './sentinela_billing_notifications.js';
 import {evolutionWebhook} from './communications/webhook.js';
@@ -1124,6 +1125,16 @@ app.listen(HTTP_PORT, () => {
     }
   };
   setInterval(runImobRentRemindersSafe, 30 * 60 * 1000);
+  // Régua por e-mail ao inquilino (só para quem ligou nas cobranças).
+  const runImobRentEmailsSafe = async () => {
+    try {
+      const r = await runImobRentEmails({ db: pool, send: sendEmail });
+      if (r.sent > 0) console.log(`[ImobGrowth] ${r.sent} e-mail(s) de cobrança enviado(s).`);
+    } catch (err) {
+      if (!['42P01', '42703'].includes(err.code)) console.error('[ImobGrowth] Erro na régua por e-mail:', err.message);
+    }
+  };
+  setInterval(runImobRentEmailsSafe, 30 * 60 * 1000);
   setTimeout(runImobRemindersSafe, 5 * 60 * 1000);
   setInterval(runImobRemindersSafe, 30 * 60 * 1000);
 

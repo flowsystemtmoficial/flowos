@@ -4,6 +4,7 @@ import { Sparkles, Upload, X } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AMENITY_LABEL } from "@/lib/imobgrowth";
 import { uploadImage } from "@/lib/imob-app/api";
 import { useAction, useImob, useTeam, useTenant } from "@/lib/imob-app/queries";
 import { PROPERTY_STATUSES, PROPERTY_TYPES, PURPOSES, SEASON_UNITS, type Owner, type Property } from "@/lib/imob-app/types";
@@ -13,7 +14,7 @@ import { Btn, Card, Field, Page, QueryState, Select, inputClass } from "./ui";
 
 const TEXT = ["title", "purpose", "seasonUnit", "propertyType", "status", "neighborhood", "city", "state", "address", "zipCode", "description"] as const;
 const NUMBERS = { price: "Preço (R$)", condoFee: "Condomínio (R$)", iptu: "IPTU (R$)", areaM2: "Área (m²)", bedrooms: "Quartos", suites: "Suítes", bathrooms: "Banheiros", parkingSpots: "Vagas" } as const;
-type Form = Record<(typeof TEXT)[number] | keyof typeof NUMBERS, string> & { photoUrls: string[]; featured: boolean; exclusive: boolean };
+type Form = Record<(typeof TEXT)[number] | keyof typeof NUMBERS, string> & { photoUrls: string[]; amenities: string[]; featured: boolean; exclusive: boolean };
 
 function toForm(p?: Property): Form {
   const base = Object.fromEntries([...TEXT, ...Object.keys(NUMBERS)].map((k) => {
@@ -23,7 +24,7 @@ function toForm(p?: Property): Form {
   return {
     ...base,
     purpose: p?.purpose ?? "sale", seasonUnit: p?.seasonUnit ?? "day", propertyType: p?.propertyType ?? "apartment", status: p?.status ?? "available",
-    photoUrls: p?.photoUrls ?? [], featured: !!p?.featured, exclusive: !!p?.exclusive,
+    photoUrls: p?.photoUrls ?? [], amenities: p?.amenities ?? [], featured: !!p?.featured, exclusive: !!p?.exclusive,
   };
 }
 
@@ -149,6 +150,18 @@ function Editor({ property }: { property?: Property }) {
             <Field label="Cidade"><input className={inputClass} value={f.city} onChange={set("city")} /></Field>
             <Field label="UF"><input className={inputClass} maxLength={2} value={f.state} onChange={set("state")} /></Field>
             <Field label="Endereço" className="col-span-2"><input className={inputClass} value={f.address} onChange={set("address")} /></Field>
+            <fieldset className="col-span-2 space-y-1">
+              <legend className="text-xs font-medium text-muted-foreground">Comodidades</legend>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+                {Object.entries(AMENITY_LABEL).map(([key, label]) => (
+                  <label key={key} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={f.amenities.includes(key)}
+                      onChange={(e) => setF({ ...f, amenities: e.target.checked ? [...f.amenities, key] : f.amenities.filter((a) => a !== key) })} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.featured} onChange={(e) => setF({ ...f, featured: e.target.checked })} /> Destaque no site</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.exclusive} onChange={(e) => setF({ ...f, exclusive: e.target.checked })} /> Exclusivo</label>
           </Card>

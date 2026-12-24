@@ -20,6 +20,8 @@ class ImobUrls {
       (t.customDomain ?? '').isNotEmpty ? 'https://${t.customDomain}' : '$catalogBase/${t.slug}';
 
   static String property(ImobTenant t, ImobProperty p) => '${site(t)}/${p.slug}';
+
+  static String selection(ImobTenant t, String token) => '${site(t)}/selecao/$token';
 }
 
 Color imobParseColor(String? hex, {Color fallback = const Color(0xFF0EA5E9)}) {
@@ -720,6 +722,25 @@ const kImobStatuses = {
   'hidden': 'Oculto no site',
 };
 
+/// Mesmas chaves do servidor (core.js) e do site.
+const kImobAmenities = {
+  'pool': 'Piscina',
+  'barbecue': 'Churrasqueira',
+  'gym': 'Academia',
+  'playground': 'Playground',
+  'party_room': 'Salão de festas',
+  'gourmet': 'Espaço gourmet',
+  'balcony': 'Varanda',
+  'yard': 'Quintal',
+  'elevator': 'Elevador',
+  'doorman': 'Portaria 24h',
+  'furnished': 'Mobiliado',
+  'pets': 'Aceita pets',
+  'air': 'Ar-condicionado',
+  'gated': 'Condomínio fechado',
+  'sea_view': 'Vista para o mar',
+};
+
 class ImobProperty {
   final String id;
   final String slug;
@@ -735,6 +756,7 @@ class ImobProperty {
   final int suites;
   final int bathrooms;
   final int parkingSpots;
+  final List<String> amenities;
   final String? neighborhood;
   final String? city;
   final String? state;
@@ -770,6 +792,7 @@ class ImobProperty {
     this.suites = 0,
     this.bathrooms = 0,
     this.parkingSpots = 0,
+    this.amenities = const [],
     this.neighborhood,
     this.city,
     this.state,
@@ -814,6 +837,7 @@ class ImobProperty {
       suites: _i(j['suites']),
       bathrooms: _i(j['bathrooms']),
       parkingSpots: _i(j['parkingSpots']),
+      amenities: j['amenities'] is List ? (j['amenities'] as List).map((e) => '$e').toList() : const [],
       neighborhood: _s(j['neighborhood']),
       city: _s(j['city']),
       state: _s(j['state']),

@@ -52,6 +52,8 @@ export type ImobProperty = {
   suites: number;
   bathrooms: number;
   parkingSpots: number;
+  /** Chaves de AMENITY_LABEL; ausente em resposta antiga da API. */
+  amenities?: string[];
   neighborhood?: string | null;
   city?: string | null;
   state?: string | null;
@@ -62,6 +64,25 @@ export type ImobProperty = {
   createdAt?: string;
   updatedAt?: string;
   priceReducedAt?: string | null;
+};
+
+/** Mesmas chaves do servidor (core.js) e do app. */
+export const AMENITY_LABEL: Record<string, string> = {
+  pool: "Piscina",
+  barbecue: "Churrasqueira",
+  gym: "Academia",
+  playground: "Playground",
+  party_room: "Salão de festas",
+  gourmet: "Espaço gourmet",
+  balcony: "Varanda",
+  yard: "Quintal",
+  elevator: "Elevador",
+  doorman: "Portaria 24h",
+  furnished: "Mobiliado",
+  pets: "Aceita pets",
+  air: "Ar-condicionado",
+  gated: "Condomínio fechado",
+  sea_view: "Vista para o mar",
 };
 
 export const PURPOSE_LABEL: Record<string, string> = { sale: "Venda", rent: "Aluguel", season: "Temporada" };
@@ -118,6 +139,45 @@ export async function fetchImobProperty(slug: string, propertySlug: string) {
   if (!data?.tenant || !data.property) return null;
   return { tenant: data.tenant, property: normalizeProperty(data.property) };
 }
+
+export type ImobReaction = "interest" | "info" | "visit" | "discard";
+
+export type ImobSelection = {
+  tenant: ImobTenant;
+  firstName: string | null;
+  message: string | null;
+  items: { reaction: ImobReaction | null; property: ImobProperty }[];
+};
+
+const selectionPath = (slug: string, token: string) =>
+  `/site/${encodeURIComponent(slug)}/selection/${encodeURIComponent(token)}`;
+
+/** Página do cliente: a seleção de imóveis que o corretor montou para um atendimento. */
+export async function fetchImobSelection(slug: string, token: string) {
+  const data = await getJson<ImobSelection>(selectionPath(slug, token));
+  if (!data?.tenant) return null;
+  return { ...data, items: data.items.map((i) => ({ ...i, property: normalizeProperty(i.property) })) };
+}
+
+async function postSelection(slug: string, token: string, action: "view" | "reaction", body: object) {
+  try {
+    const res = await fetch(`${IMOB_API_URL}/api/imobgrowth/public${selectionPath(slug, token)}/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      keepalive: true,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Chamada pelo navegador (a prévia de link do WhatsApp não executa isto). */
+export const trackSelectionView = (slug: string, token: string) => postSelection(slug, token, "view", {});
+
+export const sendSelectionReaction = (slug: string, token: string, propertyId: string, reaction: ImobReaction | null) =>
+  postSelection(slug, token, "reaction", { propertyId, reaction });
 
 export async function fetchImobTeam(slug: string) {
   const data = await getJson<{ team: { name: string }[] }>(`/site/${encodeURIComponent(slug)}/team`);
@@ -196,7 +256,7 @@ export function trackWhatsappClick(slug: string, propertySlug?: string) {
     void fetch(`${IMOB_API_URL}/api/imobgrowth/public/site/${encodeURIComponent(slug)}/whatsapp-click`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ propertySlug: propertySlug || null }),
+      body: JSON.stringify({ propertySlug: propertySlug || null, sessionId: sessionId() }),
       keepalive: true,
     }).catch(() => {});
   } catch {
@@ -246,22 +306,131 @@ function deviceType(): "mobile" | "tablet" | "desktop" {
   return /Mobi|iPhone|iPod|Android/i.test(ua) ? "mobile" : "desktop";
 }
 
+const SESSION_KEY = "imob_sid";
+const SECONDS_KEY = "imob_secs";
+const GEO_KEY = "imob_geo";
+
+/** Id sorteado, só desta aba; liga as páginas de uma mesma visita. Vazio sem sessionStorage. */
+function sessionId() {
+  try {
+    let id = sessionStorage.getItem(SESSION_KEY);
+    if (!id) {
+      id = crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+      sessionStorage.setItem(SESSION_KEY, id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
+}
+
+const isPreview = () => new URLSearchParams(window.location.search).has("previa");
+
+/** Envio em andamento da visualização: os eventos esperam a sessão existir no servidor. */
+let visitSent: Promise<unknown> = Promise.resolve();
+
+function postSite(slug: string, path: "visit" | "event", body: object) {
+  return fetch(`${IMOB_API_URL}/api/imobgrowth/public/site/${encodeURIComponent(slug)}/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    keepalive: true,
+  }).catch(() => {});
+}
+
+export type ImobSiteEvent =
+  | { type: "form_view" | "form_start" }
+  | {
+      type: "search";
+      purpose: string;
+      propertyType: string;
+      bedrooms: number;
+      bathrooms: number;
+      parking: number;
+      query: string;
+      amenities: string[];
+      results: number;
+    };
+
+/** Busca ou passo do formulário, para as Estatísticas. Falhas são ignoradas. */
+export function trackImobEvent(slug: string, event: ImobSiteEvent) {
+  try {
+    if (isPreview()) return;
+    void Promise.resolve()
+      .then(() => visitSent)
+      .then(() => postSite(slug, "event", { ...event, sessionId: sessionId() }));
+  } catch {
+    // navegação restrita: o evento não é contado
+  }
+}
+
+let timing = false;
+
+/** Soma o tempo com a aba visível e envia quando ela é escondida ou fechada. */
+function trackDuration(slug: string) {
+  if (timing) return;
+  timing = true;
+  let since = document.visibilityState === "visible" ? Date.now() : 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      since = Date.now();
+      return;
+    }
+    if (!since) return;
+    try {
+      const seconds = Number(sessionStorage.getItem(SECONDS_KEY) || 0) + Math.round((Date.now() - since) / 1000);
+      sessionStorage.setItem(SECONDS_KEY, String(seconds));
+      void postSite(slug, "event", { type: "ping", seconds, sessionId: sessionId() });
+    } catch {
+      // sem sessionStorage: o tempo não é contado
+    }
+    since = 0;
+  });
+}
+
+/** Cidade e UF, uma consulta por aba. Demora ou erro não seguram a contagem. */
+async function visitorPlace(): Promise<{ city?: string; region?: string }> {
+  try {
+    const saved = sessionStorage.getItem(GEO_KEY);
+    if (saved) return JSON.parse(saved);
+    const res = await fetch("/api/imob-geo", { signal: AbortSignal.timeout(1500) });
+    if (!res.ok) return {};
+    const place = await res.json();
+    sessionStorage.setItem(GEO_KEY, JSON.stringify(place));
+    return place;
+  } catch {
+    return {};
+  }
+}
+
+/** Só o site de fora que trouxe a visita; navegação dentro do próprio site não conta. */
+function externalReferrer() {
+  try {
+    return new URL(document.referrer).host === window.location.host ? "" : document.referrer;
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Conta uma visualização da página (inicial ou de imóvel) para os Indicadores, uma vez por sessão.
  * Nada identifica o visitante. A prévia do editor não conta; falhas são ignoradas.
  */
 export function trackVisit(slug: string, propertySlug?: string) {
   try {
-    if (new URLSearchParams(window.location.search).has("previa")) return;
+    if (isPreview()) return;
+    trackDuration(slug);
     const key = `imob_visit_${slug}_${propertySlug || ""}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
-    void fetch(`${IMOB_API_URL}/api/imobgrowth/public/site/${encodeURIComponent(slug)}/visit`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ propertySlug: propertySlug || null, device: deviceType(), ...captureTracking() }),
-      keepalive: true,
-    }).catch(() => {});
+    const visit = {
+      propertySlug: propertySlug || null,
+      device: deviceType(),
+      sessionId: sessionId(),
+      referrer: externalReferrer(),
+      ...captureTracking(),
+    };
+    visitSent = visitorPlace().then((place) => postSite(slug, "visit", { ...visit, ...place }));
   } catch {
     // sem sessionStorage (navegação restrita): a visita não é contada
   }
@@ -273,7 +442,7 @@ export async function sendImobLead(slug: string, lead: ImobLeadInput): Promise<{
     const res = await fetch(`${IMOB_API_URL}/api/imobgrowth/public/site/${encodeURIComponent(slug)}/lead`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...lead, ...captureTracking() }),
+      body: JSON.stringify({ ...lead, ...captureTracking(), sessionId: sessionId() }),
     });
     if (res.ok) {
       // Só existem quando o visitante aceitou os cookies (ImobTracking).

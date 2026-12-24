@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  AMENITY_LABEL,
   captureTracking,
   PURPOSE_LABEL,
   STATUS_LABEL,
@@ -30,6 +31,7 @@ import {
   freshnessBadge,
   priceLabel,
   pricePeriod,
+  trackImobEvent,
   trackVisit,
   trackWhatsappClick,
   whatsappLink,
@@ -433,6 +435,12 @@ export function ImobCatalog({ tenant: saved, properties, base }: Props) {
   const [bedrooms, setBedrooms] = useState(0);
   const [bathrooms, setBathrooms] = useState(0);
   const [parking, setParking] = useState(0);
+  const [amenities, setAmenities] = useState<string[]>([]);
+  // Só as comodidades que algum imóvel do site tem.
+  const offered = useMemo(
+    () => Object.keys(AMENITY_LABEL).filter((a) => properties.some((p) => p.amenities?.includes(a))),
+    [properties],
+  );
   const [sort, setSort] = useState<"relevance" | "price_asc" | "price_desc" | "area_desc">("relevance");
   const [query, setQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -455,7 +463,8 @@ export function ImobCatalog({ tenant: saved, properties, base }: Props) {
   const featured = useMemo(() => properties.filter((p) => p.featured && p.photoUrls[0]), [properties]);
   const heroPhoto = (featured[0] || properties.find((p) => p.photoUrls[0]))?.photoUrls[0];
   const hasFilters =
-    purpose !== "all" || type !== "all" || bedrooms > 0 || bathrooms > 0 || parking > 0 || query.trim() !== "" || onlyFavorites;
+    purpose !== "all" || type !== "all" || bedrooms > 0 || bathrooms > 0 || parking > 0 || amenities.length > 0 ||
+    query.trim() !== "" || onlyFavorites;
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -466,6 +475,7 @@ export function ImobCatalog({ tenant: saved, properties, base }: Props) {
       if (bedrooms > 0 && p.bedrooms < bedrooms) return false;
       if (bathrooms > 0 && p.bathrooms < bathrooms) return false;
       if (parking > 0 && p.parkingSpots < parking) return false;
+      if (amenities.some((a) => !p.amenities?.includes(a))) return false;
       if (q && ![p.title, p.neighborhood, p.city, p.address].some((v) => (v || "").toLowerCase().includes(q)))
         return false;
       return true;
@@ -474,7 +484,29 @@ export function ImobCatalog({ tenant: saved, properties, base }: Props) {
     else if (sort === "price_desc") out.sort((a, b) => b.price - a.price);
     else if (sort === "area_desc") out.sort((a, b) => b.areaM2 - a.areaM2);
     return out;
-  }, [properties, purpose, type, bedrooms, bathrooms, parking, query, sort, onlyFavorites, favorites]);
+  }, [properties, purpose, type, bedrooms, bathrooms, parking, amenities, query, sort, onlyFavorites, favorites]);
+
+  // Registra o que procuram depois que os filtros param de mudar. Só favoritos não é busca.
+  const results = list.length;
+  useEffect(() => {
+    const filtered = purpose !== "all" || type !== "all" || bedrooms > 0 || bathrooms > 0 || parking > 0 ||
+      amenities.length > 0 || query.trim().length > 2;
+    if (!filtered || onlyFavorites) return;
+    const timer = setTimeout(() => {
+      trackImobEvent(tenant.slug, {
+        type: "search",
+        purpose: purpose === "all" ? "" : purpose,
+        propertyType: type === "all" ? "" : type,
+        bedrooms,
+        bathrooms,
+        parking,
+        query: query.trim(),
+        amenities,
+        results,
+      });
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [tenant.slug, purpose, type, bedrooms, bathrooms, parking, amenities, query, onlyFavorites, results]);
 
   const style = { "--imob-accent": accentColor(tenant) } as CSSProperties;
   const waHref = whatsappLink(tenant, "Olá! Vi seu catálogo de imóveis e gostaria de mais informações.");
@@ -490,6 +522,7 @@ export function ImobCatalog({ tenant: saved, properties, base }: Props) {
     setBedrooms(0);
     setBathrooms(0);
     setParking(0);
+    setAmenities([]);
     setQuery("");
     setOnlyFavorites(false);
   };
@@ -688,6 +721,26 @@ export function ImobCatalog({ tenant: saved, properties, base }: Props) {
             {numberSelect("Quartos", bedrooms, setBedrooms)}
             {numberSelect("Banheiros", bathrooms, setBathrooms)}
             {numberSelect("Vagas", parking, setParking)}
+            {offered.length > 0 && (
+              <select
+                value=""
+                onChange={(e) => {
+                  const a = e.target.value;
+                  if (a) setAmenities((list) => (list.includes(a) ? list.filter((x) => x !== a) : [...list, a]));
+                }}
+                aria-label="Comodidades"
+                className={SELECT}
+                style={amenities.length ? { borderColor: "var(--imob-accent)", color: "var(--imob-accent)" } : undefined}
+              >
+                <option value="">{amenities.length ? `Comodidades (${amenities.length})` : "Comodidades"}</option>
+                {offered.map((a) => (
+                  <option key={a} value={a}>
+                    {amenities.includes(a) ? "✓ " : ""}
+                    {AMENITY_LABEL[a]}
+                  </option>
+                ))}
+              </select>
+            )}
             {(favorites.size > 0 || onlyFavorites) && (
               <button
                 type="button"

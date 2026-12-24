@@ -56,6 +56,7 @@ import { createImobFinance } from './erp/finance.js';
 import { createImobReconciliation } from './erp/reconciliation.js';
 import { createImobFiscal } from './erp/fiscal.js';
 import { createImobOrganize } from './erp/organize.js';
+import { createImobGateway } from './erp/gateway.js';
 
 export const IMOB_SCHEMA_SQL = `
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -113,6 +114,7 @@ CREATE TABLE IF NOT EXISTS ig_properties (
   UNIQUE (tenant_id, slug)
 );
 CREATE INDEX IF NOT EXISTS idx_ig_properties_tenant ON ig_properties(tenant_id, status);
+ALTER TABLE ig_properties ADD COLUMN IF NOT EXISTS amenities TEXT[] NOT NULL DEFAULT '{}';
 
 -- Plano e cobrança (manual) + atividade do cliente. Aditivo.
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS plan_name VARCHAR(80);
@@ -1079,7 +1081,10 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
             AND property_id IS NOT DISTINCT FROM $3 AND created_at >= NOW() - INTERVAL '10 minutes' LIMIT 1`,
         [tenant.id, clientKey, propertyId],
       );
-      if (dup.rows.length) return { ok: true, duplicate: true };
+      if (dup.rows.length) {
+        await visits.markSession(tenant.id, body.sessionId, source);
+        return { ok: true, duplicate: true };
+      }
     }
 
     const track = cleanLeadTracking(body);
@@ -1090,6 +1095,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       [tenant.id, propertyId, lead.name, lead.phone, lead.email, lead.message, lead.source, clientKey,
         track.utm_source, track.utm_medium, track.utm_campaign, track.consented, await loadEntryStage(db, tenant.id)],
     );
+    await visits.markSession(tenant.id, body.sessionId, lead.source);
     if (lead.source === 'form') {
       const assignee = await assignByRotation(db, tenant.id, inserted.rows[0]?.id);
       onNewLead?.({ tenant, lead, propertyTitle, assignee, emailed: true });
@@ -1345,6 +1351,15 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
   const erpReconciliation = createImobReconciliation({ db, getImobTenant, toClient });
   const erpFiscal = createImobFiscal({ db, getImobTenant, toClient });
   const erpOrganize = createImobOrganize({ db, getImobTenant, toClient });
+  const gateway = createImobGateway({ db, getImobTenant, ensureSchema, settleCharge: charges.settleCharge });
+  // Ações que mudam parcelas cancelam, em seguida, o boleto que ficou desatualizado.
+  const sweeping = (mutations, names) => Object.fromEntries(
+    Object.entries(mutations).map(([path, handler]) => [path, names.includes(path) ? gateway.thenSweep(handler) : handler]),
+  );
+  const contractMutations = sweeping(contracts.mutations, ['imob:erpEndContract']);
+  contractMutations['imob:erpDeleteContract'] = gateway.deletingContract(contractMutations['imob:erpDeleteContract']);
+  const chargeMutations = sweeping(charges.mutations, ['imob:erpSaveChargeItems', 'imob:erpPayCharge', 'imob:erpReopenCharge']);
+  const collectionMutations = sweeping(erpCollections.mutations, ['imob:erpApplyAdjustment']);
 
   return {
     ensureSchema,
@@ -1394,6 +1409,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       ...erpReconciliation.queries,
       ...erpFiscal.queries,
       ...erpOrganize.queries,
+      ...gateway.queries,
     },
     mutations: {
       'imob:adminCreateTenant': adminCreateTenant,
@@ -1421,9 +1437,10 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       ...team.mutations,
       ...network.mutations,
       ...deals.mutations,
-      ...contracts.mutations,
-      ...charges.mutations,
-      ...erpCollections.mutations,
+      ...contractMutations,
+      ...chargeMutations,
+      ...collectionMutations,
+      ...gateway.mutations,
       ...erpFinance.mutations,
       ...erpReconciliation.mutations,
       ...erpFiscal.mutations,
@@ -1435,6 +1452,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       ...home.mutations,
       ...mcp.mutations,
     },
+    asaasWebhook: gateway.webhook,
     publicPlans,
     publicAppDomains,
     publicSite,
@@ -1443,6 +1461,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     publicSelectionView: selections.publicSelectionView,
     publicSelectionReaction: selections.publicSelectionReaction,
     publicRegisterVisit: visits.publicRegisterVisit,
+    publicRegisterEvent: visits.publicRegisterEvent,
     receiveLead: inbound.receiveLead,
     handleMcp: mcp.handleMcp,
     receiveWhatsapp: whatsapp.receiveMessage,

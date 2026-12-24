@@ -258,6 +258,16 @@ export function cleanLeadTracking(args = {}) {
   };
 }
 
+/** Comodidades aceitas no imóvel. Os rótulos ficam no site, no painel e no app. */
+export const AMENITIES = new Set([
+  'pool', 'barbecue', 'gym', 'playground', 'party_room', 'gourmet', 'balcony', 'yard',
+  'elevator', 'doorman', 'furnished', 'pets', 'air', 'gated', 'sea_view',
+]);
+
+/** Sem lista (app antigo) devolve undefined, para a edição não apagar o que já estava marcado. */
+export const cleanAmenities = (value) =>
+  Array.isArray(value) ? [...new Set(value.filter((v) => AMENITIES.has(v)))] : undefined;
+
 /** Campos editáveis do imóvel (camelCase de entrada → coluna). */
 export function cleanPropertyInput(args = {}) {
   return drop({
@@ -274,6 +284,7 @@ export function cleanPropertyInput(args = {}) {
     suites: int(args.suites, 'suites'),
     bathrooms: int(args.bathrooms, 'bathrooms'),
     parking_spots: int(args.parkingSpots, 'parkingSpots'),
+    amenities: cleanAmenities(args.amenities),
     neighborhood: str(args.neighborhood, 160),
     city: str(args.city, 120),
     state: upper(str(args.state, 4)),

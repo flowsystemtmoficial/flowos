@@ -134,6 +134,38 @@ export function createImobCharges({ db, getImobTenant, toClient }) {
     });
   }
 
+  /**
+   * Baixa de uma parcela já travada, pela tela ou pelo aviso do gateway. Com [received] (centavos), a
+   * diferença para o total vira juros ou desconto.
+   */
+  async function settleCharge(q, tenantId, charge, { paidOn, method, irrf = 0, fine = 0, interest = 0, discount = 0, received = null }) {
+    const items = await itemsOf(q, [charge.id]);
+    // Com repasse já adiantado, o acréscimo (ou o desconto) fica com a imobiliária.
+    const advanced = await q.query('SELECT 1 FROM ig_owner_payouts WHERE charge_id = $1 LIMIT 1', [charge.id]);
+    const destination = advanced.rows.length ? 'agency' : 'owner';
+    const difference = received === null ? 0 : received - chargeTotal(items);
+    const extras = (received === null
+      ? [['fine', 'Multa por atraso', fine], ['interest', 'Juros de mora', interest], ['discount', 'Desconto de pontualidade', discount]]
+      : [['interest', 'Multa e juros', fromCents(Math.max(0, difference))], ['discount', 'Desconto', fromCents(Math.max(0, -difference))]]
+    ).filter(([, , amount]) => amount > 0);
+    for (const [i, [kind, description, amount]] of extras.entries()) {
+      await q.query(
+        `INSERT INTO ig_rent_charge_items (tenant_id, charge_id, kind, description, amount, destination, position, auto)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)`,
+        [tenantId, charge.id, kind, description, amount, destination, 90 + i],
+      );
+      items.push({ kind, amount, destination });
+    }
+    const total = chargeTotal(items);
+    if (toCents(irrf) >= total) throw imobError('O IRRF precisa ser menor que o total da parcela.');
+    await q.query(
+      `UPDATE ig_rent_charges SET status = 'paid', paid_on = $3, paid_amount = $4, paid_method = $5, irrf_amount = $6
+        WHERE id = $1 AND tenant_id = $2`,
+      [charge.id, tenantId, paidOn, fromCents(total - toCents(irrf)), method, irrf],
+    );
+    await createPayouts(q, tenantId, { ...charge, irrf_amount: irrf });
+  }
+
   /** Baixa pelo total da parcela. Multa e acréscimos entram antes como itens. */
   async function payCharge(req, args = {}) {
     const { tenant } = await context(req, args);
@@ -143,31 +175,14 @@ export function createImobCharges({ db, getImobTenant, toClient }) {
     return withTx(db, async (q) => {
       const charge = await lockCharge(q, tenant.id, args.id);
       if (charge.status !== 'open') throw imobError('Esta parcela não está em aberto.', 409);
-      const items = await itemsOf(q, [charge.id]);
-      // Com repasse já adiantado, o acréscimo (ou o desconto) fica com a imobiliária.
-      const advanced = await q.query('SELECT 1 FROM ig_owner_payouts WHERE charge_id = $1 LIMIT 1', [charge.id]);
-      const destination = advanced.rows.length ? 'agency' : 'owner';
-      const extras = [
-        ['fine', 'Multa por atraso', money(args.fine, 'multa')],
-        ['interest', 'Juros de mora', money(args.interest, 'juros')],
-        ['discount', 'Desconto de pontualidade', money(args.discount, 'desconto')],
-      ].filter(([, , amount]) => amount > 0);
-      for (const [i, [kind, description, amount]] of extras.entries()) {
-        await q.query(
-          `INSERT INTO ig_rent_charge_items (tenant_id, charge_id, kind, description, amount, destination, position, auto)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)`,
-          [tenant.id, charge.id, kind, description, amount, destination, 90 + i],
-        );
-        items.push({ kind, amount, destination });
-      }
-      const total = chargeTotal(items);
-      if (toCents(irrf) >= total) throw imobError('O IRRF precisa ser menor que o total da parcela.');
-      await q.query(
-        `UPDATE ig_rent_charges SET status = 'paid', paid_on = $3, paid_amount = $4, paid_method = $5, irrf_amount = $6
-          WHERE id = $1 AND tenant_id = $2`,
-        [charge.id, tenant.id, paidOn, fromCents(total - toCents(irrf)), method, irrf],
-      );
-      await createPayouts(q, tenant.id, { ...charge, irrf_amount: irrf });
+      await settleCharge(q, tenant.id, charge, {
+        paidOn,
+        method,
+        irrf,
+        fine: money(args.fine, 'multa'),
+        interest: money(args.interest, 'juros'),
+        discount: money(args.discount, 'desconto'),
+      });
       return true;
     });
   }
@@ -259,6 +274,7 @@ export function createImobCharges({ db, getImobTenant, toClient }) {
   }
 
   return {
+    settleCharge,
     queries: {
       'imob:erpListCharges': listCharges,
       'imob:erpListPayouts': listPayouts,

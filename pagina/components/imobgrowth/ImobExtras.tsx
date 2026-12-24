@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { formatBRL, sendImobLead, type ImobProperty, type ImobTenant } from "@/lib/imobgrowth";
+import { useFormFunnel } from "./useFormFunnel";
 
 const BOX = "rounded-2xl border border-white/10 bg-[#0f1626] p-5 sm:p-6";
 const INPUT =
@@ -107,6 +108,7 @@ export function LaunchLeadForm({ tenant, title, base }: { tenant: ImobTenant; ti
   const [consent, setConsent] = useState(false);
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
+  const funnel = useFormFunnel(tenant.slug);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -129,7 +131,7 @@ export function LaunchLeadForm({ tenant, title, base }: { tenant: ImobTenant; ti
     return <p className={`${BOX} font-bold text-emerald-300`}>Recebemos seu contato! {tenant.name} vai falar com você.</p>;
   }
   return (
-    <form onSubmit={submit} className={`${BOX} space-y-3`}>
+    <form ref={funnel.ref} onFocus={funnel.onFocus} onSubmit={submit} className={`${BOX} space-y-3`}>
       <h2 className="text-lg font-extrabold">Quero saber mais</h2>
       <input className={INPUT} placeholder="Seu nome" value={name} onChange={(e) => setName(e.target.value)} maxLength={160} />
       <input className={INPUT} placeholder="Telefone com DDD" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} />

@@ -169,7 +169,7 @@ class ErpItem {
 
 class ErpCharge {
   final String id, contractId, competence, dueDate, status, paidOn, paidMethod;
-  final String propertyTitle, renterName, renterPhone;
+  final String propertyTitle, renterName, renterPhone, gatewayUrl;
   final double total;
   final bool guaranteedPayout;
   final List<ErpItem> items;
@@ -185,6 +185,7 @@ class ErpCharge {
         propertyTitle = _str(j['propertyTitle']),
         renterName = _str(j['renterName']),
         renterPhone = _str(j['renterPhone']),
+        gatewayUrl = _str(j['gatewayUrl']),
         total = _num(j['total']),
         guaranteedPayout = j['guaranteedPayout'] == true,
         items = _maps(j['items']).map(ErpItem.fromJson).toList();

@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { registerContact } from "@/lib/imob-app/api";
 import { useAction, useImob } from "@/lib/imob-app/queries";
 import { isClick, leadLabel, money, siteUrl, whatsappUrl, type AiInfo, type Lead, type Property, type Tenant } from "@/lib/imob-app/types";
+import { ClientPage } from "./ClientPage";
 import { Btn, Card, inputClass } from "./ui";
 
 /** Uso do mês e assistente automático do WhatsApp. */
@@ -70,6 +71,7 @@ export function CopilotLead({ lead, tenant, onUse }: { lead: Lead; tenant: Tenan
           {draft && lead.phone && <a href={whatsappUrl(lead.phone, draft)} onClick={() => registerContact(lead._id)} target="_blank" rel="noreferrer" className="self-center text-sm font-semibold text-primary">Abrir no WhatsApp</a>}
         </div>
       </Card>
+      <ClientPage lead={lead} tenant={tenant} suggested={suggestions.data || []} />
       <div className="space-y-2">
         <p className="text-sm font-semibold">Imóveis que combinam</p>
         {suggestions.data?.length === 0 && <p className="text-sm text-muted-foreground">Anote o que o cliente procura para receber sugestões.</p>}

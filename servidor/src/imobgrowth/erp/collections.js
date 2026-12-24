@@ -60,7 +60,7 @@ export function createImobCollections({ db, getImobTenant, toClient, fetcher = f
   async function listCollections(req, args = {}) {
     const { tenant } = await context(req, args);
     const res = await db.query(
-      `SELECT h.id, h.contract_id, h.competence, to_char(h.due_date, 'YYYY-MM-DD') AS due_date,
+      `SELECT h.id, h.contract_id, h.competence, h.gateway_url, to_char(h.due_date, 'YYYY-MM-DD') AS due_date,
               (h.due_date - ${TODAY_SQL})::int AS days_to_due, c.property_title, r.name AS renter_name, r.phone AS renter_phone,
               (SELECT COALESCE(SUM(CASE WHEN i.kind = 'discount' THEN -i.amount ELSE i.amount END), 0)
                  FROM ig_rent_charge_items i WHERE i.charge_id = h.id) AS total,

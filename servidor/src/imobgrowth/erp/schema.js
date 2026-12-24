@@ -209,4 +209,28 @@ CREATE TABLE IF NOT EXISTS ig_contract_checklist (
   position SMALLINT NOT NULL DEFAULT 0
 );
 ALTER TABLE ig_members ADD COLUMN IF NOT EXISTS can_erp BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Cobrança por boleto e Pix (Asaas da própria imobiliária) e régua por e-mail.
+CREATE TABLE IF NOT EXISTS ig_gateway_accounts (
+  tenant_id UUID PRIMARY KEY REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  environment VARCHAR(8) NOT NULL,
+  api_key_sealed TEXT NOT NULL,
+  webhook_token VARCHAR(64) NOT NULL,
+  webhook_id VARCHAR(60),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+ALTER TABLE ig_people ADD COLUMN IF NOT EXISTS gateway_customer_id VARCHAR(60);
+ALTER TABLE ig_rent_charges ADD COLUMN IF NOT EXISTS gateway_id VARCHAR(60);
+ALTER TABLE ig_rent_charges ADD COLUMN IF NOT EXISTS gateway_url VARCHAR(500);
+ALTER TABLE ig_rent_charges ADD COLUMN IF NOT EXISTS gateway_total NUMERIC(12,2);
+ALTER TABLE ig_rent_charges ADD COLUMN IF NOT EXISTS gateway_due DATE;
+ALTER TABLE ig_rent_charges ADD COLUMN IF NOT EXISTS gateway_paid BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS idx_ig_rent_charges_gateway ON ig_rent_charges(tenant_id, gateway_id);
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS rent_email_reminders BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE IF NOT EXISTS ig_rent_reminders (
+  charge_id UUID NOT NULL REFERENCES ig_rent_charges(id) ON DELETE CASCADE,
+  kind VARCHAR(8) NOT NULL,
+  sent_at TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (charge_id, kind)
+);
 `;

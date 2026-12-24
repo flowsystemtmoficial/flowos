@@ -39,11 +39,13 @@ class ErpCollectionsScreen extends ConsumerWidget {
     final due = erpDate(erpStr(r['dueDate']));
     final name = erpStr(r['renterName']);
     final phone = erpStr(r['renterPhone']);
-    final message = days < 0
+    final link = erpStr(r['gatewayUrl']);
+    final base = days < 0
         ? 'Olá, $name! O aluguel de $total venceu em $due. Pode me confirmar o pagamento?'
         : days == 0
             ? 'Olá, $name! Lembrando que o aluguel de $total vence hoje.'
             : 'Olá, $name! Lembrando que o aluguel de $total vence em $due.';
+    final message = link.isEmpty ? base : '$base Pague por aqui: $link';
     return ErpCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('$name · ${erpStr(r['propertyTitle'])}', style: imobText(14, weight: FontWeight.w800)),

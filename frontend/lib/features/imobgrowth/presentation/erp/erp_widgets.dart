@@ -112,10 +112,17 @@ List<Widget> erpAsync<T>(AsyncValue<T> value, List<Widget> Function(T data) data
     );
 
 /// Executa uma ação do ERP, recarrega as listas e mostra o erro, se houver.
-Future<bool> erpRun(BuildContext context, WidgetRef ref, String path, Map<String, dynamic> args) async {
+Future<bool> erpRun(
+  BuildContext context,
+  WidgetRef ref,
+  String path,
+  Map<String, dynamic> args, {
+  void Function(dynamic result)? onResult,
+}) async {
   try {
-    await ref.read(imobErpRepositoryProvider).run(path, args);
+    final result = await ref.read(imobErpRepositoryProvider).run(path, args);
     if (!context.mounted) return true;
+    onResult?.call(result);
     ref.invalidate(erpOptionsProvider);
     ref.invalidate(erpContractsProvider);
     ref.invalidate(erpContractProvider);

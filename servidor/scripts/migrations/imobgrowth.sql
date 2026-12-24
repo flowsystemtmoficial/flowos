@@ -332,6 +332,56 @@ CREATE TABLE IF NOT EXISTS ig_site_devices (
   views INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (tenant_id, day, device)
 );
+CREATE TABLE IF NOT EXISTS ig_site_salt (
+  day DATE PRIMARY KEY,
+  salt VARCHAR(64) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ig_site_sessions (
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  id VARCHAR(36) NOT NULL,
+  day DATE NOT NULL,
+  visitor VARCHAR(32) NOT NULL,
+  device VARCHAR(8) NOT NULL DEFAULT '',
+  city VARCHAR(80) NOT NULL DEFAULT '',
+  region VARCHAR(8) NOT NULL DEFAULT '',
+  channel VARCHAR(10) NOT NULL DEFAULT 'direto',
+  utm_source VARCHAR(80) NOT NULL DEFAULT '',
+  utm_campaign VARCHAR(120) NOT NULL DEFAULT '',
+  started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  duration_s INTEGER NOT NULL DEFAULT 0,
+  pages INTEGER NOT NULL DEFAULT 1,
+  form_viewed BOOLEAN NOT NULL DEFAULT FALSE,
+  form_started BOOLEAN NOT NULL DEFAULT FALSE,
+  form_sent BOOLEAN NOT NULL DEFAULT FALSE,
+  whatsapp BOOLEAN NOT NULL DEFAULT FALSE,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS idx_ig_site_sessions_day ON ig_site_sessions(tenant_id, day);
+CREATE TABLE IF NOT EXISTS ig_site_session_properties (
+  tenant_id UUID NOT NULL,
+  session_id VARCHAR(36) NOT NULL,
+  property_id UUID NOT NULL REFERENCES ig_properties(id) ON DELETE CASCADE,
+  PRIMARY KEY (tenant_id, session_id, property_id),
+  FOREIGN KEY (tenant_id, session_id) REFERENCES ig_site_sessions(tenant_id, id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS ig_site_searches (
+  tenant_id UUID NOT NULL,
+  session_id VARCHAR(36) NOT NULL,
+  signature VARCHAR(400) NOT NULL,
+  day DATE NOT NULL,
+  purpose VARCHAR(10) NOT NULL DEFAULT '',
+  property_type VARCHAR(20) NOT NULL DEFAULT '',
+  bedrooms SMALLINT NOT NULL DEFAULT 0,
+  bathrooms SMALLINT NOT NULL DEFAULT 0,
+  parking SMALLINT NOT NULL DEFAULT 0,
+  query VARCHAR(60) NOT NULL DEFAULT '',
+  amenities TEXT[] NOT NULL DEFAULT '{}',
+  results INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, session_id, signature),
+  FOREIGN KEY (tenant_id, session_id) REFERENCES ig_site_sessions(tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_ig_site_searches_day ON ig_site_searches(tenant_id, day);
+ALTER TABLE ig_properties ADD COLUMN IF NOT EXISTS amenities TEXT[] NOT NULL DEFAULT '{}';
 
 -- ERP: aluguéis (src/imobgrowth/erp/schema.js).
 CREATE TABLE IF NOT EXISTS ig_people (
@@ -542,6 +592,30 @@ CREATE TABLE IF NOT EXISTS ig_contract_checklist (
   position SMALLINT NOT NULL DEFAULT 0
 );
 ALTER TABLE ig_members ADD COLUMN IF NOT EXISTS can_erp BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Cobrança por boleto e Pix (Asaas da própria imobiliária) e régua por e-mail.
+CREATE TABLE IF NOT EXISTS ig_gateway_accounts (
+  tenant_id UUID PRIMARY KEY REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  environment VARCHAR(8) NOT NULL,
+  api_key_sealed TEXT NOT NULL,
+  webhook_token VARCHAR(64) NOT NULL,
+  webhook_id VARCHAR(60),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+ALTER TABLE ig_people ADD COLUMN IF NOT EXISTS gateway_customer_id VARCHAR(60);
+ALTER TABLE ig_rent_charges ADD COLUMN IF NOT EXISTS gateway_id VARCHAR(60);
+ALTER TABLE ig_rent_charges ADD COLUMN IF NOT EXISTS gateway_url VARCHAR(500);
+ALTER TABLE ig_rent_charges ADD COLUMN IF NOT EXISTS gateway_total NUMERIC(12,2);
+ALTER TABLE ig_rent_charges ADD COLUMN IF NOT EXISTS gateway_due DATE;
+ALTER TABLE ig_rent_charges ADD COLUMN IF NOT EXISTS gateway_paid BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS idx_ig_rent_charges_gateway ON ig_rent_charges(tenant_id, gateway_id);
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS rent_email_reminders BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE IF NOT EXISTS ig_rent_reminders (
+  charge_id UUID NOT NULL REFERENCES ig_rent_charges(id) ON DELETE CASCADE,
+  kind VARCHAR(8) NOT NULL,
+  sent_at TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (charge_id, kind)
+);
 
 -- Página do cliente (src/imobgrowth/selections.js). Aditivo.
 CREATE TABLE IF NOT EXISTS ig_selections (

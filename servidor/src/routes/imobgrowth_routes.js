@@ -289,10 +289,23 @@ const visitLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardH
 
 router.post('/public/site/:slug/visit', visitLimiter, async (req, res) => {
   try {
-    res.json(await imob.publicRegisterVisit(req.params.slug, req.body || {}));
+    const meta = { ip: req.ip, userAgent: req.get('user-agent') };
+    res.json(await imob.publicRegisterVisit(req.params.slug, req.body || {}, meta));
   } catch (err) {
     console.error('[ImobGrowth] public/visit:', err.message);
     res.status(500).json({ error: 'Erro ao registrar a visita.' });
+  }
+});
+
+// Permanência, buscas e passos do formulário: mais frequentes que as visualizações.
+const eventLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 600, standardHeaders: 'draft-8', legacyHeaders: false });
+
+router.post('/public/site/:slug/event', eventLimiter, async (req, res) => {
+  try {
+    res.json(await imob.publicRegisterEvent(req.params.slug, req.body || {}));
+  } catch (err) {
+    console.error('[ImobGrowth] public/event:', err.message);
+    res.status(500).json({ error: 'Erro ao registrar o evento.' });
   }
 });
 
@@ -362,6 +375,20 @@ router.post('/public/leads/olx/:token', inboundLimiter, (req, res) => {
   return handleInbound(req, res, 'olx');
 });
 router.post('/public/leads/inbound/:token', inboundLimiter, (req, res) => handleInbound(req, res, 'generic'));
+
+// ── Aviso de pagamento do Asaas. O token vem no cabeçalho e identifica a conta do cliente. ──
+// Limite folgado: falhas seguidas interrompem a fila de avisos no Asaas.
+const asaasLimiter = rateLimit({ windowMs: 60 * 1000, limit: 600, standardHeaders: 'draft-8', legacyHeaders: false });
+
+router.post('/public/asaas/:tenantId', asaasLimiter, async (req, res) => {
+  try {
+    res.json(await imob.asaasWebhook(req.params.tenantId, req.get('asaas-access-token'), req.body || {}));
+  } catch (err) {
+    const status = err.statusCode || 500;
+    if (status >= 500) console.error('[ImobGrowth] webhook Asaas:', err.message);
+    res.status(status).json({ error: status >= 500 ? 'Erro ao processar o aviso.' : err.message });
+  }
+});
 
 // ── MCP da imobiliária (Claude/ChatGPT), só leitura. O token na URL identifica o cliente: nunca logar a URL. ──
 router.post('/mcp/:token', inboundLimiter, async (req, res) => {

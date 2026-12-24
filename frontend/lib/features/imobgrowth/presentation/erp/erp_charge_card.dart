@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flow_os/features/imobgrowth/data/imob_erp.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_gateway_card.dart';
 import 'package:flow_os/features/imobgrowth/presentation/erp/erp_widgets.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_clients_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
@@ -18,6 +21,7 @@ class ErpChargeCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = charge;
+    final connected = erpGatewayConnected(ref);
     final color = c.status == 'paid'
         ? context.imob.successText
         : c.isOverdue
@@ -54,12 +58,30 @@ class ErpChargeCard extends ConsumerWidget {
             if (c.isOpen) ...[
               FilledButton(onPressed: () => _pay(context, ref), child: const Text('Dar baixa')),
               OutlinedButton(onPressed: () => _editItems(context, ref), child: const Text('Editar itens')),
+              if (c.gatewayUrl.isNotEmpty) ...[
+                OutlinedButton(
+                  onPressed: () => launchUrl(Uri.parse(c.gatewayUrl), mode: LaunchMode.externalApplication),
+                  child: const Text('Abrir boleto/Pix'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: c.gatewayUrl));
+                    if (context.mounted) imobSnack(context, 'Link copiado.');
+                  },
+                  child: const Text('Copiar link'),
+                ),
+              ] else if (connected)
+                OutlinedButton(
+                  onPressed: () => erpRun(context, ref, 'imob:erpCreateGatewayCharge', {'id': c.id}),
+                  child: const Text('Gerar boleto/Pix'),
+                ),
               if (c.renterPhone.isNotEmpty)
                 OutlinedButton(
                   onPressed: () => imobOpenWhatsApp(
                     c.renterPhone,
                     'Olá, ${c.renterName}! O aluguel de ${erpMonth(c.competence)} (${erpMoney(c.total)}) '
-                    '${c.isOverdue ? 'venceu' : 'vence'} em ${erpDate(c.dueDate)}.',
+                    '${c.isOverdue ? 'venceu' : 'vence'} em ${erpDate(c.dueDate)}.'
+                    '${c.gatewayUrl.isEmpty ? '' : ' Pague por aqui: ${c.gatewayUrl}'}',
                   ),
                   child: const Text('WhatsApp'),
                 ),

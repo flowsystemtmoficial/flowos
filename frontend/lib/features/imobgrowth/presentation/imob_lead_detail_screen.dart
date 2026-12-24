@@ -8,6 +8,7 @@ import 'package:flow_os/features/imobgrowth/presentation/imob_crm_widgets.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_chat_section.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_proposals_section.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_selection_section.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_suggestions_section.dart';
 
 /// Ficha do lead: contato, etapa, agenda, observações e linha do tempo.
@@ -148,6 +149,7 @@ class _ImobLeadDetailScreenState extends ConsumerState<ImobLeadDetailScreen> {
                   ],
                   ImobChatSection(leadId: l.id),
                   ImobSuggestionsSection(lead: l),
+                  ImobSelectionSection(lead: l),
                   _section('Propostas'),
                   ImobProposalsSection(lead: l),
                   _section('Agenda'),

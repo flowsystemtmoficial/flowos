@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  AMENITY_LABEL,
   PURPOSE_LABEL,
   STATUS_LABEL,
   TYPE_LABEL,
@@ -35,6 +36,7 @@ import {
 import { ImobHeader, PropertyCard, WhatsappFab } from "./ImobCatalog";
 import { FinanceSimulator, RegionMap } from "./ImobExtras";
 import { FavoriteButton } from "./ImobFavorites";
+import { useFormFunnel } from "./useFormFunnel";
 
 type Props = {
   tenant: ImobTenant;
@@ -275,6 +277,15 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar =
                   </li>
                 ))}
               </ul>
+              {!!p.amenities?.length && (
+                <ul className="mt-4 flex flex-wrap gap-2">
+                  {p.amenities.map((a) => (
+                    <li key={a} className="rounded-full border border-white/15 px-3 py-1 text-xs font-semibold text-slate-200">
+                      {AMENITY_LABEL[a] || a}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
 
             {/* DESCRIÇÃO */}
@@ -487,6 +498,7 @@ function LeadForm({ tenant, property, base }: { tenant: ImobTenant; property: Im
   const [day, setDay] = useState("");
   const [period, setPeriod] = useState("manhã");
   const canVisit = property.status === "available";
+  const funnel = useFormFunnel(tenant.slug);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -536,7 +548,7 @@ function LeadForm({ tenant, property, base }: { tenant: ImobTenant; property: Im
   const input =
     "w-full rounded-lg border border-white/15 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-[var(--imob-accent)] focus:ring-2 focus:ring-[var(--imob-accent)]/20";
   return (
-    <form id="interesse" onSubmit={submit} className="scroll-mt-24 space-y-3 rounded-2xl border border-white/10 bg-[#0f1626] p-5 sm:p-6">
+    <form id="interesse" ref={funnel.ref} onFocus={funnel.onFocus} onSubmit={submit} className="scroll-mt-24 space-y-3 rounded-2xl border border-white/10 bg-[#0f1626] p-5 sm:p-6">
       <h2 className="text-lg font-extrabold">Contatar anunciante</h2>
       {canVisit && (
         <div className="grid grid-cols-2 gap-1 rounded-full bg-white/5 p-1 text-sm font-bold">

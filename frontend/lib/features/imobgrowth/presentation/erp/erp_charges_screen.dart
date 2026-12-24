@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flow_os/features/imobgrowth/data/imob_erp.dart';
 import 'package:flow_os/features/imobgrowth/presentation/erp/erp_charge_card.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_gateway_card.dart';
 import 'package:flow_os/features/imobgrowth/presentation/erp/erp_widgets.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
 
@@ -31,6 +32,7 @@ class _ErpChargesScreenState extends ConsumerState<ErpChargesScreen> {
           Text(erpMonth(month), style: imobText(16, weight: FontWeight.w800)),
           IconButton(tooltip: 'Próximo mês', onPressed: () => _move(1), icon: const Icon(Icons.chevron_right_rounded)),
         ]),
+        ErpGatewayCard(month: month),
         ...erpAsync(ref.watch(erpMonthChargesProvider(month)), (list) {
           double sum(Iterable<ErpCharge> items) => items.fold(0, (s, c) => s + c.total);
           return [
