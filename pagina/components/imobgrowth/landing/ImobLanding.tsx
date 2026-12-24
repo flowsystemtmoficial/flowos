@@ -4,7 +4,7 @@ import { MessageCircle, BarChart3, Check, Globe, Zap } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { DEMO_HREF, IMOB_APP_URL, whatsappLink } from "./config";
-import { Agents, FeatureTabs, Integrations, PriceTeaser, WhatsAppAssistant } from "./HomeSections";
+import { Agents, AskYourData, FeatureTabs, Integrations, PriceTeaser, WhatsAppAssistant } from "./HomeSections";
 import { BrowserMockup } from "./mockups";
 import { brl } from "./plans";
 import { CtaButton, Eyebrow, Footer, Header } from "./shared";
@@ -180,6 +180,10 @@ const faq = (fromPrice?: number) => [
     a: "Ele responde o contato novo, pergunta o que a pessoa procura e passa o resumo ao corretor. Para quando alguém da equipe responde. É um adicional, com limite mensal de uso.",
   },
   {
+    q: "Posso perguntar sobre meus dados pelo ChatGPT ou Claude?",
+    a: "Sim. O gestor gera um endereço no painel e o adiciona como conector na conta dele. A IA consulta funil, leads, imóveis, agenda, propostas e a equipe, sem alterar nada. De cliente, só o primeiro nome aparece.",
+  },
+  {
     q: "Consigo levar os imóveis que já tenho?",
     a: "Sim. Nossa equipe ajuda a importar os primeiros imóveis e a deixar o site no ar com você.",
   },
@@ -253,6 +257,7 @@ export function ImobLanding({ fromPrice }: { fromPrice?: number }) {
         <Stats />
         <WhatsAppAssistant />
         <Agents />
+        <AskYourData />
         <FeatureTabs />
         <Integrations />
         <HowItWorks />

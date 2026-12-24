@@ -164,8 +164,8 @@ function McpConnector() {
     <Card className="space-y-2">
       <p className="text-sm font-semibold">Perguntar pelo Claude ou ChatGPT</p>
       <p className="text-xs text-muted-foreground">
-        Adicione o endereço como conector personalizado, sem login. Ele consulta funil, leads parados, imóveis, agenda e propostas,
-        só com o primeiro nome dos clientes. Quem tiver o endereço vê esses dados.
+        Adicione o endereço como conector personalizado, sem login. Ele consulta funil, leads parados, imóveis (inclusive sem visita),
+        agenda, propostas, desempenho dos corretores e origem das vendas. De cliente, só o primeiro nome. Quem tiver o endereço vê esses dados.
       </p>
       {url && (
         <>

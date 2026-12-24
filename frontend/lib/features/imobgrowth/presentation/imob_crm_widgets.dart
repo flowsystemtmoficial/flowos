@@ -22,6 +22,7 @@ Future<bool> imobCrmRun(
     if (!context.mounted) return true;
     ref.invalidate(imobLeadsProvider);
     ref.invalidate(imobTasksProvider);
+    ref.invalidate(imobWeekTasksProvider);
     if (leadId != null) ref.invalidate(imobLeadDetailProvider(leadId));
     return true;
   } catch (e) {
@@ -32,9 +33,15 @@ Future<bool> imobCrmRun(
 
 /// Marca o atendimento como respondido ao abrir o WhatsApp; falha não atrapalha a conversa.
 void imobRegisterContact(WidgetRef ref, String leadId) {
+  // O container continua válido se a tela fechar antes da resposta.
+  final container = ProviderScope.containerOf(ref.context, listen: false);
   ref
       .read(imobGrowthRepositoryProvider)
       .registerContact(leadId, tenantSlug: ref.read(imobActingTenantSlugProvider))
+      .then((_) {
+        container.invalidate(imobLeadsProvider);
+        container.invalidate(imobLeadDetailProvider(leadId));
+      })
       .catchError((_) {});
 }
 
@@ -54,8 +61,9 @@ Future<T?> _sheet<T>(BuildContext context, Widget child) => showModalBottomSheet
 /// Edição do contato. Atendimento novo tem página própria (`/imobgrowth/leads/novo`).
 Future<void> showImobLeadForm(BuildContext context, {required ImobLead lead}) => _sheet(context, _LeadForm(lead: lead));
 
-/// Agenda uma visita ou um retorno.
-Future<void> showImobTaskForm(BuildContext context, {String? leadId}) => _sheet(context, _TaskForm(leadId: leadId));
+/// Agenda uma visita ou um retorno. [day] já vem preenchido (não pode ser passado); sem ele, amanhã.
+Future<void> showImobTaskForm(BuildContext context, {String? leadId, DateTime? day}) =>
+    _sheet(context, _TaskForm(leadId: leadId, day: day));
 
 class _LeadForm extends ConsumerStatefulWidget {
   final ImobLead lead;
@@ -115,7 +123,8 @@ class _LeadFormState extends ConsumerState<_LeadForm> {
 
 class _TaskForm extends ConsumerStatefulWidget {
   final String? leadId;
-  const _TaskForm({this.leadId});
+  final DateTime? day;
+  const _TaskForm({this.leadId, this.day});
 
   @override
   ConsumerState<_TaskForm> createState() => _TaskFormState();
@@ -125,7 +134,7 @@ class _TaskFormState extends ConsumerState<_TaskForm> {
   String _kind = 'visit';
   final _title = TextEditingController();
   late DateTime _due = () {
-    final t = DateTime.now().add(const Duration(days: 1));
+    final t = widget.day ?? DateTime.now().add(const Duration(days: 1));
     return DateTime(t.year, t.month, t.day, 9);
   }();
   bool _saving = false;

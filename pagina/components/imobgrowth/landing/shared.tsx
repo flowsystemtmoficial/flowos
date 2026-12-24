@@ -9,7 +9,10 @@ import {
   ChevronRight,
   Globe,
   Home,
+  Info,
   Menu,
+  MessageCircle,
+  Scale,
   Smartphone,
   Sparkles,
   User,
@@ -17,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { DEMO_HREF, IMOB_APP_URL, whatsappLink } from "./config";
+import { FEATURES, type Feature } from "./features";
 
 /* ───────────────────────── Botões ───────────────────────── */
 
@@ -61,8 +65,18 @@ type MenuGroup = { label: string; items: MenuItem[] };
 type NavItem = {
   href: string;
   label: string;
-  menu?: { groups: MenuGroup[]; footer: { href: string; label: string } };
+  /** Com `aside`, o menu abre largo: os grupos em colunas e o `aside` num cartão ao lado. */
+  menu?: { groups: MenuGroup[]; aside?: MenuGroup; footer: { href: string; label: string } };
 };
+
+function featureItems(group: Feature["group"]): MenuItem[] {
+  return FEATURES.filter((f) => f.group === group).map((f) => ({
+    href: `/recursos/${f.slug}`,
+    icon: f.icon,
+    title: f.label,
+    text: f.menuText,
+  }));
+}
 
 /** Caminhos de produção (host imobgrowth.fgaos.com.br): a landing mora em "/" e as demais páginas em "/produtos", "/planos"… */
 const NAV: NavItem[] = [
@@ -88,14 +102,41 @@ const NAV: NavItem[] = [
     menu: {
       groups: [
         {
-          label: "Para quem",
+          label: "Atrair",
           items: [
-            { href: "/solucoes/corretor-autonomo", icon: User, title: "Corretor autônomo", text: "Carteira e contatos no celular" },
-            { href: "/solucoes/imobiliaria", icon: Building2, title: "Imobiliárias", text: "Equipe no mesmo funil" },
+            { href: "/produtos/sites", icon: Globe, title: "Site com a sua marca", text: "Catálogo que gera leads" },
+            { href: "/produtos/app", icon: Smartphone, title: "App do corretor", text: "Imóveis e leads no celular" },
+            ...featureItems("Atrair"),
+          ],
+        },
+        { label: "Vender", items: featureItems("Vender") },
+        { label: "IA e gestão", items: featureItems("IA e gestão") },
+      ],
+      aside: {
+        label: "Para quem",
+        items: [
+          { href: "/solucoes/corretor-autonomo", icon: User, title: "Corretor autônomo", text: "Carteira e contatos no celular" },
+          { href: "/solucoes/imobiliaria", icon: Building2, title: "Imobiliárias", text: "Equipe no mesmo funil" },
+        ],
+      },
+      footer: { href: "/comparativo/portais", label: "Site próprio ou só portais?" },
+    },
+  },
+  {
+    href: "/sobre",
+    label: "Institucional",
+    menu: {
+      groups: [
+        {
+          label: "A empresa",
+          items: [
+            { href: "/sobre", icon: Info, title: "Sobre nós", text: "Quem somos e como trabalhamos" },
+            { href: "/comparativo", icon: Scale, title: "Comparação", text: "ImobGrowth e outros sistemas" },
+            { href: "/contato", icon: MessageCircle, title: "Contato", text: "Fale com a gente" },
           ],
         },
       ],
-      footer: { href: "/comparativo/portais", label: "Site próprio ou só portais?" },
+      footer: { href: DEMO_HREF, label: "Ver uma demonstração" },
     },
   },
   { href: "/planos", label: "Planos" },
@@ -122,38 +163,59 @@ export function BrandMark({ box, icon }: { box: string; icon: string }) {
   );
 }
 
-function DropdownPanel({ menu, onNavigate }: { menu: NonNullable<NavItem["menu"]>; onNavigate: () => void }) {
+function MenuColumn({ group, onNavigate }: { group: MenuGroup; onNavigate: () => void }) {
   return (
-    <div className="w-[340px] rounded-2xl border border-white/10 bg-[#16171F] p-2 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.7)] backdrop-blur-xl">
-      {menu.groups.map((g) => (
-        <div key={g.label} className="pb-1">
-          <p className="px-3 pb-1.5 pt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-white/40">{g.label}</p>
-          {g.items.map((it) => (
-            <a
-              key={it.title}
-              href={it.href}
-              onClick={onNavigate}
-              className="group/item flex items-start gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-white/[0.06] focus-visible:bg-white/[0.06] focus-visible:outline-none"
-            >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-white/75 transition-colors group-hover/item:border-[#0EA5E9]/40 group-hover/item:text-[#38BDF8]">
-                <it.icon className="h-4 w-4" />
-              </span>
-              <span>
-                <span className="block text-sm font-semibold text-white">{it.title}</span>
-                <span className="block text-xs text-white/50">{it.text}</span>
-              </span>
-            </a>
-          ))}
-        </div>
-      ))}
-      <div className="mx-2 mt-1 border-t border-white/10 pt-1">
+    <div className="pb-1">
+      <p className="px-3 pb-1.5 pt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-white/40">{group.label}</p>
+      {group.items.map((it) => (
         <a
-          href={menu.footer.href}
+          key={it.title}
+          href={it.href}
           onClick={onNavigate}
-          className="flex items-center gap-1 rounded-lg px-1 py-3 text-xs font-semibold text-[#38BDF8] hover:text-[#7DD3FC]"
+          className="group/item flex items-start gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-white/[0.06] focus-visible:bg-white/[0.06] focus-visible:outline-none"
         >
-          {menu.footer.label} <ChevronRight className="h-3.5 w-3.5" />
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-white/75 transition-colors group-hover/item:border-[#0EA5E9]/40 group-hover/item:text-[#38BDF8]">
+            <it.icon className="h-4 w-4" />
+          </span>
+          <span>
+            <span className="block text-sm font-semibold text-white">{it.title}</span>
+            <span className="block text-xs text-white/50">{it.text}</span>
+          </span>
         </a>
+      ))}
+    </div>
+  );
+}
+
+function DropdownPanel({ menu, onNavigate }: { menu: NonNullable<NavItem["menu"]>; onNavigate: () => void }) {
+  const columns = menu.groups.map((g) => <MenuColumn key={g.label} group={g} onNavigate={onNavigate} />);
+  const footer = (
+    <div className="mx-2 mt-1 border-t border-white/10 pt-1">
+      <a
+        href={menu.footer.href}
+        onClick={onNavigate}
+        className="flex items-center gap-1 rounded-lg px-1 py-3 text-xs font-semibold text-[#38BDF8] hover:text-[#7DD3FC]"
+      >
+        {menu.footer.label} <ChevronRight className="h-3.5 w-3.5" />
+      </a>
+    </div>
+  );
+  const panel = "rounded-2xl border border-white/10 bg-[#16171F] p-2 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.7)] backdrop-blur-xl";
+
+  if (!menu.aside) {
+    return (
+      <div className={`w-[340px] ${panel}`}>
+        {columns}
+        {footer}
+      </div>
+    );
+  }
+  return (
+    <div className={`grid max-h-[calc(100vh-6rem)] w-[min(1040px,calc(100vw-2rem))] grid-cols-2 gap-1 overflow-y-auto lg:grid-cols-4 ${panel}`}>
+      {columns}
+      <div className="rounded-xl bg-gradient-to-b from-[#0EA5E9]/15 to-[#7C3AED]/15 pb-1">
+        <MenuColumn group={menu.aside} onNavigate={onNavigate} />
+        {footer}
       </div>
     </div>
   );
@@ -189,12 +251,13 @@ function DesktopNav() {
   }, []);
 
   return (
-    <nav ref={navRef} className="hidden items-center gap-1 text-sm md:flex" aria-label="Menu principal">
+    <nav ref={navRef} className="hidden items-center gap-1 text-sm lg:flex" aria-label="Menu principal">
       {NAV.map((n) =>
         n.menu ? (
           <div
             key={n.label}
-            className="relative"
+            // O menu largo se posiciona pelo header, para não vazar da tela.
+            className={n.menu.aside ? undefined : "relative"}
             onMouseEnter={() => {
               cancelClose();
               if (active !== n.label) hoverOpened.current = true;
@@ -228,9 +291,16 @@ function DesktopNav() {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.98 }}
                   transition={{ duration: 0.16, ease: "easeOut" }}
-                  className="absolute left-0 top-full z-50 pt-3"
+                  className={
+                    n.menu.aside
+                      ? "pointer-events-none absolute inset-x-0 top-full z-50 flex justify-center"
+                      : "absolute left-0 top-full z-50 pt-3"
+                  }
                 >
-                  <DropdownPanel menu={n.menu} onNavigate={() => setActive(null)} />
+                  {/* No menu largo, o padding cobre o vão entre o botão e o painel, para o hover não fechar. */}
+                  <div className={n.menu.aside ? "pointer-events-auto -mt-5 pt-6" : undefined}>
+                    <DropdownPanel menu={n.menu} onNavigate={() => setActive(null)} />
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -248,7 +318,7 @@ function DesktopNav() {
 function MobileNav({ onNavigate }: { onNavigate: () => void }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   return (
-    <div className="max-h-[calc(100vh-4rem)] space-y-1 overflow-y-auto border-t border-white/10 px-5 pb-6 pt-3 md:hidden">
+    <div className="max-h-[calc(100vh-4rem)] space-y-1 overflow-y-auto border-t border-white/10 px-5 pb-6 pt-3 lg:hidden">
       {NAV.map((n) =>
         n.menu ? (
           <div key={n.label}>
@@ -263,7 +333,7 @@ function MobileNav({ onNavigate }: { onNavigate: () => void }) {
             </button>
             {expanded === n.label && (
               <div className="pb-2">
-                {n.menu.groups.map((g) => (
+                {[...n.menu.groups, ...(n.menu.aside ? [n.menu.aside] : [])].map((g) => (
                   <div key={g.label}>
                     <p className="px-2 pb-1 pt-2 font-mono text-[10px] uppercase tracking-[0.18em] text-white/40">{g.label}</p>
                     {g.items.map((it) => (
@@ -324,7 +394,7 @@ export function Header() {
           <span className="text-sm font-extrabold tracking-[0.22em]">IMOBGROWTH</span>
         </a>
         <DesktopNav />
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-3 lg:flex">
           <a href={IMOB_APP_URL} className="text-sm font-semibold text-white/80 hover:text-white">
             Entrar
           </a>
@@ -336,7 +406,7 @@ export function Header() {
           type="button"
           aria-label={open ? "Fechar menu" : "Abrir menu"}
           onClick={() => setOpen((v) => !v)}
-          className="grid h-10 w-10 place-items-center rounded-lg text-white md:hidden"
+          className="grid h-10 w-10 place-items-center rounded-lg text-white lg:hidden"
         >
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
@@ -364,6 +434,14 @@ const FOOTER_COLUMNS = [
     ],
   },
   {
+    title: "Institucional",
+    links: [
+      { href: "/sobre", label: "Sobre nós" },
+      { href: "/comparativo", label: "Comparação" },
+      { href: "/contato", label: "Contato" },
+    ],
+  },
+  {
     title: "Mais",
     links: [
       { href: "/blog", label: "Blog" },
@@ -376,7 +454,7 @@ const FOOTER_COLUMNS = [
 export function Footer() {
   return (
     <footer className="border-t border-white/10">
-      <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 text-sm text-white/50 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 text-sm text-white/50 sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <div className="flex items-center gap-2 text-white/80">
             <BrandMark box="h-7 w-7 rounded-lg" icon="h-3.5 w-3.5" />

@@ -26,7 +26,7 @@ export const UNIFIED_SUBDOMAINS = [
       pages: [
         '/produtos', '/produtos/sites', '/produtos/app', '/planos',
         '/solucoes/corretor-autonomo', '/solucoes/imobiliaria', '/comparativo/portais',
-        '/blog', '/blog/:slug',
+        '/sobre', '/contato', '/comparativo', '/recursos/:slug', '/blog', '/blog/:slug',
       ],
     },
   },

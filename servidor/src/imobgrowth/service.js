@@ -183,6 +183,7 @@ CREATE TABLE IF NOT EXISTS ig_plan_catalog (
 );
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS plan_id VARCHAR(60);
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS site_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS onboarding_done TEXT[] NOT NULL DEFAULT '{}';
 ${IMOB_BILLING_SQL}
 ${IMOB_AUDIT_SQL}
 ${IMOB_CRM_SQL}
@@ -348,13 +349,24 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     return billing;
   }
 
+  /**
+   * Gestor ativo que responde pelo login do cliente. Vale o principal (auth_users) e, na falta dele,
+   * quem tem acesso extra (user_app_access). Conta desativada nunca entra.
+   */
+  const managerLoginSql = (column, slug) => `SELECT u.${column} FROM auth_users u
+     WHERE u.active = true
+       AND ((u.organization_slug = ${slug} AND u.role = 'imobgrowth_admin')
+         OR EXISTS (SELECT 1 FROM user_app_access a
+                     WHERE a.user_id = u.id AND a.app = 'imobgrowth'
+                       AND a.role = 'imobgrowth_admin' AND a.organization_slug = ${slug}))
+     ORDER BY COALESCE(u.organization_slug = ${slug} AND u.role = 'imobgrowth_admin', FALSE) DESC, u.created_at ASC
+     LIMIT 1`;
+
   async function adminListTenants(req) {
     await requireAdmin(req);
     const res = await db.query(`
       SELECT t.*,${TENANT_STATS_SQL}
-        (SELECT u.email FROM auth_users u
-           WHERE u.organization_slug = t.slug AND u.role = 'imobgrowth_admin'
-           ORDER BY u.created_at ASC LIMIT 1) AS login_email
+        (${managerLoginSql('email', 't.slug')}) AS login_email
       FROM ig_tenants t
       ORDER BY t.created_at DESC`);
     return res.rows.map(toClient);
@@ -365,9 +377,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     if (!args?.id) throw imobError('id é obrigatório.');
     const res = await db.query(
       `SELECT t.*,${TENANT_STATS_SQL}
-        (SELECT u.email FROM auth_users u
-           WHERE u.organization_slug = t.slug AND u.role = 'imobgrowth_admin'
-           ORDER BY u.created_at ASC LIMIT 1) AS login_email
+        (${managerLoginSql('email', 't.slug')}) AS login_email
        FROM ig_tenants t WHERE t.id = $1`,
       [args.id],
     );
@@ -553,9 +563,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     const upd = await db.query(
       `UPDATE auth_users SET password_hash = $1, needs_password_change = true,
               reset_code = NULL, reset_code_expires = NULL
-        WHERE id = (SELECT u.id FROM auth_users u
-                     WHERE u.organization_slug = $2 AND u.role = 'imobgrowth_admin'
-                     ORDER BY u.created_at ASC LIMIT 1)
+        WHERE id = (${managerLoginSql('id', '$2')})
         RETURNING email`,
       [hash, t.rows[0].slug],
     );
@@ -588,12 +596,29 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     }
   }
 
+  /** Marca ou desmarca uma etapa do plano de onboarding (a chave é o texto da etapa). */
+  async function adminSetOnboardingStep(req, args = {}) {
+    await requireAdmin(req);
+    if (!args.id) throw imobError('id é obrigatório.');
+    const step = String(args.step ?? '').trim();
+    if (!step || step.length > 10000) throw imobError('Etapa inválida.');
+    const res = await db.query(
+      `UPDATE ig_tenants SET onboarding_done = CASE WHEN $3::boolean
+          THEN array_append(array_remove(onboarding_done, $2::text), $2::text)
+          ELSE array_remove(onboarding_done, $2::text) END
+        WHERE id = $1 RETURNING *`,
+      [args.id, step, args.done === true],
+    );
+    if (!res.rows[0]) throw imobError('Cliente não encontrado.', 404);
+    return toClient(res.rows[0]);
+  }
+
   // ── Tenant (app do corretor) ──────────────────────────────────────────────
 
   /** O corretor vê o próprio cadastro, mas não as anotações internas de cobrança. */
   function forTenant(row) {
     if (!row) return row;
-    const { billing_notes: _internal, ...rest } = row;
+    const { billing_notes: _internal, onboarding_done: _onboarding, ...rest } = row;
     return toClient(rest);
   }
 
@@ -893,7 +918,13 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     }
     const res = await db.query(
       `SELECT l.*, p.title AS property_title, p.slug AS property_slug, p.photo_urls->>0 AS property_cover,
-              p.purpose AS property_purpose, m.name AS assigned_name
+              p.purpose AS property_purpose, m.name AS assigned_name,
+              COALESCE((SELECT MAX(e.created_at) FROM ig_lead_events e
+                         WHERE e.tenant_id = l.tenant_id AND e.lead_id = l.id
+                           AND e.kind NOT IN ('page_view', 'transfer')), l.created_at) AS last_activity_at,
+              EXISTS(SELECT 1 FROM ig_tasks k
+                      WHERE k.tenant_id = l.tenant_id AND k.lead_id = l.id
+                        AND k.done_at IS NULL AND k.due_at >= NOW()) AS has_next_task
          FROM ig_leads l LEFT JOIN ig_properties p ON p.id = l.property_id AND p.tenant_id = l.tenant_id
          LEFT JOIN ig_members m ON m.user_id = l.assigned_to AND m.tenant_id = l.tenant_id
         WHERE ${clauses.join(' AND ')}
@@ -1414,6 +1445,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     mutations: {
       'imob:adminCreateTenant': adminCreateTenant,
       'imob:adminUpdateTenant': adminUpdateTenant,
+      'imob:adminSetOnboardingStep': adminSetOnboardingStep,
       'imob:adminResetPassword': adminResetPassword,
       'imob:adminConvertLead': adminConvertLead,
       'imob:updateMyTenant': updateMyTenant,

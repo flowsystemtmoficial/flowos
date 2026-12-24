@@ -147,19 +147,31 @@ export function createImobCrm({ db, getImobTenant, toClient }) {
     return true;
   }
 
-  /** Visitas e retornos em aberto, do mais atrasado para o mais distante. */
+  /**
+   * Visitas e retornos em aberto, do mais atrasado para o mais distante.
+   * Com `from` e `to` (agenda), traz o período inteiro, inclusive as concluídas.
+   */
   async function listTasks(req, args = {}) {
     const ctx = await getImobTenant(req, args);
     const { tenant } = ctx;
     const mine = brokerScope(ctx);
+    const from = new Date(args.from ?? '');
+    const to = new Date(args.to ?? '');
+    const ranged = !Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime());
+    const params = [tenant.id];
+    let where = 'k.tenant_id = $1';
+    if (mine) where += ` AND k.assigned_to = $${params.push(mine)}`;
+    where += ranged
+      ? ` AND k.due_at >= $${params.push(from.toISOString())} AND k.due_at < $${params.push(to.toISOString())}`
+      : ' AND k.done_at IS NULL';
     const res = await db.query(
       `SELECT k.*, l.name AS lead_name, l.phone AS lead_phone, p.title AS property_title
          FROM ig_tasks k
          LEFT JOIN ig_leads l ON l.id = k.lead_id AND l.tenant_id = k.tenant_id
          LEFT JOIN ig_properties p ON p.id = l.property_id AND p.tenant_id = k.tenant_id
-        WHERE k.tenant_id = $1 AND k.done_at IS NULL${mine ? ' AND k.assigned_to = $2' : ''}
-        ORDER BY k.due_at ASC LIMIT 200`,
-      mine ? [tenant.id, mine] : [tenant.id],
+        WHERE ${where}
+        ORDER BY k.due_at ASC LIMIT ${ranged ? 500 : 200}`,
+      params,
     );
     return res.rows.map(toClient);
   }
@@ -231,6 +243,7 @@ export function createImobCrm({ db, getImobTenant, toClient }) {
     const ctx = await getImobTenant(req, args);
     const lead = await findLead(ctx.tenant.id, args.id, brokerScope(ctx));
     await markResponded(db, ctx.tenant.id, lead.id);
+    await logLeadEvent(db, ctx.tenant.id, lead.id, 'contact');
     return true;
   }
 

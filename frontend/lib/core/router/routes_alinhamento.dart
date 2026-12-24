@@ -444,11 +444,10 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
             GoRoute(
               path: '$base/usuarios',
               name: name('usuarios'),
-              // Logins de Imob e Grill nascem no cadastro do cliente: aqui não se cria.
               builder: (context, state) => cfg.hasImobApp
-                  ? const TriforcePlatformUsersScreen(platformSlug: 'imobgrowth', podeCriar: false)
+                  ? const TriforcePlatformUsersScreen(platformSlug: 'imobgrowth')
                   : cfg.hasGrillApp
-                      ? const TriforcePlatformUsersScreen(platformSlug: 'grillflow', podeCriar: false)
+                      ? const TriforcePlatformUsersScreen(platformSlug: 'grillflow')
                       : cfg.platformSlug == 'fitflow'
                           ? const TriforceFitflowUsersScreen()
                           : TriforcePlatformUsersScreen(platformSlug: cfg.platformSlug!),

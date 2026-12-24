@@ -3,8 +3,10 @@
 import type { ReactNode } from "react";
 import { Check, Minus } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
-import { DEMO_HREF } from "./config";
+import { DEMO_HREF, IMOB_APP_URL, whatsappLink } from "./config";
+import { findFeature } from "./features";
 import { SectionTitle } from "./HomeSections";
+import { brl } from "./plans";
 import { formatPostDate, POSTS, type Post } from "./posts";
 import { CtaButton, Eyebrow, Footer, Header } from "./shared";
 
@@ -90,6 +92,29 @@ export function ImobSolution({ profile }: { profile: keyof typeof SOLUTIONS }) {
   );
 }
 
+/* ───────────────────────── Recursos ───────────────────────── */
+
+export function ImobFeature({ slug }: { slug: string }) {
+  const f = findFeature(slug);
+  if (!f) return null;
+  return (
+    <PageShell>
+      <PageHero eyebrow={f.label} title={f.title} text={f.text} />
+      <section className="mx-auto grid max-w-5xl gap-5 px-5 md:grid-cols-2">
+        {f.blocks.map(([title, text], i) => (
+          <Reveal key={title} delay={(i % 2) * 0.07}>
+            <div className="h-full rounded-3xl border border-white/10 bg-[#0B1124] p-7">
+              <h2 className="text-lg font-bold">{title}</h2>
+              <p className="mt-3 leading-relaxed text-white/65">{text}</p>
+            </div>
+          </Reveal>
+        ))}
+      </section>
+      {f.note && <p className="mx-auto mt-8 max-w-3xl px-5 text-center text-sm text-white/45">{f.note}</p>}
+    </PageShell>
+  );
+}
+
 /* ───────────────────────── Comparativo ───────────────────────── */
 
 /** [critério, só portais, site próprio + portais] */
@@ -139,6 +164,199 @@ export function ImobPortalsComparison() {
         <p className="mt-6 text-sm text-white/45">
           O feed atende ZAP, VivaReal e OLX. O contrato com cada portal é feito à parte, e as regras de publicação são
           as do portal.
+        </p>
+      </section>
+    </PageShell>
+  );
+}
+
+/* ───────────────────────── Sobre nós ───────────────────────── */
+
+const ABOUT: [title: string, text: string][] = [
+  [
+    "Por que existimos",
+    "Quem vende e aluga imóvel costuma ter as fotos num lugar, os contatos em outro e os retornos na memória. O ImobGrowth junta tudo isso.",
+  ],
+  [
+    "Como trabalhamos",
+    "O imóvel é cadastrado uma vez e aparece no seu site. Os contatos entram no funil, e você acompanha pelo app.",
+  ],
+  [
+    "Nascido em Itapipoca",
+    "Somos de Itapipoca, no Ceará, onde fazemos a ativação presencial: configuramos a conta e cadastramos os primeiros imóveis junto com você.",
+  ],
+  ["Quem desenvolve", "O ImobGrowth é um produto da FGA Group."],
+];
+
+export function ImobAbout() {
+  return (
+    <PageShell>
+      <PageHero
+        eyebrow="Sobre nós"
+        title="Tecnologia para quem vende e aluga imóveis."
+        text="Uma plataforma para corretores e imobiliárias terem site com a própria marca e não perderem contatos."
+      />
+      <section className="mx-auto grid max-w-5xl gap-5 px-5 md:grid-cols-2">
+        {ABOUT.map(([title, text], i) => (
+          <Reveal key={title} delay={(i % 2) * 0.07}>
+            <div className="h-full rounded-3xl border border-white/10 bg-[#0B1124] p-7">
+              <h2 className="text-lg font-bold">{title}</h2>
+              <p className="mt-3 leading-relaxed text-white/65">{text}</p>
+            </div>
+          </Reveal>
+        ))}
+      </section>
+    </PageShell>
+  );
+}
+
+/* ───────────────────────── Contato ───────────────────────── */
+
+const CONTACTS = [
+  {
+    title: "Conhecer o ImobGrowth",
+    text: "Tire dúvidas com um especialista ou peça uma demonstração com imóveis de verdade.",
+    links: [
+      { href: whatsappLink(), label: "Falar no WhatsApp" },
+      { href: DEMO_HREF, label: "Ver uma demonstração" },
+    ],
+  },
+  {
+    title: "Já sou cliente",
+    text: "Entre na sua conta. O suporte fica dentro do app, onde você abre o chamado e acompanha a resposta.",
+    links: [{ href: IMOB_APP_URL, label: "Entrar na minha conta" }],
+  },
+  {
+    title: "Atendimento presencial",
+    text: "Estamos em Itapipoca (CE). Combine um encontro com a gente pelo WhatsApp.",
+    links: [{ href: whatsappLink("Olá! Quero agendar um encontro presencial em Itapipoca."), label: "Agendar encontro" }],
+  },
+];
+
+export function ImobContact() {
+  return (
+    <PageShell>
+      <PageHero eyebrow="Contato" title="Fale com o ImobGrowth." text="Escolha o caminho que combina com o que você precisa." />
+      <section className="mx-auto grid max-w-5xl gap-5 px-5 md:grid-cols-3">
+        {CONTACTS.map((c, i) => (
+          <Reveal key={c.title} delay={i * 0.07}>
+            <div className="flex h-full flex-col rounded-3xl border border-white/10 bg-[#0B1124] p-7">
+              <h2 className="text-lg font-bold">{c.title}</h2>
+              <p className="mb-6 mt-3 leading-relaxed text-white/65">{c.text}</p>
+              <div className="mt-auto flex flex-col gap-2">
+                {c.links.map((link, j) => (
+                  <CtaButton key={link.label} href={link.href} variant={j === 0 ? "primary" : "ghost"}>
+                    {link.label}
+                  </CtaButton>
+                ))}
+              </div>
+            </div>
+          </Reveal>
+        ))}
+      </section>
+    </PageShell>
+  );
+}
+
+/* ───────────────────────── Comparativo com outros sistemas ───────────────────────── */
+
+/**
+ * O que cada empresa publicava no site oficial em CHECKED_AT. Ao revisar, atualize a data.
+ * Colunas: ImobGrowth, Jetimob, Kenlo, Tecimob, Loft.
+ */
+const CHECKED_AT = "24/12/2026";
+const PAID = "Pago à parte";
+const UNKNOWN = "Não informado";
+const VENDORS = ["ImobGrowth", "Jetimob", "Kenlo", "Tecimob", "Loft"];
+
+const CRM_ROWS: [string, ...(string | boolean)[]][] = [
+  ["Site para a imobiliária", true, true, true, true, true],
+  ["CRM com funil", true, true, true, true, true],
+  ["Distribuição de leads", true, "Do plano Growth em diante", PAID, true, true],
+  ["Portais", "ZAP, VivaReal e OLX", "Mais de 100", "62", true, "Mais de 100"],
+  ["App no celular", "Android; iPhone pelo navegador", "Android e iOS", true, "Android e iPhone", "Android e iOS"],
+  ["Gestão de locação", PAID, PAID, PAID, UNKNOWN, PAID],
+  ["Financeiro", PAID, PAID, PAID, "Básico", UNKNOWN],
+  ["IA no WhatsApp", PAID, PAID, PAID, UNKNOWN, true],
+  ["Claude e ChatGPT", true, "Planos superiores", UNKNOWN, UNKNOWN, UNKNOWN],
+];
+
+const COMPETITOR_PRICES = [
+  "R$ 269/mês, 2 usuários, no anual",
+  "R$ 247/mês, 2 usuários, no anual",
+  "R$ 129,90/mês",
+  "R$ 129,90 por mês, 1 usuário",
+];
+
+const SOURCES = [
+  { label: "Jetimob", href: "https://www.jetimob.com/planos" },
+  { label: "Kenlo (planos)", href: "https://www.kenlo.com.br/planos" },
+  { label: "Kenlo (portais)", href: "https://www.kenlo.com.br/portais" },
+  { label: "Tecimob", href: "https://tecimob.com.br/planos/" },
+  { label: "Loft", href: "https://loft.com.br/para-imobiliarias/crm-para-imobiliarias/" },
+];
+
+export function ImobComparison({ fromPrice }: { fromPrice?: number }) {
+  const price = fromPrice === undefined ? "Sob consulta" : `A partir de ${brl(fromPrice)}/mês`;
+  const rows: typeof CRM_ROWS = [...CRM_ROWS, ["Preço inicial", price, ...COMPETITOR_PRICES]];
+  return (
+    <PageShell>
+      <PageHero
+        eyebrow="Comparação"
+        title="ImobGrowth e outros sistemas imobiliários."
+        text="Recursos e preços lado a lado, para você escolher o que faz sentido para o tamanho da sua operação."
+      />
+      <section className="mx-auto max-w-6xl px-5">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-white/15 text-left">
+                <th scope="col" className="py-4 pr-4 font-semibold text-white/50">Recurso</th>
+                {VENDORS.map((v, i) => (
+                  <th key={v} scope="col" className={`px-3 py-4 text-center font-semibold ${i === 0 ? "text-[#38BDF8]" : ""}`}>
+                    {v}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([label, ...values]) => (
+                <tr key={label} className="border-b border-white/10">
+                  <th scope="row" className="py-4 pr-4 text-left font-medium text-white/80">{label}</th>
+                  {values.map((value, i) => (
+                    <td
+                      key={VENDORS[i]}
+                      className={`px-3 py-4 text-center ${i === 0 ? "bg-[#0EA5E9]/[0.06] text-white/85" : "text-white/60"}`}
+                    >
+                      <Cell value={value} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-6 text-sm text-white/45">
+          Informações publicadas nos sites oficiais e consultadas em {CHECKED_AT}. Recursos, planos e preços mudam, então
+          confirme com cada fornecedor. “Não informado” quer dizer que não encontramos a informação nas páginas
+          consultadas. As marcas pertencem aos respectivos donos.
+        </p>
+        <p className="mt-3 text-sm text-white/45">
+          Fontes:{" "}
+          {SOURCES.map((s, i) => (
+            <span key={s.href}>
+              {i > 0 && ", "}
+              <a href={s.href} target="_blank" rel="noopener noreferrer nofollow" className="underline hover:text-white">
+                {s.label}
+              </a>
+            </span>
+          ))}
+          .
+        </p>
+        <p className="mt-8 text-center">
+          <a href="/comparativo/portais" className="text-sm font-semibold text-[#38BDF8] hover:underline">
+            Site próprio ou só portais?
+          </a>
         </p>
       </section>
     </PageShell>

@@ -138,7 +138,11 @@ class ImobTenant {
     this.isManager = true,
     this.erpEnabled = false,
     this.requireApproval = false,
+    this.onboardingDoneSteps = const [],
   });
+
+  /// Etapas do plano de onboarding já marcadas no Triforce (texto de cada uma).
+  final List<String> onboardingDoneSteps;
 
   /// Quem está logado dentro da imobiliária (só em `getMyTenant`).
   final String? memberId;
@@ -162,6 +166,7 @@ class ImobTenant {
         isManager: j['isManager'] != false,
         erpEnabled: j['erpEnabled'] == true,
         requireApproval: j['requireApproval'] == true,
+        onboardingDoneSteps: [for (final e in (j['onboardingDone'] as List? ?? const [])) '$e'],
         id: '${j['_id'] ?? j['id'] ?? ''}',
         slug: '${j['slug'] ?? ''}',
         name: '${j['name'] ?? ''}',
@@ -448,6 +453,12 @@ class ImobLead {
   final String? propertyPurpose;
   final String? channel;
 
+  /// Último movimento no histórico do atendimento (a listagem é quem informa).
+  final DateTime? lastActivityAt;
+
+  /// Há visita ou retorno agendado para frente.
+  final bool hasNextTask;
+
   const ImobLead({
     required this.id,
     this.name,
@@ -467,7 +478,16 @@ class ImobLead {
     this.propertyPurpose,
     this.channel,
     this.lostReason,
+    this.lastActivityAt,
+    this.hasNextTask = false,
   });
+
+  /// Dias sem movimento, a partir de 3. Nulo se há próxima atividade ou a API não informou.
+  int? get idleDays {
+    if (hasNextTask || lastActivityAt == null) return null;
+    final days = DateTime.now().difference(lastActivityAt!).inDays;
+    return days >= 3 ? days : null;
+  }
 
   String? get dealPurpose => purpose ?? propertyPurpose;
 
@@ -492,6 +512,8 @@ class ImobLead {
         propertyPurpose: _s(j['propertyPurpose']),
         channel: _s(j['channel']),
         lostReason: _s(j['lostReason']),
+        lastActivityAt: _date(j['lastActivityAt']),
+        hasNextTask: j['hasNextTask'] == true,
       );
 }
 
@@ -548,6 +570,7 @@ class ImobLeadEvent {
         'status' => 'Movido para ${stages.label(detail)}',
         'task_created' => 'Agendado: ${detail ?? ''}',
         'task_done' => 'Concluído: ${detail ?? ''}',
+        'contact' => 'Contato pelo WhatsApp',
         _ => detail ?? '',
       };
 
@@ -1068,6 +1091,10 @@ class ImobGrowthRepository {
     return ImobTenant.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
+  Future<void> adminSetOnboardingStep(String id, String step, bool done) async {
+    await _client.mutation('imob:adminSetOnboardingStep', {'id': id, 'step': step, 'done': done});
+  }
+
   /// Reseta a senha do login do cliente. Devolve (email, senha temporária), exibida uma única vez.
   Future<({String email, String tempPassword})> adminResetPassword(String id) async {
     final res = Map<String, dynamic>.from(await _client.mutation('imob:adminResetPassword', {'id': id}) as Map);
@@ -1165,8 +1192,12 @@ class ImobGrowthRepository {
   Future<void> addLeadNote(String id, String text, {String? tenantSlug}) =>
       _client.mutation('imob:addLeadNote', _t(tenantSlug, {'id': id, 'text': text}));
 
-  Future<List<ImobTask>> listTasks({String? tenantSlug}) async {
-    final res = await _client.query('imob:listTasks', _t(tenantSlug));
+  /// Sem período, só as tarefas em aberto; com [from] e [to], tudo do período.
+  Future<List<ImobTask>> listTasks({DateTime? from, DateTime? to, String? tenantSlug}) async {
+    final res = await _client.query(
+      'imob:listTasks',
+      _t(tenantSlug, {'from': ?from?.toUtc().toIso8601String(), 'to': ?to?.toUtc().toIso8601String()}),
+    );
     return [for (final e in (res as List? ?? const [])) ImobTask.fromJson(Map<String, dynamic>.from(e as Map))];
   }
 
@@ -1393,6 +1424,17 @@ final imobTasksProvider = FutureProvider.autoDispose<List<ImobTask>>((ref) {
   _imobAutoRefresh(ref);
   final slug = ref.watch(imobActingTenantSlugProvider);
   return ref.watch(imobGrowthRepositoryProvider).listTasks(tenantSlug: slug);
+});
+
+/// Tarefas da semana que começa em [start] (agenda), inclusive as concluídas.
+final imobWeekTasksProvider = FutureProvider.autoDispose.family<List<ImobTask>, DateTime>((ref, start) {
+  _imobAutoRefresh(ref);
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).listTasks(
+        from: start,
+        to: DateTime(start.year, start.month, start.day + 7),
+        tenantSlug: slug,
+      );
 });
 
 final imobIntegrationsProvider = FutureProvider.autoDispose<ImobIntegrations>((ref) {

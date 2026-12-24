@@ -55,6 +55,32 @@ test('áudio recebido guarda a referência para download', () => {
   assert.equal(event.media.message.audioMessage.url, 'u');
 });
 
+test('consultas de equipe, origem e imóveis sem visita filtram pelo tenant e não expõem cliente', async () => {
+  const tenants = [];
+  const db = {
+    query: async (sql, params) => {
+      tenants.push(params[0]);
+      if (sql.includes('FROM ig_members')) return { rows: [{ user_id: 'u1', name: 'João' }] };
+      if (sql.includes('FROM ig_proposals')) {
+        return { rows: [{ assigned_to: 'u1', amount: 100000, commission_percent: 5, broker_percent: 40 }] };
+      }
+      if (sql.includes('FROM ig_properties')) return { rows: [{ title: 'Casa', leads: 2 }] };
+      return { rows: [{ source: 'form', status: 'fechado', assigned_to: 'u1', history: [] }] };
+    },
+  };
+  const mcp = createImobMcp({ db, getImobTenant: async () => ({}), ensureSchema: async () => {} });
+  const team = await mcp.callTool({ id: 't1' }, 'desempenho_corretores', {});
+  assert.equal(team.periodo_dias, 180);
+  assert.equal(team.corretores[0].corretor, 'João');
+  assert.equal(team.corretores[0].conversao_percentual, 100);
+  assert.equal(team.corretores[0].vgv, 100000);
+  const sources = await mcp.callTool({ id: 't1' }, 'origem_vendas', { periodo_dias: 9999 });
+  assert.equal(sources.periodo_dias, 365);
+  assert.deepEqual(sources.origens, [{ origem: 'form', leads: 1, fechados: 1, conversao_percentual: 100 }]);
+  assert.deepEqual(await mcp.callTool({ id: 't1' }, 'imoveis_sem_visita', {}), [{ title: 'Casa', leads: 2 }]);
+  assert.ok(tenants.every((id) => id === 't1'));
+});
+
 test('MCP filtra pelo tenant e não devolve sobrenome nem contato', async () => {
   const seen = [];
   const db = {

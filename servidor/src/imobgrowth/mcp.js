@@ -10,6 +10,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 import { imobError } from './core.js';
+import { loadDashboard } from './deals.js';
 import { buildOpportunities, loadFunnelLeads } from './home.js';
 import { activeStages, openKeys } from './stages.js';
 import { requireManager } from './team.js';
@@ -28,7 +29,32 @@ const firstName = (name) => {
 };
 const clamp = (value, fallback, max) => Math.min(Math.max(Math.trunc(Number(value)) || fallback, 1), max);
 
+const periodDays = (args) => clamp(args.periodo_dias, 180, 365);
+const conversion = ({ leads, closed }) => (leads ? Math.round((closed / leads) * 1000) / 10 : 0);
+const PERIOD_INPUT = {
+  type: 'object',
+  properties: { periodo_dias: { type: 'integer', description: 'Período em dias (padrão 180, máximo 365).' } },
+};
+
 const TOOLS = [
+  {
+    name: 'desempenho_corretores',
+    description: 'Por corretor: leads, fechados, conversão, vendas (VGV), comissão e tempo de resposta. '
+      + 'Leads, fechados e conversão contam quem chegou no período; VGV e comissão contam propostas aceitas no período. '
+      + 'Vendas inclui locações aceitas.',
+    inputSchema: PERIOD_INPUT,
+  },
+  {
+    name: 'origem_vendas',
+    description: 'De onde vêm os clientes e os fechamentos: leads, fechados e conversão por origem, e os motivos de perda. '
+      + 'Conta quem chegou no período. Origens: form (site), whatsapp, olx (portal), integracao, manual (digitado pela equipe).',
+    inputSchema: PERIOD_INPUT,
+  },
+  {
+    name: 'imoveis_sem_visita',
+    description: 'Imóveis disponíveis sem visita marcada no período. A visita é ligada ao imóvel pelo imóvel de interesse do lead.',
+    inputSchema: PERIOD_INPUT,
+  },
   {
     name: 'resumo_funil',
     description: 'Números do funil por finalidade (venda, aluguel, temporada): leads por etapa, parados e sem retorno agendado.',
@@ -102,6 +128,53 @@ export function createImobMcp({ db, getImobTenant, ensureSchema }) {
   const stageName = (tenant, key) => activeStages(tenant).find((s) => s.key === key)?.name ?? key;
 
   const handlers = {
+    async desempenho_corretores(tenant, args) {
+      const dias = periodDays(args);
+      const { brokers, totals } = await loadDashboard(db, tenant, dias);
+      return {
+        periodo_dias: dias,
+        corretores: brokers.map((b) => ({
+          corretor: b.name,
+          leads: b.leads,
+          fechados: b.closed,
+          conversao_percentual: conversion(b),
+          vgv: b.volume,
+          comissao: b.commission,
+          comissao_do_corretor: b.brokerCommission,
+          sem_resposta: b.unanswered,
+          tempo_mediano_resposta_minutos: b.responseMinutes ?? null,
+        })),
+        totais: { vendas: totals.sales, vgv: totals.volume, comissao: totals.commission },
+      };
+    },
+
+    async origem_vendas(tenant, args) {
+      const dias = periodDays(args);
+      const { sources, lostReasons } = await loadDashboard(db, tenant, dias);
+      return {
+        periodo_dias: dias,
+        origens: sources.map((s) => ({ origem: s.source, leads: s.leads, fechados: s.closed, conversao_percentual: conversion(s) })),
+        motivos_de_perda: lostReasons.map((r) => ({ motivo: r.reason, quantidade: r.count })),
+      };
+    },
+
+    async imoveis_sem_visita(tenant, args) {
+      const res = await db.query(
+        `SELECT p.title, p.purpose, p.property_type, p.neighborhood, p.city, p.price, p.created_at,
+                (SELECT COUNT(*)::int FROM ig_leads l
+                  WHERE l.tenant_id = p.tenant_id AND l.property_id = p.id AND l.source <> 'whatsapp_click') AS leads
+           FROM ig_properties p
+          WHERE p.tenant_id = $1 AND p.status = 'available'
+            AND NOT EXISTS (SELECT 1 FROM ig_tasks k
+                              JOIN ig_leads l ON l.id = k.lead_id AND l.tenant_id = k.tenant_id
+                             WHERE k.tenant_id = p.tenant_id AND k.kind = 'visit' AND l.property_id = p.id
+                               AND k.due_at >= NOW() - make_interval(days => $2))
+          ORDER BY p.created_at LIMIT 100`,
+        [tenant.id, periodDays(args)],
+      );
+      return res.rows;
+    },
+
     async resumo_funil(tenant) {
       const leads = await loadFunnelLeads(db, tenant.id);
       return buildOpportunities(leads, activeStages(tenant), openKeys(tenant));

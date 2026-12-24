@@ -17,6 +17,7 @@ import 'package:flow_os/features/imobgrowth/presentation/erp/erp_contract_detail
 import 'package:flow_os/features/imobgrowth/presentation/erp/erp_contract_form_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/erp/erp_contracts_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/erp/erp_payouts_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_home_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_lead_detail_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_leads_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_new_lead_screen.dart';
@@ -35,7 +36,7 @@ import 'package:flow_os/features/imobgrowth/presentation/imob_whatsapp_screen.da
 
 /// App ImobGrowth (corretor). Também acessível pelo Triforce em modo admin.
 List<RouteBase> buildImobgrowthRoutes() => [
-      GoRoute(path: '/imobgrowth', redirect: (context, state) => '/imobgrowth/indicadores'),
+      GoRoute(path: '/imobgrowth', redirect: (context, state) => '/imobgrowth/inicio'),
       // Editor em tela cheia, fora do shell: tem Scaffold e barra "Publicar" próprios
       // (aninhado no shell, o Scaffold interno ficava sem altura e a tela aparecia vazia).
       // Estática antes do parâmetro.
@@ -55,6 +56,11 @@ List<RouteBase> buildImobgrowthRoutes() => [
       ShellRoute(
         builder: (context, state, child) => ImobShell(location: state.uri.path, child: child),
         routes: [
+          GoRoute(
+            path: '/imobgrowth/inicio',
+            name: 'imobgrowth_inicio',
+            builder: (context, state) => const ImobHomeScreen(),
+          ),
           GoRoute(
             path: '/imobgrowth/imoveis',
             name: 'imobgrowth_imoveis',

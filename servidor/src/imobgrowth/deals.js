@@ -161,6 +161,38 @@ export function buildDashboard(leads, sales, names = new Map(), stages = DEFAULT
   };
 }
 
+/** Leads que chegaram e propostas aceitas nos últimos `days` dias (painel e MCP). */
+export async function loadDashboard(db, tenant, days) {
+  const leads = await db.query(
+    `SELECT l.source, l.status, l.assigned_to, l.lost_reason, l.response_tracked,
+            EXTRACT(EPOCH FROM (l.first_response_at - l.created_at)) / 60 AS response_minutes,
+            array_remove(array_agg(e.detail), NULL) AS history
+       FROM ig_leads l
+       LEFT JOIN ig_lead_events e ON e.lead_id = l.id AND e.tenant_id = l.tenant_id AND e.kind = 'status'
+      WHERE l.tenant_id = $1 AND l.source NOT IN ('whatsapp_click', 'importado') AND l.created_at >= NOW() - make_interval(days => $2)
+      GROUP BY l.id`,
+    [tenant.id, days],
+  );
+  const sales = await db.query(
+    `SELECT o.amount, o.commission_percent, o.broker_percent, l.assigned_to
+       FROM ig_proposals o JOIN ig_leads l ON l.id = o.lead_id AND l.tenant_id = o.tenant_id
+      WHERE o.tenant_id = $1 AND o.status = 'accepted' AND o.decided_at >= NOW() - make_interval(days => $2)`,
+    [tenant.id, days],
+  );
+  const members = await db.query('SELECT user_id, name FROM ig_members WHERE tenant_id = $1', [tenant.id]);
+  return buildDashboard(
+    leads.rows.map((r) => ({
+      source: r.source, status: r.status, assignedTo: r.assigned_to, history: r.history,
+      lostReason: r.lost_reason, tracked: r.response_tracked, responseMinutes: r.response_minutes,
+    })),
+    sales.rows.map((r) => ({
+      assignedTo: r.assigned_to, amount: r.amount, commissionPercent: r.commission_percent, brokerPercent: r.broker_percent,
+    })),
+    new Map(members.rows.map((m) => [m.user_id, m.name])),
+    activeStages(tenant),
+  );
+}
+
 export function createImobDeals({ db, getImobTenant, toClient }) {
   async function findLead(ctx, leadId) {
     const res = await db.query('SELECT * FROM ig_leads WHERE id = $1 AND tenant_id = $2', [leadId, ctx.tenant.id]);
@@ -314,34 +346,7 @@ export function createImobDeals({ db, getImobTenant, toClient }) {
     const ctx = await getImobTenant(req, args);
     requireManager(ctx);
     const days = PERIODS.has(Number(args.days)) ? Number(args.days) : 30;
-    const leads = await db.query(
-      `SELECT l.source, l.status, l.assigned_to, l.lost_reason, l.response_tracked,
-              EXTRACT(EPOCH FROM (l.first_response_at - l.created_at)) / 60 AS response_minutes,
-              array_remove(array_agg(e.detail), NULL) AS history
-         FROM ig_leads l
-         LEFT JOIN ig_lead_events e ON e.lead_id = l.id AND e.tenant_id = l.tenant_id AND e.kind = 'status'
-        WHERE l.tenant_id = $1 AND l.source NOT IN ('whatsapp_click', 'importado') AND l.created_at >= NOW() - make_interval(days => $2)
-        GROUP BY l.id`,
-      [ctx.tenant.id, days],
-    );
-    const sales = await db.query(
-      `SELECT o.amount, o.commission_percent, o.broker_percent, l.assigned_to
-         FROM ig_proposals o JOIN ig_leads l ON l.id = o.lead_id AND l.tenant_id = o.tenant_id
-        WHERE o.tenant_id = $1 AND o.status = 'accepted' AND o.decided_at >= NOW() - make_interval(days => $2)`,
-      [ctx.tenant.id, days],
-    );
-    const members = await db.query('SELECT user_id, name FROM ig_members WHERE tenant_id = $1', [ctx.tenant.id]);
-    const dashboard = buildDashboard(
-      leads.rows.map((r) => ({
-        source: r.source, status: r.status, assignedTo: r.assigned_to, history: r.history,
-        lostReason: r.lost_reason, tracked: r.response_tracked, responseMinutes: r.response_minutes,
-      })),
-      sales.rows.map((r) => ({
-        assignedTo: r.assigned_to, amount: r.amount, commissionPercent: r.commission_percent, brokerPercent: r.broker_percent,
-      })),
-      new Map(members.rows.map((m) => [m.user_id, m.name])),
-      activeStages(ctx.tenant),
-    );
+    const dashboard = await loadDashboard(db, ctx.tenant, days);
     return { ...dashboard, ...(await loadVisitStats(db, ctx.tenant.id, days)) };
   }
 

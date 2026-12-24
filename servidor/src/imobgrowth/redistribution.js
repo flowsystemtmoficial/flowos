@@ -2,7 +2,7 @@
 // Só enxerga ações feitas no app ou no painel: resposta mandada direto do celular não é vista.
 
 import { logLeadEvent } from './crm.js';
-import { entryStage } from './stages.js';
+import { entryStage, openKeys } from './stages.js';
 import { imobUserTopic } from './task_reminders.js';
 
 const TIME_ZONE = 'America/Sao_Paulo';
@@ -30,7 +30,7 @@ export async function runImobLeadRedistribution({ db, send = null, now = new Dat
   if (hour < FIRST_HOUR || hour >= LAST_HOUR) return { moved: 0 };
 
   const due = await db.query(
-    `SELECT l.id, l.tenant_id, l.status, l.assigned_to, t.lead_stages
+    `SELECT l.id, l.tenant_id, l.status, l.assigned_to, l.ai_handoff_at, t.lead_stages
        FROM ig_leads l JOIN ig_tenants t ON t.id = l.tenant_id
       WHERE t.status = 'active' AND t.lead_rotation = TRUE AND t.rotation_sla_minutes IS NOT NULL
         AND l.response_tracked AND l.first_response_at IS NULL AND l.source <> 'whatsapp_click'
@@ -44,7 +44,9 @@ export async function runImobLeadRedistribution({ db, send = null, now = new Dat
 
   let moved = 0;
   for (const lead of due.rows) {
-    if (lead.status !== entryStage(lead)) continue;
+    // O assistente avança o lead para a segunda etapa ao passar adiante: ali ele ainda espera resposta.
+    const handedOff = lead.ai_handoff_at && lead.status === openKeys(lead)[1];
+    if (lead.status !== entryStage(lead) && !handedOff) continue;
     try {
       const next = (await db.query(
         `UPDATE ig_members SET last_assigned_at = NOW()

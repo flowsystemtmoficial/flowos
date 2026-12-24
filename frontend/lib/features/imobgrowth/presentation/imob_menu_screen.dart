@@ -38,6 +38,7 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
 
     final sections = <String, List<_Item>>{
       'Geral': [
+        (label: 'Início', icon: Icons.dashboard_outlined, path: '/imobgrowth/inicio'),
         (label: 'Indicadores', icon: Icons.insights_outlined, path: '/imobgrowth/indicadores'),
         (label: 'Notificações', icon: Icons.notifications_none_rounded, path: '/imobgrowth/notificacoes'),
       ],

@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS ig_plan_catalog (
 );
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS plan_id VARCHAR(60);
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS site_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS onboarding_done TEXT[] NOT NULL DEFAULT '{}';
 
 -- Cobrança mensal por PIX (isolada de gt_invoices).
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS trial_ends_at DATE;
@@ -230,6 +231,7 @@ CREATE INDEX IF NOT EXISTS idx_ig_proposals_lead ON ig_proposals(tenant_id, lead
 -- Assistente e limite de uso de IA (src/imobgrowth/ai.js).
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS ai_assistant BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS ai_outreach BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS ai_handoff_at TIMESTAMPTZ;
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS mcp_token_hash VARCHAR(64);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_ig_tenants_mcp_token ON ig_tenants(mcp_token_hash) WHERE mcp_token_hash IS NOT NULL;
 CREATE TABLE IF NOT EXISTS ig_ai_usage (

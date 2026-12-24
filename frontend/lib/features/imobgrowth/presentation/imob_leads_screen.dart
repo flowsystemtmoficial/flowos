@@ -17,6 +17,22 @@ String _ago(DateTime? d) {
   return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 }
 
+/// Aviso de oportunidade parada; nada quando a etapa já foi encerrada.
+Widget? _idleWarning(BuildContext context, ImobLead l, ImobStages stages) {
+  final days = l.idleDays;
+  if (days == null || !stages.isOpen(l)) return null;
+  // Âmbar escuro no tema claro, para não sumir no fundo branco.
+  final color = Theme.of(context).brightness == Brightness.light ? const Color(0xFFB45309) : const Color(0xFFF59E0B);
+  return Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.flag_rounded, size: 14, color: color),
+      const SizedBox(width: 4),
+      Flexible(child: Text('Parado há $days dias', style: imobText(11.5, weight: FontWeight.w800, color: color))),
+    ]),
+  );
+}
+
 /// App do corretor › Atendimentos: funil em quadro (padrão no computador) ou lista. Cliques no
 /// WhatsApp só são contados.
 class ImobLeadsScreen extends ConsumerStatefulWidget {
@@ -357,6 +373,7 @@ class _LeadCard extends StatelessWidget {
               child: Text('NOVO', style: imobText(10, weight: FontWeight.w900, color: imobOn(color))),
             ),
         ]),
+        ?_idleWarning(context, lead, stages),
         if (lead.propertyTitle != null) ...[
           const SizedBox(height: 12),
           // Foto do imóvel: identifica de relance qual anúncio gerou o interesse.
@@ -511,6 +528,7 @@ class _Board extends StatelessWidget {
           Text(l.propertyTitle ?? 'Sem imóvel',
               maxLines: 2, overflow: TextOverflow.ellipsis, style: imobText(11.5, color: context.imob.textSec)),
           Text(_ago(l.createdAt), style: imobText(11, color: context.imob.textSec)),
+          ?_idleWarning(context, l, stages),
         ]),
       );
 }

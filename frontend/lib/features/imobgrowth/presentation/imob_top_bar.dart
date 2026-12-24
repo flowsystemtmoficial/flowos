@@ -77,7 +77,7 @@ class ImobTopBar extends ConsumerWidget {
                 widthFactor: 1,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
-                  onTap: () => context.go('/imobgrowth/indicadores'),
+                  onTap: () => context.go('/imobgrowth/inicio'),
                   child: Padding(
                     padding: const EdgeInsets.all(4),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -97,6 +97,12 @@ class ImobTopBar extends ConsumerWidget {
               middle: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  _NavLink(
+                    label: 'Início',
+                    accent: accent,
+                    selected: location.startsWith('/imobgrowth/inicio'),
+                    onTap: () => context.go('/imobgrowth/inicio'),
+                  ),
                   _NavLink(
                     label: 'Indicadores',
                     accent: accent,

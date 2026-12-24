@@ -144,6 +144,137 @@ export function WhatsAppAssistant() {
   );
 }
 
+/* ───────────────────────── Perguntar aos dados (MCP) ───────────────────────── */
+
+const QUESTIONS: { id: string; label: string; question: string; columns: string[]; rows: string[][]; answer: string }[] = [
+  {
+    id: "corretores",
+    label: "Desempenho dos corretores",
+    question: "Como foi o desempenho dos corretores nos últimos seis meses?",
+    columns: ["Corretor", "Leads", "Vendas", "Conversão"],
+    rows: [
+      ["Ana", "84", "11", "13%"],
+      ["Bruno", "79", "8", "10%"],
+      ["Carla", "91", "5", "5%"],
+    ],
+    answer: "Carla recebeu mais leads e converteu menos. Vale olhar o tempo de resposta e os motivos de perda.",
+  },
+  {
+    id: "origem",
+    label: "De onde vêm as vendas",
+    question: "De onde estão vindo as vendas?",
+    columns: ["Origem", "Leads", "Vendas", "Conversão"],
+    rows: [
+      ["Site", "120", "12", "10%"],
+      ["WhatsApp", "88", "9", "10%"],
+      ["Portais", "96", "3", "3%"],
+    ],
+    answer: "O site e o WhatsApp trazem a maior parte das vendas. Os portais geram volume, mas fecham menos.",
+  },
+  {
+    id: "funil",
+    label: "Onde o funil trava",
+    question: "Onde os atendimentos estão travando?",
+    columns: ["Etapa", "Leads", "Parados", "Sem retorno"],
+    rows: [
+      ["Em contato", "34", "14", "9"],
+      ["Visita", "12", "3", "2"],
+      ["Proposta", "6", "1", "0"],
+    ],
+    answer: "O gargalo está em Em contato: 14 atendimentos parados e 9 sem retorno agendado.",
+  },
+  {
+    id: "sem-visita",
+    label: "Imóveis sem visita",
+    question: "Quais imóveis estão sem visita?",
+    columns: ["Imóvel", "Bairro", "Preço", "Leads"],
+    rows: [
+      ["Casa 3 quartos", "Centro", "R$ 520 mil", "0"],
+      ["Apartamento 2 quartos", "Aldeota", "R$ 390 mil", "7"],
+      ["Terreno", "Messejana", "R$ 180 mil", "1"],
+    ],
+    answer: "O apartamento na Aldeota tem 7 interessados e nenhuma visita. Comece por ele.",
+  },
+];
+
+export function AskYourData() {
+  const [active, setActive] = useState<string>(QUESTIONS[0].id);
+  const item = QUESTIONS.find((q) => q.id === active) ?? QUESTIONS[0];
+  return (
+    <section id="pergunte" className="scroll-mt-24 mx-auto grid max-w-7xl items-center gap-14 px-5 py-24 md:py-32 lg:grid-cols-2">
+      <Reveal>
+        <Eyebrow>Claude e ChatGPT</Eyebrow>
+        <h2 className="mt-5 text-4xl font-extrabold leading-tight tracking-tight text-white md:text-5xl">
+          Pergunte à IA sobre <span className="text-[#38BDF8]">a sua imobiliária.</span>
+        </h2>
+        <p className="mt-5 text-lg leading-relaxed text-white/60">
+          Conecte o ImobGrowth à sua conta do Claude ou do ChatGPT e pergunte em português. A resposta sai dos dados do seu
+          CRM, pelo padrão MCP.
+        </p>
+        <div className="mt-6">
+          <CheckList
+            items={[
+              "Só leitura: a IA consulta, não altera nada",
+              "Só o gestor gera o endereço de conexão, e desliga quando quiser",
+              "Clientes aparecem apenas pelo primeiro nome",
+            ]}
+          />
+        </div>
+        <div className="mt-8">
+          <CtaButton href={DEMO_HREF}>Ver uma demonstração</CtaButton>
+        </div>
+      </Reveal>
+      <Reveal delay={0.1} className="min-w-0">
+        <p className="mb-3 text-sm text-white/55">Toque em uma pergunta:</p>
+        <div className="mb-4 flex flex-wrap gap-2">
+          {QUESTIONS.map((q) => (
+            <button
+              key={q.id}
+              type="button"
+              aria-pressed={active === q.id}
+              onClick={() => setActive(q.id)}
+              className={`rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
+                active === q.id ? "border-[#0EA5E9] bg-[#0EA5E9]/15 text-white" : "border-white/15 text-white/60 hover:text-white"
+              }`}
+            >
+              {q.label}
+            </button>
+          ))}
+        </div>
+        <div aria-live="polite" className="min-h-[360px] space-y-4 rounded-3xl border border-white/10 bg-[#0B1124] p-4">
+          <p className="ml-auto max-w-[85%] rounded-xl rounded-tr-none bg-white/10 px-3 py-2 text-sm text-white">{item.question}</p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-white/45">
+                <tr>
+                  {item.columns.map((c) => (
+                    <th key={c} className="border-b border-white/10 px-2 py-2 font-semibold">
+                      {c}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="text-white/80">
+                {item.rows.map((row) => (
+                  <tr key={row[0]}>
+                    {row.map((cell, i) => (
+                      <td key={i} className="border-b border-white/5 px-2 py-2.5">
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-sm leading-relaxed text-white/70">{item.answer}</p>
+        </div>
+        <p className="mt-2 text-center text-xs text-white/35">Conversa ilustrativa, com dados fictícios.</p>
+      </Reveal>
+    </section>
+  );
+}
+
 /* ───────────────────────── IA e automação ───────────────────────── */
 
 const AGENTS = [

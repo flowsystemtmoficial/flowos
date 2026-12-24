@@ -9,6 +9,7 @@ import '../../../core/network/convex_client.dart';
 import '../../bioflow/data/bioflow_repository.dart';
 import '../../imobgrowth/data/imobgrowth_repository.dart';
 import 'aln_page_widgets.dart';
+import 'triforce_imobgrowth_onboarding_sheet.dart';
 import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Tela genérica do Triforce Operação para gestão de usuários de plataformas (GrillFlow, AutoFlow, ConectaPlay).
@@ -21,13 +22,9 @@ class TriforcePlatformUsersScreen extends ConsumerStatefulWidget {
   /// Já abre filtrado por essa organização (restaurante/cliente).
   final String? initialOrgSlug;
 
-  /// `false` esconde "Novo usuário": logins que nascem no cadastro do cliente.
-  final bool podeCriar;
-
   const TriforcePlatformUsersScreen({
     super.key,
     required this.platformSlug,
-    this.podeCriar = true,
     this.embedded = false,
     this.initialOrgSlug,
   });
@@ -56,24 +53,6 @@ class _TriforcePlatformUsersScreenState
   bool get _isBioFlow => widget.platformSlug == 'bioflow';
   bool get _isAutoflow => widget.platformSlug == 'autoflow';
 
-  /// Valor do seletor de revenda para "cadastrar uma nova".
-  static const _newAgency = '__nova__';
-  String get _title => switch (widget.platformSlug) {
-    'grillflow' => 'GrillFlow • Usuários',
-    'conectaplay' => 'ConectaPlay • Usuários',
-    'bioflow' => 'BioFlow • Usuários',
-    'corretorlink' => 'CorretorLink • Usuários',
-    'imobgrowth' => 'ImobGrowth • Usuários',
-    _ => 'AutoFlow • Usuários',
-  };
-  String get _subtitle => switch (widget.platformSlug) {
-    'grillflow' => 'Gestão operacional de contas e restaurantes',
-    'conectaplay' => 'Gestão operacional de contas e assinantes de streaming',
-    'bioflow' => 'Gestão operacional de contas e criadores de BioSites',
-    'corretorlink' => 'Gestão operacional de contas de corretores e imobiliárias',
-    'imobgrowth' => 'Gestão operacional de contas dos corretores clientes',
-    _ => 'Gestão operacional de contas e revendas',
-  };
   String get _orgLabel => switch (widget.platformSlug) {
     'grillflow' => 'Restaurantes',
     'conectaplay' => 'Assinaturas',
@@ -90,15 +69,6 @@ class _TriforcePlatformUsersScreenState
     'imobgrowth' => const Color(0xFF0EA5E9),
     _ => const Color(0xFF10B981),
   };
-  IconData get _icon => switch (widget.platformSlug) {
-    'grillflow' => Icons.restaurant_rounded,
-    'conectaplay' => Icons.play_circle_fill_rounded,
-    'bioflow' => Icons.qr_code_2_rounded,
-    'corretorlink' => Icons.apartment_rounded,
-    'imobgrowth' => Icons.real_estate_agent_rounded,
-    _ => Icons.directions_car_filled_rounded,
-  };
-
   @override
   void initState() {
     super.initState();
@@ -328,255 +298,6 @@ class _TriforcePlatformUsersScreenState
       }
       return true;
     }).toList();
-  }
-
-  Future<void> _openCreateUserDialog() async {
-    final nameCtrl = TextEditingController();
-    final emailCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
-    List<BioSite> bioSites = [];
-    String? selectedSiteId;
-
-    if (_isBioFlow) {
-      try {
-        bioSites = await BioFlowRepository().listSites();
-      } catch (_) {}
-    }
-
-    final agencyNameCtrl = TextEditingController();
-    final agencySlugCtrl = TextEditingController();
-    var autoflowRole = 'autoflow_admin';
-    final agencies = {
-      for (final o in _organizations) '${o['slug']}': '${o['name'] ?? o['slug']}',
-    };
-    var agencySlug = agencies.containsKey(_selectedOrgSlug)
-        ? _selectedOrgSlug!
-        : (agencies.isEmpty ? _newAgency : agencies.keys.first);
-
-    if (!mounted) return;
-    var submitting = false;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) {
-          return AlertDialog(
-            backgroundColor: const Color(0xFF14161D),
-            title: Text(
-              'Novo Usuário · ${widget.platformSlug.toUpperCase()}',
-              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
-            ),
-            scrollable: true,
-            content: SizedBox(
-              width: 400,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                    decoration: const InputDecoration(
-                      labelText: 'Nome / Usuário',
-                      labelStyle: TextStyle(color: Colors.white54),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: emailCtrl,
-                    keyboardType: TextInputType.emailAddress,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                    decoration: const InputDecoration(
-                      labelText: 'E-mail *',
-                      labelStyle: TextStyle(color: Colors.white54),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: passCtrl,
-                    obscureText: true,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                    decoration: const InputDecoration(
-                      labelText: 'Senha (mín. 6 caracteres) *',
-                      labelStyle: TextStyle(color: Colors.white54),
-                    ),
-                  ),
-                  if (_isAutoflow) ...[
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      initialValue: autoflowRole,
-                      dropdownColor: const Color(0xFF1A1D26),
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      decoration: const InputDecoration(
-                        labelText: 'Perfil',
-                        labelStyle: TextStyle(color: Colors.white54),
-                      ),
-                      items: const [
-                        DropdownMenuItem(value: 'autoflow_admin', child: Text('Administrador da revenda')),
-                        DropdownMenuItem(value: 'autoflow_employee', child: Text('Funcionário')),
-                      ],
-                      onChanged: (v) => setS(() => autoflowRole = v ?? autoflowRole),
-                    ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      initialValue: agencySlug,
-                      dropdownColor: const Color(0xFF1A1D26),
-                      isExpanded: true,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      decoration: const InputDecoration(
-                        labelText: 'Revenda *',
-                        labelStyle: TextStyle(color: Colors.white54),
-                      ),
-                      items: [
-                        for (final a in agencies.entries)
-                          DropdownMenuItem(value: a.key, child: Text(a.value)),
-                        const DropdownMenuItem(value: _newAgency, child: Text('+ Nova revenda')),
-                      ],
-                      onChanged: (v) => setS(() => agencySlug = v ?? agencySlug),
-                    ),
-                    if (agencySlug == _newAgency) ...[
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: agencyNameCtrl,
-                        style: const TextStyle(color: Colors.white, fontSize: 13),
-                        decoration: const InputDecoration(
-                          labelText: 'Nome da revenda *',
-                          labelStyle: TextStyle(color: Colors.white54),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: agencySlugCtrl,
-                        style: const TextStyle(color: Colors.white, fontSize: 13),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp('[a-zA-Z0-9-]')),
-                        ],
-                        decoration: const InputDecoration(
-                          labelText: 'Endereço curto *',
-                          hintText: 'ex.: minha-loja',
-                          labelStyle: TextStyle(color: Colors.white54),
-                        ),
-                      ),
-                    ],
-                  ],
-                  if (_isBioFlow && bioSites.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<String?>(
-                      initialValue: selectedSiteId,
-                      dropdownColor: const Color(0xFF1A1D26),
-                      isExpanded: true,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      decoration: const InputDecoration(
-                        labelText: 'Vincular a um BioSite (opcional)',
-                        labelStyle: TextStyle(color: Colors.white54),
-                      ),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('Não vincular agora'),
-                        ),
-                        ...bioSites.map(
-                          (s) => DropdownMenuItem<String?>(
-                            value: s.id,
-                            child: Text('${s.title} (/bio/${s.slug})'),
-                          ),
-                        ),
-                      ],
-                      onChanged: (v) => setS(() => selectedSiteId = v),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Cancelar'),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: _accentColor),
-                onPressed: submitting
-                    ? null
-                    : () async {
-                        final email = emailCtrl.text.trim().toLowerCase();
-                        final pass = passCtrl.text;
-                        if (email.isEmpty || !email.contains('@') || pass.length < 6) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Informe e-mail válido e senha com ao menos 6 caracteres.'),
-                              backgroundColor: Colors.redAccent,
-                            ),
-                          );
-                          return;
-                        }
-                        final isNewAgency = _isAutoflow && agencySlug == _newAgency;
-                        final agencyName = agencyNameCtrl.text.trim();
-                        final newSlug = agencySlugCtrl.text.trim().toLowerCase();
-                        if (isNewAgency && (agencyName.isEmpty || newSlug.isEmpty)) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Informe o nome e o endereço curto da nova revenda.'),
-                              backgroundColor: Colors.redAccent,
-                            ),
-                          );
-                          return;
-                        }
-                        setS(() => submitting = true);
-                        try {
-                          final prefs = await SharedPreferences.getInstance();
-                          final token = prefs.getString('auth_jwt_token') ?? '';
-                          await ref.read(authServiceProvider).createUser(
-                                token: token,
-                                email: email,
-                                password: pass,
-                                role: switch (widget.platformSlug) {
-                                  'imobgrowth' => 'imobgrowth_admin',
-                                  'autoflow' => autoflowRole,
-                                  _ => widget.platformSlug,
-                                },
-                                username: nameCtrl.text.trim().isEmpty ? null : nameCtrl.text.trim(),
-                                organizationSlug: !_isAutoflow ? null : (isNewAgency ? newSlug : agencySlug),
-                                agencyName: isNewAgency ? agencyName : null,
-                              );
-                          if (_isBioFlow && selectedSiteId != null) {
-                            await BioFlowRepository().assignSiteOwner(
-                              siteId: selectedSiteId!,
-                              ownerEmail: email,
-                            );
-                          }
-                          if (!ctx.mounted) return;
-                          Navigator.of(ctx).pop();
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Usuário criado com sucesso!'),
-                                backgroundColor: Color(0xFF00E676),
-                              ),
-                            );
-                            _loadData();
-                          }
-                        } catch (e) {
-                          if (ctx.mounted) setS(() => submitting = false);
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Erro: $e'),
-                                backgroundColor: Colors.redAccent,
-                              ),
-                            );
-                          }
-                        }
-                      },
-                child: const Text('Criar Usuário'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    nameCtrl.dispose();
-    emailCtrl.dispose();
-    passCtrl.dispose();
-    agencyNameCtrl.dispose();
-    agencySlugCtrl.dispose();
   }
 
   Future<void> _openLinkBioSiteDialog(Map<String, dynamic> user) async {
@@ -917,78 +638,12 @@ class _TriforcePlatformUsersScreenState
             .toSet()
             .length;
 
+    final body = _buildBody(isDark, filtered, total, active, inactive, distinctOrgs);
     if (widget.embedded) {
-      return Scaffold(
-        backgroundColor: Colors.transparent,
-        floatingActionButton: !widget.podeCriar
-            ? null
-            : FloatingActionButton.extended(
-                backgroundColor: _accentColor,
-                foregroundColor: Colors.white,
-                onPressed: _openCreateUserDialog,
-                icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                label: const Text('Novo usuário'),
-              ),
-        body: _buildBody(isDark, filtered, total, active, inactive, distinctOrgs),
-      );
+      return Scaffold(backgroundColor: Colors.transparent, body: body);
     }
-
-    return AlnScaffold(
-      navIndex: AlnBottomNav.plataformas,
-      appBar: AppBar(
-        backgroundColor: isDark ? const Color(0xFF14161D) : Colors.white,
-        elevation: 0,
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: _accentColor.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(_icon, color: _accentColor, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _title,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                  Text(
-                    _subtitle,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isDark ? Colors.white54 : Colors.black54,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          if (widget.podeCriar)
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: _accentColor,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: _openCreateUserDialog,
-              icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
-              label: const Text('Novo Usuário', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-            ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: _buildBody(isDark, filtered, total, active, inactive, distinctOrgs),
-    );
+    // Sem header e sem "Novo usuário": o cadastro é feito pelo TRI.
+    return AlnScaffold(navIndex: AlnBottomNav.plataformas, body: SafeArea(child: body));
   }
 
   Widget _buildBody(bool isDark, List<Map<String, dynamic>> filtered, int total, int active, int inactive,
@@ -1237,7 +892,7 @@ class _TriforcePlatformUsersScreenState
     final isActive = user['active'] != false;
     final isSelf = email.toLowerCase() == ref.read(currentUserProvider)?.email.toLowerCase();
 
-    return Container(
+    final card = Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF14161D) : Colors.white,
@@ -1350,6 +1005,21 @@ class _TriforcePlatformUsersScreenState
         ],
       ),
     );
+
+    if (widget.platformSlug != 'imobgrowth') return card;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _openOnboarding(user), child: card),
+    );
+  }
+
+  void _openOnboarding(Map<String, dynamic> user) {
+    final slug = '${user['organizationSlug'] ?? ''}';
+    if (slug.isEmpty) {
+      _showMessage('Usuário sem cliente vinculado.', Colors.orangeAccent);
+      return;
+    }
+    showImobOnboarding(context, ref, slug);
   }
 
   /// Foto do usuário; sem ela, a logo do cliente; sem as duas (ou com URL quebrada), a inicial.

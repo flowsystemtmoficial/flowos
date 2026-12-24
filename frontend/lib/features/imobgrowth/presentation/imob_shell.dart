@@ -217,13 +217,14 @@ class ImobShell extends ConsumerWidget {
   }
 }
 
-/// Barra inferior do celular: Indicadores, Atendimentos, Imóveis e Menu.
+/// Barra inferior do celular: Início, Indicadores, Atendimentos, Imóveis e Menu.
 class _BottomNav extends StatelessWidget {
   final Color accent;
   final String location;
   const _BottomNav({required this.accent, required this.location});
 
   static const _tabs = [
+    (path: '/imobgrowth/inicio', icon: Icons.dashboard_outlined, label: 'Início'),
     (path: '/imobgrowth/indicadores', icon: Icons.insights_outlined, label: 'Indicadores'),
     (path: '/imobgrowth/leads', icon: Icons.assignment_ind_outlined, label: 'Atendimentos'),
     (path: '/imobgrowth/imoveis', icon: Icons.home_outlined, label: 'Imóveis'),
@@ -232,7 +233,7 @@ class _BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Tudo que não é uma das três primeiras abas foi aberto pelo Menu.
+    // Tudo que não é uma das quatro primeiras abas foi aberto pelo Menu.
     var index = _tabs.indexWhere((t) => location.startsWith(t.path));
     if (index < 0) index = _tabs.length - 1;
     return Container(
@@ -252,12 +253,15 @@ class _BottomNav extends StatelessWidget {
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Icon(_tabs[i].icon, size: 22, color: i == index ? accent : context.imob.textSec),
                     const SizedBox(height: 3),
-                    Text(_tabs[i].label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: imobText(11,
-                            weight: i == index ? FontWeight.w800 : FontWeight.w600,
-                            color: i == index ? accent : context.imob.textSec)),
+                    // Com cinco abas, o nome encolhe em tela estreita em vez de cortar.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(_tabs[i].label,
+                          maxLines: 1,
+                          style: imobText(11,
+                              weight: i == index ? FontWeight.w800 : FontWeight.w600,
+                              color: i == index ? accent : context.imob.textSec)),
+                    ),
                   ]),
                 ),
               ),

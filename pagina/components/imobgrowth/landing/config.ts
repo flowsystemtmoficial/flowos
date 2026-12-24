@@ -4,6 +4,8 @@ export const IMOB_SITE_URL = "https://imobgrowth.fgaos.com.br";
 
 /** App Flutter do corretor: hash routing servido em /app (ver scripts/ci/unified-vercel.mjs). */
 export const IMOB_APP_URL = `${IMOB_SITE_URL}/app#/login`;
+/** APK padrão publicado pelo workflow build-imobgrowth-apk (slug `imobgrowth`). */
+export const IMOB_APK_URL = "https://api.fgaos.com.br/downloads/android/imobgrowth/app.apk";
 
 /**
  * WhatsApp comercial, só dígitos com DDI. É o mesmo número do suporte (Triforce › Configurações):

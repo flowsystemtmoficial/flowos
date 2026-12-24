@@ -338,8 +338,9 @@ class _McpCardState extends ConsumerState<_McpCard> {
         Text('Perguntar pelo Claude ou ChatGPT', style: imobText(15, weight: FontWeight.w800)),
         const SizedBox(height: 4),
         Text(
-          'Adicione o endereço como conector personalizado, sem login. Ele consulta funil, leads parados, imóveis, agenda e '
-          'propostas, só com o primeiro nome dos clientes. Quem tiver o endereço vê esses dados.',
+          'Adicione o endereço como conector personalizado, sem login. Ele consulta funil, leads parados, imóveis (inclusive sem '
+          'visita), agenda, propostas, desempenho dos corretores e origem das vendas. De cliente, só o primeiro nome. '
+          'Quem tiver o endereço vê esses dados.',
           style: imobText(12.5, color: context.imob.textSec),
         ),
         if (_url != null) ...[
