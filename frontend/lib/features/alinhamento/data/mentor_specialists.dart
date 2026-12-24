@@ -27,6 +27,9 @@ class MentorSpecialist {
     this.isCustom = false,
   });
 
+  /// Assistente travado numa infra: tem nome próprio ("Imob IA") no lugar de Jarvis.
+  bool get isInfra => id.startsWith('infra_');
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,

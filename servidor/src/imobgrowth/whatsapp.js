@@ -1,13 +1,14 @@
 // ImobGrowth — WhatsApp da imobiliária dentro do CRM, sobre o módulo de comunicação (Evolution).
 // Sem robô: o número só recebe, vira lead e permite a resposta manual.
 
+import { loadEntryStage, openKeys } from './stages.js';
 import { communicationsConfigured, communicationsPool } from '../communications/database.js';
 import { audit, ensureChannel, getChannel, queueMessage, withConversationLock } from '../communications/repository.js';
 import { connectChannel } from '../communications/channel-connection.js';
 import { evolution } from '../communications/evolution.js';
 import { whatsappAddresses, whatsappAddressKey } from '../communications/whatsapp-addresses.js';
 import { cleanLeadInput, imobError } from './core.js';
-import { logLeadEvent } from './crm.js';
+import { logLeadEvent, markResponded } from './crm.js';
 import { assignByRotation, brokerScope, requireManager } from './team.js';
 
 const APP = 'imobgrowth';
@@ -162,9 +163,12 @@ export function createImobWhatsapp({ db, getImobTenant, toClient, ensureSchema, 
       const message = await queueMessage(channel, chat, body, { source: 'manual' });
       await audit(channel, String(ctx.user.id), 'manual_reply', { conversationId: chat.id, messageId: message.id });
     });
-    if (lead.status === 'novo') {
-      await db.query("UPDATE ig_leads SET status = 'em_contato', updated_at = NOW() WHERE id = $1 AND tenant_id = $2", [lead.id, ctx.tenant.id]);
-      await logLeadEvent(db, ctx.tenant.id, lead.id, 'status', 'em_contato');
+    await markResponded(db, ctx.tenant.id, lead.id);
+    // Respondeu um contato novo: avança da primeira etapa para a segunda.
+    const [first, second] = openKeys(ctx.tenant);
+    if (second && lead.status === first) {
+      await db.query('UPDATE ig_leads SET status = $3, updated_at = NOW() WHERE id = $1 AND tenant_id = $2', [lead.id, ctx.tenant.id, second]);
+      await logLeadEvent(db, ctx.tenant.id, lead.id, 'status', second);
     }
     return true;
   }
@@ -196,11 +200,11 @@ export function createImobWhatsapp({ db, getImobTenant, toClient, ensureSchema, 
     if (channel.public_info?.autoLead === false) return;
     const lead = cleanLeadInput({ name: name || phone, phone, message: text || null }, 'whatsapp');
     const res = await db.query(
-      `INSERT INTO ig_leads (tenant_id, name, phone, message, source, external_id)
-       VALUES ($1, $2, $3, $4, 'whatsapp', $5)
+      `INSERT INTO ig_leads (tenant_id, name, phone, message, source, external_id, status)
+       VALUES ($1, $2, $3, $4, 'whatsapp', $5, $6)
        ON CONFLICT (tenant_id, source, external_id) WHERE external_id IS NOT NULL DO NOTHING
        RETURNING id`,
-      [tenant.id, lead.name, lead.phone, lead.message, whatsappAddressKey(jid)],
+      [tenant.id, lead.name, lead.phone, lead.message, whatsappAddressKey(jid), await loadEntryStage(db, tenant.id)],
     );
     if (!res.rows.length) return;
     const assignee = await assignByRotation(db, tenant.id, res.rows[0].id);

@@ -1,6 +1,8 @@
 // ImobGrowth — equipe: logins de corretor, responsável pelo lead, roleta, ranking e limites do plano.
 // Gestor = login `imobgrowth_admin` (ou admin da plataforma). Corretor = `imobgrowth_corretor`.
 
+import { logLeadEvent } from './crm.js';
+import { closedKeys, entryStage, wonKeys } from './stages.js';
 import bcrypt from 'bcrypt';
 
 import { imobError } from './core.js';
@@ -22,6 +24,10 @@ CREATE TABLE IF NOT EXISTS ig_members (
 CREATE INDEX IF NOT EXISTS idx_ig_members_tenant ON ig_members(tenant_id);
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS lead_rotation BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS assigned_to VARCHAR(64);
+ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMPTZ;
+ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS rotation_count SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS rotation_sla_minutes INTEGER;
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS rotation_sla_since TIMESTAMPTZ;
 ALTER TABLE ig_tasks ADD COLUMN IF NOT EXISTS assigned_to VARCHAR(64);
 CREATE INDEX IF NOT EXISTS idx_ig_leads_assigned ON ig_leads(tenant_id, assigned_to);
 `;
@@ -53,7 +59,7 @@ export async function assignByRotation(db, tenantId, leadId) {
       [tenantId],
     );
     const userId = res.rows[0]?.user_id ?? null;
-    if (userId) await db.query('UPDATE ig_leads SET assigned_to = $3 WHERE id = $1 AND tenant_id = $2', [leadId, tenantId, userId]);
+    if (userId) await db.query('UPDATE ig_leads SET assigned_to = $3, assigned_at = NOW() WHERE id = $1 AND tenant_id = $2', [leadId, tenantId, userId]);
     return userId;
   } catch (err) {
     console.error('[ImobGrowth] roleta:', err.message);
@@ -70,7 +76,8 @@ export function limitFromPlanValue(value) {
 
 /** Limites do plano publicado do cliente. Sem plano ou linha não reconhecida = sem limite. */
 export async function planLimits(db, tenant) {
-  const none = { maxUsers: null, maxProperties: null, portals: true };
+  // O ERP é pago à parte: ao contrário dos outros limites, sem plano ou sem a linha fica desligado.
+  const none = { maxUsers: null, maxProperties: null, portals: true, erp: false };
   if (!tenant.plan_id) return none;
   const res = await db.query('SELECT published FROM ig_plan_catalog WHERE id = 1');
   const catalog = res.rows[0]?.published;
@@ -83,10 +90,12 @@ export async function planLimits(db, tenant) {
   const users = value('corretores', /corretores/i);
   const properties = value('imoveis', /^im[óo]veis/i);
   const portals = value('portais', /portais/i);
+  const erp = value('erp', /\berp\b/i);
   return {
     maxUsers: limitFromPlanValue(users.v),
     maxProperties: limitFromPlanValue(properties.v),
     portals: portals.found ? portals.v !== false : true,
+    erp: erp.found && erp.v !== false,
   };
 }
 
@@ -118,24 +127,25 @@ export function createImobTeam({ db, getImobTenant, toClient }) {
     const { tenant } = ctx;
     await syncManagers(tenant);
     const res = await db.query(
-      `SELECT m.user_id, m.name, m.in_rotation, u.email, u.role, u.active,
+      `SELECT m.user_id, m.name, m.in_rotation, m.can_erp, u.email, u.role, u.active,
               (SELECT COUNT(*)::int FROM ig_leads l WHERE l.tenant_id = m.tenant_id AND l.assigned_to = m.user_id
                   AND l.source <> 'whatsapp_click' AND l.created_at >= date_trunc('month', NOW())) AS leads_month,
               (SELECT COUNT(*)::int FROM ig_leads l WHERE l.tenant_id = m.tenant_id AND l.assigned_to = m.user_id
-                  AND l.status = 'novo') AS waiting,
+                  AND l.status = $2) AS waiting,
               (SELECT COUNT(*)::int FROM ig_leads l WHERE l.tenant_id = m.tenant_id AND l.assigned_to = m.user_id
-                  AND l.status = 'fechado' AND l.updated_at >= date_trunc('month', NOW())) AS won_month,
+                  AND l.status = ANY($3) AND l.updated_at >= date_trunc('month', NOW())) AS won_month,
               (SELECT COUNT(*)::int FROM ig_tasks k WHERE k.tenant_id = m.tenant_id AND k.assigned_to = m.user_id
                   AND k.done_at IS NULL AND k.due_at < NOW()) AS late_tasks
          FROM ig_members m JOIN auth_users u ON u.id::text = m.user_id
         WHERE m.tenant_id = $1
         ORDER BY u.active DESC, won_month DESC, leads_month DESC, m.name ASC`,
-      [tenant.id],
+      [tenant.id, entryStage(tenant), wonKeys(tenant)],
     );
     const limits = await planLimits(db, tenant);
     return {
       members: res.rows.map(toClient),
       rotation: tenant.lead_rotation === true,
+      slaMinutes: tenant.rotation_sla_minutes ?? null,
       maxUsers: limits.maxUsers,
     };
   }
@@ -173,7 +183,7 @@ export function createImobTeam({ db, getImobTenant, toClient }) {
 
   async function findMember(tenant, userId) {
     const res = await db.query(
-      `SELECT m.user_id, u.role, u.email, u.active FROM ig_members m JOIN auth_users u ON u.id::text = m.user_id
+      `SELECT m.user_id, m.name, u.role, u.email, u.active FROM ig_members m JOIN auth_users u ON u.id::text = m.user_id
         WHERE m.user_id = $1 AND m.tenant_id = $2`,
       [String(userId || ''), tenant.id],
     );
@@ -190,6 +200,9 @@ export function createImobTeam({ db, getImobTenant, toClient }) {
     if (args.inRotation !== undefined) {
       await db.query('UPDATE ig_members SET in_rotation = $2 WHERE user_id = $1', [member.user_id, Boolean(args.inRotation)]);
     }
+    if (args.canErp !== undefined) {
+      await db.query('UPDATE ig_members SET can_erp = $2 WHERE user_id = $1', [member.user_id, Boolean(args.canErp)]);
+    }
     if (args.active !== undefined) {
       if (member.role !== BROKER_ROLE) throw imobError('O acesso do gestor só é alterado pelo suporte.', 403);
       if (args.active && !member.active) {
@@ -204,8 +217,8 @@ export function createImobTeam({ db, getImobTenant, toClient }) {
       // Quem saiu não pode ficar segurando atendimento: os abertos voltam para o gestor.
       if (!args.active) {
         await db.query(
-          "UPDATE ig_leads SET assigned_to = NULL WHERE tenant_id = $1 AND assigned_to = $2 AND status NOT IN ('fechado', 'perdido')",
-          [tenant.id, member.user_id],
+          'UPDATE ig_leads SET assigned_to = NULL WHERE tenant_id = $1 AND assigned_to = $2 AND status <> ALL($3)',
+          [tenant.id, member.user_id, closedKeys(tenant)],
         );
         await db.query('UPDATE ig_tasks SET assigned_to = NULL WHERE tenant_id = $1 AND assigned_to = $2 AND done_at IS NULL', [
           tenant.id, member.user_id,
@@ -253,16 +266,41 @@ export function createImobTeam({ db, getImobTenant, toClient }) {
     return true;
   }
 
+  /** Prazo para o corretor responder antes de o lead voltar para a roleta. Vazio ou 0 desliga. */
+  async function setRotationSla(req, args = {}) {
+    const ctx = await getImobTenant(req, args);
+    requireManager(ctx);
+    const minutes = Number(args.minutes) || null;
+    if (minutes !== null && (!Number.isInteger(minutes) || minutes < 5 || minutes > 1440)) {
+      throw imobError('O prazo deve ser de 5 a 1440 minutos.');
+    }
+    // `since` marca a ativação: leads anteriores nunca são repassados.
+    await db.query(
+      `UPDATE ig_tenants SET rotation_sla_minutes = $2::int,
+              rotation_sla_since = CASE WHEN $2::int IS NULL THEN NULL ELSE COALESCE(rotation_sla_since, NOW()) END,
+              updated_at = NOW() WHERE id = $1`,
+      [ctx.tenant.id, minutes],
+    );
+    return true;
+  }
+
   /** Gestor troca o responsável; visitas e retornos em aberto acompanham o lead. */
   async function assignLead(req, args = {}) {
     const ctx = await getImobTenant(req, args);
     requireManager(ctx);
     const userId = args.userId ? (await findMember(ctx.tenant, args.userId)).user_id : null;
+    const before = await db.query('SELECT assigned_to FROM ig_leads WHERE id = $1 AND tenant_id = $2', [args.id, ctx.tenant.id]);
     const res = await db.query(
-      'UPDATE ig_leads SET assigned_to = $3, updated_at = NOW() WHERE id = $1 AND tenant_id = $2 RETURNING id',
+      'UPDATE ig_leads SET assigned_to = $3, assigned_at = NOW(), updated_at = NOW() WHERE id = $1 AND tenant_id = $2 RETURNING id',
       [args.id, ctx.tenant.id, userId],
     );
     if (!res.rows[0]) throw imobError('Lead não encontrado.', 404);
+    // Só troca de um corretor para outro conta como transferência; a primeira atribuição, não.
+    const previous = before.rows[0]?.assigned_to;
+    if (previous && previous !== userId) {
+      const member = userId ? await findMember(ctx.tenant, userId) : null;
+      await logLeadEvent(db, ctx.tenant.id, args.id, 'transfer', member ? `Transferido para ${member.name}` : 'Ficou sem responsável');
+    }
     await db.query('UPDATE ig_tasks SET assigned_to = $3 WHERE lead_id = $1 AND tenant_id = $2 AND done_at IS NULL', [
       args.id, ctx.tenant.id, userId,
     ]);
@@ -276,6 +314,7 @@ export function createImobTeam({ db, getImobTenant, toClient }) {
       'imob:updateMember': updateMember,
       'imob:resetMemberPassword': resetMemberPassword,
       'imob:setRotation': setRotation,
+      'imob:setRotationSla': setRotationSla,
       'imob:assignLead': assignLead,
     },
   };

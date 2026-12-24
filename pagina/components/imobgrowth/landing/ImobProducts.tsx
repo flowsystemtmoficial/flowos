@@ -18,7 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
-import { BrowserMockup } from "./ImobLanding";
+import { BrowserMockup } from "./mockups";
 import { IMOB_APP_URL, whatsappLink } from "./config";
 import { Chip, CtaButton, Footer, Header, Kicker, MoreLink } from "./shared";
 
@@ -66,7 +66,7 @@ function Hero() {
         <div className="mt-12 grid gap-10 lg:grid-cols-[1.2fr_1fr] lg:items-end">
           <Reveal delay={0.12}>
             <p className="max-w-xl text-lg leading-relaxed text-white/65">
-              Dois produtos que trabalham juntos: o site que vende por você e o app com a sua marca, onde
+              Dois produtos que trabalham juntos: o site com a sua marca, que vende por você, e o app, onde
               você cadastra imóveis e atende leads. Do cadastro ao primeiro contato com o cliente.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -119,7 +119,7 @@ const PLATFORM = [
   {
     icon: Palette,
     name: "Marca própria",
-    sub: "White-label",
+    sub: "Adicional",
     text: "Logo, cores, tema claro ou escuro e até vídeo na tela de login. Seu cliente vê a sua imobiliária, não a nossa.",
     chips: ["Logo e cores", "Tema", "Nome do app"],
     tint: "from-[#FEF9C3] to-[#FEFCE8]",
@@ -129,7 +129,7 @@ const PLATFORM = [
   {
     icon: Globe,
     name: "Domínio próprio",
-    sub: "suaimobiliaria.com.br",
+    sub: "Adicional · suaimobiliaria.com.br",
     text: "Seu catálogo no seu endereço, com links curtos para cada imóvel e prévia bonita ao compartilhar no WhatsApp e redes sociais.",
     chips: ["SSL incluso", "Link por imóvel", "Prévia para redes"],
     tint: "from-[#FCE7F3] to-[#FDF2F8]",
@@ -264,18 +264,18 @@ const PRODUCTS: {
     tag: "Seu site que vende sozinho",
     tagColor: "#C084FC",
     name: "ImobGrowth Sites",
-    text: "Catálogo online com a sua marca e domínio próprio, busca e filtros, página para cada imóvel e botão direto para o WhatsApp.",
-    chips: ["Domínio próprio", "Busca e filtros", "Página por imóvel", "Prévia para redes", "Captura de leads"],
+    text: "Catálogo online com a sua marca, busca e filtros, página para cada imóvel e botão direto para o WhatsApp.",
+    chips: ["Domínio próprio (adicional)", "Busca e filtros", "Página por imóvel", "Prévia para redes", "Captura de leads"],
     visual: <BrowserMockup />,
   },
   {
     id: "app",
     href: "/produtos/app",
-    tag: "Sua marca no bolso do corretor",
+    tag: "Seus imóveis no bolso do corretor",
     tagColor: "#4ADE80",
     name: "ImobGrowth App",
-    text: "App com o nome, as cores e o logo da sua imobiliária. Sua equipe gerencia imóveis e leads de qualquer lugar, até durante a visita.",
-    chips: ["White-label", "Android e navegador", "Tema claro/escuro", "Vídeo no login"],
+    text: "Sua equipe gerencia imóveis e leads de qualquer lugar, até durante a visita. Com o nome, as cores e o logo da sua imobiliária, é um adicional.",
+    chips: ["Sua marca (adicional)", "Android e navegador", "Tema claro/escuro", "Vídeo no login"],
     visual: <AppMockup />,
   },
 ];
@@ -338,8 +338,8 @@ function Products() {
 /* ───────────────────────── Recursos extras ───────────────────────── */
 
 const EXTRAS = [
-  { icon: Globe, name: "Domínio próprio", tag: "Sites", text: "Configuramos seu endereço, com SSL, para o catálogo abrir em suaimobiliaria.com.br." },
-  { icon: Palette, name: "App com sua marca", tag: "App", text: "Nome, logo, cores, tema e vídeo de login personalizados para a sua imobiliária." },
+  { icon: Globe, name: "Domínio próprio", tag: "Sites · Adicional", text: "Configuramos seu endereço, com SSL, para o catálogo abrir em suaimobiliaria.com.br." },
+  { icon: Palette, name: "App com sua marca", tag: "App · Adicional", text: "Nome, logo, cores, tema e vídeo de login personalizados para a sua imobiliária." },
   { icon: Rocket, name: "Implantação assistida", tag: "Sites · App", text: "Nossa equipe configura sua conta e coloca o site no ar junto com você." },
   { icon: Share2, name: "Prévia para redes", tag: "Sites", text: "Cada imóvel compartilhado mostra foto, título e preço no WhatsApp, Instagram e Facebook." },
   { icon: Users, name: "Captura de leads", tag: "Sites · App", text: "Formulário e cliques no WhatsApp viram leads no painel, já ligados ao imóvel." },

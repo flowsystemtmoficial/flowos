@@ -318,7 +318,7 @@ NavNode _infraNode(
       );
     }
     if (s != InfraScreen.infraestrutura) {
-      return _imob(s.seg, s.label, s.icon, prefixo: s.prefix, infra: cfg);
+      return _imob(s.seg, cfg.screenLabel(s), s.icon, prefixo: s.prefix, infra: cfg);
     }
     return NavNode(
       id: '${cfg.key}-infra',

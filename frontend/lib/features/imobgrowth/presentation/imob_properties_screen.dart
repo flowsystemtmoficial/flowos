@@ -39,6 +39,16 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
     }
   }
 
+  Future<void> _approve(ImobProperty p, bool approve) async {
+    try {
+      await ref.read(imobGrowthRepositoryProvider).approveProperty(p.id, approve, tenantSlug: ref.read(imobActingTenantSlugProvider));
+      ref.invalidate(imobPropertiesProvider);
+      if (mounted) imobSnack(context, approve ? 'Imóvel aprovado.' : 'Imóvel recusado: ficou oculto.');
+    } catch (e) {
+      if (mounted) imobSnack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
   Future<void> _delete(ImobProperty p) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -194,6 +204,7 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
                 onDelete: () => _delete(p),
                 onShare: () => _share(tenant, p),
                 onNetwork: (tenant?.isManager ?? false) ? () => showImobShareDialog(context, ref, p) : null,
+                onApprove: (tenant?.isManager ?? false) && p.pendingApproval ? (ok) => _approve(p, ok) : null,
                 inNetwork: shares.containsKey(p.id),
                 onCopy: tenant == null
                     ? null
@@ -461,7 +472,7 @@ class _Header extends StatelessWidget {
               border: Border.all(color: context.imob.border),
             ),
             child: Row(children: [
-              for (final e in const {'all': 'Todos', 'sale': 'Venda', 'rent': 'Aluguel'}.entries)
+              for (final e in const {'all': 'Todos', ...kImobPurposes}.entries)
                 Expanded(
                   child: GestureDetector(
                     onTap: () => onPurpose(e.key),
@@ -601,6 +612,9 @@ class _PropertyCard extends StatelessWidget {
   final VoidCallback? onNetwork;
   final bool inNetwork;
 
+  /// Aprovar ou recusar um imóvel pendente (só gestor).
+  final ValueChanged<bool>? onApprove;
+
   const _PropertyCard({
     super.key,
     required this.property,
@@ -615,6 +629,7 @@ class _PropertyCard extends StatelessWidget {
     required this.onShare,
     this.onNetwork,
     this.inNetwork = false,
+    this.onApprove,
     required this.onCopy,
   });
 
@@ -698,6 +713,10 @@ class _PropertyCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   _Pill(color: Colors.white, label: kImobPurposes[p.purpose] ?? '', subtle: true),
+                  if (p.pendingApproval) ...[
+                    const SizedBox(width: 6),
+                    const _Pill(color: Color(0xFF60A5FA), dot: true, label: 'Em aprovação'),
+                  ],
                 ]),
               ),
               Positioned(
@@ -723,9 +742,13 @@ class _PropertyCard extends StatelessWidget {
                       'up' => onMoveUp?.call(),
                       'down' => onMoveDown?.call(),
                       'delete' => onDelete(),
+                      'approve' => onApprove?.call(true),
+                      'reject' => onApprove?.call(false),
                       _ => null,
                     },
                     itemBuilder: (_) => [
+                      if (onApprove != null) const PopupMenuItem(value: 'approve', child: Text('Aprovar')),
+                      if (onApprove != null) const PopupMenuItem(value: 'reject', child: Text('Recusar')),
                       const PopupMenuItem(value: 'edit', child: Text('Editar')),
                       const PopupMenuItem(value: 'share', child: Text('Enviar no WhatsApp')),
                       const PopupMenuItem(value: 'copy', child: Text('Copiar link')),
@@ -744,7 +767,7 @@ class _PropertyCard extends StatelessWidget {
                 bottom: 10,
                 right: 14,
                 child: Text(
-                  p.purpose == 'rent' ? '${imobBrl(p.price)}/mês' : imobBrl(p.price),
+                  '${imobBrl(p.price)}${imobPricePeriod(p.purpose, p.seasonUnit)}',
                   // Sobre a foto escurecida: no claro o destaque é escurecido e não se lê, então vai branco.
                   style: imobText(24,
                           weight: FontWeight.w900,

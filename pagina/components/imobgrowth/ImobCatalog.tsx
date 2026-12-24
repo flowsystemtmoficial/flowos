@@ -29,12 +29,15 @@ import {
   formatBRL,
   freshnessBadge,
   priceLabel,
+  pricePeriod,
+  trackVisit,
   trackWhatsappClick,
   whatsappLink,
   type ImobProperty,
   type ImobTenant,
 } from "@/lib/imobgrowth";
 import { FavoriteButton, useFavorites } from "./ImobFavorites";
+import { useImobPreview } from "./useImobPreview";
 
 type Props = { tenant: ImobTenant; properties: ImobProperty[]; base: string };
 
@@ -316,7 +319,7 @@ export function PropertyCard({
     e.stopPropagation();
     setI((v) => (v + d + photos.length) % photos.length);
   };
-  const kind = `${TYPE_LABEL[p.propertyType] || p.propertyType} ${p.purpose === "rent" ? "para alugar" : "à venda"}`;
+  const kind = `${TYPE_LABEL[p.propertyType] || p.propertyType} ${p.purpose === "rent" ? "para alugar" : p.purpose === "season" ? "para temporada" : "à venda"}`;
   const place = [p.neighborhood, p.city].filter(Boolean).join(", ");
   const extra = [p.condoFee > 0 && `Cond. ${formatBRL(p.condoFee)}`, p.iptu > 0 && `IPTU ${formatBRL(p.iptu)}`]
     .filter(Boolean)
@@ -390,8 +393,8 @@ export function PropertyCard({
           {place ? ` em ${place}` : ""}
         </p>
         <p className="mt-1 text-xl font-extrabold text-slate-100">
-          {priceLabel(p).replace("/mês", "")}
-          {p.purpose === "rent" && p.price > 0 && <span className="text-sm font-medium text-slate-400">/mês</span>}
+          {p.price > 0 ? formatBRL(p.price) : priceLabel(p)}
+          {p.price > 0 && <span className="text-sm font-medium text-slate-400">{pricePeriod(p)}</span>}
         </p>
         {extra && <p className="text-xs text-slate-400">{extra}</p>}
         <h3 className="mt-1 line-clamp-1 text-sm font-semibold text-slate-100">{p.title}</h3>
@@ -421,8 +424,11 @@ export function PropertyCard({
 const SELECT =
   "rounded-full border border-white/15 bg-[#0f1626] px-4 py-2 text-sm font-semibold text-slate-200 outline-none transition hover:border-white/40 focus:border-[var(--imob-accent)]";
 
-export function ImobCatalog({ tenant, properties, base }: Props) {
-  const [purpose, setPurpose] = useState<"all" | "sale" | "rent">("all");
+export function ImobCatalog({ tenant: saved, properties, base }: Props) {
+  const tenant = useImobPreview(saved);
+  const [purpose, setPurpose] = useState<"all" | "sale" | "rent" | "season">("all");
+  // A opção de temporada só aparece para quem tem imóvel assim.
+  const hasSeason = properties.some((p) => p.purpose === "season");
   const [type, setType] = useState("all");
   const [bedrooms, setBedrooms] = useState(0);
   const [bathrooms, setBathrooms] = useState(0);
@@ -435,14 +441,15 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
 
   useEffect(() => {
     captureTracking();
+    trackVisit(tenant.slug);
     const sp = new URLSearchParams(window.location.search);
     const f = sp.get("finalidade");
     const t = sp.get("tipo");
     const q = sp.get("busca");
     if (q) setQuery(q);
-    if (f === "sale" || f === "rent") setPurpose(f);
+    if (f === "sale" || f === "rent" || f === "season") setPurpose(f);
     if (t) setType(t);
-  }, []);
+  }, [tenant.slug]);
 
   const types = useMemo(() => Array.from(new Set(properties.map((p) => p.propertyType))), [properties]);
   const featured = useMemo(() => properties.filter((p) => p.featured && p.photoUrls[0]), [properties]);
@@ -472,7 +479,7 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
   const style = { "--imob-accent": accentColor(tenant) } as CSSProperties;
   const waHref = whatsappLink(tenant, "Olá! Vi seu catálogo de imóveis e gostaria de mais informações.");
   const typeWord = type !== "all" ? TYPE_PLURAL[type] || "Imóveis" : "Imóveis";
-  const purposeWord = purpose === "rent" ? " para alugar" : purpose === "sale" ? " à venda" : "";
+  const purposeWord = purpose === "rent" ? " para alugar" : purpose === "season" ? " para temporada" : purpose === "sale" ? " à venda" : "";
   const single = type !== "all" ? TYPE_LABEL[type] || "Imóvel" : "Imóvel";
   const title = `${list.length} ${list.length === 1 ? single : typeWord}${purposeWord}${
     tenant.city ? ` em ${tenant.city}` : ""
@@ -542,7 +549,7 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
             style={{ animationDelay: ".16s" }}
           >
             <div className="flex rounded-full bg-white p-1">
-              {(["sale", "rent"] as const).map((v) => (
+              {(["sale", "rent", ...(hasSeason ? ["season" as const] : [])] as const).map((v) => (
                 <button
                   key={v}
                   type="button"
@@ -552,7 +559,7 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
                   }`}
                   style={purpose === v ? { background: "var(--imob-accent)" } : undefined}
                 >
-                  {v === "sale" ? "Comprar" : "Alugar"}
+                  {v === "sale" ? "Comprar" : v === "rent" ? "Alugar" : "Temporada"}
                 </button>
               ))}
             </div>
@@ -654,7 +661,7 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
           <div className={`${filtersOpen ? "flex" : "hidden"} w-full flex-wrap items-center gap-2 md:flex md:w-auto`}>
             <select
               value={purpose}
-              onChange={(e) => setPurpose(e.target.value as "all" | "sale" | "rent")}
+              onChange={(e) => setPurpose(e.target.value as "all" | "sale" | "rent" | "season")}
               aria-label="Finalidade"
               className={SELECT}
               style={purpose !== "all" ? { borderColor: "var(--imob-accent)", color: "var(--imob-accent)" } : undefined}
@@ -662,6 +669,7 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
               <option value="all">Comprar ou alugar</option>
               <option value="rent">{PURPOSE_LABEL.rent}</option>
               <option value="sale">{PURPOSE_LABEL.sale}</option>
+              {hasSeason && <option value="season">{PURPOSE_LABEL.season}</option>}
             </select>
             <select
               value={type}

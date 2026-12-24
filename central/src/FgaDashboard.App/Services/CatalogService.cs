@@ -211,6 +211,7 @@ public static class CatalogService
             [
                 // run/apk/apk-fast/apk-cloud perguntam o cliente (vazio = app padrão); a marca vem do backend.
                 Act("run", "Iniciar frontend (white label)", device: ["web", "webserver", "wifi", "mobile", "windows"]),
+                Act("web", "Abrir versão web (Next.js)"),
                 Act("apk", "Gerar APK local (white label)"),
                 Act("apk-fast", "APK rápido (celular USB)"),
                 Act("apk-cloud", "Build APK na Nuvem (GitHub Actions)"),

@@ -23,7 +23,7 @@ export default async function ImobPrivacyPage({ params }: Params) {
     ],
     [
       "O que coletamos",
-      "Nome, telefone, e-mail e a mensagem que você enviar, o imóvel de interesse e a origem da visita (por exemplo, a campanha que trouxe você). Para evitar abusos, guardamos um código derivado do seu endereço IP, e não o endereço em si.",
+      "Nome, telefone, e-mail e a mensagem que você enviar, o imóvel de interesse e a origem da visita (por exemplo, a campanha que trouxe você). Para evitar abusos, guardamos um código derivado do seu endereço IP, e não o endereço em si. Também contamos quantas vezes cada página é vista e de qual campanha veio a visita e o tipo de aparelho usado, sem identificar você.",
     ],
     ["Para que usamos", "Para responder ao seu contato, apresentar imóveis e acompanhar o atendimento. Não vendemos seus dados."],
     [

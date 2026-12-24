@@ -29,7 +29,7 @@ public sealed class FitflowBackend(HttpClient http, IConfiguration config)
     public static bool AsksClient(string moduleKey, string actionKey) =>
         (moduleKey == "fitflow" && actionKey == "run") ||
         (moduleKey == "grillflow-pdv" && actionKey is "run" or "publish" or "pack" or "upload") ||
-        (moduleKey == "imobgrowth" && actionKey is "run" or "apk" or "apk-fast" or "apk-cloud");
+        (moduleKey == "imobgrowth" && actionKey is "run" or "web" or "apk" or "apk-fast" or "apk-cloud");
 
     public Task<FitflowClient[]> LoadAsync(CancellationToken token) => LoadAsync("fitflow", token);
 

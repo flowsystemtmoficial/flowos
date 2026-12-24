@@ -108,6 +108,16 @@ const extractPartialJsonAnswer=(buf)=>{
  return out.replace(/[ \t]*\[[SW]\d+(?:\s*,\s*[SW]\d+)*\]/g,'');
 };
 
+// `parsed` fica indefinido quando nem o trecho entre as chaves é um JSON válido.
+const readJson=text=>{
+ const rawText=String(text||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
+ const start=rawText.indexOf('{'),end=rawText.lastIndexOf('}');
+ for(const candidate of [rawText||'{}',rawText.slice(start,end+1)]){
+  try{return {rawText,parsed:JSON.parse(candidate)};}catch{}
+ }
+ return {rawText,parsed:undefined};
+};
+
 export const createMentorProvider=(env=process.env,clientFactory=null)=>({
  async answer({question,history,context,researchTopic='',deepMode=false,attachments=[],onPartialAnswer=null}){
   const {GoogleGenAI}=await import('@google/genai');
@@ -158,18 +168,24 @@ export const createMentorProvider=(env=process.env,clientFactory=null)=>({
   }
   if(lastError){lastError.researchUsage=research;throw lastError;}
   const usage={inputTokens:(result.usageMetadata?.promptTokenCount||0)+(research?.inputTokens||0),outputTokens:(result.usageMetadata?.candidatesTokenCount||0)+(result.usageMetadata?.thoughtsTokenCount||0)+(research?.outputTokens||0),queryCount:research?.queryCount||0};
-  const rawText=String(result.text||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
-  let parsed;
-  try{parsed=JSON.parse(rawText||'{}');}
-  catch{
-   const start=rawText.indexOf('{'),end=rawText.lastIndexOf('}');
-   if(start>=0&&end>start){try{parsed=JSON.parse(rawText.slice(start,end+1));}catch{}}
-   if(!parsed){
-    // JSON cortado (limite de tokens): aproveita o texto já escrito em vez de descartar a resposta inteira.
-    const salvaged=extractPartialJsonAnswer(rawText).trim();
-    if(salvaged.length>=80)parsed={answer:`${salvaged}\n\n⚠️ A resposta foi cortada por limite de tamanho. Peça "continue" para eu seguir de onde parei.`,sourceIds:[],actions:[],suggestions:[{label:'▶️ Continuar resposta',prompt:'Continue exatamente de onde você parou na resposta anterior.'}]};
-    else throw Object.assign(new Error('O modelo retornou uma resposta incompleta.'),{researchUsage:usage,mentorCode:'incomplete'});
-   }
+  // Calculado antes da nova tentativa por JSON inválido: ela não é indisponibilidade do modelo.
+  const fallbackFrom=model!==primaryModel?primaryModel:null;
+  let {rawText,parsed}=readJson(result.text);
+  if(!parsed&&extractPartialJsonAnswer(rawText).trim().length<80){
+   console.error('[MentorProvider] JSON inválido do modelo',model,result.finishReason||result.candidates?.[0]?.finishReason||'',rawText.slice(0,500));
+   try{
+    const retry=await client.models.generateContent({model:'gemini-2.5-flash',contents,config:genConfig('gemini-2.5-flash')});
+    usage.inputTokens+=retry.usageMetadata?.promptTokenCount||0;
+    usage.outputTokens+=(retry.usageMetadata?.candidatesTokenCount||0)+(retry.usageMetadata?.thoughtsTokenCount||0);
+    ({rawText,parsed}=readJson(retry.text));
+    model='gemini-2.5-flash';
+   }catch(error){console.error('[MentorProvider] Nova tentativa falhou',error?.message||'');}
+  }
+  if(!parsed){
+   // JSON cortado (limite de tokens): aproveita o texto já escrito em vez de descartar a resposta inteira.
+   const salvaged=extractPartialJsonAnswer(rawText).trim();
+   if(salvaged.length>=80)parsed={answer:`${salvaged}\n\n⚠️ A resposta foi cortada por limite de tamanho. Peça "continue" para eu seguir de onde parei.`,sourceIds:[],actions:[],suggestions:[{label:'▶️ Continuar resposta',prompt:'Continue exatamente de onde você parou na resposta anterior.'}]};
+   else throw Object.assign(new Error('O modelo retornou uma resposta incompleta.'),{researchUsage:usage,mentorCode:'incomplete'});
   }
   if(typeof parsed.answer!=='string'||!parsed.answer.trim())throw Object.assign(new Error('O modelo não retornou uma resposta.'),{researchUsage:usage});
   const allowed=new Set(context.records.map(row=>row.id));
@@ -178,7 +194,7 @@ export const createMentorProvider=(env=process.env,clientFactory=null)=>({
   const actions=Array.isArray(parsed.actions)?parsed.actions.slice(0,30):[];
   const suggestions=Array.isArray(parsed.suggestions)?parsed.suggestions.filter(s=>s?.label&&s?.prompt).slice(0,4):[];
   const answer=parsed.answer.slice(0,14000).replace(/[ \t]*\[[SW]\d+(?:\s*,\s*[SW]\d+)*\]/g,'').trim();
-  return {answer,sourceIds,actions,suggestions,model,research,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,fallbackFrom:model!==primaryModel?primaryModel:null,cachedTokens:Number(result.usageMetadata?.cachedContentTokenCount)||0};
+  return {answer,sourceIds,actions,suggestions,model,research,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,fallbackFrom,cachedTokens:Number(result.usageMetadata?.cachedContentTokenCount)||0};
  },
  async summarizeDay({dayStr,messages}){
   const {GoogleGenAI}=await import('@google/genai');

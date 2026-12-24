@@ -4,7 +4,7 @@ import { IMOB_SITE_URL } from "@/components/imobgrowth/landing/config";
 
 const title = "App para imobiliária com sua marca · ImobGrowth App";
 const description =
-  "App white-label com o nome, o logo e as cores da sua imobiliária: cadastre imóveis pelo celular, acompanhe leads e compartilhe seu site.";
+  "Cadastre imóveis pelo celular, acompanhe leads e compartilhe seu site. App com o nome e as cores da sua imobiliária como adicional.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(IMOB_SITE_URL),

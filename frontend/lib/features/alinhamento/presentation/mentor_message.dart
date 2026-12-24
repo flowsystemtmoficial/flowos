@@ -35,6 +35,7 @@ class MentorMessage extends StatelessWidget {
   final void Function(String prompt)? onSendPrompt;
   final void Function(MentorRow message, String newText)? onEdit;
   final bool busy;
+  final String assistantName;
 
   const MentorMessage({
     super.key,
@@ -42,6 +43,7 @@ class MentorMessage extends StatelessWidget {
     this.onSendPrompt,
     this.onEdit,
     this.busy = false,
+    this.assistantName = 'Jarvis',
   });
 
   Future<void> _editAndResend(BuildContext context, String original) async {
@@ -222,7 +224,7 @@ class MentorMessage extends StatelessWidget {
                       child: const Text('🔱', style: TextStyle(fontSize: 13)),
                     ),
                     const SizedBox(width: 8),
-                    Text('Jarvis', style: alnText(12.5, weight: FontWeight.w800)),
+                    Text(assistantName, style: alnText(12.5, weight: FontWeight.w800)),
                   ],
                 ),
               ),

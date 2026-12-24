@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS ig_tenants (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Domínio do app web white-label (separado do domínio do site).
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS app_domain VARCHAR(253);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_ig_tenants_app_domain ON ig_tenants(app_domain);
+
 CREATE TABLE IF NOT EXISTS ig_properties (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
@@ -225,6 +229,9 @@ CREATE INDEX IF NOT EXISTS idx_ig_proposals_lead ON ig_proposals(tenant_id, lead
 
 -- Assistente e limite de uso de IA (src/imobgrowth/ai.js).
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS ai_assistant BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS ai_outreach BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS mcp_token_hash VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ig_tenants_mcp_token ON ig_tenants(mcp_token_hash) WHERE mcp_token_hash IS NOT NULL;
 CREATE TABLE IF NOT EXISTS ig_ai_usage (
   id BIGSERIAL PRIMARY KEY,
   tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
@@ -286,3 +293,274 @@ CREATE INDEX IF NOT EXISTS idx_ig_network_shares_tenant ON ig_network_shares(ten
 ALTER TABLE ig_goals ADD COLUMN IF NOT EXISTS clients INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE ig_goals ADD COLUMN IF NOT EXISTS visits INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE ig_goals ADD COLUMN IF NOT EXISTS proposals INTEGER NOT NULL DEFAULT 0;
+
+-- Funil editável por cliente (NULL = as 6 etapas padrão).
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS lead_stages JSONB;
+
+-- Aprovação de imóvel, temporada e validade de proposta (aditivo).
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS require_approval BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE ig_properties ADD COLUMN IF NOT EXISTS pending_approval BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE ig_properties ADD COLUMN IF NOT EXISTS season_unit VARCHAR(6);
+ALTER TABLE ig_proposals ADD COLUMN IF NOT EXISTS valid_until DATE;
+
+-- Perda, tempo de resposta, repasse de lead parado e importação.
+ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS lost_reason VARCHAR(20);
+ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS first_response_at TIMESTAMPTZ;
+ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS response_tracked BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE ig_leads ALTER COLUMN response_tracked SET DEFAULT TRUE;
+ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMPTZ;
+ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS rotation_count SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS rotation_sla_minutes INTEGER;
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS rotation_sla_since TIMESTAMPTZ;
+ALTER TABLE ig_properties ADD COLUMN IF NOT EXISTS imported BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Visualizações do site (src/imobgrowth/visits.js).
+CREATE TABLE IF NOT EXISTS ig_site_visits (
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  day DATE NOT NULL,
+  property_id UUID REFERENCES ig_properties(id) ON DELETE CASCADE,
+  utm_source VARCHAR(80) NOT NULL DEFAULT '',
+  utm_campaign VARCHAR(120) NOT NULL DEFAULT '',
+  views INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_ig_site_visits
+  ON ig_site_visits (tenant_id, day, (COALESCE(property_id, '00000000-0000-0000-0000-000000000000'::uuid)), utm_source, utm_campaign);
+CREATE TABLE IF NOT EXISTS ig_site_devices (
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  day DATE NOT NULL,
+  device VARCHAR(8) NOT NULL,
+  views INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, day, device)
+);
+
+-- ERP: aluguéis (src/imobgrowth/erp/schema.js).
+CREATE TABLE IF NOT EXISTS ig_people (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  name VARCHAR(160) NOT NULL,
+  document VARCHAR(14),
+  email VARCHAR(255),
+  phone VARCHAR(40),
+  pix_key VARCHAR(160),
+  address VARCHAR(255),
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_ig_people_tenant ON ig_people(tenant_id, name);
+
+CREATE TABLE IF NOT EXISTS ig_rent_contracts (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  property_id UUID REFERENCES ig_properties(id) ON DELETE SET NULL,
+  property_title VARCHAR(200) NOT NULL,
+  renter_id UUID NOT NULL REFERENCES ig_people(id),
+  guarantor_id UUID REFERENCES ig_people(id),
+  status VARCHAR(10) NOT NULL DEFAULT 'active',
+  start_date DATE NOT NULL,
+  end_date DATE,
+  term_months SMALLINT NOT NULL,
+  rent_amount NUMERIC(12,2) NOT NULL,
+  condo_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  iptu_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  due_day SMALLINT NOT NULL,
+  billing_mode VARCHAR(8) NOT NULL DEFAULT 'arrears',
+  admin_fee_percent NUMERIC(5,2) NOT NULL DEFAULT 0,
+  intermediation_percent NUMERIC(6,2) NOT NULL DEFAULT 0,
+  adjust_index VARCHAR(8) NOT NULL DEFAULT 'igpm',
+  guarantee VARCHAR(10) NOT NULL DEFAULT 'none',
+  guaranteed_payout BOOLEAN NOT NULL DEFAULT FALSE,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_ig_rent_contracts_tenant ON ig_rent_contracts(tenant_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ig_rent_contracts_active ON ig_rent_contracts(property_id) WHERE status = 'active';
+
+CREATE TABLE IF NOT EXISTS ig_rent_contract_owners (
+  contract_id UUID NOT NULL REFERENCES ig_rent_contracts(id) ON DELETE CASCADE,
+  person_id UUID NOT NULL REFERENCES ig_people(id),
+  share_percent NUMERIC(5,2) NOT NULL,
+  PRIMARY KEY (contract_id, person_id)
+);
+
+CREATE TABLE IF NOT EXISTS ig_rent_charges (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  contract_id UUID NOT NULL REFERENCES ig_rent_contracts(id) ON DELETE CASCADE,
+  competence CHAR(7) NOT NULL,
+  due_date DATE NOT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'open',
+  paid_on DATE,
+  paid_amount NUMERIC(12,2),
+  paid_method VARCHAR(12),
+  irrf_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (contract_id, competence)
+);
+CREATE INDEX IF NOT EXISTS idx_ig_rent_charges_tenant ON ig_rent_charges(tenant_id, due_date);
+
+CREATE TABLE IF NOT EXISTS ig_rent_charge_items (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  charge_id UUID NOT NULL REFERENCES ig_rent_charges(id) ON DELETE CASCADE,
+  kind VARCHAR(8) NOT NULL,
+  description VARCHAR(160),
+  amount NUMERIC(12,2) NOT NULL,
+  destination VARCHAR(6) NOT NULL DEFAULT 'owner',
+  position SMALLINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ig_rent_charge_items_charge ON ig_rent_charge_items(charge_id);
+
+CREATE TABLE IF NOT EXISTS ig_owner_payouts (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  charge_id UUID NOT NULL REFERENCES ig_rent_charges(id) ON DELETE CASCADE,
+  person_id UUID NOT NULL REFERENCES ig_people(id),
+  share_percent NUMERIC(5,2) NOT NULL,
+  gross NUMERIC(12,2) NOT NULL,
+  admin_fee NUMERIC(12,2) NOT NULL DEFAULT 0,
+  intermediation_fee NUMERIC(12,2) NOT NULL DEFAULT 0,
+  irrf NUMERIC(12,2) NOT NULL DEFAULT 0,
+  expenses NUMERIC(12,2) NOT NULL DEFAULT 0,
+  expenses_note VARCHAR(500),
+  net NUMERIC(12,2) NOT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'pending',
+  paid_on DATE,
+  paid_method VARCHAR(12),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (charge_id, person_id)
+);
+CREATE INDEX IF NOT EXISTS idx_ig_owner_payouts_tenant ON ig_owner_payouts(tenant_id, status);
+
+-- ERP: cobrança, financeiro e fiscal.
+-- Fase 2: cobrança.
+ALTER TABLE ig_rent_contracts ADD COLUMN IF NOT EXISTS late_fine_percent NUMERIC(5,2) NOT NULL DEFAULT 10;
+ALTER TABLE ig_rent_contracts ADD COLUMN IF NOT EXISTS interest_month_percent NUMERIC(5,2) NOT NULL DEFAULT 1;
+ALTER TABLE ig_rent_contracts ADD COLUMN IF NOT EXISTS early_discount_percent NUMERIC(5,2) NOT NULL DEFAULT 0;
+ALTER TABLE ig_rent_contracts ADD COLUMN IF NOT EXISTS termination_fine_months NUMERIC(4,1) NOT NULL DEFAULT 3;
+ALTER TABLE ig_rent_contracts ADD COLUMN IF NOT EXISTS last_adjusted_on DATE;
+ALTER TABLE ig_rent_charge_items ADD COLUMN IF NOT EXISTS auto BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS last_rent_reminder_on DATE;
+CREATE TABLE IF NOT EXISTS ig_rent_contacts (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  charge_id UUID NOT NULL REFERENCES ig_rent_charges(id) ON DELETE CASCADE,
+  note VARCHAR(500) NOT NULL,
+  created_by VARCHAR(255),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_ig_rent_contacts_charge ON ig_rent_contacts(charge_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS ig_rent_adjustments (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  contract_id UUID NOT NULL REFERENCES ig_rent_contracts(id) ON DELETE CASCADE,
+  percent NUMERIC(7,4) NOT NULL,
+  old_amount NUMERIC(12,2) NOT NULL,
+  new_amount NUMERIC(12,2) NOT NULL,
+  from_competence CHAR(7) NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Fase 3: financeiro.
+CREATE TABLE IF NOT EXISTS ig_accounts (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  name VARCHAR(120) NOT NULL,
+  kind VARCHAR(8) NOT NULL,
+  system_key VARCHAR(30),
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  UNIQUE (tenant_id, system_key)
+);
+CREATE TABLE IF NOT EXISTS ig_bank_accounts (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  name VARCHAR(120) NOT NULL,
+  opening_balance NUMERIC(14,2) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS ig_entries (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  account_id UUID NOT NULL REFERENCES ig_accounts(id),
+  bank_account_id UUID REFERENCES ig_bank_accounts(id),
+  direction VARCHAR(3) NOT NULL,
+  description VARCHAR(200) NOT NULL,
+  amount NUMERIC(14,2) NOT NULL,
+  competence_date DATE NOT NULL,
+  due_date DATE NOT NULL,
+  paid_on DATE,
+  cash BOOLEAN NOT NULL DEFAULT TRUE,
+  source VARCHAR(14) NOT NULL DEFAULT 'manual',
+  source_id UUID,
+  series_id UUID,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (tenant_id, source, source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_ig_entries_due ON ig_entries(tenant_id, due_date);
+CREATE TABLE IF NOT EXISTS ig_bank_transactions (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  bank_account_id UUID NOT NULL REFERENCES ig_bank_accounts(id) ON DELETE CASCADE,
+  fitid VARCHAR(120) NOT NULL,
+  posted_on DATE NOT NULL,
+  amount NUMERIC(14,2) NOT NULL,
+  memo VARCHAR(200),
+  entry_id UUID REFERENCES ig_entries(id) ON DELETE SET NULL,
+  UNIQUE (bank_account_id, fitid)
+);
+
+-- Fase 4: fiscal e organização.
+CREATE TABLE IF NOT EXISTS ig_service_notes (
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  ref VARCHAR(60) NOT NULL,
+  number VARCHAR(40) NOT NULL,
+  issued_on DATE NOT NULL,
+  url VARCHAR(500),
+  PRIMARY KEY (tenant_id, ref)
+);
+CREATE TABLE IF NOT EXISTS ig_sale_documents (
+  proposal_id UUID PRIMARY KEY REFERENCES ig_proposals(id) ON DELETE CASCADE,
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  seller_document VARCHAR(14),
+  buyer_document VARCHAR(14)
+);
+CREATE TABLE IF NOT EXISTS ig_checklist_templates (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  name VARCHAR(120) NOT NULL,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb
+);
+CREATE TABLE IF NOT EXISTS ig_contract_checklist (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  contract_id UUID NOT NULL REFERENCES ig_rent_contracts(id) ON DELETE CASCADE,
+  checklist VARCHAR(120) NOT NULL,
+  label VARCHAR(200) NOT NULL,
+  done BOOLEAN NOT NULL DEFAULT FALSE,
+  url VARCHAR(500),
+  position SMALLINT NOT NULL DEFAULT 0
+);
+ALTER TABLE ig_members ADD COLUMN IF NOT EXISTS can_erp BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Página do cliente (src/imobgrowth/selections.js). Aditivo.
+CREATE TABLE IF NOT EXISTS ig_selections (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  lead_id UUID NOT NULL UNIQUE REFERENCES ig_leads(id) ON DELETE CASCADE,
+  token VARCHAR(64) NOT NULL UNIQUE,
+  message VARCHAR(600),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  last_viewed_at TIMESTAMPTZ,
+  view_logged_at TIMESTAMPTZ,
+  revoked_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS ig_selection_items (
+  selection_id UUID NOT NULL REFERENCES ig_selections(id) ON DELETE CASCADE,
+  property_id UUID NOT NULL REFERENCES ig_properties(id) ON DELETE CASCADE,
+  position SMALLINT NOT NULL DEFAULT 0,
+  reaction VARCHAR(10),
+  reacted_at TIMESTAMPTZ,
+  PRIMARY KEY (selection_id, property_id)
+);

@@ -111,6 +111,26 @@ class ImobTeamScreen extends ConsumerWidget {
                     onChanged: (v) => _run(context, ref, (repo, slug) => repo.setRotation(v, tenantSlug: slug)),
                   ),
                 ),
+                if (team.rotation)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: DropdownButtonFormField<int>(
+                      key: ValueKey(team.slaMinutes),
+                      initialValue: team.slaMinutes ?? 0,
+                      isExpanded: true,
+                      dropdownColor: context.imob.surfaceAlt,
+                      style: imobText(14),
+                      decoration: imobInput(context, 'Repassar lead sem resposta').copyWith(
+                        helperText: 'Das 8h às 20h, até 2 vezes. Resposta mandada direto do celular não é vista.',
+                        helperMaxLines: 3,
+                      ),
+                      items: [
+                        for (final minutes in {0, 15, 30, 60, 120, 240, ?team.slaMinutes})
+                          DropdownMenuItem(value: minutes, child: Text(minutes == 0 ? 'Desligado' : 'Após $minutes minutos')),
+                      ],
+                      onChanged: (v) => _run(context, ref, (repo, slug) => repo.setRotationSla(v ?? 0, tenantSlug: slug)),
+                    ),
+                  ),
                 const SizedBox(height: 8),
                 for (final m in team.members) _card(context, ref, m, accent),
               ],
@@ -145,7 +165,9 @@ class ImobTeamScreen extends ConsumerWidget {
               PopupMenuButton<String>(
                 color: context.imob.surfaceAlt,
                 onSelected: (v) {
-                  if (v == 'rotation') {
+                  if (v == 'erp') {
+                    _run(context, ref, (repo, slug) => repo.updateMember(m.userId, canErp: !m.canErp, tenantSlug: slug));
+                  } else if (v == 'rotation') {
                     _run(context, ref, (repo, slug) => repo.updateMember(m.userId, inRotation: !m.inRotation, tenantSlug: slug));
                   } else if (v == 'active') {
                     _run(context, ref, (repo, slug) => repo.updateMember(m.userId, active: !m.active, tenantSlug: slug));
@@ -156,6 +178,8 @@ class ImobTeamScreen extends ConsumerWidget {
                 itemBuilder: (_) => [
                   PopupMenuItem(value: 'rotation', child: Text(m.inRotation ? 'Tirar da distribuição' : 'Incluir na distribuição')),
                   if (m.isBroker) ...[
+                    if (ref.read(imobMyTenantProvider).valueOrNull?.erpEnabled ?? false)
+                      PopupMenuItem(value: 'erp', child: Text(m.canErp ? 'Tirar acesso ao ERP' : 'Liberar ERP')),
                     PopupMenuItem(value: 'active', child: Text(m.active ? 'Desativar acesso' : 'Reativar acesso')),
                     const PopupMenuItem(value: 'reset', child: Text('Nova senha')),
                   ],
@@ -168,6 +192,7 @@ class ImobTeamScreen extends ConsumerWidget {
               _stat(context, 'Aguardando', m.waiting, const Color(0xFF38BDF8)),
               _stat(context, 'Fechados', m.wonMonth, context.imob.successText),
               _stat(context, 'Atrasados', m.lateTasks, const Color(0xFFF87171)),
+              if (m.canErp) Text('Acessa o ERP', style: imobText(11.5, color: context.imob.textSec)),
               if (!m.inRotation) Text('Fora da distribuição', style: imobText(11.5, color: context.imob.textSec)),
             ]),
           ]),

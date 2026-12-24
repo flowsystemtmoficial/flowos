@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/imob_infra_mode.dart';
 import '../data/alinhamento_repository.dart';
 import '../data/identidade.dart' show BlocoTempo;
 import '../data/projeto.dart' show TipoProjeto;
@@ -20,7 +21,16 @@ class TarefaFormScreen extends ConsumerWidget {
   final String? tarefaId;
   final String? projetoInicial;
   final String? batalhaInicial;
-  const TarefaFormScreen({super.key, this.tarefaId, this.projetoInicial, this.batalhaInicial});
+
+  /// Lista para onde voltar depois de excluir (ou de salvar sem tela anterior).
+  final String rotaLista;
+  const TarefaFormScreen({
+    super.key,
+    this.tarefaId,
+    this.projetoInicial,
+    this.batalhaInicial,
+    this.rotaLista = '/alinhamento/tarefas',
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,7 +57,13 @@ class TarefaFormScreen extends ConsumerWidget {
                 ),
               );
             }
-            return _Form(tarefa: t, dados: d, projetoInicial: projetoInicial, batalhaInicial: batalhaInicial);
+            return _Form(
+              tarefa: t,
+              dados: d,
+              projetoInicial: projetoInicial,
+              batalhaInicial: batalhaInicial,
+              rotaLista: rotaLista,
+            );
           },
         );
   }
@@ -58,7 +74,14 @@ class _Form extends ConsumerStatefulWidget {
   final TarefasDados dados;
   final String? projetoInicial;
   final String? batalhaInicial;
-  const _Form({required this.tarefa, required this.dados, this.projetoInicial, this.batalhaInicial});
+  final String rotaLista;
+  const _Form({
+    required this.tarefa,
+    required this.dados,
+    required this.rotaLista,
+    this.projetoInicial,
+    this.batalhaInicial,
+  });
 
   @override
   ConsumerState<_Form> createState() => _FormState();
@@ -252,7 +275,7 @@ class _FormState extends ConsumerState<_Form> {
         // Feito? é controlado pelo status (o backend sincroniza a data).
         await repo.updateRegistro('tarefa', _t!.id, dados);
         ref.invalidate(tarefasVitaisProvider);
-        if (mounted) context.pop();
+        if (mounted) context.canPop() ? context.pop() : context.go(widget.rotaLista);
       } else {
         final id = await repo.criarTarefa(dados);
         ref.invalidate(tarefasVitaisProvider);
@@ -282,9 +305,16 @@ class _FormState extends ConsumerState<_Form> {
       ),
     );
     if (ok != true) return;
-    await ref.read(alinhamentoRepositoryProvider).removeRegistro('tarefa', _t!.id);
+    try {
+      await ref.read(alinhamentoRepositoryProvider).removeRegistro('tarefa', _t!.id);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      return;
+    }
+    if (!mounted) return;
+    // Sai antes de atualizar a lista, para o formulário não piscar "não encontrada".
+    context.go(widget.rotaLista);
     ref.invalidate(tarefasVitaisProvider);
-    if (mounted) context.go('/alinhamento/tarefas');
   }
 
   // ── Componentes ──
@@ -658,7 +688,9 @@ class _FormState extends ConsumerState<_Form> {
                   _ref('Tema do conteúdo', _temaId, [
                     for (final c in d.de(TipoCadastro.tema)) (c.id, cad(c)),
                   ], (v) => setState(() => _temaId = v)),
-                  if (d.de(TipoCadastro.canal).isEmpty || d.de(TipoCadastro.tema).isEmpty)
+                  // A tela de cadastros fica fora das rotas do ImobGrowth web.
+                  if (!isImobInfraOnlyOf(context) &&
+                      (d.de(TipoCadastro.canal).isEmpty || d.de(TipoCadastro.tema).isEmpty))
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { AnimatePresence, motion } from "framer-motion";
 import { MessageCircle, RotateCcw, X } from "lucide-react";
 import { sendImobSalesLead } from "@/lib/imobgrowth";
-import { whatsappLink } from "./config";
+import { IMOB_WHATSAPP, whatsappLink } from "./config";
 import { BrandMark } from "./shared";
 
 const ASSISTANT = "Assistente ImobGrowth";
@@ -16,14 +16,14 @@ type Topic = { id: string; label: string; reply: string; link?: { href: string; 
 const TOPICS: Topic[] = [
   {
     id: "site",
-    label: "Site com domínio próprio",
-    reply: "O ImobGrowth Sites publica seus imóveis com a sua marca e no seu domínio, e cada interessado vira lead.",
+    label: "Site com a minha marca",
+    reply: "O ImobGrowth Sites publica seus imóveis com a sua marca, e cada interessado vira lead. Domínio próprio é um adicional.",
     link: { href: "/produtos/sites", label: "Conhecer o ImobGrowth Sites" },
   },
   {
     id: "app",
     label: "App com a minha marca",
-    reply: "O ImobGrowth App leva o nome, a logo e as cores da sua imobiliária, com imóveis e leads na mão.",
+    reply: "O ImobGrowth App leva imóveis e leads na mão. Com o nome, a logo e as cores da sua imobiliária, é um adicional.",
     link: { href: "/produtos/app", label: "Conhecer o ImobGrowth App" },
   },
   {
@@ -194,16 +194,20 @@ function Chat({ onClose }: { onClose: () => void }) {
             <UserBubble>
               {name.trim()} · {phone.trim()}
             </UserBubble>
-            <BotBubble>Prontinho, {name.trim().split(" ")[0]}! Toque abaixo para falar com um especialista agora.</BotBubble>
-            <a
-              href={whatsappLink(summary())}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1FBE5A]"
-            >
-              <WhatsAppIcon className="h-4 w-4" />
-              Continuar no WhatsApp
-            </a>
+            <BotBubble>{IMOB_WHATSAPP
+                ? `Prontinho, ${name.trim().split(" ")[0]}! Toque abaixo para falar com um especialista agora.`
+                : `Prontinho, ${name.trim().split(" ")[0]}! Vamos chamar você no WhatsApp.`}</BotBubble>
+            {IMOB_WHATSAPP && (
+              <a
+                href={whatsappLink(summary())}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1FBE5A]"
+              >
+                <WhatsAppIcon className="h-4 w-4" />
+                Continuar no WhatsApp
+              </a>
+            )}
             <button type="button" onClick={restart} className="mx-auto flex items-center gap-1.5 py-1 text-xs text-white/50 hover:text-white">
               <RotateCcw className="h-3 w-3" />
               Ver outro assunto
@@ -255,15 +259,17 @@ export function ImobChatWidget() {
 
   return (
     <>
-      <a
-        href={whatsappLink()}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Falar no WhatsApp"
-        className="fixed bottom-5 left-5 z-[55] grid h-14 w-14 place-items-center rounded-full bg-[#25D366] text-white shadow-lg transition-transform hover:scale-105"
-      >
-        <WhatsAppIcon className="h-7 w-7" />
-      </a>
+      {IMOB_WHATSAPP && (
+        <a
+          href={whatsappLink()}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Falar no WhatsApp"
+          className="fixed bottom-5 left-5 z-[55] grid h-14 w-14 place-items-center rounded-full bg-[#25D366] text-white shadow-lg transition-transform hover:scale-105"
+        >
+          <WhatsAppIcon className="h-7 w-7" />
+        </a>
+      )}
 
       {!open && (
         <div className="fixed bottom-5 right-5 z-[55] flex flex-col items-end gap-3">

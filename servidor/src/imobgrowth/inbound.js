@@ -2,6 +2,7 @@
 // Cada cliente tem um token secreto na URL. Formato do Grupo OLX:
 // https://developers.grupozap.com/webhooks/integration_leads.html
 
+import { loadEntryStage } from './stages.js';
 import crypto from 'node:crypto';
 
 import { cleanLeadInput, imobError } from './core.js';
@@ -54,7 +55,7 @@ export function mapGenericLead(body = {}) {
   };
 }
 
-export function createImobInbound({ db, getImobTenant, toClient, ensureSchema, onNewLead }) {
+export function createImobInbound({ db, getImobTenant, toClient, ensureSchema, onNewLead, onLeadCreated }) {
   const paths = (token) => ({
     olx_path: token ? `/api/imobgrowth/public/leads/olx/${token}` : null,
     inbound_path: token ? `/api/imobgrowth/public/leads/inbound/${token}` : null,
@@ -111,16 +112,17 @@ export function createImobInbound({ db, getImobTenant, toClient, ensureSchema, o
     }
 
     const res = await db.query(
-      `INSERT INTO ig_leads (tenant_id, property_id, name, phone, email, message, source, external_id, utm_source, utm_campaign)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `INSERT INTO ig_leads (tenant_id, property_id, name, phone, email, message, source, external_id, utm_source, utm_campaign, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (tenant_id, source, external_id) WHERE external_id IS NOT NULL DO NOTHING
        RETURNING id`,
       [tenant.id, property?.id ?? null, lead.name, lead.phone, lead.email, lead.message, source,
-        raw.externalId, raw.utmSource ?? null, raw.utmCampaign ?? null],
+        raw.externalId, raw.utmSource ?? null, raw.utmCampaign ?? null, await loadEntryStage(db, tenant.id)],
     );
     if (!res.rows.length) return { ok: true, duplicate: true };
     const assignee = await assignByRotation(db, tenant.id, res.rows[0].id);
     onNewLead?.({ tenant, lead, propertyTitle: property?.title ?? null, assignee });
+    onLeadCreated?.(tenant.id, res.rows[0].id);
     return { ok: true };
   }
 

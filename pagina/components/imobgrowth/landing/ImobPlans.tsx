@@ -264,7 +264,7 @@ function Extras({ catalog }: { catalog: PlanCatalog }) {
           </Reveal>
           <Reveal delay={0.1}>
             <p className="text-base leading-relaxed text-white/60">
-              Começou pelo Essencial? Adicione o que sua operação precisa quando precisar, sem trocar de plataforma.
+              Adicione o que sua operação precisa quando precisar, sem trocar de plataforma.
             </p>
           </Reveal>
         </div>
@@ -308,7 +308,7 @@ function Checklist({ single }: { single: boolean }) {
             </p>
             <p>
               {single
-                ? "O app, o site-catálogo com a sua marca e o domínio próprio já vêm no plano."
+                ? "Veja na lista do plano o que já vem incluído. O que aparece em Adicionais é contratado à parte."
                 : "Veja se você precisa de domínio próprio e de app com a sua marca agora ou mais adiante: os dois podem ser adicionados depois, sem migrar seus imóveis."}
             </p>
             <p>A proposta comercial registra o plano, os adicionais e cada cobrança aplicável.</p>
@@ -357,18 +357,43 @@ function LinksBar() {
   );
 }
 
-export function ImobPlans({ catalog }: { catalog: PlanCatalog }) {
+/** Sem catálogo publicado não há preço para mostrar. */
+function NoPlans() {
+  return (
+    <section className="mx-auto max-w-3xl px-5 pb-24 pt-40 text-center">
+      <h1 className="text-4xl font-extrabold tracking-tight text-white md:text-5xl">Planos ImobGrowth</h1>
+      <p className="mt-4 text-lg text-white/60">Fale com a gente para saber os valores e o que está incluído.</p>
+      <a
+        href={whatsappLink("Olá! Quero saber os planos e valores do ImobGrowth.")}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#0EA5E9] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#38BDF8]"
+      >
+        Consultar valores
+        <ArrowRight className="h-4 w-4" />
+      </a>
+    </section>
+  );
+}
+
+export function ImobPlans({ catalog }: { catalog: PlanCatalog | null }) {
   const [selected, setCycle] = useState<BillingCycle>("yearly");
   // Sem desconto anual não há o que escolher: o preço é o mensal.
-  const cycle: BillingCycle = catalog.yearlyDiscount > 0 ? selected : "monthly";
+  const cycle: BillingCycle = catalog && catalog.yearlyDiscount > 0 ? selected : "monthly";
   return (
     <div className="min-h-screen overflow-x-clip bg-[radial-gradient(ellipse_at_top_left,#3B1230_0%,transparent_45%),radial-gradient(ellipse_at_top_right,#0E1E3D_0%,transparent_50%)] bg-[#0B0B14] font-[family-name:var(--font-plus-jakarta-sans)] text-white antialiased selection:bg-[#0EA5E9]/40">
       <Header />
       <main>
-        <Hero cycle={cycle} setCycle={setCycle} yearlyDiscount={catalog.yearlyDiscount} single={catalog.plans.length === 1} />
-        <Plans cycle={cycle} catalog={catalog} />
-        <Extras catalog={catalog} />
-        <Checklist single={catalog.plans.length === 1} />
+        {catalog ? (
+          <>
+            <Hero cycle={cycle} setCycle={setCycle} yearlyDiscount={catalog.yearlyDiscount} single={catalog.plans.length === 1} />
+            <Plans cycle={cycle} catalog={catalog} />
+            <Extras catalog={catalog} />
+            <Checklist single={catalog.plans.length === 1} />
+          </>
+        ) : (
+          <NoPlans />
+        )}
         <LinksBar />
       </main>
       <Footer />

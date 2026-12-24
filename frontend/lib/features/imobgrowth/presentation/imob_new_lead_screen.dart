@@ -110,7 +110,7 @@ class _ImobNewLeadState extends ConsumerState<ImobNewLeadScreen> {
       Text(last.name ?? last.phone ?? '', style: imobText(15, weight: FontWeight.w800)),
       Text('Cliente desde ${imobDateTime(same.last.createdAt)}', style: imobText(12, color: context.imob.textSec)),
       Text(
-        'Último atendimento ${imobDateTime(last.createdAt)} · ${kImobLeadStatuses[last.status] ?? last.status}',
+        'Último atendimento ${imobDateTime(last.createdAt)} · ${ref.watch(imobFunnelProvider).label(last.status)}',
         style: imobText(12, color: context.imob.textSec),
       ),
       OutlinedButton(onPressed: () => context.push('/imobgrowth/leads/${last.id}'), child: const Text('Ficha do cliente')),

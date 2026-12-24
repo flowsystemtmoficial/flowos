@@ -3,7 +3,6 @@
 
 import {
   LEAD_SOURCES,
-  LEAD_STATUSES,
   PAYMENT_STATUSES,
   PROPERTY_STATUSES,
   PROPERTY_TYPES,
@@ -36,12 +35,12 @@ const LOGIN_FILTER = `(t.role IN ('imobgrowth_admin', 'imobgrowth_corretor') OR 
 
 const LABELS = {
   active: 'Ativo', suspended: 'Suspenso', em_dia: 'Em dia', atrasado: 'Atrasado', cortesia: 'Cortesia',
-  cancelado: 'Cancelado', dark: 'Escuro', light: 'Claro', sale: 'Venda', rent: 'Aluguel',
+  cancelado: 'Cancelado', dark: 'Escuro', light: 'Claro', sale: 'Venda', rent: 'Aluguel', season: 'Temporada',
   apartment: 'Apartamento', house: 'Casa', condo_house: 'Casa em condomínio', land: 'Terreno',
   commercial: 'Comercial', farm: 'Sítio/Fazenda', studio: 'Studio', other: 'Outro',
   available: 'Disponível', reserved: 'Reservado', sold: 'Vendido', rented: 'Alugado', hidden: 'Oculto',
   novo: 'Novo', em_contato: 'Em contato', visita: 'Visita', proposta: 'Proposta', fechado: 'Fechado', perdido: 'Perdido',
-  form: 'Formulário', whatsapp_click: 'Clique no WhatsApp', manual: 'Cadastro manual', olx: 'Grupo OLX', integracao: 'Integração', open: 'Aberto', answered: 'Respondido',
+  form: 'Formulário', whatsapp_click: 'Clique no WhatsApp', manual: 'Cadastro manual', olx: 'Grupo OLX', integracao: 'Integração', importado: 'Importado', open: 'Aberto', answered: 'Respondido',
   closed: 'Fechado', pending: 'Pendente', paid: 'Paga',
 };
 const options = (set) => [...set].map((value) => ({ value, label: LABELS[value] || value }));
@@ -130,7 +129,7 @@ export const IMOB_DB_TABLES = {
       col('name', 'Nome', 'text', { max: 160 }),
       tenantRef(),
       col('property_id', 'Imóvel', 'relation', { ref: 'properties' }),
-      select('status', 'Status', LEAD_STATUSES, { required: true }),
+      col('status', 'Etapa', 'text', { max: 20, required: true }),
       select('source', 'Origem', LEAD_SOURCES, { required: true }),
       col('phone', 'Telefone', 'text', { max: 40 }),
       col('email', 'E-mail', 'text', { max: 255, lower: true }),
@@ -577,6 +576,12 @@ export function createImobDatabase({ db, requireAdmin }) {
       if (plan.children.invoices.some((i) => i.status === 'paid')) {
         plan.blocked = 'Este cliente tem fatura paga. Em vez de excluir, mude o status para Suspenso e o pagamento para Cancelado.';
       }
+      const rents = await q.query(
+        `SELECT 1 FROM ig_rent_charges h WHERE h.tenant_id = $1 AND (h.status = 'paid'
+            OR EXISTS (SELECT 1 FROM ig_owner_payouts o WHERE o.charge_id = h.id AND o.status = 'paid')) LIMIT 1`,
+        [id],
+      );
+      if (rents.rows.length) plan.blocked = 'Este cliente tem aluguéis baixados ou repasses pagos no ERP. Suspenda em vez de excluir.';
       const logins = await q.query(
         "SELECT email FROM auth_users WHERE organization_slug = $1 AND role IN ('imobgrowth_admin', 'imobgrowth_corretor')",
         [row.slug],

@@ -51,7 +51,10 @@ export const normalizeEvent = payload => {
   const choice=typeof selected==='string' && /^fga:menu:[1-6]$/.test(selected) ? selected.slice(-1) : typeof selected==='string' && /^fga:(pick|page):[0-9a-f-]{36}:\d{1,3}$/.test(selected) ? selected : '';
   const body = choice || content.conversation || content.extendedTextMessage?.text || content.imageMessage?.caption || content.documentMessage?.caption || content.interactiveMessage?.body?.text || '';
   const mediaMessage=content.imageMessage || content.documentMessage;
-  const media=mediaMessage ? {key:{id:key.id,remoteJid:jid,fromMe:key.fromMe===true},message:{[content.imageMessage ? 'imageMessage' : 'documentMessage']:Object.fromEntries(['url','directPath','mediaKey','fileSha256','fileEncSha256','mimetype','fileLength','fileName'].filter(field=>mediaMessage[field]!==undefined).map(field=>[field,mediaMessage[field]]))}} : null;
+  // Referência para baixar depois (foto do aluno no FitFlow, áudio do lead no ImobGrowth).
+  const reference=(type,source)=>({key:{id:key.id,remoteJid:jid,fromMe:key.fromMe===true},message:{[type]:Object.fromEntries(['url','directPath','mediaKey','fileSha256','fileEncSha256','mimetype','fileLength','fileName'].filter(field=>source[field]!==undefined).map(field=>[field,source[field]]))}});
+  const media=mediaMessage ? reference(content.imageMessage ? 'imageMessage' : 'documentMessage',mediaMessage)
+    : content.audioMessage ? reference('audioMessage',content.audioMessage) : null;
   return { event, data, jid, historical, providerId: key.id, fromMe: key.fromMe === true, kind, media,body: String(body).slice(0,4000) };
 };
 export const localClock = (timezone, now = new Date()) => {

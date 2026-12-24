@@ -47,7 +47,7 @@ class _ImobTransferScreenState extends ConsumerState<ImobTransferScreen> {
     final members = (ref.watch(imobTeamProvider).valueOrNull?.members ?? const <ImobMember>[]).where((m) => m.active).toList();
 
     final open = (leadsAsync.valueOrNull ?? const <ImobLead>[])
-        .where((l) => !l.isClick && l.status != 'fechado' && l.status != 'perdido')
+        .where((l) => !l.isClick && ref.watch(imobFunnelProvider).isOpen(l))
         .toList();
     final visible = open.where((l) => _from == 'all' || (_from == 'none' ? l.assignedTo == null : l.assignedTo == _from)).toList();
     final chosen = [for (final l in visible) if (_selected.contains(l.id)) l.id];

@@ -40,7 +40,8 @@ export type ImobProperty = {
   id: string;
   slug: string;
   title: string;
-  purpose: "sale" | "rent";
+  purpose: "sale" | "rent" | "season";
+  seasonUnit?: "day" | "week" | "month" | null;
   propertyType: string;
   status: string;
   price: number;
@@ -63,7 +64,7 @@ export type ImobProperty = {
   priceReducedAt?: string | null;
 };
 
-export const PURPOSE_LABEL: Record<string, string> = { sale: "Venda", rent: "Aluguel" };
+export const PURPOSE_LABEL: Record<string, string> = { sale: "Venda", rent: "Aluguel", season: "Temporada" };
 export const TYPE_LABEL: Record<string, string> = {
   apartment: "Apartamento",
   house: "Casa",
@@ -156,9 +157,16 @@ export function formatBRL(value: number) {
   );
 }
 
-export function priceLabel(p: Pick<ImobProperty, "price" | "purpose">) {
+/** Período do preço: aluguel é mensal; temporada, o que o imóvel definir; venda não tem. */
+export function pricePeriod(p: Pick<ImobProperty, "purpose" | "seasonUnit">) {
+  if (p.purpose === "rent") return "/mês";
+  if (p.purpose !== "season") return "";
+  return p.seasonUnit === "month" ? "/mês" : p.seasonUnit === "week" ? "/semana" : "/diária";
+}
+
+export function priceLabel(p: Pick<ImobProperty, "price" | "purpose" | "seasonUnit">) {
   if (!p.price) return "Consulte";
-  return p.purpose === "rent" ? `${formatBRL(p.price)}/mês` : formatBRL(p.price);
+  return formatBRL(p.price) + pricePeriod(p);
 }
 
 export function accentColor(t: ImobTenant) {
@@ -226,6 +234,36 @@ export function captureTracking(): Tracking {
     return JSON.parse(sessionStorage.getItem(TRACKING_KEY) || "{}") as Tracking;
   } catch {
     return {};
+  }
+}
+
+/** Só a categoria do aparelho, para a tela Estatísticas. */
+function deviceType(): "mobile" | "tablet" | "desktop" {
+  const ua = navigator.userAgent;
+  // O iPad se apresenta como Macintosh; o toque é o que o diferencia.
+  if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))
+    || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return "tablet";
+  return /Mobi|iPhone|iPod|Android/i.test(ua) ? "mobile" : "desktop";
+}
+
+/**
+ * Conta uma visualização da página (inicial ou de imóvel) para os Indicadores, uma vez por sessão.
+ * Nada identifica o visitante. A prévia do editor não conta; falhas são ignoradas.
+ */
+export function trackVisit(slug: string, propertySlug?: string) {
+  try {
+    if (new URLSearchParams(window.location.search).has("previa")) return;
+    const key = `imob_visit_${slug}_${propertySlug || ""}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    void fetch(`${IMOB_API_URL}/api/imobgrowth/public/site/${encodeURIComponent(slug)}/visit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ propertySlug: propertySlug || null, device: deviceType(), ...captureTracking() }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // sem sessionStorage (navegação restrita): a visita não é contada
   }
 }
 

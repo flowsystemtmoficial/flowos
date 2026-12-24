@@ -2,11 +2,14 @@ import { mentorCatalog, sanitizeMentorData } from './catalog.js';
 import { selectMemoryContext } from './memory-context.js';
 import { selectMarketContext } from './market-context.js';
 import { buildInfraLayers } from './infra-context.js';
+import { buildInfraExtras } from './infra-extra-context.js';
 import { ecosystemPortfolioRecord } from './portfolio.js';
 import { instagramMentorRecord } from '../business/instagram-profile.js';
 import { parseRole, isPositioning, buildPositioningContext } from './role-scope.js';
 const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const qSafe = async (pool, sql, params) => pool ? pool.query(sql, params).then(r => r.rows).catch(() => []) : [];
+// Oferta arquivada ou de infra já apagada fica fora do contexto (`t` é a tabela de ofertas).
+const OFERTA_VIVA = "COALESCE(t.status,'')<>'arquivada' AND (t.infrastructure_id IS NULL OR EXISTS (SELECT 1 FROM aln_business_infrastructures i WHERE i.id=t.infrastructure_id))";
 
 export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance = true, infraKey = null } = {}) => {
     const aln = pools.alinhamento, cer = pools.cerebro;
@@ -36,7 +39,7 @@ export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance =
         qSafe(aln, `SELECT id,titulo,icone,status,foco,data_inicio::text AS inicio,data_fim::text AS fim,pillar_id,goal_id FROM aln_projects WHERE owner_email=$1 AND status IN ('planejado','em_andamento') ORDER BY foco DESC,created_at DESC LIMIT 15`, [owner]),
         qSafe(aln, `SELECT id,nome,tipo,status,importancia,horas::float8 AS horas,pillar_id,goal_id FROM aln_skills WHERE owner_email=$1 AND status='ativa' LIMIT 15`, [owner]),
         qSafe(aln, 'SELECT id,name,niche,stage,status FROM aln_business_infrastructures WHERE owner_email=$1 LIMIT 10', [owner]),
-        qSafe(aln, 'SELECT id,name,headline,price,status FROM aln_business_offers WHERE owner_email=$1 LIMIT 10', [owner]),
+        qSafe(aln, `SELECT id,name,headline,price,status FROM aln_business_offers t WHERE owner_email=$1 AND ${OFERTA_VIVA} LIMIT 10`, [owner]),
         qSafe(aln, 'SELECT id,name,segment,region FROM aln_business_markets WHERE owner_email=$1 LIMIT 10', [owner]),
         qSafe(aln, 'SELECT id,nome,categoria,modelo_cobranca,preco::float8 AS preco,setup_fee::float8 AS setup_fee,status FROM aln_business_products WHERE owner_email=$1 ORDER BY updated_at DESC', [owner]),
         qSafe(aln, 'SELECT id,nome,url_painel,usuario_revenda,creditos_disponiveis,custo_credito::float8 AS custo_credito,status,observacoes FROM aln_iptv_paineis WHERE owner_email=$1 ORDER BY nome', [owner]),
@@ -108,6 +111,7 @@ export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance =
         qSafe(fin, 'SELECT to_jsonb(r) AS raw FROM fin_rendimentos_ativos r WHERE owner_email=$1 ORDER BY created_at DESC', [owner]),
     ]);
     const infraLayers = await buildInfraLayers(pools, owner, infraKey).catch(() => []);
+    if (infraKey) infraLayers.push(...await buildInfraExtras(pools, owner, infraKey).catch(() => []));
     const unwrapRaw = rows => rows.map(r => r.raw);
     const itensPorId = {};
     for (const item of identidadeItens) {
@@ -343,7 +347,8 @@ export const buildMentorContext = async (pools, owner, fullQuestion, focus = 'ge
         if (instagram) extras = [...extras, instagram];
     }
     for (const extra of extras) { const data = sanitizeMentorData(extra.data), size = JSON.stringify(data).length; if (size <= 25000 && size <= remaining) { records.push({ id: `S${records.length + 1}`, source: extra.source, label: extra.label, route: extra.route, data }); remaining -= size; } }
-    for (const [name, pool] of Object.entries(pools)) {
+    // Na infra travada não entram linhas soltas de outras áreas da conta.
+    for (const [name, pool] of infraKey ? [] : Object.entries(pools)) {
         const specs = mentorCatalog.filter(spec => spec.db === name);
         try {
             const meta = (await pool.query("SELECT table_name,column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=ANY($1::text[])", [specs.map(s => s.table)])).rows;
@@ -365,7 +370,7 @@ export const buildMentorContext = async (pools, owner, fullQuestion, focus = 'ge
         const date = spec.columns.includes('updated_at') ? 'updated_at' : spec.columns.includes('created_at') ? 'created_at' : null;
         const order = date ? `,t."${date}" DESC NULLS LAST` : '';
         try {
-            const rows = (await spec.pool.query(`SELECT to_jsonb(t) AS data FROM "${spec.table}" t WHERE owner_email=$1 ORDER BY (to_tsvector('portuguese',to_jsonb(t)::text) @@ websearch_to_tsquery('portuguese',$2)) DESC${order} LIMIT 3`, [owner, search])).rows;
+            const rows = (await spec.pool.query(`SELECT to_jsonb(t) AS data FROM "${spec.table}" t WHERE owner_email=$1${spec.table === 'aln_business_offers' ? ` AND ${OFERTA_VIVA}` : ''} ORDER BY (to_tsvector('portuguese',to_jsonb(t)::text) @@ websearch_to_tsquery('portuguese',$2)) DESC${order} LIMIT 3`, [owner, search])).rows;
             for (const row of rows) {
                 let data = sanitizeMentorData(row.data);
                 if (JSON.stringify(data).length > 4500) data = { resumo_parcial: JSON.stringify(data).slice(0, 4500) };

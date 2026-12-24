@@ -20,8 +20,9 @@ export const allowQueuedSend = async (channel, chat, message, now) => {
     count(*) FILTER (WHERE status='uncertain' AND coalesce(processed_at,created_at)>$3::timestamptz-interval '15 minutes')::int AS failures
     FROM comm_messages WHERE channel_id=$1 AND direction='out'`,[channel.id,chat.id,now,channel.timezone]);
   // Scheduled billing and registered-admin receipt alerts can start a conversation.
+  // lead_greeting: primeira mensagem do ImobGrowth a quem deixou o telefone no site ou portal (opt-in e teto diário em imobgrowth/ai.js).
   const counters=message.adminImmediate && ['admin','rules','manual'].includes(message.source)?{...rows[0],lastSentAt:null,hourly:0}:rows[0];
-  const decision = sendingDecision(['admin_receipt','admin_notice','billing','payment_review_notice','promise_followup'].includes(message.source) ? {...counters,inboundAt:now} : counters,now);
+  const decision = sendingDecision(['admin_receipt','admin_notice','billing','payment_review_notice','promise_followup','lead_greeting'].includes(message.source) ? {...counters,inboundAt:now} : counters,now);
   if (decision === 'expired') {
     await db.query("UPDATE comm_messages SET status='cancelled',processed_at=now() WHERE id=$1 AND status='queued'",[message.id]);
     await pauseConversation(chat.id,'Sem mensagem recente do contato: envio bloqueado');

@@ -4,7 +4,7 @@ import { IMOB_SITE_URL } from "@/components/imobgrowth/landing/config";
 
 const title = "Site para imobiliária · ImobGrowth Sites";
 const description =
-  "Site para imobiliária com domínio próprio, busca e filtros, página para cada imóvel e leads direto no painel. Conheça o ImobGrowth Sites.";
+  "Site para imobiliária com a sua marca, busca e filtros, página para cada imóvel e leads direto no painel. Domínio próprio como adicional.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(IMOB_SITE_URL),

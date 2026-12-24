@@ -26,6 +26,7 @@ import {
   freshnessBadge,
   priceLabel,
   sendImobLead,
+  trackVisit,
   trackWhatsappClick,
   whatsappLink,
   type ImobProperty,
@@ -48,7 +49,8 @@ const BOX = "rounded-2xl border border-white/10 bg-[#0f1626] p-5 sm:p-6";
 export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar = [] }: Props) {
   useEffect(() => {
     captureTracking();
-  }, []);
+    trackVisit(tenant.slug, p.slug);
+  }, [tenant.slug, p.slug]);
 
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
@@ -108,7 +110,7 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar =
   ].filter(Boolean) as { icon: React.ReactNode; v: string; l: string }[];
 
   const values = [
-    [p.purpose === "rent" ? "Aluguel" : "Venda", priceLabel(p)],
+    [PURPOSE_LABEL[p.purpose], priceLabel(p)],
     p.condoFee > 0 && ["Condomínio", `${formatBRL(p.condoFee)}/mês`],
     p.iptu > 0 && ["IPTU", `${formatBRL(p.iptu)}/ano`],
     p.condoFee + p.iptu / 12 > 0 &&
@@ -197,7 +199,7 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar =
             </a>{" "}
             ›{" "}
             <a href={`${root}?finalidade=${p.purpose}#imoveis`} className="hover:underline">
-              {p.purpose === "rent" ? "Alugar" : "Comprar"}
+              {p.purpose === "rent" ? "Alugar" : p.purpose === "season" ? "Temporada" : "Comprar"}
             </a>{" "}
             › <span>{typeLabel}</span>
           </nav>
@@ -324,7 +326,7 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar =
                   )}
                 </div>
               </div>
-              <p className="mt-4 text-xs text-slate-400">{p.purpose === "rent" ? "Aluguel" : "Valor"}</p>
+              <p className="mt-4 text-xs text-slate-400">{p.purpose === "sale" ? "Valor" : PURPOSE_LABEL[p.purpose]}</p>
               <p className="text-3xl font-extrabold" style={{ color: "var(--imob-accent)" }}>
                 {priceLabel(p)}
               </p>

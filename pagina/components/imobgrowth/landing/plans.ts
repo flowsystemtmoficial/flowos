@@ -3,7 +3,7 @@
  *
  * Os planos são gerenciados no Triforce (ImobGrowth › Precificação › Planos do site), montados a partir
  * do Banco de Módulos, e chegam publicados por `GET /api/imobgrowth/public/plans` (ver `lib/imobgrowth.ts`).
- * `FALLBACK_CATALOG` só é usado se a API falhar ou nada tiver sido publicado ainda.
+ * Se a API falhar ou nada tiver sido publicado, o site pede para consultar os valores.
  * O sistema não aplica limites por plano: plano e mensalidade de cada cliente são definidos no Triforce.
  */
 
@@ -49,48 +49,12 @@ export type PlanCatalog = {
   addons: PlanAddon[];
 };
 
-export const FALLBACK_CATALOG: PlanCatalog = {
-  version: 1,
-  yearlyDiscount: 0.2,
-  rows: [
-    { id: "app-leads", moduleId: null, label: "App do corretor e painel de leads" },
-    { id: "imoveis", moduleId: null, label: "Imóveis cadastrados" },
-    { id: "site", moduleId: null, label: "Site-catálogo com a sua marca" },
-    { id: "dominio", moduleId: null, label: "Domínio próprio" },
-    { id: "follow-up", moduleId: null, label: "Follow-up de leads" },
-    { id: "configuracao", moduleId: null, label: "Configuração da conta" },
-    { id: "suporte", moduleId: null, label: "Suporte" },
-    { id: "ia-whatsapp", moduleId: null, label: "Atendimento por IA no WhatsApp" },
-    { id: "portais", moduleId: null, label: "Integração com portais (ZAP, Viva Real, OLX)" },
-  ],
-  plans: [
-    {
-      id: "imobgrowth",
-      name: "ImobGrowth",
-      audience: "Corretor autônomo e imobiliária pequena: app e site-catálogo com a sua marca",
-      monthlyPrice: 147,
-      setupPrice: 297,
-      setupNote: "Configuração feita junto com você",
-      popular: false,
-      items: {
-        "app-leads": true,
-        imoveis: true,
-        site: true,
-        dominio: true,
-        "follow-up": "Lembretes na agenda",
-        configuracao: "Feita junto com você",
-        suporte: "WhatsApp",
-        "ia-whatsapp": "Em breve",
-        portais: "Em breve",
-      },
-    },
-  ],
-  addons: [],
-};
-
-/** Usa o catálogo publicado só se ele tiver o mínimo para renderizar a página. */
-export function usableCatalog(c: PlanCatalog | null | undefined): PlanCatalog {
-  if (!c || !Array.isArray(c.plans) || c.plans.length === 0 || !Array.isArray(c.rows)) return FALLBACK_CATALOG;
+/**
+ * Só o catálogo publicado, e com o mínimo para renderizar. Sem ele o site não mostra preço:
+ * não existe preço reserva no código.
+ */
+export function usableCatalog(c: PlanCatalog | null | undefined): PlanCatalog | null {
+  if (!c || !Array.isArray(c.plans) || c.plans.length === 0 || !Array.isArray(c.rows)) return null;
   return {
     version: 1,
     yearlyDiscount: Number.isFinite(c.yearlyDiscount) ? c.yearlyDiscount : 0.2,

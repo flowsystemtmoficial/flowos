@@ -16,6 +16,7 @@ const _kSources = {
   'olx': 'Portais (Grupo OLX)',
   'integracao': 'Integrações',
   'whatsapp': 'WhatsApp',
+  'importado': 'Importados',
 };
 
 /// Indicadores: imóveis, pendências, desempenho e metas para todos; vendas, funil, origem e
@@ -55,6 +56,15 @@ class _ImobDashboardScreenState extends ConsumerState<ImobDashboardScreen> {
       );
 
   String _rate(int part, int total) => total == 0 ? '0%' : '${(part * 100 / total).round()}%';
+
+  String _views(int views, int leads) => '$views vis.${leads > 0 ? ' · $leads lead${leads == 1 ? '' : 's'}' : ''}';
+
+  String _duration(int? minutes) {
+    if (minutes == null) return '—';
+    if (minutes < 60) return '$minutes min';
+    if (minutes < 1440) return '${minutes ~/ 60}h ${minutes % 60}min';
+    return '${(minutes / 1440).round()} dia(s)';
+  }
 
   Widget _stat(String label, int value, {Color? color}) => Expanded(
         child: InkWell(
@@ -120,10 +130,10 @@ class _ImobDashboardScreenState extends ConsumerState<ImobDashboardScreen> {
 
   Widget _pendingCard(List<ImobLead> leads, bool isManager) {
     final tasks = ref.watch(imobTasksProvider).valueOrNull ?? const <ImobTask>[];
-    final unassigned = leads.where((l) => !l.isClick && l.assignedTo == null && l.status != 'fechado' && l.status != 'perdido').length;
+    final unassigned = leads.where((l) => !l.isClick && l.assignedTo == null && ref.watch(imobFunnelProvider).isOpen(l)).length;
     return _card('Pendências', [
       if (isManager) _link('Leads aguardando transferência', unassigned, '/imobgrowth/transferir'),
-      _link('Atendimentos com pendências', imobWaitingLeads(leads).length, '/imobgrowth/leads'),
+      _link('Atendimentos com pendências', imobWaitingLeads(leads, ref.watch(imobFunnelProvider).entry).length, '/imobgrowth/leads'),
       _link('Tarefas atrasadas', tasks.where((t) => t.isLate).length, '/imobgrowth/agenda'),
     ]);
   }
@@ -166,7 +176,7 @@ class _ImobDashboardScreenState extends ConsumerState<ImobDashboardScreen> {
         if (days == 0) '${minutes % 60} min',
       ].join(' ')}';
     }
-    final answered = recent.where((l) => l.status != 'novo').length;
+    final answered = recent.where((l) => l.status != ref.watch(imobFunnelProvider).entry).length;
     return _card('Desempenho (30 dias)', [
       Text(interval, style: imobText(16, weight: FontWeight.w800)),
       const SizedBox(height: 6),
@@ -374,9 +384,17 @@ class _ImobDashboardScreenState extends ConsumerState<ImobDashboardScreen> {
               _row('Valor vendido', imobBrl(d.volume)),
               _row('Comissão', imobBrl(d.commission)),
             ]),
+            _card('Atendimento', [
+              _row('Primeira resposta (mediana)', _duration(d.medianResponseMinutes)),
+              _row('Leads sem resposta', '${d.unanswered}'),
+            ]),
+            if (d.lostReasons.isNotEmpty)
+              _card('Motivos de perda', [
+                for (final r in d.lostReasons) _row(kImobLostReasons[r.reason] ?? 'Não informado', '${r.count}'),
+              ]),
             _card('Funil', [
               for (final f in d.funnel) ...[
-                _row(kImobLeadStatuses[f.stage] ?? f.stage, '${f.count} · ${_rate(f.count, d.leads)}'),
+                _row(f.name.isEmpty ? ref.watch(imobFunnelProvider).label(f.stage) : f.name, '${f.count} · ${_rate(f.count, d.leads)}'),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: LinearProgressIndicator(
@@ -394,9 +412,23 @@ class _ImobDashboardScreenState extends ConsumerState<ImobDashboardScreen> {
               for (final s in d.sources)
                 _row(_kSources[s.source] ?? s.source, '${s.leads} leads · ${_rate(s.closed, s.leads)} fechados'),
             ]),
+            if (d.visits != null) ...[
+              _card('Visitas no site', [
+                _row('Visualizações no período', '${d.visits}'),
+              ]),
+              if (d.topProperties.isNotEmpty)
+                _card('Imóveis mais vistos', [
+                  for (final p in d.topProperties) _row(p.title, _views(p.views, p.leads)),
+                ]),
+              if (d.campaigns.isNotEmpty)
+                _card('Campanhas', [
+                  for (final c in d.campaigns) _row(c.name, _views(c.views, c.leads)),
+                ]),
+            ],
             _card('Por pessoa', [
               for (final b in d.brokers) ...[
                 _row(b.name, '${b.leads} leads · ${b.closed} fechados'),
+                if (b.responseMinutes != null) _row('Responde em', _duration(b.responseMinutes)),
                 if (b.volume > 0)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),

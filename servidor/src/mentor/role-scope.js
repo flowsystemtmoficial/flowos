@@ -40,8 +40,12 @@ const loadBrands = async (aln, owner) => {
     if (!aln) return { infras: [], outras: { marcas: [], ofertas: [] } };
     let business = {};
     try { business = await createBusinessService(aln).list(owner); } catch { business = {}; }
-    const system = (await qSafe(aln, 'SELECT to_jsonb(i) AS raw FROM aln_business_infrastructures i WHERE owner_email=$1 AND system_key=ANY($2::text[])', [owner, Object.keys(SYSTEM_WORKSPACES)])).map(r => r.raw);
-    const of = (rows, id) => take((rows || []).filter(r => String(r.infrastructure_id ?? '') === id));
+    const todas = (await qSafe(aln, 'SELECT to_jsonb(i) AS raw FROM aln_business_infrastructures i WHERE owner_email=$1', [owner])).map(r => r.raw);
+    const system = todas.filter(i => Object.hasOwn(SYSTEM_WORKSPACES, i.system_key ?? ''));
+    // Arquivado ou preso a uma infra já apagada não entra: o Jarvis citaria um nome que não existe mais.
+    const existentes = new Set(todas.map(i => String(i.id)));
+    const vivas = rows => (rows || []).filter(r => r.status !== 'arquivada' && (!r.infrastructure_id || existentes.has(String(r.infrastructure_id))));
+    const of = (rows, id) => take(vivas(rows).filter(r => String(r.infrastructure_id ?? '') === id));
     const infras = system.map(infra => {
         const id = String(infra.id);
         const { name, market, niche, pains, mechanism, offer_definition: oferta, status } = infra;
@@ -53,7 +57,7 @@ const loadBrands = async (aln, owner) => {
         };
     });
     const ids = new Set(system.map(i => String(i.id)));
-    const fora = rows => (rows || []).filter(r => !ids.has(String(r.infrastructure_id ?? ''))).slice(0, 20).map(brief);
+    const fora = rows => vivas(rows).filter(r => !ids.has(String(r.infrastructure_id ?? ''))).slice(0, 20).map(brief);
     return { infras, outras: { marcas: fora(business.brands), ofertas: fora(business.offers) } };
 };
 

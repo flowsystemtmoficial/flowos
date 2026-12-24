@@ -7,6 +7,16 @@ import 'package:flow_os/features/imobgrowth/presentation/imob_network_screen.dar
 import 'package:flow_os/features/imobgrowth/presentation/imob_transfer_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_content_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_dashboard_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_charges_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_collections_screens.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_finance_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_overview_screens.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_reconciliation_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_reports_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_contract_detail_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_contract_form_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_contracts_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_payouts_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_lead_detail_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_leads_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_new_lead_screen.dart';
@@ -120,6 +130,73 @@ List<RouteBase> buildImobgrowthRoutes() => [
             path: '/imobgrowth/indicadores',
             name: 'imobgrowth_indicadores',
             builder: (context, state) => const ImobDashboardScreen(),
+          ),
+          GoRoute(path: '/imobgrowth/gestao', redirect: (context, state) => '/imobgrowth/gestao/painel'),
+          GoRoute(
+            path: '/imobgrowth/gestao/painel',
+            name: 'imobgrowth_erp_painel',
+            builder: (context, state) => const ErpDashboardScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/gestao/regua',
+            name: 'imobgrowth_erp_regua',
+            builder: (context, state) => const ErpCollectionsScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/gestao/reajustes',
+            name: 'imobgrowth_erp_reajustes',
+            builder: (context, state) => const ErpAdjustmentsScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/gestao/financeiro',
+            name: 'imobgrowth_erp_financeiro',
+            builder: (context, state) => const ErpFinanceScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/gestao/dre',
+            name: 'imobgrowth_erp_dre',
+            builder: (context, state) => const ErpReportsScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/gestao/conciliacao',
+            name: 'imobgrowth_erp_conciliacao',
+            builder: (context, state) => const ErpReconciliationScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/gestao/fiscal',
+            name: 'imobgrowth_erp_fiscal',
+            builder: (context, state) => const ErpFiscalScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/gestao/checklists',
+            name: 'imobgrowth_erp_checklists',
+            builder: (context, state) => const ErpChecklistsScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/gestao/contratos',
+            name: 'imobgrowth_contratos',
+            builder: (context, state) => const ErpContractsScreen(),
+          ),
+          // Estática antes do parâmetro.
+          GoRoute(
+            path: '/imobgrowth/gestao/contratos/novo',
+            name: 'imobgrowth_contrato_novo',
+            builder: (context, state) => const ErpContractFormScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/gestao/contratos/:id',
+            name: 'imobgrowth_contrato',
+            builder: (context, state) => ErpContractDetailScreen(contractId: state.pathParameters['id']!),
+          ),
+          GoRoute(
+            path: '/imobgrowth/gestao/cobrancas',
+            name: 'imobgrowth_cobrancas',
+            builder: (context, state) => const ErpChargesScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/gestao/repasses',
+            name: 'imobgrowth_repasses',
+            builder: (context, state) => const ErpPayoutsScreen(),
           ),
           GoRoute(
             path: '/imobgrowth/equipe',

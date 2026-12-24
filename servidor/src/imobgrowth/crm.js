@@ -1,6 +1,7 @@
 // ImobGrowth — CRM do corretor: lead manual, ficha, linha do tempo, visitas e tarefas.
 // Todo handler resolve o tenant com getImobTenant e filtra por tenant.id.
 
+import { entryStage } from './stages.js';
 import { cleanContactInput, cleanLeadInput, cleanNoteText, cleanTaskInput, imobError } from './core.js';
 import { brokerScope } from './team.js';
 
@@ -31,9 +32,14 @@ ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS last_task_reminder_on DATE;
 -- Atendimento digitado pelo corretor: venda ou locação e por onde o cliente chegou.
 ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS purpose VARCHAR(10);
 ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS channel VARCHAR(20);
+ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS lost_reason VARCHAR(20);
+ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS first_response_at TIMESTAMPTZ;
+-- Quem já existia fica FALSE (não entra no tempo de resposta nem no repasse); lead novo nasce TRUE.
+ALTER TABLE ig_leads ADD COLUMN IF NOT EXISTS response_tracked BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE ig_leads ALTER COLUMN response_tracked SET DEFAULT TRUE;
 `;
 
-const LEAD_PURPOSES = new Set(['sale', 'rent']);
+const LEAD_PURPOSES = new Set(['sale', 'rent', 'season']);
 const LEAD_CHANNELS = new Set(['ligacao', 'indicacao', 'plantao', 'portal', 'instagram', 'outro']);
 
 /** Registra um item na linha do tempo. Falha no histórico nunca derruba a ação principal. */
@@ -45,6 +51,18 @@ export async function logLeadEvent(db, tenantId, leadId, kind, detail = null) {
     );
   } catch (err) {
     console.error('[ImobGrowth] histórico do lead:', err.message);
+  }
+}
+
+/** Primeira ação de uma pessoa no atendimento. Falha aqui nunca derruba a ação principal. */
+export async function markResponded(db, tenantId, leadId) {
+  try {
+    await db.query(
+      'UPDATE ig_leads SET first_response_at = NOW() WHERE id = $1 AND tenant_id = $2 AND first_response_at IS NULL',
+      [leadId, tenantId],
+    );
+  } catch (err) {
+    console.error('[ImobGrowth] primeira resposta:', err.message);
   }
 }
 
@@ -76,12 +94,13 @@ export function createImobCrm({ db, getImobTenant, toClient }) {
       propertyId = p.rows[0].id;
     }
     const res = await db.query(
-      `INSERT INTO ig_leads (tenant_id, property_id, name, phone, email, message, source, assigned_to, purpose, channel)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+      `INSERT INTO ig_leads (tenant_id, property_id, name, phone, email, message, source, assigned_to, purpose, channel, status, response_tracked)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, FALSE) RETURNING *`,
       [
         tenant.id, propertyId, lead.name, lead.phone, lead.email, lead.message, lead.source, String(ctx.user.id),
         LEAD_PURPOSES.has(args.purpose) ? args.purpose : null,
         LEAD_CHANNELS.has(args.channel) ? args.channel : null,
+        entryStage(tenant),
       ],
     );
     await logLeadEvent(db, tenant.id, res.rows[0].id, 'created');
@@ -124,6 +143,7 @@ export function createImobCrm({ db, getImobTenant, toClient }) {
     const mine = brokerScope(ctx);
     const lead = await findLead(tenant.id, args.id, mine);
     await logLeadEvent(db, tenant.id, lead.id, 'note', cleanNoteText(args.text));
+    await markResponded(db, tenant.id, lead.id);
     return true;
   }
 
@@ -156,7 +176,24 @@ export function createImobCrm({ db, getImobTenant, toClient }) {
       'INSERT INTO ig_tasks (tenant_id, lead_id, kind, title, due_at, assigned_to) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
       [tenant.id, leadId, f.kind, f.title, f.due_at, lead?.assigned_to || String(ctx.user.id)],
     );
-    if (leadId) await logLeadEvent(db, tenant.id, leadId, 'task_created', f.title);
+    if (leadId) {
+      await logLeadEvent(db, tenant.id, leadId, 'task_created', f.title);
+      await markResponded(db, tenant.id, leadId);
+    }
+    return toClient(res.rows[0]);
+  }
+
+  async function updateTask(req, args = {}) {
+    const ctx = await getImobTenant(req, args);
+    const mine = brokerScope(ctx);
+    if (!args.id) throw imobError('id é obrigatório.');
+    const f = cleanTaskInput(args);
+    const res = await db.query(
+      `UPDATE ig_tasks SET kind = $3, title = $4, due_at = $5
+        WHERE id = $1 AND tenant_id = $2${mine ? ' AND assigned_to = $6' : ''} RETURNING *`,
+      [args.id, ctx.tenant.id, f.kind, f.title, f.due_at, ...(mine ? [mine] : [])],
+    );
+    if (!res.rows[0]) throw imobError('Tarefa não encontrada.', 404);
     return toClient(res.rows[0]);
   }
 
@@ -189,6 +226,14 @@ export function createImobCrm({ db, getImobTenant, toClient }) {
     return true;
   }
 
+  /** O corretor abriu o WhatsApp do cliente pelo app: conta como resposta. */
+  async function registerContact(req, args = {}) {
+    const ctx = await getImobTenant(req, args);
+    const lead = await findLead(ctx.tenant.id, args.id, brokerScope(ctx));
+    await markResponded(db, ctx.tenant.id, lead.id);
+    return true;
+  }
+
   return {
     queries: {
       'imob:getLead': getLead,
@@ -196,9 +241,11 @@ export function createImobCrm({ db, getImobTenant, toClient }) {
     },
     mutations: {
       'imob:createLead': createLead,
+      'imob:registerContact': registerContact,
       'imob:updateLeadContact': updateLeadContact,
       'imob:addLeadNote': addLeadNote,
       'imob:createTask': createTask,
+      'imob:updateTask': updateTask,
       'imob:setTaskDone': setTaskDone,
       'imob:deleteTask': deleteTask,
     },

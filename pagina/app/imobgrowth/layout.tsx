@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ImobChatWidget } from "@/components/imobgrowth/landing/ImobChatWidget";
+import { DemoForm } from "@/components/imobgrowth/landing/DemoForm";
 import { BrandProvider } from "@/components/imobgrowth/landing/shared";
 import { SiteErrorListener } from "@/components/imobgrowth/SiteErrorListener";
 import { fetchImobBrandLogo } from "@/lib/imobgrowth";
@@ -16,6 +17,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
       <SiteErrorListener />
       {children}
       <ImobChatWidget />
+      <DemoForm />
     </BrandProvider>
   );
 }

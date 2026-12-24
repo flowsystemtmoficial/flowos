@@ -10,6 +10,7 @@ import 'imob_shell.dart';
 import 'imob_top_bar.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_owner_sheet.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_ai.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_ai_sheets.dart';
 
 /// Cadastro/edição de imóvel. [propertyId] nulo = novo imóvel.
 class ImobPropertyEditorScreen extends ConsumerStatefulWidget {
@@ -39,6 +40,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
   final _zipCode = TextEditingController();
   final _description = TextEditingController();
   String _purpose = 'sale';
+  String _seasonUnit = 'day';
   String _type = 'apartment';
   String _status = 'available';
   bool _featured = false;
@@ -102,6 +104,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
     _zipCode.text = p.zipCode ?? '';
     _description.text = p.description ?? '';
     _purpose = p.purpose;
+    _seasonUnit = p.seasonUnit ?? 'day';
     _type = kImobTypes.containsKey(p.propertyType) ? p.propertyType : 'other';
     _status = p.status;
     _featured = p.featured;
@@ -296,6 +299,12 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
     });
   }
 
+  String get _priceTitle => switch (_purpose) {
+        'rent' => 'Aluguel mensal',
+        'season' => 'Temporada ${kImobSeasonUnits[_seasonUnit]!.toLowerCase()}',
+        _ => 'Preço de venda',
+      };
+
   Future<void> _describe() async {
     setState(() => _describing = true);
     try {
@@ -323,6 +332,43 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
     }
   }
 
+  /// Aplica o que a IA leu, sem sobrescrever o que o corretor já preencheu.
+  Future<void> _fillWithAi() async {
+    final fields = await showImobFillSheet(context);
+    if (fields == null || !mounted) return;
+    setState(() {
+      void text(TextEditingController c, String key) {
+        final v = fields[key];
+        if (v == null || c.text.trim().isNotEmpty) return;
+        c.text = v is num ? _n(v) : '$v';
+      }
+
+      text(_title, 'title');
+      text(_price, 'price');
+      text(_condo, 'condoFee');
+      text(_iptu, 'iptu');
+      text(_area, 'areaM2');
+      text(_bedrooms, 'bedrooms');
+      text(_suites, 'suites');
+      text(_bathrooms, 'bathrooms');
+      text(_parking, 'parkingSpots');
+      text(_neighborhood, 'neighborhood');
+      text(_city, 'city');
+      text(_state, 'state');
+      text(_address, 'address');
+      text(_zipCode, 'zipCode');
+      text(_description, 'description');
+      // Finalidade e tipo têm valor padrão: só mudam em cadastro novo.
+      if (_isNew) {
+        _purpose = fields['purpose'] as String? ?? _purpose;
+        _seasonUnit = fields['seasonUnit'] as String? ?? _seasonUnit;
+        final type = fields['propertyType'] as String?;
+        if (type != null && kImobTypes.containsKey(type)) _type = type;
+      }
+    });
+    imobSnack(context, 'Campos preenchidos. Confira antes de salvar.');
+  }
+
   Future<void> _save() async {
     if (!(_form.currentState?.validate() ?? false)) return;
     if (_uploading > 0) {
@@ -335,6 +381,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
         {
           'title': _title.text.trim(),
           'purpose': _purpose,
+          if (_purpose == 'season') 'seasonUnit': _seasonUnit,
           'propertyType': _type,
           'status': _status,
           'featured': _featured,
@@ -533,7 +580,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                     child: Row(children: [
                       Expanded(
                         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(_purpose == 'rent' ? 'Aluguel mensal' : 'Preço de venda',
+                          Text(_priceTitle,
                               style: imobText(11, color: context.imob.textSec)),
                           Text(price > 0 ? imobBrl(price) : '—',
                               style: imobText(20, weight: FontWeight.w900, color: accent)),
@@ -587,6 +634,23 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: Column(children: [
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                                OutlinedButton.icon(
+                                  onPressed: _fillWithAi,
+                                  icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                                  label: const Text('Preencher com IA'),
+                                ),
+                                if (!_isNew)
+                                  OutlinedButton.icon(
+                                    onPressed: () => showImobPostSheet(context,
+                                        propertyId: widget.propertyId!, coverUrl: _photos.firstOrNull),
+                                    icon: const Icon(Icons.campaign_rounded, size: 18),
+                                    label: const Text('Gerar post'),
+                                  ),
+                              ]),
+                            ),
                             _section('Fotos', accent: accent, icon: Icons.photo_library_rounded, [
                               Text(
                                   _selecting
@@ -713,8 +777,16 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                               ),
                             ]),
                             _section('Valores', accent: accent, icon: Icons.payments_rounded, [
-                              _field(_price, _purpose == 'rent' ? 'Aluguel mensal' : 'Preço de venda',
-                                  prefix: 'R\$ ', number: true, onChanged: () => setState(() {})),
+                              _field(_price, _priceTitle, prefix: 'R\$ ', number: true, onChanged: () => setState(() {})),
+                              if (_purpose == 'season')
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: SegmentedButton<String>(
+                                    segments: [for (final e in kImobSeasonUnits.entries) ButtonSegment(value: e.key, label: Text(e.value))],
+                                    selected: {_seasonUnit},
+                                    onSelectionChanged: (s) => setState(() => _seasonUnit = s.first),
+                                  ),
+                                ),
                               _row([
                                 _field(_condo, 'Condomínio', prefix: 'R\$ ', number: true),
                                 _field(_iptu, 'IPTU (ano)', prefix: 'R\$ ', number: true),

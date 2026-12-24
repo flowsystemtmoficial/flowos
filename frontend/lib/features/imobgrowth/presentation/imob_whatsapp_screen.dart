@@ -122,27 +122,47 @@ class _AssistantSwitch extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ai = ref.watch(imobAiStatusProvider).valueOrNull;
     if (ai == null || (!ai.assistantAvailable && !ai.assistantEnabled)) return const SizedBox.shrink();
+    if (!ai.inPlan) {
+      return Text('O assistente no WhatsApp não está no seu plano. Fale com o suporte para contratar.',
+          style: imobText(12.5, color: context.imob.textSec));
+    }
+    Future<void> apply(Future<void> Function() change) async {
+      try {
+        await change();
+        if (context.mounted) ref.invalidate(imobAiStatusProvider);
+      } catch (e) {
+        if (context.mounted) imobSnack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
+      }
+    }
+
     return Material(
       type: MaterialType.transparency,
-      child: SwitchListTile(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: Text('Assistente virtual no primeiro contato', style: imobText(14, weight: FontWeight.w800)),
         subtitle: Text(
-          'Responde número novo, pergunta o que a pessoa procura e passa para a equipe. Sai da conversa assim que alguém responder. '
+          'Responde número novo (texto ou áudio), mostra imóveis, anota pedido de visita e passa para a equipe. Sai da conversa assim que alguém responder. '
           'Usos de IA no mês: ${ai.used} de ${ai.limit}.',
           style: imobText(12, color: context.imob.textSec),
         ),
         value: ai.assistantEnabled,
         activeThumbColor: imobAccent(ref),
-        onChanged: (v) async {
-          try {
-            await ref.read(imobAiRepositoryProvider).setAssistant(v);
-            if (context.mounted) ref.invalidate(imobAiStatusProvider);
-          } catch (e) {
-            if (context.mounted) imobSnack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
-          }
-        },
+        onChanged: (v) => apply(() => ref.read(imobAiRepositoryProvider).setAssistant(v)),
       ),
+        if (ai.assistantEnabled)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('Chamar leads do site e dos portais', style: imobText(14, weight: FontWeight.w800)),
+            subtitle: Text(
+              'Manda a primeira mensagem para quem deixou o telefone, até 20 por dia. Atenção: mensagem ativa por WhatsApp pode levar ao bloqueio do número.',
+              style: imobText(12, color: context.imob.textSec),
+            ),
+            value: ai.outreachEnabled,
+            activeThumbColor: imobAccent(ref),
+            onChanged: (v) => apply(() => ref.read(imobAiRepositoryProvider).setOutreach(v)),
+          ),
+      ]),
     );
   }
 }

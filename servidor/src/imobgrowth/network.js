@@ -32,14 +32,14 @@ export function createImobNetwork({ db, getImobTenant, toClient }) {
   async function listNetwork(req, args = {}) {
     const { tenant } = await getImobTenant(req, args);
     const res = await db.query(
-      `SELECT p.id, p.title, p.purpose, p.property_type, p.price, p.condo_fee, p.iptu, p.area_m2,
+      `SELECT p.id, p.title, p.purpose, p.season_unit, p.property_type, p.price, p.condo_fee, p.iptu, p.area_m2,
               p.bedrooms, p.suites, p.bathrooms, p.parking_spots, p.neighborhood, p.city, p.state,
               p.description, p.photo_urls, s.commission_percent, s.shared_at,
               t.name AS tenant_name, t.creci, t.creci_state, t.whatsapp
          FROM ig_network_shares s
          JOIN ig_properties p ON p.id = s.property_id AND p.tenant_id = s.tenant_id
          JOIN ig_tenants t ON t.id = s.tenant_id
-        WHERE s.tenant_id <> $1 AND p.status = 'available'
+        WHERE s.tenant_id <> $1 AND p.status = 'available' AND p.pending_approval = FALSE
           AND t.status = 'active' AND t.payment_status <> 'cancelado'
         ORDER BY s.shared_at DESC LIMIT 300`,
       [tenant.id],

@@ -29,13 +29,15 @@ function isPlatformHost(hostname: string): boolean {
 
 // Cache em memória de melhor esforço (o runtime do Proxy pode não compartilhar estado entre requisições).
 type ImobSite = { slug: string; redirects: Record<string, string> };
-let imobDomainsCache: { at: number; map: Map<string, ImobSite> } | null = null;
+let imobDomainsCache: { at: number; map: Map<string, ImobSite>; apps: Set<string> } | null = null;
+
+/** Hosts nossos que nunca são app white-label. `<slug>.fgaos.com.br` pode ser. */
+const NOT_APP_HOSTS = new Set(["localhost", "fgaos.com.br", "api.fgaos.com.br", "sites.fgaos.com.br", "imobgrowth.fgaos.com.br"]);
 
 /** Endereços de sites antigos (PHP, ASP, HTML) que podem ter redirecionamento cadastrado. */
 const LEGACY_FILE = /\.(php|aspx?|html?)$/i;
 
-async function getImobSiteForHost(hostname: string): Promise<ImobSite | null> {
-  const host = hostname.toLowerCase().replace(/^www\./, "");
+async function loadImobDomains() {
   if (!imobDomainsCache || Date.now() - imobDomainsCache.at > 60_000) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 1500);
@@ -44,6 +46,7 @@ async function getImobSiteForHost(hostname: string): Promise<ImobSite | null> {
       if (res.ok) {
         const data = (await res.json()) as {
           domains?: { host?: string; slug?: string; redirects?: Record<string, string> }[];
+          apps?: { host?: string }[];
         };
         const map = new Map<string, ImobSite>();
         for (const d of data.domains || []) {
@@ -51,7 +54,8 @@ async function getImobSiteForHost(hostname: string): Promise<ImobSite | null> {
             map.set(String(d.host).toLowerCase(), { slug: String(d.slug), redirects: d.redirects || {} });
           }
         }
-        imobDomainsCache = { at: Date.now(), map };
+        const apps = new Set((data.apps || []).map((a) => String(a.host || "").toLowerCase()));
+        imobDomainsCache = { at: Date.now(), map, apps };
       }
     } catch {
       // API indisponível: mantém o cache anterior (se houver)
@@ -59,7 +63,19 @@ async function getImobSiteForHost(hostname: string): Promise<ImobSite | null> {
       clearTimeout(timer);
     }
   }
-  return imobDomainsCache?.map.get(host) ?? null;
+  return imobDomainsCache;
+}
+
+const bareHost = (hostname: string) => hostname.toLowerCase().replace(/^www\./, "");
+
+async function getImobSiteForHost(hostname: string): Promise<ImobSite | null> {
+  return (await loadImobDomains())?.map.get(bareHost(hostname)) ?? null;
+}
+
+async function isImobAppHost(hostname: string): Promise<boolean> {
+  const host = bareHost(hostname);
+  if (NOT_APP_HOSTS.has(host) || OPEM_HOSTS.has(host) || host.endsWith(".vercel.app") || /^[\d.]+$/.test(host)) return false;
+  return (await loadImobDomains())?.apps.has(host) ?? false;
 }
 
 async function getDisabledPaths(): Promise<string[]> {
@@ -107,6 +123,11 @@ export async function proxy(request: NextRequest) {
     .split(",")[0]
     .trim()
     .split(":")[0];
+
+  // Domínio do app white-label do ImobGrowth: a raiz abre o painel do cliente.
+  if (pathname === "/" && requestHost && (await isImobAppHost(requestHost))) {
+    return NextResponse.redirect(new URL("/painel", request.url));
+  }
 
   if (requestHost && !isPlatformHost(requestHost)) {
     const site = await getImobSiteForHost(requestHost);

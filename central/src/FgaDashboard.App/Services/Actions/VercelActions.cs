@@ -260,10 +260,32 @@ public sealed class VercelActions
         return code;
     }
 
-    public async Task<int> RunPaginaDevAsync(JobContext ctx)
+    /// <param name="slug">Cliente ImobGrowth simulado em localhost; null = marca ImobGrowth.</param>
+    /// <param name="openPath">Página a abrir no navegador quando o Next estiver no ar; null = não abre nada.</param>
+    public async Task<int> RunPaginaDevAsync(JobContext ctx, string? slug = null, string? openPath = null)
     {
         ctx.WriteLine("Iniciando Next.js (dev)...");
-        return await ctx.RunProcessAsync("npm", "run dev", _paths.Pagina, markActive: true);
+        if (openPath is null)
+            return await ctx.RunProcessAsync("npm", "run dev", _paths.Pagina, markActive: true);
+
+        // Vazio também vale: sobrepõe um IMOB_DEV_APP_SLUG definido no .env.local.
+        var env = new Dictionary<string, string?> { ["IMOB_DEV_APP_SLUG"] = slug ?? "" };
+        var opened = 0;
+        return await ctx.RunProcessAsync("npm", "run dev", _paths.Pagina, env, markActive: true, onOutputLine: line =>
+        {
+            // O Next escolhe outra porta se a 3000 estiver ocupada: usa a que ele anunciar.
+            var match = System.Text.RegularExpressions.Regex.Match(line, @"http://localhost:\d+");
+            if (!match.Success || Interlocked.Exchange(ref opened, 1) == 1) return;
+            var url = match.Value + openPath;
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                ctx.WriteLine($"Não foi possível abrir {url}: {ex.Message}", isError: true);
+            }
+        });
     }
 
     public async Task<int> DeployPaginaAsync(JobContext ctx)

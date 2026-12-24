@@ -134,6 +134,7 @@ class _ImobNetworkScreenState extends ConsumerState<ImobNetworkScreen> {
                   ButtonSegment(value: 'all', label: Text('Todos')),
                   ButtonSegment(value: 'sale', label: Text('Venda')),
                   ButtonSegment(value: 'rent', label: Text('Locação')),
+                  ButtonSegment(value: 'season', label: Text('Temporada')),
                 ],
                 selected: {_purpose},
                 onSelectionChanged: (s) => setState(() => _purpose = s.first),
@@ -177,7 +178,7 @@ class _ImobNetworkScreenState extends ConsumerState<ImobNetworkScreen> {
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => Container(height: height, color: context.imob.surfaceAlt));
 
-  String _price(ImobNetworkProperty p) => '${imobBrl(p.price)}${p.purpose == 'rent' ? '/mês' : ''}';
+  String _price(ImobNetworkProperty p) => '${imobBrl(p.price)}${imobPricePeriod(p.purpose, p.seasonUnit)}';
 
   String _features(ImobNetworkProperty p) => [
         if (p.bedrooms > 0) '${p.bedrooms} quarto${p.bedrooms == 1 ? '' : 's'}',

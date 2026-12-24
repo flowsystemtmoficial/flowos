@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flow_os/features/imobgrowth/data/imob_theme_mode.dart';
+import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
 
 /// Configurações do app neste aparelho.
@@ -17,6 +18,7 @@ class ImobSettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = imobAccent(ref);
+    final tenant = ref.watch(imobMyTenantProvider).valueOrNull;
     // Sem escolha salva, marca o tema que a marca está mostrando.
     final selected = ref.watch(imobThemeChoiceProvider) ??
         (ref.watch(imobBrandBrightnessProvider) == Brightness.light ? ThemeMode.light : ThemeMode.dark);
@@ -24,6 +26,17 @@ class ImobSettingsScreen extends ConsumerWidget {
     void choose(ThemeMode mode) {
       ref.read(imobThemeChoiceProvider.notifier).state = mode;
       ImobThemePrefs.save(mode);
+    }
+
+    Future<void> setRequireApproval(bool required) async {
+      try {
+        await ref
+            .read(imobGrowthRepositoryProvider)
+            .setRequireApproval(required, tenantSlug: ref.read(imobActingTenantSlugProvider));
+        ref.invalidate(imobMyTenantProvider);
+      } catch (e) {
+        if (context.mounted) imobSnack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
+      }
     }
 
     return Scaffold(
@@ -64,6 +77,15 @@ class ImobSettingsScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+              ),
+            if (tenant?.isManager ?? false)
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                value: tenant!.requireApproval,
+                onChanged: setRequireApproval,
+                title: Text('Exigir aprovação de imóveis', style: imobText(15, weight: FontWeight.w800)),
+                subtitle: Text('Imóvel novo de corretor só vai para o site depois que você aprovar.',
+                    style: imobText(12.5, color: context.imob.textSec)),
               ),
           ],
         ),

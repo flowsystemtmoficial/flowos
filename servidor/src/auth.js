@@ -26,6 +26,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { JWT_SECRET, JWT_REFRESH_SECRET } from './jwt_secrets.js';
+import { createSessionStore } from './auth_sessions.js';
 
 // Configuração do Multer para upload de mídias de marca (logo e login_video)
 const storage = multer.diskStorage({
@@ -180,13 +181,27 @@ const ROLE_APP = {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function signAccessToken(user) {
+const sessions = createSessionStore(pool);
+
+/** Tokens de um aparelho novo; o `sid` no access token permite sair só deste aparelho. */
+async function openSession(user, claims = user) {
+  const sid = sessions.newId();
+  const accessToken = signAccessToken(claims, sid);
+  const refreshToken = signRefreshToken(user.id);
+  await sessions.create(sid, user, refreshToken);
+  // Um login novo aposenta o token único anterior às sessões, como o login sempre fez.
+  await pool.query('UPDATE auth_users SET last_login_at = NOW(), refresh_token = NULL WHERE id = $1', [user.id]);
+  return { accessToken, refreshToken };
+}
+
+function signAccessToken(user, sid) {
   return jwt.sign(
     {
       sub: user.id,
       email: user.email,
       role: user.role,
       app: user.app,
+      ...(sid && { sid }),
     },
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES_IN }
@@ -195,7 +210,8 @@ function signAccessToken(user) {
 
 function signRefreshToken(userId) {
   return jwt.sign(
-    { sub: userId },
+    // jti: dois logins no mesmo segundo não podem gerar o mesmo token.
+    { sub: userId, jti: sessions.newId() },
     JWT_REFRESH_SECRET,
     { expiresIn: REFRESH_EXPIRES_IN }
   );
@@ -292,13 +308,7 @@ router.post('/login', async (req, res) => {
         const extraRole = extraRes.rows[0].role;
         console.log(`[Auth] ✅ Login via acesso extra: ${user.email} (${user.role}) → app '${requestedFlavor}' com role '${extraRole}'`);
 
-        const accessToken = signAccessToken({ ...user, role: extraRole, app: requestedFlavor });
-        const refreshToken = signRefreshToken(user.id);
-
-        await pool.query(
-          'UPDATE auth_users SET refresh_token = $1, last_login_at = NOW() WHERE id = $2',
-          [refreshToken, user.id]
-        );
+        const { accessToken, refreshToken } = await openSession(user, { ...user, role: extraRole, app: requestedFlavor });
 
         return res.json({
           token: accessToken,
@@ -315,14 +325,7 @@ router.post('/login', async (req, res) => {
       }
     }
 
-    const accessToken = signAccessToken(user);
-    const refreshToken = signRefreshToken(user.id);
-
-    // Salva o refresh token no banco
-    await pool.query(
-      'UPDATE auth_users SET refresh_token = $1, last_login_at = NOW() WHERE id = $2',
-      [refreshToken, user.id]
-    );
+    const { accessToken, refreshToken } = await openSession(user);
 
     console.log(`[Auth] ✅ Login bem-sucedido: ${user.email} (${user.role})`);
 
@@ -491,25 +494,36 @@ router.post('/refresh', async (req, res) => {
   try {
     const payload = jwt.verify(refreshToken, JWT_REFRESH_SECRET);
 
-    // Verifica se o refresh token bate com o do banco
     const result = await pool.query(
-      'SELECT * FROM auth_users WHERE id = $1 AND refresh_token = $2 AND active = true LIMIT 1',
-      [payload.sub, refreshToken]
+      'SELECT * FROM auth_users WHERE id = $1 AND active = true LIMIT 1',
+      [payload.sub]
     );
-
-    if (result.rows.length === 0) {
+    const user = result.rows[0];
+    if (!user) {
       return res.status(401).json({ error: 'Refresh token inválido.' });
     }
 
-    const user = result.rows[0];
-    const newAccessToken = signAccessToken(user);
+    let sid = await sessions.find(user, refreshToken);
     const newRefreshToken = signRefreshToken(user.id);
 
-    // Rotaciona o refresh token
-    await pool.query(
-      'UPDATE auth_users SET refresh_token = $1 WHERE id = $2',
-      [newRefreshToken, user.id]
-    );
+    if (sid) {
+      // Rotaciona o refresh token desta sessão
+      if (!(await sessions.rotate(sid, refreshToken, newRefreshToken))) {
+        return res.status(401).json({ error: 'Refresh token inválido.' });
+      }
+    } else {
+      // Token emitido antes das sessões: vale uma vez e vira sessão.
+      const claimed = await pool.query(
+        'UPDATE auth_users SET refresh_token = NULL WHERE id = $1 AND refresh_token = $2',
+        [user.id, refreshToken]
+      );
+      if (!claimed.rowCount) {
+        return res.status(401).json({ error: 'Refresh token inválido.' });
+      }
+      sid = sessions.newId();
+      await sessions.create(sid, user, newRefreshToken);
+    }
+    const newAccessToken = signAccessToken(user, sid);
 
     res.json({
       token: newAccessToken,
@@ -575,6 +589,9 @@ router.post('/change-password', requireAuth, async (req, res) => {
       'UPDATE auth_users SET password_hash = $1, needs_password_change = false WHERE id = $2',
       [newHash, user.id]
     );
+    // Os outros aparelhos caem; o antigo token único também deixa de valer.
+    await pool.query('UPDATE auth_users SET refresh_token = NULL WHERE id = $1 AND $2::boolean', [user.id, Boolean(req.user.sid)]);
+    if (req.user.sid) await sessions.keep(req.user.sid, newHash);
 
     console.log(`[Auth] ✅ Senha alterada para: ${user.email}`);
     res.json({ message: 'Senha alterada com sucesso.' });
@@ -587,11 +604,12 @@ router.post('/change-password', requireAuth, async (req, res) => {
 // ── POST /auth/logout ─────────────────────────────────────────────────────────
 router.post('/logout', requireAuth, async (req, res) => {
   try {
-    // Invalida o refresh token no banco
-    await pool.query(
-      'UPDATE auth_users SET refresh_token = NULL WHERE id = $1',
-      [req.user.sub]
-    );
+    // Sai só deste aparelho; tokens anteriores às sessões usam o campo antigo.
+    if (req.user.sid) {
+      await sessions.remove(req.user.sid);
+    } else {
+      await pool.query('UPDATE auth_users SET refresh_token = NULL WHERE id = $1', [req.user.sub]);
+    }
     res.json({ message: 'Logout realizado com sucesso.' });
   } catch (err) {
     console.error('[Auth] Erro no logout:', err.message);

@@ -63,6 +63,9 @@ public sealed class ActionDispatcher
             };
         }
 
+        if (moduleKey == "imobgrowth" && actionKey == "web")
+            return ctx => _vercel.RunPaginaDevAsync(ctx, slug, "/painel/login");
+
         if (moduleKey == "pagina")
         {
             return actionKey switch

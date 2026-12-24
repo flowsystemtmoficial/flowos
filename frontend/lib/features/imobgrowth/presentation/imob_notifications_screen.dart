@@ -7,16 +7,16 @@ import 'package:flow_os/features/imobgrowth/presentation/imob_crm_widgets.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
 
 /// Atendimentos ainda sem resposta.
-List<ImobLead> imobWaitingLeads(List<ImobLead> leads) => [
+List<ImobLead> imobWaitingLeads(List<ImobLead> leads, String entry) => [
       for (final l in leads)
-        if (!l.isClick && l.status == 'novo') l,
+        if (!l.isClick && l.status == entry) l,
     ];
 
 /// Contador do sino: atendimentos sem resposta e tarefas vencidas.
 int imobNotificationCount(WidgetRef ref) {
   final leads = ref.watch(imobLeadsProvider).valueOrNull ?? const <ImobLead>[];
   final tasks = ref.watch(imobTasksProvider).valueOrNull ?? const <ImobTask>[];
-  return imobWaitingLeads(leads).length + tasks.where((t) => t.isLate).length;
+  return imobWaitingLeads(leads, ref.watch(imobFunnelProvider).entry).length + tasks.where((t) => t.isLate).length;
 }
 
 typedef _Notice = ({IconData icon, Color color, String title, String detail, String path});
@@ -28,6 +28,7 @@ class ImobNotificationsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = imobAccent(ref);
+    final stages = ref.watch(imobFunnelProvider);
     final leadsAsync = ref.watch(imobLeadsProvider);
     final leads = leadsAsync.valueOrNull ?? const <ImobLead>[];
     final tasks = ref.watch(imobTasksProvider).valueOrNull ?? const <ImobTask>[];
@@ -54,10 +55,10 @@ class ImobNotificationsScreen extends ConsumerWidget {
             detail: [?t.leadName, imobDateTime(t.dueAt)].join(' · '),
             path: t.leadId == null ? '/imobgrowth/agenda' : '/imobgrowth/leads/${t.leadId}',
           ),
-      for (final l in imobWaitingLeads(leads))
+      for (final l in imobWaitingLeads(leads, stages.entry))
         (
           icon: Icons.person_add_alt_1_outlined,
-          color: kImobStatusColors['novo']!,
+          color: stages.color(stages.entry) ?? accent,
           title: '${l.name ?? l.phone ?? 'Novo contato'} aguarda resposta',
           detail: [?l.propertyTitle, imobDateTime(l.createdAt)].join(' · '),
           path: '/imobgrowth/leads/${l.id}',

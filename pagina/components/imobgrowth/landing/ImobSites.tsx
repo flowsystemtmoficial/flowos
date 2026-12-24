@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
+  BarChart3,
   BedDouble,
   Building2,
   Camera,
@@ -18,7 +19,14 @@ import {
   ListFilter,
   Lock,
   Calculator,
+  Eye,
+  FileText,
   Heart,
+  Inbox,
+  Monitor,
+  Palette,
+  Plug,
+  Shuffle,
   MapPin,
   Megaphone,
   Newspaper,
@@ -36,8 +44,8 @@ import {
 } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { BrowserMockup } from "./ImobLanding";
-import { IMOB_APP_URL, whatsappLink } from "./config";
+import { BrowserMockup } from "./mockups";
+import { IMOB_APP_URL, IMOB_DEMO_SITE_URL, whatsappLink } from "./config";
 import { Chip, CtaButton, Footer, Header, Kicker } from "./shared";
 
 const WA_SITES = "Olá! Quero um site ImobGrowth para minha imobiliária.";
@@ -98,7 +106,7 @@ function Hero() {
         <div className="mt-12 grid items-center gap-14 lg:grid-cols-[1fr_1.1fr]">
           <Reveal delay={0.12}>
             <p className="max-w-xl text-lg leading-relaxed text-white/65">
-              Seu catálogo online com a sua marca e o seu domínio. Cada imóvel cadastrado no painel vai
+              Seu catálogo online com a sua marca. Cada imóvel cadastrado no painel vai
               para o site na hora, e cada contato do site volta para o painel como lead.
             </p>
             <ul className="mt-6 space-y-2.5 text-white/75">
@@ -131,7 +139,7 @@ function Hero() {
 /* ───────────────────────── Números ───────────────────────── */
 
 const BADGES = [
-  { big: "Seu domínio", small: "suaimobiliaria.com.br" },
+  { big: "Seu domínio", small: "Como adicional" },
   { big: "SSL", small: "Cadeado de segurança incluso" },
   { big: "24/7", small: "Seu catálogo sempre no ar" },
   { big: "Painel", small: "Site e leads integrados" },
@@ -169,7 +177,9 @@ function Badges() {
 const FLOW = [
   { icon: Building2, title: "Cadastre no painel", text: "Fotos, valores, características e endereço. Marque os destaques que aparecem primeiro." },
   { icon: Globe, title: "Publique no site", text: "O imóvel entra no catálogo automaticamente, com página e link próprios, sem precisar de desenvolvedor." },
-  { icon: Users, title: "Capte leads qualificados", text: "Formulário e cliques no WhatsApp chegam no painel já com o imóvel de interesse." },
+  { icon: Megaphone, title: "Atraia", text: "Divulgue o link no WhatsApp, nas redes e em anúncios. Nos portais, conforme o plano." },
+  { icon: Users, title: "Capte leads", text: "Formulário e cliques no WhatsApp chegam no painel já com o imóvel de interesse." },
+  { icon: BarChart3, title: "Acompanhe", text: "Veja as visualizações, os imóveis mais vistos e de onde vêm os contatos." },
 ];
 
 function Flow() {
@@ -186,7 +196,7 @@ function Flow() {
         }
         text="Site e painel usam a mesma base de imóveis. Alterou o preço ou marcou como vendido? O site atualiza sozinho."
       />
-      <div className="relative mt-14 grid gap-4 md:grid-cols-3">
+      <div className="relative mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {FLOW.map((f, i) => (
           <Reveal key={f.title} delay={i * 0.08}>
             <div className="relative h-full rounded-2xl border border-white/10 bg-white/[0.03] p-6">
@@ -199,11 +209,53 @@ function Flow() {
               <h3 className="mt-5 text-lg font-bold text-white">{f.title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-white/60">{f.text}</p>
               {i < FLOW.length - 1 && (
-                <ArrowRight className="absolute -right-3.5 top-1/2 z-10 hidden h-7 w-7 -translate-y-1/2 rounded-full border border-white/10 bg-[#0B0B14] p-1.5 text-[#38BDF8] md:block" />
+                <ArrowRight className="absolute -right-3.5 top-1/2 z-10 hidden h-7 w-7 -translate-y-1/2 rounded-full border border-white/10 bg-[#0B0B14] p-1.5 text-[#38BDF8] lg:block" />
               )}
             </div>
           </Reveal>
         ))}
+      </div>
+    </section>
+  );
+}
+
+/* ───────────────────────── Editor ───────────────────────── */
+
+const EDITOR = [
+  { icon: Palette, title: "Logo e cor da marca", text: "O catálogo e o ícone do site seguem a identidade da sua imobiliária." },
+  { icon: ImageIcon, title: "Banner de campanha", text: "Destaque um lançamento ou uma promoção, com o link que você escolher." },
+  { icon: Users, title: "Sobre e equipe", text: "Conte a sua história e, se quiser, mostre o nome da equipe no site." },
+  { icon: Monitor, title: "Prévia antes de publicar", text: "Veja como fica no computador e no celular antes de salvar." },
+];
+
+function Editor() {
+  return (
+    <section id="editor" className="scroll-mt-16 border-t border-white/10">
+      <div className="mx-auto max-w-7xl px-5 py-24 md:py-32">
+        <SectionTitle
+          kicker="Editor do site"
+          title="Um site com a cara"
+          sub="da sua imobiliária."
+          text="O gestor ajusta a marca e o conteúdo pelo painel, sem precisar de desenvolvedor."
+        />
+        <div className="mt-14 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {EDITOR.map((e, i) => (
+            <Reveal key={e.title} delay={i * 0.05}>
+              <div className="h-full rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+                <e.icon className="h-5 w-5 text-[#C084FC]" />
+                <p className="mt-4 text-sm font-bold text-white">{e.title}</p>
+                <p className="mt-2 text-sm leading-relaxed text-white/55">{e.text}</p>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+        {IMOB_DEMO_SITE_URL && (
+          <div className="mt-8">
+            <CtaButton href={IMOB_DEMO_SITE_URL} variant="ghost">
+              Ver site de exemplo
+            </CtaButton>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -490,6 +542,119 @@ function Seo() {
   );
 }
 
+/* ───────────────────────── Canais e CRM ───────────────────────── */
+
+const CHANNELS = [
+  { icon: Globe, title: "Seu site", text: "Formulários e cliques no WhatsApp, com o imóvel de interesse." },
+  { icon: Building2, title: "Portais", text: "Feed para ZAP, VivaReal e OLX. Os leads do Grupo OLX entram no funil." },
+  { icon: Megaphone, title: "Anúncios", text: "Links com utm mostram qual campanha trouxe a visita e o contato." },
+  { icon: Plug, title: "Make e Zapier", text: "Ligue outras origens, como o Facebook Lead Ads, por essas ferramentas." },
+];
+
+const CRM_STEPS = [
+  { icon: Inbox, title: "Entrada", text: "Os contatos caem no mesmo funil, cada um com a sua origem." },
+  { icon: Shuffle, title: "Distribuição", text: "A roleta entrega o lead ao corretor e pode repassar quando ninguém responde no prazo." },
+  { icon: MessageCircle, title: "Atendimento", text: "Histórico, retornos e visitas na agenda de cada corretor." },
+  { icon: FileText, title: "Proposta", text: "Propostas e contrapropostas, com a comissão calculada." },
+];
+
+function ChannelsAndCrm() {
+  return (
+    <section id="canais" className="scroll-mt-16 border-t border-white/10 bg-gradient-to-b from-[#0E0B22] to-[#0B0B14]">
+      <div className="mx-auto max-w-7xl px-5 py-24 md:py-32">
+        <SectionTitle
+          kicker="Canais e CRM"
+          title="Todos os contatos"
+          sub="no mesmo funil."
+          text="O site é uma das portas de entrada. Portais, anúncios e integrações chegam ao mesmo painel, conforme o plano."
+        />
+        <div className="mt-14 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {CHANNELS.map((c, i) => (
+            <Reveal key={c.title} delay={i * 0.05}>
+              <div className="h-full rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+                <c.icon className="h-5 w-5 text-[#38BDF8]" />
+                <p className="mt-4 text-sm font-bold text-white">{c.title}</p>
+                <p className="mt-2 text-sm leading-relaxed text-white/55">{c.text}</p>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+        <ol className="mt-6 grid gap-3 rounded-3xl bg-gradient-to-br from-[#2563EB] via-[#0EA5E9] to-[#6366F1] p-4 sm:grid-cols-2 md:p-6 lg:grid-cols-4">
+          {CRM_STEPS.map((s, i) => (
+            <li key={s.title} className="rounded-2xl bg-white/15 p-5 text-white backdrop-blur">
+              <div className="flex items-center justify-between">
+                <s.icon className="h-5 w-5" />
+                <span className="font-mono text-xs text-white/70">0{i + 1}</span>
+              </div>
+              <p className="mt-4 text-sm font-bold">{s.title}</p>
+              <p className="mt-2 text-sm leading-relaxed text-white/85">{s.text}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/* ───────────────────────── Indicadores ───────────────────────── */
+
+const METRICS = [
+  { icon: Eye, title: "Visualizações do site", text: "Quantas vezes a página inicial e os imóveis foram vistos no período." },
+  { icon: Star, title: "Imóveis mais vistos", text: "Quais imóveis chamam atenção e quantos contatos cada um gerou." },
+  { icon: Megaphone, title: "Origem e campanha", text: "De onde vêm os leads e o que cada campanha trouxe." },
+  { icon: Gauge, title: "Tempo de resposta", text: "Quanto a equipe demora para responder e quem está sem resposta." },
+];
+
+const SAMPLE_VIEWS: [string, number][] = [
+  ["Casa com piscina no Centro", 100],
+  ["Apartamento 2 quartos", 68],
+  ["Terreno 360 m²", 35],
+];
+
+function Indicators() {
+  return (
+    <section id="indicadores" className="scroll-mt-16 border-t border-white/10">
+      <div className="mx-auto max-w-7xl px-5 py-24 md:py-32">
+        <SectionTitle
+          kicker="Indicadores"
+          title="Saiba o que"
+          sub="está trazendo contato."
+          text="O gestor acompanha o site e o atendimento no painel, sem precisar configurar ferramenta externa."
+        />
+        <div className="mt-14 grid items-center gap-14 lg:grid-cols-[1fr_1.1fr]">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {METRICS.map((m, i) => (
+              <Reveal key={m.title} delay={(i % 2) * 0.06}>
+                <div className="h-full rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                  <m.icon className="h-5 w-5 text-[#38BDF8]" />
+                  <p className="mt-3 text-sm font-bold text-white">{m.title}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-white/55">{m.text}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+          <Reveal delay={0.1}>
+            <div className="rounded-2xl border border-white/10 bg-[#0A0F1E] p-5 shadow-2xl">
+              <p className="text-sm font-bold text-white">Imóveis mais vistos</p>
+              <div className="mt-4 space-y-3">
+                {SAMPLE_VIEWS.map(([label, width]) => (
+                  <div key={label}>
+                    <p className="text-xs text-white/70">{label}</p>
+                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/5">
+                      <div className="h-full rounded-full bg-gradient-to-r from-[#38BDF8] to-[#C084FC]" style={{ width: `${width}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-4 text-center text-xs text-white/35">Dados ilustrativos.</p>
+            </div>
+          </Reveal>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ───────────────────────── Presença digital (bento) ───────────────────────── */
 
 function Bento() {
@@ -500,7 +665,7 @@ function Bento() {
           kicker="Presença digital"
           title="Tudo que você precisa"
           sub="para uma presença digital completa."
-          text="Site, domínio, segurança e atendimento num pacote só, sem depender de agência."
+          text="Site, segurança e atendimento num lugar só, com domínio próprio como adicional, sem depender de agência."
         />
         <div className="mt-14 grid auto-rows-[minmax(150px,auto)] gap-4 md:grid-cols-4">
           <Reveal className="md:col-span-2 md:row-span-2">
@@ -509,7 +674,7 @@ function Bento() {
               <div>
                 <p className="text-3xl font-extrabold tracking-tight md:text-4xl">suaimobiliaria.com.br</p>
                 <p className="mt-2 max-w-sm text-[#0B1020]/70">
-                  Use o seu domínio. A gente configura e o catálogo abre no seu endereço, com links curtos para
+                  Use o seu domínio, como adicional. A gente configura e o catálogo abre no seu endereço, com links curtos para
                   cada imóvel.
                 </p>
               </div>
@@ -570,7 +735,7 @@ const FAQ = [
   },
   {
     q: "Posso usar o domínio da minha imobiliária?",
-    a: "Sim. O site pode abrir no seu endereço (ex.: suaimobiliaria.com.br), com HTTPS. Também há um endereço ImobGrowth para começar na hora.",
+    a: "Sim, como adicional. O site pode abrir no seu endereço (ex.: suaimobiliaria.com.br), com HTTPS. Sem ele, você começa na hora com um endereço ImobGrowth.",
   },
   {
     q: "Como os leads chegam até mim?",
@@ -582,7 +747,19 @@ const FAQ = [
   },
   {
     q: "Posso medir visitas e anúncios?",
-    a: "Sim. Basta informar o ID do seu Google Analytics e do Pixel da Meta. Eles só carregam depois que o visitante aceita os cookies.",
+    a: "Sim. O painel mostra as visualizações do site, os imóveis mais vistos e as campanhas. Se quiser, informe também o ID do seu Google Analytics e do Pixel da Meta: eles só carregam depois que o visitante aceita os cookies.",
+  },
+  {
+    q: "O site integra com portais imobiliários?",
+    a: "Sim, conforme o plano. Um link de feed leva seus imóveis para ZAP, VivaReal e OLX, e os leads do Grupo OLX entram no funil. O contrato com o portal é feito à parte.",
+  },
+  {
+    q: "Consigo ver o site antes de publicar as alterações?",
+    a: "Sim. O editor mostra a prévia da sua marca e do banner no computador e no celular antes de salvar.",
+  },
+  {
+    q: "Como os dados ficam protegidos?",
+    a: "O site usa HTTPS, cada pessoa da equipe entra com o próprio acesso e o formulário pede o aceite da política de privacidade (LGPD).",
   },
   {
     q: "Já tenho um site. O que acontece com os links antigos?",
@@ -666,7 +843,7 @@ function FinalCta() {
           </a>
         </div>
         <div className="mt-8 flex flex-wrap justify-center gap-2">
-          {["Domínio próprio", "SSL", "Leads no painel", "Mobile first"].map((c) => (
+          {["Domínio próprio (adicional)", "SSL", "Leads no painel", "Mobile first"].map((c) => (
             <Chip key={c} light>
               {c}
             </Chip>
@@ -685,9 +862,12 @@ export function ImobSites() {
         <Hero />
         <Badges />
         <Flow />
+        <Editor />
         <Catalog />
         <Conversion />
         <Seo />
+        <ChannelsAndCrm />
+        <Indicators />
         <Bento />
         <Faq />
         <FinalCta />

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:flow_os/features/imobgrowth/data/imob_ai.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'imob_shell.dart';
 
@@ -138,6 +139,8 @@ class ImobSiteScreen extends ConsumerWidget {
                 const SizedBox(height: 10),
                 _LeadIntakeCard(accent: accent),
                 const SizedBox(height: 10),
+                const _McpCard(),
+                const SizedBox(height: 10),
                 Center(
                   child: Text('Use o QR code em placas, cartões e no stories.', style: imobText(12, color: context.imob.textSec)),
                 ),
@@ -266,6 +269,101 @@ class _FeedCard extends ConsumerWidget {
 }
 
 /// Endereços que recebem leads dos portais e de automações direto no funil.
+/// Endereço para o Claude ou o ChatGPT consultarem os dados (só leitura). Só o gestor vê.
+class _McpCard extends ConsumerStatefulWidget {
+  const _McpCard();
+
+  @override
+  ConsumerState<_McpCard> createState() => _McpCardState();
+}
+
+class _McpCardState extends ConsumerState<_McpCard> {
+  String? _url;
+  bool _busy = false;
+
+  Future<bool> _confirm(String title, String action) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
+          ],
+        ),
+      ) ==
+      true;
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+      ref.invalidate(imobMcpProvider);
+    } catch (e) {
+      if (mounted) imobSnack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _create(bool active) async {
+    if (active && !await _confirm('O endereço atual para de funcionar. Gerar outro?', 'Gerar')) return;
+    await _run(() async {
+      final path = await ref.read(imobAiRepositoryProvider).createMcp();
+      if (mounted) setState(() => _url = '${ImobUrls.apiBase}$path');
+    });
+  }
+
+  Future<void> _revoke() async {
+    if (!await _confirm('Desligar o conector?', 'Desligar')) return;
+    await _run(() async {
+      await ref.read(imobAiRepositoryProvider).revokeMcp();
+      if (mounted) setState(() => _url = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = ref.watch(imobMcpProvider).valueOrNull;
+    if (active == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.imob.surface,
+        borderRadius: BorderRadius.circular(context.imob.card(20)),
+        border: Border.all(color: context.imob.border),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Perguntar pelo Claude ou ChatGPT', style: imobText(15, weight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text(
+          'Adicione o endereço como conector personalizado, sem login. Ele consulta funil, leads parados, imóveis, agenda e '
+          'propostas, só com o primeiro nome dos clientes. Quem tiver o endereço vê esses dados.',
+          style: imobText(12.5, color: context.imob.textSec),
+        ),
+        if (_url != null) ...[
+          const SizedBox(height: 8),
+          Text('Copie agora: ele não aparece de novo.', style: imobText(12.5, weight: FontWeight.w700)),
+          OutlinedButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: _url!));
+              imobSnack(context, 'Endereço copiado.');
+            },
+            icon: const Icon(Icons.copy_rounded, size: 18),
+            label: const Text('Copiar endereço do conector'),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton(onPressed: _busy ? null : () => _create(active), child: Text(active ? 'Gerar novo endereço' : 'Gerar endereço')),
+          if (active) TextButton(onPressed: _busy ? null : _revoke, child: const Text('Desligar')),
+        ]),
+      ]),
+    );
+  }
+}
+
 class _LeadIntakeCard extends ConsumerWidget {
   final Color accent;
   const _LeadIntakeCard({required this.accent});

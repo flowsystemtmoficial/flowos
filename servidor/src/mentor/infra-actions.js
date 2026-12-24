@@ -2,6 +2,7 @@ import { createBusinessService } from '../business/service.js';
 import { createMarketService } from '../business/market-service.js';
 import { createSystemWorkspaceService, isSystemWorkspaceKey } from '../business/system-workspace.js';
 import { infraRoute } from './infra-context.js';
+import { createSalesFunnelService } from '../business/sales-funnels.js';
 
 // Ações do Jarvis travado numa Infraestrutura de IA. O workspace vem sempre do servidor
 // (`infraKey` validado + dono da sessão): nunca de um id citado pela IA.
@@ -15,9 +16,12 @@ const parseJson = value => {
 export const INFRA_ACTION_TYPES = new Set([
     'infra_salvar_nicho', 'infra_salvar_dor', 'infra_salvar_persona',
     'infra_salvar_oferta', 'infra_salvar_camada', 'infra_conectar_modulo',
+    'infra_salvar_funil', 'infra_salvar_manual',
 ]);
 // Ações que sobrescrevem ou conectam cobrança: só rodam com confirmação do usuário (ver service.js).
-export const INFRA_RISKY_TYPES = ['infra_salvar_oferta', 'infra_salvar_camada', 'infra_conectar_modulo'];
+export const INFRA_RISKY_TYPES = ['infra_salvar_oferta', 'infra_salvar_camada', 'infra_conectar_modulo', 'infra_salvar_funil', 'infra_salvar_manual'];
+
+const MANUAL_FIELDS = { vendas: 'sales_script', onboarding: 'onboarding_plan', suporte: 'support_manual', juridico: 'legal_checklist' };
 
 const LAYER_STATUSES = ['pendente', 'definida', 'implantada', 'validada'];
 const LAYER_IDS = ['dados', 'inteligencia', 'orquestracao', 'interface', 'governanca'];
@@ -27,10 +31,39 @@ const same = (a, b) => clean(a, 200).toLowerCase() === clean(b, 200).toLowerCase
 const pick = (payload, map) => Object.fromEntries(
     Object.entries(map).filter(([from]) => payload[from] != null && payload[from] !== '').map(([from, to]) => [to, payload[from]]));
 
+// Junta a etapa nova com a gravada: números reais, itens marcados e tarefa já gerada não se perdem.
+const mergeStages = (current = [], sent = []) => {
+    const used = new Set();
+    const merged = sent.filter(e => e && typeof e === 'object').map(e => {
+        const old = current.find(o => !used.has(o) && same(o.nome, e.nome));
+        if (old) used.add(old);
+        const patch = Object.fromEntries(Object.entries(e).filter(([k, v]) => v != null && v !== '' && !['id', 'real', 'tarefa', 'checklist'].includes(k)));
+        let checklist = old?.checklist || [];
+        if (Array.isArray(e.checklist)) {
+            const items = e.checklist.map(c => String(c?.t ?? c ?? '').trim()).filter(Boolean);
+            checklist = [
+                ...items.map(t => ({ t, ok: Boolean(old?.checklist?.some(c => c.ok && same(c.t, t))) })),
+                ...(old?.checklist || []).filter(c => c.ok && !items.some(t => same(c.t, t))),
+            ];
+        }
+        return { ...old, ...patch, checklist };
+    });
+    // Etapa omitida só sai se não guardar nada medido nem marcado.
+    const kept = current.filter(o => !used.has(o) && (o.real != null || o.tarefa || o.checklist?.some(c => c.ok)));
+    const ids = new Set();
+    return [...merged, ...kept].map((e, i) => {
+        let id = e.id || `etapa-${i + 1}`;
+        while (ids.has(id)) id = `${id}-${i + 1}`;
+        ids.add(id);
+        return { ...e, id };
+    });
+};
+
 export const createInfraActions = (pool, { business } = {}) => {
     const markets = createMarketService(pool);
     const workspace = createSystemWorkspaceService(pool);
     const service = business || createBusinessService(pool);
+    const funnels = createSalesFunnelService(pool);
 
     const loadInfra = async (owner, key) => {
         const find = () => pool.query('SELECT id,name FROM aln_business_infrastructures WHERE owner_email=$1 AND system_key=$2 LIMIT 1', [owner, key]).then(r => r.rows[0] || null);
@@ -156,6 +189,41 @@ export const createInfraActions = (pool, { business } = {}) => {
                 monthly_cost: Number.isFinite(cost) && cost >= 0 ? cost : 0, layer: mod.layer || '',
             });
             return { label: `🔌 Módulo conectado: ${mod.name}`, route: `${infraRoute(key)}/modulos`, title: mod.name };
+        },
+        // Cria o funil da infra ou atualiza o de mesmo nome. Não exclui.
+        async infra_salvar_funil(owner, key, p) {
+            const name = clean(p.nome ?? p.name, 120);
+            if (!name) return null;
+            const existing = (await funnels.list(owner)).find(f => f.kind === 'funil' && f.infra === key && same(f.nome, name));
+            const stages = Array.isArray(p.etapas) ? p.etapas : [];
+            if (!existing && !stages.length) return null;
+            const patch = pick(p, {
+                estrategia: 'estrategia', descricao: 'descricao', status: 'status', dataD: 'dataD',
+                vendas: 'vendas', ticket: 'ticket', investimento: 'investimento',
+            });
+            await funnels.save(owner, {
+                ...existing, ...patch, kind: 'funil', infra: key, nome: existing?.nome || name,
+                etapas: stages.length ? mergeStages(existing?.etapas, stages) : existing.etapas,
+            });
+            return { label: `🫙 Funil ${existing ? 'atualizado' : 'criado'}: ${name}`, route: `${infraRoute(key)}/funil-de-vendas`, title: name };
+        },
+        // Grava um dos 4 manuais; os outros três ficam como estão. Sem `clean`: o texto tem quebras de linha.
+        async infra_salvar_manual(owner, key, p) {
+            const kind = clean(p.manual, 20).toLowerCase();
+            const field = MANUAL_FIELDS[kind];
+            const text = String(p.texto ?? '').replace(/\r/g, '').trim();
+            if (!field || !text) return null;
+            const infra = await loadInfra(owner, key);
+            if (!infra) return null;
+            const data = await service.list(owner);
+            const existing = (data.manuals || []).find(r => String(r.infrastructure_id) === String(infra.id)) || {};
+            const current = String(existing[field] || '').trim();
+            const value = p.modo === 'acrescentar' && current ? `${current}\n\n${text}` : text;
+            await service.save(owner, {
+                ...Object.fromEntries(Object.values(MANUAL_FIELDS).map(f => [f, existing[f] || ''])),
+                [field]: value, entity: 'manual', id: existing.id, infrastructure_id: infra.id,
+            });
+            return { label: `📘 Manual de ${kind} salvo`, route: `${infraRoute(key)}/manuais`, title: kind };
         },
     };
 

@@ -57,6 +57,8 @@ export function listingWarnings(p) {
 export function listingIssues(p) {
   const issues = [];
   if (p.status !== 'available') return ['Não está disponível'];
+  if (p.pendingApproval) return ['Aguardando aprovação'];
+  if (p.purpose === 'season') return ['Temporada não vai para os portais'];
   if (!TYPES[p.propertyType]) issues.push('Tipo de imóvel não aceito pelos portais');
   if (!(num(p.price) > 0)) issues.push('Sem preço');
   if (!photosOf(p).length) issues.push('Sem foto');

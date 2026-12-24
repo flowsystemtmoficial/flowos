@@ -23,7 +23,11 @@ export const UNIFIED_SUBDOMAINS = [
       target: 'https://sites-three-beta.vercel.app',
       path: '/imobgrowth',
       appPath: '/app',
-      pages: ['/produtos', '/produtos/sites', '/produtos/app', '/planos'],
+      pages: [
+        '/produtos', '/produtos/sites', '/produtos/app', '/planos',
+        '/solucoes/corretor-autonomo', '/solucoes/imobiliaria', '/comparativo/portais',
+        '/blog', '/blog/:slug',
+      ],
     },
   },
   {

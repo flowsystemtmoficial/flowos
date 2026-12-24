@@ -29,6 +29,7 @@ class ImobNetworkProperty {
   final String id;
   final String title;
   final String purpose;
+  final String? seasonUnit;
   final String propertyType;
   final double price;
   final double areaM2;
@@ -49,6 +50,7 @@ class ImobNetworkProperty {
       : id = _str(j['_id'] ?? j['id']),
         title = _str(j['title']),
         purpose = _str(j['purpose']),
+        seasonUnit = j['seasonUnit'] as String?,
         propertyType = _str(j['propertyType']),
         price = _num(j['price']),
         areaM2 = _num(j['areaM2'] ?? j['areaM_2']),

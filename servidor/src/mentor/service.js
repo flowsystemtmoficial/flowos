@@ -3,10 +3,10 @@ import {mentorFocus} from './catalog.js';
 import {isSystemWorkspaceKey} from '../business/system-workspace.js';
 import {splitHeldActions,CONFIRM_BUTTON_PREFIX} from './action-guard.js';
 import {parseRole,isPositioning,rolePrefix} from './role-scope.js';
-export const MAX_QUESTION_CHARS=9000;
+export const MAX_QUESTION_CHARS=12000;
 export const createMentorService=({db,storage,budget,context,provider,dailyRollover})=>({
  async ask(owner,args,extras=async()=>[],executeActions=async()=>[],onPartialAnswer=null){
-  // O app prefixa o prompt do papel (especialista/infra, ~3 KB) à pergunta do usuário, que ele mesmo limita a 3.000 caracteres.
+  // O app prefixa o prompt do papel (especialista/infra, até ~8 KB) à pergunta do usuário, que ele mesmo limita a 3.000 caracteres.
   if(typeof args.question!=='string'||!args.question.trim()||args.question.length>MAX_QUESTION_CHARS)throw Object.assign(new Error('Escreva uma pergunta de até 3.000 caracteres.'),{statusCode:400});
   if(dailyRollover?.run)await dailyRollover.run(owner);
   const session=await storage.session(owner,args.sessionId),question=args.question.trim();
@@ -24,11 +24,16 @@ export const createMentorService=({db,storage,budget,context,provider,dailyRollo
    // Últimas 30 mensagens. O Jarvis Supremo vê a conta toda; um especialista vê só as conversas do próprio papel,
    // para o assunto de outro Jarvis (ex.: uma infra) não puxar a resposta.
    const {role}=parseRole(question);
-   const sameRole=role?" AND request_id IN (SELECT request_id FROM tri_mentor_messages WHERE owner_email=$1 AND role='user' AND starts_with(body,$3))":'';
-   const history=(await db.query(`SELECT role,body FROM tri_mentor_messages WHERE owner_email=$1 AND request_id<>$2 AND (role='assistant' OR request_id IN (SELECT id FROM tri_mentor_requests WHERE status='success'))${sameRole} ORDER BY id DESC LIMIT 30`,role?[owner,args.requestId,rolePrefix(role)]:[owner,args.requestId])).rows.reverse().map(row=>({...row,body:row.body.slice(0,6000)}));
+   // O assistente de uma infra já se chamou "Jarvis · <infra>": a função entre parênteses (o setor) liga as conversas antigas.
+   const setor=role?question.split('\n')[0].match(/\(Infraestrutura de IA · .+\)\]$/)?.[0]:null;
+   const antigo=setor?" OR (starts_with(body,'[PAPEL ATIVO: Jarvis · ') AND strpos(split_part(body,chr(10),1),$4)>0)":'';
+   const sameRole=role?` AND request_id IN (SELECT request_id FROM tri_mentor_messages WHERE owner_email=$1 AND role='user' AND (starts_with(body,$3)${antigo}))`:'';
+   const history=(await db.query(`SELECT role,body FROM tri_mentor_messages WHERE owner_email=$1 AND request_id<>$2 AND (role='assistant' OR request_id IN (SELECT id FROM tri_mentor_requests WHERE status='success'))${sameRole} ORDER BY id DESC LIMIT 30`,role?[owner,args.requestId,rolePrefix(role),...(setor?[setor]:[])]:[owner,args.requestId])).rows.reverse()
+    // Só o que o usuário escreveu: repetir o prompt do papel gastava o corte e a pergunta se perdia.
+    .map(row=>({...row,body:(row.role==='user'?parseRole(row.body).question:row.body).slice(0,6000)}));
    const infraKey=isSystemWorkspaceKey(args.infraKey)?args.infraKey:null;
-  // Posicionamento não leva o resumo financeiro nem o pulso das plataformas.
-   const prepared=await context(owner,question,focus,isPositioning(role)?[]:await extras(focus),{infraKey});
+  // Posicionamento e infra travada não levam o resumo financeiro nem o pulso das plataformas.
+   const prepared=await context(owner,question,focus,isPositioning(role)||infraKey?[]:await extras(focus),{infraKey});
    const result=await provider.answer({question,history,context:prepared,researchTopic:topic,deepMode:Boolean(args.deepMode),attachments,onPartialAnswer});
    // Trava de segurança: ações de dinheiro/cliente/bloqueio/exclusão só executam com confirmação explícita do usuário nesta mensagem.
    // Lê só a frase do usuário: com o envelope do papel ou do mercado, nenhuma confirmação seria reconhecida.

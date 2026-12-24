@@ -593,6 +593,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
   final _creciUf = TextEditingController();
   final _city = TextEditingController();
   final _domain = TextEditingController();
+  final _appDomain = TextEditingController();
   final _color = TextEditingController();
   final _about = TextEditingController();
   final _appName = TextEditingController();
@@ -614,7 +615,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
   String? _snapshot; // payload logo após carregar/salvar, para "alterações não salvas"
 
   List<TextEditingController> get _controllers => [
-        _name, _whats, _creci, _creciUf, _city, _domain, _color, _about,
+        _name, _whats, _creci, _creciUf, _city, _domain, _appDomain, _color, _about,
         _appName, _logo, _video, _color2,
         _plan, _fee, _setup, _billingDay, _startedAt, _trialEndsAt, _billingNotes,
       ];
@@ -658,6 +659,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
     _creciUf.text = t.creciState ?? '';
     _city.text = t.city ?? '';
     _domain.text = t.customDomain ?? '';
+    _appDomain.text = t.appDomain ?? '';
     _color.text = t.primaryColor ?? '#0EA5E9';
     _about.text = t.about ?? '';
     _appName.text = t.appName ?? '';
@@ -690,6 +692,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
         'creciState': _creciUf.text.trim(),
         'city': _city.text.trim(),
         'customDomain': _domain.text.trim(),
+        'appDomain': _appDomain.text.trim(),
         'primaryColor': _color.text.trim(),
         'about': _about.text.trim(),
         'appName': _appName.text.trim(),
@@ -1010,6 +1013,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
             title: 'Domínio próprio',
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               _Field(_domain, 'Domínio', hint: 'assisalmeida.com.br'),
+              _Field(_appDomain, 'Domínio do app', hint: 'app.assisalmeida.com.br'),
               const SizedBox(height: 4),
               Text('Como ativar o domínio', style: alnText(13, weight: FontWeight.w700)),
               const SizedBox(height: 10),

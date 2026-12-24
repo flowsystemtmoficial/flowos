@@ -4,7 +4,7 @@
 export const SITES_OVERVIEW_SQL = `
   SELECT t.slug, t.name, t.status, t.site_enabled, t.custom_domain,
          (SELECT COUNT(*)::int FROM ig_properties p
-           WHERE p.tenant_id = t.id AND p.status <> 'hidden') AS properties_on_site,
+           WHERE p.tenant_id = t.id AND p.status <> 'hidden' AND p.pending_approval = FALSE) AS properties_on_site,
          (SELECT COUNT(*)::int FROM ig_leads l
            WHERE l.tenant_id = t.id AND l.created_at >= NOW() - INTERVAL '30 days') AS leads_30d,
          (SELECT COUNT(*)::int FROM ig_leads l

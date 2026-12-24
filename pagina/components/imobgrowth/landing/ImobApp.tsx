@@ -185,7 +185,8 @@ function Hero() {
           <Reveal delay={0.12}>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/65">
               Um app com o nome, o logo e as cores da sua imobiliária. Cadastre imóveis com fotos do
-              celular, acompanhe leads e compartilhe seu site de qualquer lugar, até durante a visita.
+              celular, acompanhe leads e compartilhe seu site de qualquer lugar, até durante a visita. A versão
+              com a sua marca é um adicional, sob consulta.
             </p>
           </Reveal>
           <Reveal delay={0.18}>
@@ -423,7 +424,7 @@ function OnTheGo() {
 const FAQ = [
   {
     q: "O app fica com o nome e a marca da minha imobiliária?",
-    a: "Sim. Nome, logo, cores, tema claro ou escuro e o vídeo da tela de login são configurados com a identidade da sua imobiliária.",
+    a: "Sim, como adicional sob consulta. Nome, logo, cores, tema claro ou escuro e o vídeo da tela de login são configurados com a identidade da sua imobiliária.",
   },
   {
     q: "Funciona em iPhone?",
@@ -439,7 +440,7 @@ const FAQ = [
   },
   {
     q: "Quanto custa?",
-    a: "O app está incluído nos planos. Veja os planos ou fale com um especialista para montar a melhor opção.",
+    a: "O app está incluído nos planos. A versão com o nome e a marca da sua imobiliária é um adicional, sob consulta.",
   },
 ];
 

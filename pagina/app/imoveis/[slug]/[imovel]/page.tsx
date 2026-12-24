@@ -79,7 +79,7 @@ export default async function ImobPropertyPage({ params }: Params) {
                 "@type": "Offer",
                 price: p.price,
                 priceCurrency: "BRL",
-                businessFunction: p.purpose === "rent" ? "http://purl.org/goodrelations/v1#LeaseOut" : undefined,
+                businessFunction: p.purpose !== "sale" ? "http://purl.org/goodrelations/v1#LeaseOut" : undefined,
                 availability: `https://schema.org/${p.status === "available" ? "InStock" : "SoldOut"}`,
               }
             : undefined,

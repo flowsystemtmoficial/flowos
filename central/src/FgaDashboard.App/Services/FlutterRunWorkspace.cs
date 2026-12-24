@@ -9,6 +9,8 @@ public static class FlutterRunWorkspace
     public static string[] Resources(string moduleKey, string actionKey, string[] defaults) =>
         actionKey == "run" && ModuleConfig.All.ContainsKey(moduleKey)
             ? [$"flutter-run:{moduleKey}"]
+            // A web do ImobGrowth é o Next de pagina/: disputa com o dev server do site, não com o Flutter.
+            : moduleKey == "imobgrowth" && actionKey == "web" ? ["pagina"]
             : defaults;
 
     public static int WebPort(string moduleKey) =>

@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
+  Building2,
   ChevronDown,
   ChevronRight,
   Globe,
@@ -11,10 +12,11 @@ import {
   Menu,
   Smartphone,
   Sparkles,
+  User,
   X,
   type LucideIcon,
 } from "lucide-react";
-import { IMOB_APP_URL, whatsappLink } from "./config";
+import { DEMO_HREF, IMOB_APP_URL, whatsappLink } from "./config";
 
 /* ───────────────────────── Botões ───────────────────────── */
 
@@ -72,15 +74,32 @@ const NAV: NavItem[] = [
         {
           label: "Vendas",
           items: [
-            { href: "/produtos/sites", icon: Globe, title: "ImobGrowth Sites", text: "Site com domínio próprio que gera leads" },
-            { href: "/produtos/app", icon: Smartphone, title: "ImobGrowth App", text: "App com a marca da sua imobiliária" },
+            { href: "/produtos/sites", icon: Globe, title: "ImobGrowth Sites", text: "Site com a sua marca que gera leads" },
+            { href: "/produtos/app", icon: Smartphone, title: "ImobGrowth App", text: "Imóveis e leads no celular" },
           ],
         },
       ],
       footer: { href: "/produtos", label: "Ver todos os produtos" },
     },
   },
+  {
+    href: "/solucoes/corretor-autonomo",
+    label: "Soluções",
+    menu: {
+      groups: [
+        {
+          label: "Para quem",
+          items: [
+            { href: "/solucoes/corretor-autonomo", icon: User, title: "Corretor autônomo", text: "Carteira e contatos no celular" },
+            { href: "/solucoes/imobiliaria", icon: Building2, title: "Imobiliárias", text: "Equipe no mesmo funil" },
+          ],
+        },
+      ],
+      footer: { href: "/comparativo/portais", label: "Site próprio ou só portais?" },
+    },
+  },
   { href: "/planos", label: "Planos" },
+  { href: "/blog", label: "Blog" },
 ];
 
 const BrandLogoContext = createContext<string | null>(null);
@@ -327,25 +346,58 @@ export function Header() {
   );
 }
 
+const FOOTER_COLUMNS = [
+  {
+    title: "Produtos",
+    links: [
+      { href: "/produtos/sites", label: "ImobGrowth Sites" },
+      { href: "/produtos/app", label: "ImobGrowth App" },
+      { href: "/planos", label: "Planos" },
+    ],
+  },
+  {
+    title: "Soluções",
+    links: [
+      { href: "/solucoes/corretor-autonomo", label: "Corretor autônomo" },
+      { href: "/solucoes/imobiliaria", label: "Imobiliárias" },
+      { href: "/comparativo/portais", label: "Site próprio x portais" },
+    ],
+  },
+  {
+    title: "Mais",
+    links: [
+      { href: "/blog", label: "Blog" },
+      { href: DEMO_HREF, label: "Ver uma demonstração" },
+      { href: IMOB_APP_URL, label: "Entrar" },
+    ],
+  },
+];
+
 export function Footer() {
   return (
     <footer className="border-t border-white/10">
-      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-5 py-10 text-sm text-white/45 md:flex-row">
-        <div className="flex items-center gap-2 text-white/80">
-          <BrandMark box="h-7 w-7 rounded-lg" icon="h-3.5 w-3.5" />
-          <span className="text-xs font-extrabold tracking-[0.22em]">IMOBGROWTH</span>
+      <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 text-sm text-white/50 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <div className="flex items-center gap-2 text-white/80">
+            <BrandMark box="h-7 w-7 rounded-lg" icon="h-3.5 w-3.5" />
+            <span className="text-xs font-extrabold tracking-[0.22em]">IMOBGROWTH</span>
+          </div>
+          <p className="mt-6 text-xs uppercase tracking-[0.18em]">Desenvolvido por FGA Group</p>
         </div>
-        <nav className="flex flex-wrap justify-center gap-6">
-          {NAV.map((n) => (
-            <a key={n.label} href={n.href} className="hover:text-white">
-              {n.label}
-            </a>
-          ))}
-          <a href={IMOB_APP_URL} className="hover:text-white">
-            Entrar
-          </a>
-        </nav>
-        <p className="text-xs uppercase tracking-[0.18em]">Desenvolvido por FGA Group</p>
+        {FOOTER_COLUMNS.map((column) => (
+          <nav key={column.title} aria-label={column.title}>
+            <p className="font-semibold text-white">{column.title}</p>
+            <ul className="mt-4 space-y-2.5">
+              {column.links.map((link) => (
+                <li key={link.label}>
+                  <a href={link.href} className="hover:text-white">
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
       </div>
     </footer>
   );

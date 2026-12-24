@@ -3,9 +3,9 @@
 
 import {
   IMOB_ADMIN_ROLES,
+  LOST_REASONS,
   buildAdminPropertyFilter,
   IMOB_TENANT_ROLES,
-  LEAD_STATUSES,
   TENANT_STATUSES,
   TICKET_STATUSES,
   cleanSupportSettingsInput,
@@ -29,10 +29,17 @@ import { IMOB_DEALS_SQL, createImobDeals } from './deals.js';
 import { IMOB_NETWORK_SQL, createImobNetwork } from './network.js';
 import { createImobWhatsapp } from './whatsapp.js';
 import { IMOB_AI_SQL, createImobAi } from './ai.js';
+import { IMOB_MCP_SQL, createImobMcp } from './mcp.js';
 import { IMOB_CONTENT_SQL, createImobContent } from './content.js';
 import { IMOB_INBOUND_SQL, createImobInbound } from './inbound.js';
-import { IMOB_CRM_SQL, createImobCrm, logLeadEvent } from './crm.js';
+import { IMOB_VISITS_SQL, createImobVisits } from './visits.js';
+import { IMOB_CRM_SQL, createImobCrm, logLeadEvent, markResponded } from './crm.js';
+import { createImobImport } from './import.js';
+import { IMOB_SELECTIONS_SQL, createImobSelections } from './selections.js';
+import { IMOB_HOME_SQL, createImobHome } from './home.js';
+import { createImobStats } from './stats.js';
 import { convertLeadToTenant } from './lead_conversion.js';
+import { IMOB_STAGES_SQL, activeStages, createImobStages, loadEntryStage } from './stages.js';
 import { listingIssues, listingWarnings } from './portal_feed.js';
 import { computeKpis } from './kpis.js';
 import { IMOB_BILLING_SQL, getOrCreatePix, nextCharge, ymd } from './billing.js';
@@ -40,6 +47,15 @@ import bcrypt from 'bcrypt';
 import { generateTempPassword } from '../temp_password.js';
 import { SITES_OVERVIEW_SQL, mapSiteOverviewRow } from './sites_overview.js';
 import { IMOB_AUDIT_SQL, createImobDatabase } from './database.js';
+import { IMOB_ERP_SQL } from './erp/schema.js';
+import { hasErp } from './erp/access.js';
+import { createImobContracts } from './erp/contracts.js';
+import { createImobCharges } from './erp/charges.js';
+import { createImobCollections } from './erp/collections.js';
+import { createImobFinance } from './erp/finance.js';
+import { createImobReconciliation } from './erp/reconciliation.js';
+import { createImobFiscal } from './erp/fiscal.js';
+import { createImobOrganize } from './erp/organize.js';
 
 export const IMOB_SCHEMA_SQL = `
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -63,6 +79,10 @@ CREATE TABLE IF NOT EXISTS ig_tenants (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Domínio do app web white-label (separado do domínio do site).
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS app_domain VARCHAR(253);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_ig_tenants_app_domain ON ig_tenants(app_domain);
 
 CREATE TABLE IF NOT EXISTS ig_properties (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -164,12 +184,17 @@ ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS site_enabled BOOLEAN NOT NULL DE
 ${IMOB_BILLING_SQL}
 ${IMOB_AUDIT_SQL}
 ${IMOB_CRM_SQL}
+${IMOB_SELECTIONS_SQL}
 ${IMOB_INBOUND_SQL}
 ${IMOB_TEAM_SQL}
 ${IMOB_DEALS_SQL}
 ${IMOB_NETWORK_SQL}
 ${IMOB_AI_SQL}
 ${IMOB_CONTENT_SQL}
+${IMOB_STAGES_SQL}
+${IMOB_HOME_SQL}
+${IMOB_ERP_SQL}
+${IMOB_VISITS_SQL}
 `;
 
 /** Métricas por cliente usadas no Triforce (mês corrente e últimos 30 dias). */
@@ -202,7 +227,7 @@ function isUniqueViolation(err, hint) {
  * @param {(req) => Promise<string|null>} deps.getEmail  e-mail do JWT
  * @param {(row) => object} [deps.toClient]   conversão para o app (padrão: toPublic)
  */
-export function createImobService({ db, getEmail, toClient = toPublic, notify = null, createPix = null, onNewLead = null, onNewMessage = null }) {
+export function createImobService({ db, getEmail, toClient = toPublic, notify = null, createPix = null, onNewLead = null, onNewMessage = null, onReaction = null }) {
   let schemaReady = false;
   async function ensureSchema() {
     if (schemaReady) return;
@@ -494,6 +519,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       );
       return toClient(res.rows[0]);
     } catch (err) {
+      if (isUniqueViolation(err, 'app_domain')) throw imobError('Este domínio de app já está em uso por outro cliente.', 409);
       if (isUniqueViolation(err, 'custom_domain')) throw imobError('Este domínio já está em uso por outro cliente.', 409);
       if (isUniqueViolation(err)) throw imobError(`O slug "${slug}" já está em uso.`, 409);
       throw err;
@@ -554,6 +580,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       if (!res.rows[0]) throw imobError('Cliente não encontrado.', 404);
       return toClient(res.rows[0]);
     } catch (err) {
+      if (isUniqueViolation(err, 'app_domain')) throw imobError('Este domínio de app já está em uso por outro cliente.', 409);
       if (isUniqueViolation(err)) throw imobError('Este domínio já está em uso por outro cliente.', 409);
       throw err;
     }
@@ -570,7 +597,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
 
   async function getMyTenant(req, args) {
     const ctx = await getImobTenant(req, args);
-    const me = { member_id: String(ctx.user.id), is_manager: ctx.isManager };
+    const me = { member_id: String(ctx.user.id), is_manager: ctx.isManager, erp_enabled: await hasErp(db, ctx) };
     if (ctx.isManager) return { ...forTenant(ctx.tenant), ...toClient(me) };
     // Corretor não vê plano, cobrança nem o token de entrada de leads.
     const {
@@ -615,7 +642,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
   async function getMyFeedInfo(req, args) {
     const { tenant } = await getImobTenant(req, args);
     const res = await db.query(
-      `SELECT id, title, status, property_type, price, city, photo_urls, description, zip_code FROM ig_properties
+      `SELECT id, title, status, purpose, pending_approval, property_type, price, city, photo_urls, description, zip_code FROM ig_properties
         WHERE tenant_id = $1 AND status <> 'hidden' ORDER BY updated_at DESC`,
       [tenant.id],
     );
@@ -719,7 +746,8 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     requireManager(ctx);
     const { tenant } = ctx;
     const fields = cleanTenantInput(args);
-    delete fields.custom_domain; // domínio é gerenciado pelo Triforce
+    delete fields.custom_domain; // domínios são gerenciados pelo Triforce
+    delete fields.app_domain;
     if (fields.name === null) throw imobError('Nome é obrigatório.');
     if (!Object.keys(fields).length) return forTenant(tenant);
     const { values, sql } = setClause(fields, 2);
@@ -783,6 +811,8 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     }
     fields.slug = await uniquePropertySlug(tenant.id, fields.title);
     fields.tenant_id = tenant.id;
+    // Com aprovação ligada, o que o corretor cadastra só vai ao ar depois do gestor.
+    if (tenant.require_approval && !ctx.isManager) fields.pending_approval = true;
     const { cols, values } = setClause(fields, 1);
     const placeholders = cols.map((_, i) => `$${i + 1}`).join(', ');
     const res = await db.query(
@@ -877,8 +907,15 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     if (!args.id) throw imobError('id é obrigatório.');
     const fields = {};
     if (args.status !== undefined) {
-      if (!LEAD_STATUSES.has(args.status)) throw imobError('Status de lead inválido.');
+      if (!activeStages(tenant).some((s) => s.key === args.status)) throw imobError('Essa etapa não existe no funil. Atualize a tela.');
       fields.status = args.status;
+    }
+    // Motivo da perda: opcional (o APK antigo não envia) e limpo quando o lead volta ao funil.
+    const lost = fields.status && activeStages(tenant).find((s) => s.key === fields.status)?.kind === 'lost';
+    if (fields.status && !lost) fields.lost_reason = null;
+    else if (args.lostReason) {
+      if (!LOST_REASONS.has(args.lostReason)) throw imobError('Motivo da perda inválido.');
+      fields.lost_reason = args.lostReason;
     }
     if (args.notes !== undefined) fields.notes = args.notes ? String(args.notes).trim().slice(0, 2000) : null;
     if (!Object.keys(fields).length) throw imobError('Nada para atualizar.');
@@ -891,6 +928,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     );
     if (!res.rows[0]) throw imobError('Lead não encontrado.', 404);
     if (fields.status) await logLeadEvent(db, tenant.id, args.id, 'status', fields.status);
+    await markResponded(db, tenant.id, args.id);
     return toClient(res.rows[0]);
   }
 
@@ -1047,14 +1085,15 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     const track = cleanLeadTracking(body);
     const inserted = await db.query(
       `INSERT INTO ig_leads (tenant_id, property_id, name, phone, email, message, source, client_key,
-                             utm_source, utm_medium, utm_campaign, consent_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $12 THEN NOW() END) RETURNING id`,
+                             utm_source, utm_medium, utm_campaign, consent_at, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $12 THEN NOW() END, $13) RETURNING id`,
       [tenant.id, propertyId, lead.name, lead.phone, lead.email, lead.message, lead.source, clientKey,
-        track.utm_source, track.utm_medium, track.utm_campaign, track.consented],
+        track.utm_source, track.utm_medium, track.utm_campaign, track.consented, await loadEntryStage(db, tenant.id)],
     );
     if (lead.source === 'form') {
       const assignee = await assignByRotation(db, tenant.id, inserted.rows[0]?.id);
       onNewLead?.({ tenant, lead, propertyTitle, assignee, emailed: true });
+      greetLead(tenant.id, inserted.rows[0]?.id);
     }
     // Só o formulário traz contato; clique no WhatsApp seria ruído. Falha de envio nunca derruba o lead.
     if (notify && lead.source === 'form' && tenant.email) {
@@ -1076,7 +1115,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     const tenant = t.rows[0];
     if (!tenant) return null;
     const p = await db.query(
-      `SELECT * FROM ig_properties WHERE tenant_id = $1 AND status <> 'hidden'
+      `SELECT * FROM ig_properties WHERE tenant_id = $1 AND status <> 'hidden' AND pending_approval = FALSE AND NOT EXISTS (SELECT 1 FROM ig_rent_contracts c WHERE c.property_id = ig_properties.id AND c.status = 'active')
        ORDER BY featured DESC, sort_order ASC, created_at DESC`,
       [tenant.id],
     );
@@ -1099,7 +1138,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     const tenant = t.rows[0];
     if (!tenant) return null;
     const p = await db.query(
-      `SELECT * FROM ig_properties WHERE tenant_id = $1 AND slug = $2 AND status <> 'hidden' LIMIT 1`,
+      `SELECT * FROM ig_properties WHERE tenant_id = $1 AND slug = $2 AND status <> 'hidden' AND pending_approval = FALSE AND NOT EXISTS (SELECT 1 FROM ig_rent_contracts c WHERE c.property_id = ig_properties.id AND c.status = 'active') LIMIT 1`,
       [tenant.id, ps],
     );
     if (!p.rows[0]) return null;
@@ -1184,6 +1223,16 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     return res.rows.map((r) => ({ host: r.host, slug: r.slug, ...(bySlug[r.slug] && { redirects: bySlug[r.slug] }) }));
   }
 
+  /** Domínios dos apps web white-label → cliente. */
+  async function publicAppDomains() {
+    await ensureSchema();
+    const res = await db.query(
+      `SELECT app_domain AS host, slug FROM ig_tenants
+        WHERE status = 'active' AND app_domain IS NOT NULL AND app_domain <> ''`,
+    );
+    return res.rows.map((r) => ({ host: r.host, slug: r.slug }));
+  }
+
   /** Vitrine pública: todos os sites ativos (com ou sem domínio próprio). Só dados já públicos. */
   async function publicSites() {
     await ensureSchema();
@@ -1262,15 +1311,40 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     };
   }
 
+  // Falha no WhatsApp nunca derruba o lead. `ai` é criado abaixo; a função só é chamada depois.
+  function greetLead(tenantId, leadId) {
+    Promise.resolve()
+      .then(() => ai.greet({ tenantId, leadId }))
+      .catch((err) => console.error('[ImobGrowth] primeira mensagem:', err.message));
+  }
+
   const database = createImobDatabase({ db, requireAdmin });
   const crm = createImobCrm({ db, getImobTenant, toClient });
+  const selections = createImobSelections({ db, getImobTenant, toClient, ensureSchema, tenantColumns: PUBLIC_TENANT_COLUMNS, onReaction });
   const team = createImobTeam({ db, getImobTenant, toClient });
   const network = createImobNetwork({ db, getImobTenant, toClient });
   const deals = createImobDeals({ db, getImobTenant, toClient });
-  const ai = createImobAi({ db, getImobTenant, toClient, onNewMessage });
+  const ai = createImobAi({
+    db, getImobTenant, toClient, onNewMessage,
+    // `whatsapp` é criado logo abaixo; a função só é chamada depois.
+    listMessages: (req, args) => whatsapp.queries['imob:listLeadMessages'](req, args),
+  });
   const content = createImobContent({ db, getImobTenant, toClient, ensureSchema });
+  const stages = createImobStages({ db, getImobTenant });
+  const visits = createImobVisits({ db, ensureSchema });
+  const home = createImobHome({ db, getImobTenant });
+  const stats = createImobStats({ db, getImobTenant });
+  const mcp = createImobMcp({ db, getImobTenant, ensureSchema });
   const whatsapp = createImobWhatsapp({ db, getImobTenant, toClient, ensureSchema, onNewLead, onNewMessage, onInbound: ai.onInbound });
-  const inbound = createImobInbound({ db, getImobTenant, toClient, ensureSchema, onNewLead });
+  const inbound = createImobInbound({ db, getImobTenant, toClient, ensureSchema, onNewLead, onLeadCreated: greetLead });
+  const imports = createImobImport({ db, getImobTenant, uniquePropertySlug });
+  const contracts = createImobContracts({ db, getImobTenant, toClient });
+  const charges = createImobCharges({ db, getImobTenant, toClient });
+  const erpCollections = createImobCollections({ db, getImobTenant, toClient });
+  const erpFinance = createImobFinance({ db, getImobTenant, toClient });
+  const erpReconciliation = createImobReconciliation({ db, getImobTenant, toClient });
+  const erpFiscal = createImobFiscal({ db, getImobTenant, toClient });
+  const erpOrganize = createImobOrganize({ db, getImobTenant, toClient });
 
   return {
     ensureSchema,
@@ -1301,6 +1375,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       'imob:adminDbRows': database.adminDbRows,
       'imob:adminDbDeletePreview': database.adminDbDeletePreview,
       ...crm.queries,
+      ...selections.queries,
       ...inbound.queries,
       ...team.queries,
       ...network.queries,
@@ -1308,6 +1383,17 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       ...whatsapp.queries,
       ...ai.queries,
       ...content.queries,
+      ...stages.queries,
+      ...home.queries,
+      ...stats.queries,
+      ...mcp.queries,
+      ...contracts.queries,
+      ...charges.queries,
+      ...erpCollections.queries,
+      ...erpFinance.queries,
+      ...erpReconciliation.queries,
+      ...erpFiscal.queries,
+      ...erpOrganize.queries,
     },
     mutations: {
       'imob:adminCreateTenant': adminCreateTenant,
@@ -1329,18 +1415,36 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       'imob:adminDbSave': database.adminDbSave,
       'imob:adminDbDelete': database.adminDbDelete,
       ...crm.mutations,
+      ...selections.mutations,
+      ...imports.mutations,
       ...inbound.mutations,
       ...team.mutations,
       ...network.mutations,
       ...deals.mutations,
+      ...contracts.mutations,
+      ...charges.mutations,
+      ...erpCollections.mutations,
+      ...erpFinance.mutations,
+      ...erpReconciliation.mutations,
+      ...erpFiscal.mutations,
+      ...erpOrganize.mutations,
       ...whatsapp.mutations,
       ...ai.mutations,
       ...content.mutations,
+      ...stages.mutations,
+      ...home.mutations,
+      ...mcp.mutations,
     },
     publicPlans,
+    publicAppDomains,
     publicSite,
     publicCreateLead,
+    publicSelection: selections.publicSelection,
+    publicSelectionView: selections.publicSelectionView,
+    publicSelectionReaction: selections.publicSelectionReaction,
+    publicRegisterVisit: visits.publicRegisterVisit,
     receiveLead: inbound.receiveLead,
+    handleMcp: mcp.handleMcp,
     receiveWhatsapp: whatsapp.receiveMessage,
     publicPosts: content.publicPosts,
     publicPost: content.publicPost,

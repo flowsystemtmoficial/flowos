@@ -170,6 +170,9 @@ class InfraWorkspaceConfig {
   final String label;
   final Color accent;
 
+  /// Nome do assistente desta infra (a tela [InfraScreen.jarvis]).
+  final String iaName;
+
   /// Exemplo de nome de nicho exibido no formulário.
   final String nicheHint;
 
@@ -220,6 +223,7 @@ class InfraWorkspaceConfig {
     required this.key,
     required this.label,
     required this.accent,
+    required this.iaName,
     required this.nicheHint,
     required this.sector,
     this.icon = Icons.auto_awesome_rounded,
@@ -243,6 +247,7 @@ class InfraWorkspaceConfig {
           key: key,
           label: newLabel,
           accent: accent,
+          iaName: iaName,
           nicheHint: nicheHint,
           sector: sector,
           icon: icon,
@@ -273,6 +278,9 @@ class InfraWorkspaceConfig {
 
   String get basePath => '/alinhamento/operacao/infra-ia/$key';
 
+  /// Nome da tela no menu e na busca.
+  String screenLabel(InfraScreen s) => s == InfraScreen.jarvis ? iaName : s.label;
+
   /// Rota de uma tela gerada (`.../growth-restaurante/mercado`).
   String screenPath(InfraScreen s) => '$basePath/${s.seg}';
 
@@ -288,6 +296,7 @@ class InfraWorkspaceConfig {
   static const imobgrowth = InfraWorkspaceConfig(
     key: 'imobgrowth',
     label: 'ImobGrowth',
+    iaName: 'Imob IA',
     accent: Color(0xFF0EA5E9),
     nicheHint: 'Ex.: Corretor de lançamentos',
     sector: kImobSector,
@@ -306,6 +315,7 @@ class InfraWorkspaceConfig {
   static const growthRestaurante = InfraWorkspaceConfig(
     key: 'growth-restaurante',
     label: 'Growth Restaurante',
+    iaName: 'Restaurante IA',
     accent: Color(0xFFFF6B00),
     nicheHint: 'Ex.: Pizzarias com delivery',
     sector: kRestauranteSector,
@@ -322,6 +332,7 @@ class InfraWorkspaceConfig {
   static const fightGrowth = InfraWorkspaceConfig(
     key: 'fightgrowth',
     label: 'FightGrowth',
+    iaName: 'Fight IA',
     accent: Color(0xFFE11D48),
     nicheHint: 'Ex.: Academias de jiu-jitsu',
     sector: kFightSector,
@@ -337,6 +348,7 @@ class InfraWorkspaceConfig {
   static const autoGrowth = InfraWorkspaceConfig(
     key: 'autogrowth',
     label: 'AutoGrowth',
+    iaName: 'Auto IA',
     accent: Color(0xFF14B8A6),
     nicheHint: 'Ex.: Revendas multimarcas de carros e motos',
     sector: kAutoSector,

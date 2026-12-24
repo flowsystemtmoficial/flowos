@@ -400,6 +400,14 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
                 ),
               ),
             ),
+            GoRoute(
+              path: '$base/tarefas/:id',
+              name: name('tarefa_editar'),
+              builder: (context, state) => host(TarefaFormScreen(
+                tarefaId: state.pathParameters['id']!,
+                rotaLista: '$base/tarefas',
+              )),
+            ),
           ],
         InfraScreen.clientes => [
             GoRoute(

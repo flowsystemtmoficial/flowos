@@ -36,6 +36,15 @@ function onNewMessage({ tenant, assignee = null }) {
     .catch((err) => console.error('[ImobGrowth] push de mensagem:', err.message));
 }
 
+/** Cliente respondeu na página de imóveis: avisa quem atende. */
+function onReaction({ tenant, assignee = null, detail }) {
+  if (!admin.apps?.length) return;
+  admin
+    .messaging()
+    .send({ topic: assignee ? imobUserTopic(assignee) : imobTenantTopic(tenant.id), notification: { title: 'Resposta na página de imóveis', body: detail } })
+    .catch((err) => console.error('[ImobGrowth] push de resposta:', err.message));
+}
+
 const imob = createImobService({
   db: pool,
   getEmail: getUserEmailFromRequest,
@@ -44,6 +53,7 @@ const imob = createImobService({
   notify: emailLead,
   onNewLead,
   onNewMessage,
+  onReaction,
   createPix: ({ amount, description, email, name, invoiceId }) => createPixPayment(amount, description, email, name, invoiceId),
 });
 
@@ -106,7 +116,7 @@ router.get('/public/plans', async (_req, res) => {
 router.get('/public/domains', async (_req, res) => {
   try {
     publicCache(res);
-    res.json({ domains: await imob.publicDomains() });
+    res.json({ domains: await imob.publicDomains(), apps: await imob.publicAppDomains() });
   } catch (err) {
     console.error('[ImobGrowth] public/domains:', err.message);
     res.status(500).json({ error: 'Erro ao listar domínios.' });
@@ -274,6 +284,55 @@ router.post('/public/sales-lead', leadLimiter, async (req, res) => {
 router.post('/public/site/:slug/lead', leadLimiter, (req, res) => handleLead(req, res, 'form'));
 router.post('/public/site/:slug/whatsapp-click', leadLimiter, (req, res) => handleLead(req, res, 'whatsapp_click'));
 
+// Contagem de visualizações: quem navega abre várias páginas, então o limite é maior que o dos leads.
+const visitLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false });
+
+router.post('/public/site/:slug/visit', visitLimiter, async (req, res) => {
+  try {
+    res.json(await imob.publicRegisterVisit(req.params.slug, req.body || {}));
+  } catch (err) {
+    console.error('[ImobGrowth] public/visit:', err.message);
+    res.status(500).json({ error: 'Erro ao registrar a visita.' });
+  }
+});
+
+// ── Página do cliente (link secreto por lead). Nunca logar a URL: ela carrega o token. ──
+const selectionLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false });
+
+function selectionError(res, err) {
+  const status = err.statusCode || 500;
+  if (status >= 500) console.error('[ImobGrowth] página do cliente:', err.message);
+  res.status(status).json({ error: status >= 500 ? 'Erro ao carregar a página.' : err.message });
+}
+
+// Sem limite por IP: quem chama é o servidor da página (um IP só) e o token não é adivinhável.
+router.get('/public/site/:slug/selection/:token', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const data = await imob.publicSelection(req.params.slug, req.params.token);
+    if (!data) return res.status(404).json({ error: 'Página não encontrada.' });
+    res.json(data);
+  } catch (err) {
+    selectionError(res, err);
+  }
+});
+
+router.post('/public/site/:slug/selection/:token/view', selectionLimiter, async (req, res) => {
+  try {
+    res.json(await imob.publicSelectionView(req.params.slug, req.params.token));
+  } catch (err) {
+    selectionError(res, err);
+  }
+});
+
+router.post('/public/site/:slug/selection/:token/reaction', selectionLimiter, async (req, res) => {
+  try {
+    res.json(await imob.publicSelectionReaction(req.params.slug, req.params.token, req.body || {}));
+  } catch (err) {
+    selectionError(res, err);
+  }
+});
+
 // ── Entrada automática de leads (portais e automações). O token na URL identifica o cliente. ──
 const inboundLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false });
 
@@ -303,5 +362,18 @@ router.post('/public/leads/olx/:token', inboundLimiter, (req, res) => {
   return handleInbound(req, res, 'olx');
 });
 router.post('/public/leads/inbound/:token', inboundLimiter, (req, res) => handleInbound(req, res, 'generic'));
+
+// ── MCP da imobiliária (Claude/ChatGPT), só leitura. O token na URL identifica o cliente: nunca logar a URL. ──
+router.post('/mcp/:token', inboundLimiter, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    await imob.handleMcp(req, res, req.params.token);
+  } catch (err) {
+    console.error('[ImobGrowth] MCP:', err.message);
+    if (!res.headersSent) res.status(500).json({ error: 'Erro no MCP.' });
+  }
+});
+// Sem sessão nem SSE: só POST.
+router.all('/mcp/:token', (_req, res) => res.status(405).set('Allow', 'POST').end());
 
 export default router;

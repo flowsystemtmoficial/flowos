@@ -82,11 +82,14 @@ class ImobProposalsSection extends ConsumerWidget {
     }
   }
 
+  static String _day(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
   Future<void> _add(BuildContext context, WidgetRef ref) async {
     final amount = TextEditingController();
     final conditions = TextEditingController();
     var kind = 'offer';
     String? propertyId;
+    DateTime? validUntil;
     final properties = await ref.read(imobPropertiesProvider.future);
     if (!context.mounted) return;
     final ok = await showDialog<bool>(
@@ -124,6 +127,21 @@ class ImobProposalsSection extends ConsumerWidget {
               TextField(controller: amount, style: imobText(14), decoration: imobInput(context, 'Valor (só números)', prefix: 'R\$ '), keyboardType: TextInputType.number),
               const SizedBox(height: 10),
               TextField(controller: conditions, style: imobText(14), decoration: imobInput(context, 'Condições de pagamento'), minLines: 2, maxLines: 5),
+              const SizedBox(height: 6),
+              TextButton.icon(
+                icon: const Icon(Icons.event_rounded, size: 16),
+                label: Text(validUntil == null ? 'Validade (opcional)' : 'Válida até ${_day(validUntil!)}'),
+                onPressed: () async {
+                  final now = DateTime.now();
+                  final picked = await showDatePicker(
+                    context: ctx,
+                    initialDate: validUntil ?? now,
+                    firstDate: now,
+                    lastDate: now.add(const Duration(days: 365)),
+                  );
+                  if (picked != null) setState(() => validUntil = picked);
+                },
+              ),
             ]),
           ),
           actions: [
@@ -142,6 +160,7 @@ class ImobProposalsSection extends ConsumerWidget {
           'kind': kind,
           'amount': value,
           'conditions': conditions.text,
+          if (validUntil != null) 'validUntil': validUntil!.toIso8601String().substring(0, 10),
         }));
   }
 
@@ -161,6 +180,8 @@ class ImobProposalsSection extends ConsumerWidget {
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${p.kindLabel} · ${imobBrl(p.amount)} · ${p.statusLabel}', style: imobText(14, weight: FontWeight.w800)),
+            if (p.validUntil != null)
+              Text('Válida até ${_day(p.validUntil!)}', style: imobText(12, color: context.imob.textSec)),
             Text('${p.propertyTitle} · ${imobDateTime(p.createdAt)}', style: imobText(12, color: context.imob.textSec)),
             if (p.conditions.isNotEmpty) Text(p.conditions, style: imobText(12.5)),
             Wrap(children: [

@@ -140,6 +140,8 @@ class MentorController extends ChangeNotifier {
         : spec.name.trim().toLowerCase();
     final roleRegex = RegExp(r'^\[PAPEL ATIVO:\s*([^\(\]\n]+)');
     String currentRole = 'supremo';
+    // A IA da infra já se chamou "Jarvis · <infra>": a função (o setor) liga as conversas antigas.
+    final funcao = '(${spec.role})]'.toLowerCase();
     final filtered = <MentorRow>[];
     for (final m in _allMessages) {
       if (m['role'] == 'user') {
@@ -148,6 +150,10 @@ class MentorController extends ChangeNotifier {
         currentRole = match != null
             ? match.group(1)!.trim().toLowerCase()
             : 'supremo';
+        final header = body.split('\n').first.toLowerCase();
+        if (spec.isInfra && currentRole.startsWith('jarvis · ') && header.contains(funcao)) {
+          currentRole = targetKey;
+        }
       }
       if (currentRole == targetKey) {
         filtered.add(m);

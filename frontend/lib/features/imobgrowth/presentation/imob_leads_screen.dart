@@ -71,6 +71,7 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
             ButtonSegment(value: 'all', label: Text('Todos')),
             ButtonSegment(value: 'sale', label: Text('Venda')),
             ButtonSegment(value: 'rent', label: Text('Locação')),
+            ButtonSegment(value: 'season', label: Text('Temporada')),
           ],
           selected: {_purpose},
           onSelectionChanged: (s) => setState(() => _purpose = s.first),
@@ -117,13 +118,17 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
       '${lead.propertyTitle == null ? '' : ' É sobre o imóvel "${lead.propertyTitle}".'} Como posso te ajudar?',
     );
     launchUrl(Uri.parse('https://wa.me/$phone?text=$text'), mode: LaunchMode.externalApplication);
-    if (lead.status == 'novo') _setStatus(lead, 'em_contato');
+    imobRegisterContact(ref, lead.id);
+    final stages = ref.read(imobFunnelProvider);
+    final next = stages.next;
+    if (next != null && lead.status == stages.entry) _setStatus(lead, next);
   }
 
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(imobLeadsProvider);
     final accent = imobAccent(ref);
+    final stages = ref.watch(imobFunnelProvider);
     final board = _boardChoice ?? MediaQuery.sizeOf(context).width >= 900;
 
     return Scaffold(
@@ -142,10 +147,10 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
           final monthStart = DateTime(now.year, now.month);
           final clicksMonth = all.where((l) => l.isClick && (l.createdAt?.isAfter(monthStart) ?? false)).length;
           final leadsMonth = leads.where((l) => l.createdAt?.isAfter(monthStart) ?? false).length;
-          final novos = leads.where((l) => l.status == 'novo').length;
+          final novos = leads.where((l) => l.status == stages.entry).length;
           final filtered = leads.where(_matches).toList();
           final visible = filtered.where((l) {
-            if (_filter == 'abertos') return l.status != 'fechado' && l.status != 'perdido';
+            if (_filter == 'abertos') return stages.isOpen(l);
             if (_filter == 'todos') return true;
             return l.status == _filter;
           }).toList();
@@ -188,7 +193,7 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
                   const SizedBox(height: 16),
                   _filters(leads),
                   if (board)
-                    _Board(leads: filtered, onOpen: _open, onMove: _setStatus)
+                    _Board(stages: stages, leads: filtered, onOpen: _open, onMove: _setStatus)
                   else ...[
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -196,7 +201,7 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
                     child: Row(children: [
                       for (final f in [
                         ('abertos', 'Abertos'),
-                        ...kImobLeadStatuses.entries.map((e) => (e.key, e.value)),
+                        ...stages.active.map((s) => (s.key, s.name)),
                         ('todos', 'Todos'),
                       ])
                         Padding(
@@ -246,6 +251,7 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
                     for (final l in visible)
                       _LeadCard(
                         lead: l,
+                        stages: stages,
                         accent: accent,
                         onOpen: () => _open(l),
                         onReply: () => _reply(l),
@@ -295,17 +301,18 @@ class _Stat extends StatelessWidget {
 
 class _LeadCard extends StatelessWidget {
   final ImobLead lead;
+  final ImobStages stages;
   final Color accent;
   final VoidCallback onOpen;
   final VoidCallback onReply;
   final ValueChanged<String> onStatus;
-  const _LeadCard({required this.lead, required this.accent, required this.onOpen, required this.onReply, required this.onStatus});
+  const _LeadCard({required this.lead, required this.stages, required this.accent, required this.onOpen, required this.onReply, required this.onStatus});
 
   @override
   Widget build(BuildContext context) {
-    final color = kImobStatusColors[lead.status] ?? context.imob.textSec;
+    final color = stages.color(lead.status) ?? context.imob.textSec;
     final name = lead.name ?? 'Sem nome';
-    final isNew = lead.status == 'novo';
+    final isNew = lead.status == stages.entry;
     return GestureDetector(
       onTap: onOpen,
       child: Container(
@@ -394,7 +401,7 @@ class _LeadCard extends StatelessWidget {
             color: context.imob.surfaceAlt,
             onSelected: onStatus,
             itemBuilder: (_) => [
-              for (final e in kImobLeadStatuses.entries) PopupMenuItem(value: e.key, child: Text(e.value)),
+              for (final s in stages.active) PopupMenuItem(value: s.key, child: Text(s.name)),
             ],
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -406,7 +413,7 @@ class _LeadCard extends StatelessWidget {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
                 const SizedBox(width: 7),
-                Text(kImobLeadStatuses[lead.status] ?? lead.status,
+                Text(stages.label(lead.status),
                     style: imobText(12, weight: FontWeight.w800, color: color)),
                 Icon(Icons.arrow_drop_down_rounded, color: color, size: 18),
               ]),
@@ -433,10 +440,11 @@ class _LeadCard extends StatelessWidget {
 
 /// Funil em quadro: segure um cartão e arraste para outra etapa.
 class _Board extends StatelessWidget {
+  final ImobStages stages;
   final List<ImobLead> leads;
   final ValueChanged<ImobLead> onOpen;
   final void Function(ImobLead lead, String status) onMove;
-  const _Board({required this.leads, required this.onOpen, required this.onMove});
+  const _Board({required this.stages, required this.leads, required this.onOpen, required this.onMove});
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -444,13 +452,13 @@ class _Board extends StatelessWidget {
         child: ListView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          children: [for (final s in kImobLeadStatuses.entries) _column(context, s.key, s.value)],
+          children: [for (final s in stages.active) _column(context, s.key, s.name)],
         ),
       );
 
   Widget _column(BuildContext context, String status, String title) {
-    final color = kImobStatusColors[status] ?? context.imob.textSec;
-    final items = leads.where((l) => l.status == status).toList();
+    final color = stages.color(status) ?? context.imob.textSec;
+    final items = leads.where((l) => stages.columnOf(l) == status).toList();
     return DragTarget<ImobLead>(
       onWillAcceptWithDetails: (d) => d.data.status != status,
       onAcceptWithDetails: (d) => onMove(d.data, status),

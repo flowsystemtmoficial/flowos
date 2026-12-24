@@ -4,15 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
 
-const kImobStatusColors = {
-  'novo': Color(0xFF38BDF8),
-  'em_contato': Color(0xFFF59E0B),
-  'visita': Color(0xFFA78BFA),
-  'proposta': Color(0xFFF472B6),
-  'fechado': Color(0xFF34D399),
-  'perdido': Color(0xFF94A3B8),
-};
-
 String imobDateTime(DateTime? d) {
   if (d == null) return '';
   String two(int n) => n.toString().padLeft(2, '0');
@@ -37,6 +28,14 @@ Future<bool> imobCrmRun(
     if (context.mounted) imobSnack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
     return false;
   }
+}
+
+/// Marca o atendimento como respondido ao abrir o WhatsApp; falha não atrapalha a conversa.
+void imobRegisterContact(WidgetRef ref, String leadId) {
+  ref
+      .read(imobGrowthRepositoryProvider)
+      .registerContact(leadId, tenantSlug: ref.read(imobActingTenantSlugProvider))
+      .catchError((_) {});
 }
 
 Future<T?> _sheet<T>(BuildContext context, Widget child) => showModalBottomSheet<T>(

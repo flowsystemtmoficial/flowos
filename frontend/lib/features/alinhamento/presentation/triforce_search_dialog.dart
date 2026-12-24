@@ -31,12 +31,12 @@ final List<TriforceScreenItem> _catalogo = () {
       for (final s in c.screens)
         if (!rotas.contains(c.screenPath(s)))
           TriforceScreenItem(
-            title: '${c.label} · ${s.label}',
+            title: '${c.label} · ${c.screenLabel(s)}',
             route: c.screenPath(s),
             category: 'Operação',
             icon: s.icon,
             color: c.accent,
-            keywords: [c.key, s.label.toLowerCase(), s.seg, ...?_kBuscaPorTela[s]?.$1],
+            keywords: [c.key, c.screenLabel(s).toLowerCase(), s.label.toLowerCase(), s.seg, ...?_kBuscaPorTela[s]?.$1],
             description: _kBuscaPorTela[s]?.$2 ?? '${s.label} da infraestrutura ${c.label}',
           ),
   ];

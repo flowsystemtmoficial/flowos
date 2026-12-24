@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flow_os/features/imobgrowth/data/imob_ai.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_crm_widgets.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
 
 /// Imóveis que combinam com o lead, com envio pelo WhatsApp.
@@ -39,7 +40,10 @@ class ImobSuggestionsSection extends ConsumerWidget {
             trailing: IconButton(
               tooltip: 'Enviar pelo WhatsApp',
               icon: Icon(Icons.send_rounded, color: imobAccent(ref)),
-              onPressed: () => _send(tenant, s.property),
+              onPressed: () {
+                _send(tenant, s.property);
+                imobRegisterContact(ref, lead.id);
+              },
             ),
           ),
         ),

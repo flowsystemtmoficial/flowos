@@ -1,25 +1,161 @@
 {
-  "desconto_anual_percent": 20,
+  "desconto_anual_percent": 0,
   "planos": [
     {
       "nome": "ImobGrowth",
-      "publico": "Corretor autônomo e imobiliária pequena: app e site-catálogo com a sua marca",
-      "mensalidade": 147,
-      "implantacao": 297,
-      "nota_implantacao": "Configuração feita junto com você",
+      "publico": "Corretor que vende lotes, terrenos e casas em Itapipoca e trabalha pelo celular",
+      "mensalidade": 67,
+      "implantacao": 97,
+      "nota_implantacao": "Pagamento único. Inclui encontro presencial em Itapipoca, sua marca e Creci no catálogo e 5 imóveis cadastrados.",
       "mais_popular": false
     }
   ],
   "recursos": [
-    { "nome": "App do corretor e painel de leads", "planos": { "imobgrowth": true } },
-    { "nome": "Imóveis cadastrados", "planos": { "imobgrowth": true } },
-    { "nome": "Site-catálogo com a sua marca", "planos": { "imobgrowth": true } },
-    { "nome": "Domínio próprio", "planos": { "imobgrowth": true } },
-    { "nome": "Follow-up de leads", "planos": { "imobgrowth": "Lembretes na agenda" } },
-    { "nome": "Configuração da conta", "planos": { "imobgrowth": "Feita junto com você" } },
-    { "nome": "Suporte", "planos": { "imobgrowth": "WhatsApp" } },
-    { "nome": "Atendimento por IA no WhatsApp", "planos": { "imobgrowth": "Em breve" } },
-    { "nome": "Integração com portais (ZAP, Viva Real, OLX)", "planos": { "imobgrowth": "Em breve" } }
+    {
+      "nome": "App para cadastrar e atualizar imóveis pelo celular",
+      "modulo_id": "a000d893-bd3d-4660-8a47-735321160b06",
+      "planos": {
+        "imobgrowth": "1 corretor, até 80 imóveis"
+      }
+    },
+    {
+      "nome": "Site-catálogo com a sua marca",
+      "modulo_id": "4b043d8b-bdd6-496d-8bb0-4cd28a4e618b",
+      "planos": {
+        "imobgrowth": true
+      }
+    },
+    {
+      "nome": "Contato direto no seu WhatsApp pelo catálogo",
+      "modulo_id": "4b043d8b-bdd6-496d-8bb0-4cd28a4e618b",
+      "planos": {
+        "imobgrowth": true
+      }
+    },
+    {
+      "nome": "Painel com os seus imóveis",
+      "modulo_id": "a000d893-bd3d-4660-8a47-735321160b06",
+      "planos": {
+        "imobgrowth": true
+      }
+    },
+    {
+      "nome": "Funil de atendimentos",
+      "modulo_id": "",
+      "planos": {
+        "imobgrowth": true
+      }
+    },
+    {
+      "nome": "Agenda de visitas e retornos",
+      "modulo_id": "",
+      "planos": {
+        "imobgrowth": true
+      }
+    },
+    {
+      "nome": "Histórico de cada cliente",
+      "modulo_id": "",
+      "planos": {
+        "imobgrowth": true
+      }
+    },
+    {
+      "nome": "Ativação presencial em Itapipoca",
+      "modulo_id": "",
+      "planos": {
+        "imobgrowth": "5 imóveis cadastrados com você"
+      }
+    },
+    {
+      "nome": "Acompanhamento na primeira semana",
+      "modulo_id": "",
+      "planos": {
+        "imobgrowth": true
+      }
+    },
+    {
+      "nome": "Suporte por mensagem",
+      "modulo_id": "",
+      "planos": {
+        "imobgrowth": true
+      }
+    },
+    {
+      "nome": "Resposta automática a quem chama no WhatsApp",
+      "modulo_id": "",
+      "planos": {
+        "imobgrowth": "Como adicional"
+      }
+    },
+    {
+      "nome": "Primeiras perguntas para saber quem está pronto para visitar",
+      "modulo_id": "cd664593-81c5-4d7b-9256-0080135c1fd0",
+      "planos": {
+        "imobgrowth": "Como adicional"
+      }
+    },
+    {
+      "nome": "Aviso e resumo da conversa para você assumir",
+      "modulo_id": "d528de51-ebdd-4b35-8a1d-3ae41191e984",
+      "planos": {
+        "imobgrowth": "Como adicional"
+      }
+    },
+    {
+      "nome": "Lista de quem precisa da sua resposta agora",
+      "modulo_id": "8277ac04-6cb7-404c-9345-5887aad54586",
+      "planos": {
+        "imobgrowth": "Em breve, como adicional"
+      }
+    },
+    {
+      "nome": "Visita marcada e confirmada",
+      "modulo_id": "05cd97c6-741b-4504-ab91-e54183f3cc71",
+      "planos": {
+        "imobgrowth": "Em breve, como adicional"
+      }
+    },
+    {
+      "nome": "Registro de quem aceitou e de quem não quer receber mensagens",
+      "modulo_id": "1307cdcd-b71d-47c6-9888-5cc4d781dff5",
+      "planos": {
+        "imobgrowth": "Em breve, como adicional"
+      }
+    }
   ],
-  "adicionais": []
+  "adicionais": [
+    {
+      "nome": "Assistente no WhatsApp",
+      "descricao": "Responde quem chama enquanto você está em visita e te passa a conversa resumida.",
+      "preco": 30,
+      "cobranca": "mensal",
+      "icone": "sparkles",
+      "modulo_id": ""
+    },
+    {
+      "nome": "Domínio próprio",
+      "descricao": "Seu catálogo em um endereço com o seu nome, fácil de colocar na placa e no Instagram.",
+      "preco": 0,
+      "cobranca": "consulta",
+      "icone": "globe",
+      "modulo_id": "4b043d8b-bdd6-496d-8bb0-4cd28a4e618b"
+    },
+    {
+      "nome": "App com sua marca",
+      "descricao": "O app com seu nome e suas cores. Fale com a gente para avaliar prazo e valor.",
+      "preco": 0,
+      "cobranca": "consulta",
+      "icone": "palette",
+      "modulo_id": "a000d893-bd3d-4660-8a47-735321160b06"
+    },
+    {
+      "nome": "Imobiliária com mais corretores",
+      "descricao": "Tem uma equipe pequena? Conte quantos corretores e imóveis são, e a gente avalia se já consegue atender.",
+      "preco": 0,
+      "cobranca": "consulta",
+      "icone": "users",
+      "modulo_id": ""
+    }
+  ]
 }

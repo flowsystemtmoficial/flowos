@@ -288,6 +288,7 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                   for (final message in state.messages)
                     MentorMessage(
                       message: message,
+                      assistantName: activeSpec.isInfra ? activeSpec.name : 'Jarvis',
                       onSendPrompt: _send,
                       onEdit: state.editAndResend,
                       busy: state.busy,
@@ -511,7 +512,7 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                             maxLength: 3000,
                             style: alnText(14),
                             decoration: InputDecoration(
-                              hintText: 'Peça ao Jarvis',
+                              hintText: activeSpec.isInfra ? 'Peça à ${activeSpec.name}' : 'Peça ao Jarvis',
                               hintStyle: alnText(14, color: Colors.white54),
                               filled: false,
                               border: InputBorder.none,
@@ -534,7 +535,9 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                           height: 38,
                           child: IconButton(
                             padding: EdgeInsets.zero,
-                            tooltip: _listening ? 'Parar ditado' : 'Falar com o Jarvis',
+                            tooltip: _listening
+                                ? 'Parar ditado'
+                                : (activeSpec.isInfra ? 'Falar com a ${activeSpec.name}' : 'Falar com o Jarvis'),
                             onPressed: state.enabled && !state.busy ? _toggleVoice : null,
                             style: IconButton.styleFrom(
                               backgroundColor: _listening

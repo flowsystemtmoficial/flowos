@@ -6,6 +6,7 @@ import 'package:flow_os/core/auth/auth_service.dart';
 import 'package:flow_os/core/config/app_config.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_runtime_config.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_widgets.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_notifications_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
 
@@ -129,6 +130,14 @@ class ImobTopBar extends ConsumerWidget {
                     ],
                     onSelected: (path) => _go(context, path),
                   ),
+                  if (tenant?.erpEnabled ?? false)
+                    _NavMenu(
+                      label: 'Gestão',
+                      accent: accent,
+                      selected: location.startsWith('/imobgrowth/gestao'),
+                      entries: [for (final t in erpTabs) (label: t.label, icon: t.icon, path: t.path)],
+                      onSelected: (path) => _go(context, path),
+                    ),
                   _NavMenu(
                     // Cliente com marca própria não vê o nome ImobGrowth.
                     label: whiteLabel ? 'Sites' : 'ImobGrowth Sites',

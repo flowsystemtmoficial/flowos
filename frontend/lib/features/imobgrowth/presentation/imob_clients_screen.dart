@@ -120,7 +120,7 @@ class _ImobClientsScreenState extends ConsumerState<ImobClientsScreen> {
               ListTile(
                 dense: true,
                 title: Text(l.propertyTitle ?? 'Sem imóvel', style: imobText(13, weight: FontWeight.w600)),
-                subtitle: Text('${kImobLeadStatuses[l.status] ?? l.status} · ${imobDateTime(l.createdAt)}',
+                subtitle: Text('${ref.watch(imobFunnelProvider).label(l.status)} · ${imobDateTime(l.createdAt)}',
                     style: imobText(12, color: context.imob.textSec)),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => context.push('/imobgrowth/leads/${l.id}'),
@@ -129,7 +129,10 @@ class _ImobClientsScreenState extends ConsumerState<ImobClientsScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: OutlinedButton.icon(
-                  onPressed: () => imobOpenWhatsApp(phone, 'Olá! Tudo bem?'),
+                  onPressed: () {
+                    imobOpenWhatsApp(phone, 'Olá! Tudo bem?');
+                    imobRegisterContact(ref, history.first.id);
+                  },
                   icon: const Icon(Icons.chat_rounded, size: 18),
                   label: const Text('Chamar no WhatsApp'),
                 ),

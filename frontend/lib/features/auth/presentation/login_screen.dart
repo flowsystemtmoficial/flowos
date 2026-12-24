@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
 import 'dart:ui';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:video_player/video_player.dart';
 
@@ -17,6 +18,9 @@ import '../../../core/widgets/flow_logo.dart';
 import '../../../fitflow/core/config/client_config.dart';
 import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
 import 'package:flow_os/features/barberflow/core/config/client_config.dart' as barber_config;
+
+/// Chave própria: o logout não pode apagar o usuário lembrado.
+const _kRememberedUser = 'login_remembered_user';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -80,6 +84,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
     // Listener de verificação de e-mail com debounce
     _forgotEmailController.addListener(_onForgotEmailChanged);
+    _loadRememberedUser();
+  }
+
+  Future<void> _loadRememberedUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    final user = prefs.getString(_kRememberedUser) ?? '';
+    // Não sobrescreve o que já foi digitado.
+    if (!mounted || user.isEmpty || _emailController.text.isNotEmpty) return;
+    setState(() {
+      _emailController.text = user;
+      _rememberUsername = true;
+    });
   }
 
   void _onForgotEmailChanged() {
@@ -95,7 +111,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _checkEmailExists(String email) async {
     final authService = ref.read(authServiceProvider);
-    final exists = await authService.checkEmail(email, app: 'tracker');
+    final config = ref.read(appConfigProvider);
+    // Nome do app como o servidor grava em auth_users.app.
+    final app = config.flavor == Flavor.barber
+        ? 'barberflow'
+        : (config.flavor == Flavor.alinhamento && config.appName == 'BioFlow' ? 'bioflow' : config.flavor.name);
+    final exists = await authService.checkEmail(email, app: app);
     if (mounted) setState(() { _emailExists = exists; _emailChecking = false; });
   }
 
@@ -169,9 +190,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _errorMsg = null;
     });
 
+    // Lido antes do await: após o login o roteador pode descartar esta tela.
+    final remember = _rememberUsername;
+
     try {
       // Passa o input bruto (username ou email) diretamente
       await ref.read(authStateProvider.notifier).login(rawLogin, password);
+      final prefs = await SharedPreferences.getInstance();
+      if (remember) {
+        await prefs.setString(_kRememberedUser, rawLogin);
+      } else {
+        await prefs.remove(_kRememberedUser);
+      }
       // AuthNotifier.state = true → o roteador navega automaticamente
     } on AuthException catch (e) {
       if (mounted) {
@@ -244,7 +274,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _handleForgotPassword() async {
     FocusScope.of(context).unfocus();
-    final config = ref.read(appConfigProvider);
     final email = _forgotEmailController.text.trim();
 
     if (email.isEmpty) {
@@ -254,19 +283,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     if (!isValidEmail(email)) {
       setState(() { _errorMsg = 'Informe um e-mail válido.'; });
-      return;
-    }
-
-    if (_emailChecking) {
-      setState(() { _errorMsg = 'Aguarde a verificação do e-mail...'; });
-      return;
-    }
-
-    if (_emailExists == false) {
-      setState(() {
-        final appName = _resolveAppName(config);
-        _errorMsg = 'Este e-mail não está cadastrado no $appName.';
-      });
       return;
     }
 

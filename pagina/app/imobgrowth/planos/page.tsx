@@ -6,7 +6,7 @@ import { fetchImobPlans } from "@/lib/imobgrowth";
 
 const title = "Planos e preços · ImobGrowth";
 const description =
-  "Compare os planos ImobGrowth: site com catálogo, cadastro de imóveis, funil de leads, domínio próprio e app com a marca da sua imobiliária.";
+  "Planos ImobGrowth: veja os valores do site com catálogo, cadastro de imóveis e funil de leads, o que está incluído e os adicionais.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(IMOB_SITE_URL),

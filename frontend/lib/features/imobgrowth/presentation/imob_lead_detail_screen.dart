@@ -46,6 +46,7 @@ class _ImobLeadDetailScreenState extends ConsumerState<ImobLeadDetailScreen> {
     if (digits.isEmpty) return;
     final phone = digits.startsWith('55') || digits.length > 11 ? digits : '55$digits';
     launchUrl(Uri.parse('https://wa.me/$phone'), mode: LaunchMode.externalApplication);
+    imobRegisterContact(ref, lead.id);
   }
 
   void _back() => context.canPop() ? context.pop() : context.go('/imobgrowth/leads');
@@ -58,6 +59,7 @@ class _ImobLeadDetailScreenState extends ConsumerState<ImobLeadDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final accent = imobAccent(ref);
+    final stages = ref.watch(imobFunnelProvider);
     final async = ref.watch(imobLeadDetailProvider(widget.leadId));
     final lead = async.valueOrNull?.lead;
 
@@ -117,18 +119,33 @@ class _ImobLeadDetailScreenState extends ConsumerState<ImobLeadDetailScreen> {
                   ..._assignee(l),
                   _section('Etapa'),
                   Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final e in kImobLeadStatuses.entries)
+                    for (final s in stages.active)
                       ChoiceChip(
-                        label: Text(e.value),
-                        selected: l.status == e.key,
-                        selectedColor: kImobStatusColors[e.key]?.withValues(alpha: 0.35),
+                        label: Text(s.name),
+                        selected: l.status == s.key,
+                        selectedColor: s.color.withValues(alpha: 0.35),
                         onSelected: (_) {
-                          if (l.status != e.key) {
-                            _run((repo, slug) => repo.updateLead(l.id, status: e.key, tenantSlug: slug));
+                          if (l.status != s.key) {
+                            _run((repo, slug) => repo.updateLead(l.id, status: s.key, tenantSlug: slug));
                           }
                         },
                       ),
                   ]),
+                  if (stages.find(l.status)?.kind == 'lost') ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(l.lostReason),
+                      initialValue: kImobLostReasons.containsKey(l.lostReason) ? l.lostReason : null,
+                      isExpanded: true,
+                      dropdownColor: context.imob.surfaceAlt,
+                      style: imobText(14),
+                      decoration: imobInput(context, 'Motivo da perda'),
+                      items: [
+                        for (final e in kImobLostReasons.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+                      ],
+                      onChanged: (v) => _run((repo, slug) => repo.updateLead(l.id, lostReason: v, tenantSlug: slug)),
+                    ),
+                  ],
                   ImobChatSection(leadId: l.id),
                   ImobSuggestionsSection(lead: l),
                   _section('Propostas'),
@@ -170,7 +187,7 @@ class _ImobLeadDetailScreenState extends ConsumerState<ImobLeadDetailScreen> {
                     IconButton.filled(tooltip: 'Registrar', onPressed: _addEntry, icon: const Icon(Icons.send_rounded, size: 18)),
                   ]),
                   const SizedBox(height: 10),
-                  for (final ev in detail.events) _timeline(ev.label, ev.createdAt, accent),
+                  for (final ev in detail.events) _timeline(ev.label(stages), ev.createdAt, accent),
                   _timeline(
                     switch (l.source) {
                       'form' => 'Chegou pelo formulário do site',
@@ -178,6 +195,7 @@ class _ImobLeadDetailScreenState extends ConsumerState<ImobLeadDetailScreen> {
                       'olx' => 'Chegou pelos portais (ZAP, VivaReal, OLX)',
                       'integracao' => 'Chegou por integração',
                       'whatsapp' => 'Chamou no WhatsApp',
+                      'importado' => 'Importado de planilha',
                       _ => 'Lead criado',
                     },
                     l.createdAt,

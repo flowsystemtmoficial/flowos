@@ -130,7 +130,9 @@ class MentorStart extends StatelessWidget {
             if (!compact) ...[
               const SizedBox(height: 20),
               Text(
-                '🔱 Jarvis com acesso total ao Triforce, às Infraestruturas de IA (ImobGrowth), ao BioFlow e a todas as plataformas do ecossistema.',
+                spec != null && spec.isInfra
+                    ? '🔱 ${spec.name} com acesso a tudo desta infraestrutura.'
+                    : '🔱 Jarvis com acesso total ao Triforce, às Infraestruturas de IA (ImobGrowth), ao BioFlow e a todas as plataformas do ecossistema.',
                 textAlign: TextAlign.center,
                 style: alnText(11, color: kAlnTextSec),
               ),

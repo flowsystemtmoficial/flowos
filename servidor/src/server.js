@@ -59,6 +59,8 @@ import { autoPool } from './db_auto.js';
 import { processSmsFallbacks } from './sms_helpers.js';
 import { generateMonthlyInvoicesBatch } from './fitflow_fga_billing_helpers.js';
 import { runImobTaskReminders } from './imobgrowth/task_reminders.js';
+import { runImobRentReminders } from './imobgrowth/erp/reminders.js';
+import { runImobLeadRedistribution } from './imobgrowth/redistribution.js';
 import { runSentinelaBillingReminders } from './sentinela_billing_notifications.js';
 import {evolutionWebhook} from './communications/webhook.js';
 import {instagramRouter} from './communications/instagram/webhook.js';
@@ -1112,6 +1114,31 @@ app.listen(HTTP_PORT, () => {
       console.error('[ImobGrowth] Erro no job de lembretes:', err.message);
     }
   };
+  const runImobRentRemindersSafe = async () => {
+    if (!admin.apps?.length) return;
+    try {
+      await runImobRentReminders({ db: pool, send: (m) => admin.messaging().send(m) });
+    } catch (err) {
+      // 42P01/42703: o schema é criado no primeiro acesso ao ImobGrowth.
+      if (!['42P01', '42703'].includes(err.code)) console.error('[ImobGrowth] Erro no push de cobrança:', err.message);
+    }
+  };
+  setInterval(runImobRentRemindersSafe, 30 * 60 * 1000);
   setTimeout(runImobRemindersSafe, 5 * 60 * 1000);
   setInterval(runImobRemindersSafe, 30 * 60 * 1000);
+
+  // ── ImobGrowth: repasse de lead sem resposta para o próximo da roleta ──
+  const runImobRedistributionSafe = async () => {
+    try {
+      const r = await runImobLeadRedistribution({
+        db: pool,
+        send: admin.apps?.length ? (m) => admin.messaging().send(m) : null,
+      });
+      if (r.moved > 0) console.log(`[ImobGrowth] ${r.moved} lead(s) repassado(s) por falta de resposta.`);
+    } catch (err) {
+      // 42703 = coluna ainda não criada: o schema é aplicado no primeiro acesso ao ImobGrowth.
+      if (err.code !== '42703') console.error('[ImobGrowth] Erro no repasse de leads:', err.message);
+    }
+  };
+  setInterval(runImobRedistributionSafe, 5 * 60 * 1000);
 });

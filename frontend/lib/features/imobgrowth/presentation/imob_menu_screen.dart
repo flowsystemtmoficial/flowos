@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flow_os/core/auth/auth_service.dart';
 import 'package:flow_os/core/config/app_config.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
+import 'package:flow_os/features/imobgrowth/presentation/erp/erp_widgets.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_notifications_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
 
@@ -50,6 +51,8 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
         (label: 'Imóveis', icon: Icons.home_outlined, path: '/imobgrowth/imoveis'),
         (label: 'Comunidade', icon: Icons.hub_outlined, path: '/imobgrowth/comunidade'),
       ],
+      if (tenant?.erpEnabled ?? false)
+        'Gestão': [for (final t in erpTabs) (label: t.label, icon: t.icon, path: t.path)],
       'Mais': [
         (label: 'Meu site', icon: Icons.storefront_outlined, path: '/imobgrowth/site'),
         (label: 'Blog e medição', icon: Icons.article_outlined, path: '/imobgrowth/conteudo'),

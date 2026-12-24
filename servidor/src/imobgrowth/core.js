@@ -3,7 +3,8 @@
 export const IMOB_ADMIN_ROLES = new Set(['flowos_admin', 'alinhamento_admin']);
 export const IMOB_TENANT_ROLES = new Set(['imobgrowth_admin', 'imobgrowth_corretor']);
 
-export const PURPOSES = new Set(['sale', 'rent']);
+export const PURPOSES = new Set(['sale', 'rent', 'season']);
+export const SEASON_UNITS = new Set(['day', 'week', 'month']);
 export const PROPERTY_TYPES = new Set([
   'apartment', 'house', 'condo_house', 'land', 'commercial', 'farm', 'studio', 'other',
 ]);
@@ -11,8 +12,8 @@ export const PROPERTY_STATUSES = new Set(['available', 'reserved', 'sold', 'rent
 export const TENANT_STATUSES = new Set(['active', 'suspended']);
 export const PAYMENT_STATUSES = new Set(['em_dia', 'atrasado', 'cortesia', 'cancelado']);
 export const THEME_MODES = new Set(['dark', 'light']);
-export const LEAD_STATUSES = new Set(['novo', 'em_contato', 'visita', 'proposta', 'fechado', 'perdido']);
-export const LEAD_SOURCES = new Set(['form', 'whatsapp_click', 'manual', 'olx', 'integracao', 'whatsapp']);
+export const LEAD_SOURCES = new Set(['form', 'whatsapp_click', 'manual', 'olx', 'integracao', 'whatsapp', 'importado']);
+export const LOST_REASONS = new Set(['preco', 'credito', 'outro_lugar', 'sem_resposta', 'desistiu', 'outro']);
 
 const MAX_PHOTOS = 40;
 
@@ -130,6 +131,7 @@ export function cleanTenantInput(args = {}) {
     theme_mode: oneOf(args.themeMode, THEME_MODES, 'themeMode'),
     about: str(args.about, 2000),
     custom_domain: args.customDomain === undefined ? undefined : normalizeDomain(args.customDomain),
+    app_domain: args.appDomain === undefined ? undefined : normalizeDomain(args.appDomain),
   });
 }
 
@@ -261,6 +263,7 @@ export function cleanPropertyInput(args = {}) {
   return drop({
     title: str(args.title, 200),
     purpose: oneOf(args.purpose, PURPOSES, 'purpose'),
+    season_unit: args.seasonUnit ? oneOf(args.seasonUnit, SEASON_UNITS, 'seasonUnit') : undefined,
     property_type: oneOf(args.propertyType, PROPERTY_TYPES, 'propertyType'),
     status: oneOf(args.status, PROPERTY_STATUSES, 'status'),
     price: num(args.price, 'price'),

@@ -161,7 +161,7 @@ export const sendQueued = async (channel,message,provider = evolution,now = new 
   const contact = (await db.query('SELECT * FROM comm_contacts WHERE channel_id=$1 AND remote_jid=$2',[channel.id,chat.remote_jid])).rows[0];
   const handoff = message.source === 'handoff' && chat.mode === 'human' && ['Solicitação de atendimento','Áudio para conferência'].includes(chat.pending_reason);
   if (!fresh.enabled) return;
-  if (contact?.opted_out || (message.source === 'handoff' && !handoff) || (!['manual','admin_receipt','admin_notice'].includes(message.source) && !handoff && chat.mode === 'human')) {
+  if (contact?.opted_out || (message.source === 'handoff' && !handoff) || (!['manual','admin_receipt','admin_notice','lead_greeting'].includes(message.source) && !handoff && chat.mode === 'human')) {
     await db.query("UPDATE comm_messages SET status='cancelled',processed_at=now() WHERE id=$1",[message.id]);
     return;
   }

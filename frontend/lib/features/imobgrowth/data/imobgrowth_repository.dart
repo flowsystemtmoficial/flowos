@@ -58,6 +58,7 @@ class ImobTenant {
   final String? primaryColor;
   final String? about;
   final String? customDomain;
+  final String? appDomain;
 
   // Marca do app white-label
   final String? appName;
@@ -105,6 +106,7 @@ class ImobTenant {
     this.primaryColor,
     this.about,
     this.customDomain,
+    this.appDomain,
     this.appName,
     this.secondaryColor,
     this.loginVideoUrl,
@@ -132,11 +134,19 @@ class ImobTenant {
     this.lastLeadAt,
     this.memberId,
     this.isManager = true,
+    this.erpEnabled = false,
+    this.requireApproval = false,
   });
 
   /// Quem está logado dentro da imobiliária (só em `getMyTenant`).
   final String? memberId;
   final bool isManager;
+
+  /// ERP de aluguéis liberado para quem está logado (plano + papel).
+  final bool erpEnabled;
+
+  /// Imóvel novo de corretor precisa da aprovação do gestor.
+  final bool requireApproval;
 
   bool get isActive => status == 'active';
   bool get isCanceled => paymentStatus == 'cancelado';
@@ -148,6 +158,8 @@ class ImobTenant {
   factory ImobTenant.fromJson(Map<String, dynamic> j) => ImobTenant(
         memberId: _s(j['memberId']),
         isManager: j['isManager'] != false,
+        erpEnabled: j['erpEnabled'] == true,
+        requireApproval: j['requireApproval'] == true,
         id: '${j['_id'] ?? j['id'] ?? ''}',
         slug: '${j['slug'] ?? ''}',
         name: '${j['name'] ?? ''}',
@@ -161,6 +173,7 @@ class ImobTenant {
         primaryColor: _s(j['primaryColor']),
         about: _s(j['about']),
         customDomain: _s(j['customDomain']),
+        appDomain: _s(j['appDomain']),
         appName: _s(j['appName']),
         secondaryColor: _s(j['secondaryColor']),
         loginVideoUrl: _s(j['loginVideoUrl']),
@@ -344,13 +357,71 @@ const kImobPaymentStatuses = {
   'cancelado': 'Cancelado',
 };
 
-const kImobLeadStatuses = {
-  'novo': 'Novo',
-  'em_contato': 'Em contato',
-  'visita': 'Visita',
-  'proposta': 'Proposta',
-  'fechado': 'Fechado',
-  'perdido': 'Perdido',
+/// Etapa do funil de atendimentos (cada imobiliária monta o seu na web).
+class ImobStage {
+  final String key;
+  final String name;
+  final Color color;
+  final String kind; // open | won | lost
+  final bool removed;
+  const ImobStage(this.key, this.name, this.color, [this.kind = 'open', this.removed = false]);
+
+  factory ImobStage.fromJson(Map<String, dynamic> j) => ImobStage(
+        _s(j['key']) ?? '',
+        _s(j['name']) ?? '',
+        Color(0xFF000000 | (int.tryParse((_s(j['color']) ?? '').replaceFirst('#', ''), radix: 16) ?? 0x94A3B8)),
+        _s(j['kind']) ?? 'open',
+        j['removed'] == true,
+      );
+}
+
+/// Funil do cliente. As etapas excluídas só servem para nomear o histórico.
+class ImobStages {
+  final List<ImobStage> all;
+  const ImobStages(this.all);
+
+  /// Usado enquanto o funil carrega.
+  static const fallback = ImobStages([
+    ImobStage('novo', 'Novo', Color(0xFF38BDF8)),
+    ImobStage('em_contato', 'Em contato', Color(0xFFF59E0B)),
+    ImobStage('visita', 'Visita', Color(0xFFA78BFA)),
+    ImobStage('proposta', 'Proposta', Color(0xFFF472B6)),
+    ImobStage('fechado', 'Fechado', Color(0xFF34D399), 'won'),
+    ImobStage('perdido', 'Perdido', Color(0xFF94A3B8), 'lost'),
+  ]);
+
+  List<ImobStage> get active => [for (final s in all) if (!s.removed) s];
+  List<ImobStage> get _open => [for (final s in active) if (s.kind == 'open') s];
+
+  /// Primeira etapa: onde os leads novos entram.
+  String get entry => _open.isEmpty ? 'novo' : _open.first.key;
+
+  /// Para onde o contato novo vai quando é respondido (null = funil com uma etapa só).
+  String? get next => _open.length > 1 ? _open[1].key : null;
+
+  ImobStage? find(String? key) {
+    for (final s in all) {
+      if (s.key == key) return s;
+    }
+    return null;
+  }
+
+  String label(String? key) => find(key)?.name ?? key ?? '';
+  Color? color(String? key) => find(key)?.color;
+
+  /// Coluna em que o lead aparece.
+  String columnOf(ImobLead l) => active.any((s) => s.key == l.status) ? l.status : entry;
+  bool isOpen(ImobLead l) => find(l.status)?.kind != 'won' && find(l.status)?.kind != 'lost';
+}
+
+/// Motivos de perda aceitos pelo servidor.
+const kImobLostReasons = {
+  'preco': 'Preço',
+  'credito': 'Crédito reprovado',
+  'outro_lugar': 'Comprou em outro lugar',
+  'sem_resposta': 'Parou de responder',
+  'desistiu': 'Desistiu',
+  'outro': 'Outro',
 };
 
 class ImobLead {
@@ -359,7 +430,8 @@ class ImobLead {
   final String? phone;
   final String? email;
   final String? message;
-  final String source; // form | whatsapp_click | manual | olx | integracao
+  final String source; // form | whatsapp_click | manual | olx | integracao | whatsapp | importado
+  final String? lostReason;
   final String status;
   final String? notes;
   final String? propertyTitle;
@@ -392,6 +464,7 @@ class ImobLead {
     this.purpose,
     this.propertyPurpose,
     this.channel,
+    this.lostReason,
   });
 
   String? get dealPurpose => purpose ?? propertyPurpose;
@@ -416,6 +489,7 @@ class ImobLead {
         purpose: _s(j['purpose']),
         propertyPurpose: _s(j['propertyPurpose']),
         channel: _s(j['channel']),
+        lostReason: _s(j['lostReason']),
       );
 }
 
@@ -467,9 +541,9 @@ class ImobLeadEvent {
   final DateTime? createdAt;
   const ImobLeadEvent({required this.kind, this.detail, this.createdAt});
 
-  String get label => switch (kind) {
+  String label(ImobStages stages) => switch (kind) {
         'created' => 'Cadastrado por você',
-        'status' => 'Movido para ${kImobLeadStatuses[detail] ?? detail}',
+        'status' => 'Movido para ${stages.label(detail)}',
         'task_created' => 'Agendado: ${detail ?? ''}',
         'task_done' => 'Concluído: ${detail ?? ''}',
         _ => detail ?? '',
@@ -504,6 +578,7 @@ class ImobMember {
   final bool isBroker;
   final bool active;
   final bool inRotation;
+  final bool canErp;
   final int leadsMonth;
   final int waiting;
   final int wonMonth;
@@ -516,6 +591,7 @@ class ImobMember {
     this.isBroker = true,
     this.active = true,
     this.inRotation = true,
+    this.canErp = false,
     this.leadsMonth = 0,
     this.waiting = 0,
     this.wonMonth = 0,
@@ -529,6 +605,7 @@ class ImobMember {
         isBroker: j['role'] == 'imobgrowth_corretor',
         active: j['active'] == true,
         inRotation: j['inRotation'] == true,
+        canErp: j['canErp'] == true,
         leadsMonth: _i(j['leadsMonth']),
         waiting: _i(j['waiting']),
         wonMonth: _i(j['wonMonth']),
@@ -540,12 +617,16 @@ class ImobTeam {
   final List<ImobMember> members;
   final bool rotation;
   final int? maxUsers;
-  const ImobTeam({this.members = const [], this.rotation = false, this.maxUsers});
+
+  /// Prazo para responder antes do repasse; null = desligado.
+  final int? slaMinutes;
+  const ImobTeam({this.members = const [], this.rotation = false, this.maxUsers, this.slaMinutes});
 
   factory ImobTeam.fromJson(Map<String, dynamic> j) => ImobTeam(
         members: [for (final e in (j['members'] as List? ?? const [])) ImobMember.fromJson(Map<String, dynamic>.from(e as Map))],
         rotation: j['rotation'] == true,
         maxUsers: j['maxUsers'] == null ? null : _i(j['maxUsers']),
+        slaMinutes: j['slaMinutes'] == null ? null : _i(j['slaMinutes']),
       );
 }
 
@@ -612,7 +693,15 @@ class ImobTicket {
 
 const kImobTicketStatuses = {'open': 'Aberto', 'answered': 'Respondido', 'closed': 'Encerrado'};
 
-const kImobPurposes = {'sale': 'Venda', 'rent': 'Aluguel'};
+const kImobPurposes = {'sale': 'Venda', 'rent': 'Aluguel', 'season': 'Temporada'};
+const kImobSeasonUnits = {'day': 'Por diária', 'week': 'Por semana', 'month': 'Por mês'};
+
+/// Período do preço: aluguel é mensal; temporada, o que o imóvel definir; venda não tem.
+String imobPricePeriod(String purpose, [String? seasonUnit]) => switch (purpose) {
+      'rent' => '/mês',
+      'season' => seasonUnit == 'month' ? '/mês' : seasonUnit == 'week' ? '/semana' : '/diária',
+      _ => '',
+    };
 const kImobTypes = {
   'apartment': 'Apartamento',
   'house': 'Casa',
@@ -662,6 +751,10 @@ class ImobProperty {
   final DateTime? updatedAt;
   final bool exclusive;
 
+  /// Cadastrado por corretor e ainda não liberado pelo gestor (não aparece no site).
+  final bool pendingApproval;
+  final String? seasonUnit;
+
   const ImobProperty({
     required this.id,
     required this.slug,
@@ -690,6 +783,8 @@ class ImobProperty {
     this.createdAt,
     this.updatedAt,
     this.exclusive = false,
+    this.pendingApproval = false,
+    this.seasonUnit,
   });
 
   String? get cover => photoUrls.isEmpty ? null : photoUrls.first;
@@ -732,6 +827,8 @@ class ImobProperty {
       createdAt: _date(j['createdAt']),
       updatedAt: _date(j['updatedAt']),
       exclusive: j['exclusive'] == true,
+      pendingApproval: j['pendingApproval'] == true,
+      seasonUnit: _s(j['seasonUnit']),
     );
   }
 }
@@ -999,6 +1096,12 @@ class ImobGrowthRepository {
   Future<void> deleteProperty(String id, {String? tenantSlug}) =>
       _client.mutation('imob:deleteProperty', _t(tenantSlug, {'id': id}));
 
+  Future<void> approveProperty(String id, bool approve, {String? tenantSlug}) =>
+      _client.mutation('imob:approveProperty', _t(tenantSlug, {'id': id, 'approve': approve}));
+
+  Future<void> setRequireApproval(bool required, {String? tenantSlug}) =>
+      _client.mutation('imob:setRequireApproval', _t(tenantSlug, {'required': required}));
+
   Future<void> reorderProperties(List<String> ids, {String? tenantSlug}) =>
       _client.mutation('imob:reorderProperties', _t(tenantSlug, {'ids': ids}));
 
@@ -1007,8 +1110,19 @@ class ImobGrowthRepository {
     return [for (final e in (res as List? ?? const [])) ImobLead.fromJson(Map<String, dynamic>.from(e as Map))];
   }
 
-  Future<void> updateLead(String id, {String? status, String? notes, String? tenantSlug}) =>
-      _client.mutation('imob:updateLead', _t(tenantSlug, {'id': id, 'status': ?status, 'notes': ?notes}));
+  Future<ImobStages> getStages({String? tenantSlug}) async {
+    final res = Map<String, dynamic>.from(await _client.query('imob:getStages', _t(tenantSlug)) as Map);
+    return ImobStages([
+      for (final e in (res['stages'] as List? ?? const [])) ImobStage.fromJson(Map<String, dynamic>.from(e as Map)),
+    ]);
+  }
+
+  Future<void> updateLead(String id, {String? status, String? notes, String? lostReason, String? tenantSlug}) =>
+      _client.mutation('imob:updateLead', _t(tenantSlug, {'id': id, 'status': ?status, 'notes': ?notes, 'lostReason': ?lostReason}));
+
+  /// O corretor abriu o WhatsApp do cliente: conta como primeira resposta.
+  Future<void> registerContact(String id, {String? tenantSlug}) =>
+      _client.mutation('imob:registerContact', _t(tenantSlug, {'id': id}));
 
   Future<ImobLeadDetail> getLead(String id, {String? tenantSlug}) async {
     final res = await _client.query('imob:getLead', _t(tenantSlug, {'id': id}));
@@ -1062,11 +1176,14 @@ class ImobGrowthRepository {
     return ImobAccess.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
-  Future<void> updateMember(String userId, {bool? inRotation, bool? active, String? tenantSlug}) =>
-      _client.mutation('imob:updateMember', _t(tenantSlug, {'userId': userId, 'inRotation': ?inRotation, 'active': ?active}));
+  Future<void> updateMember(String userId, {bool? inRotation, bool? active, bool? canErp, String? tenantSlug}) =>
+      _client.mutation('imob:updateMember', _t(tenantSlug, {'userId': userId, 'inRotation': ?inRotation, 'active': ?active, 'canErp': ?canErp}));
 
   Future<void> setRotation(bool enabled, {String? tenantSlug}) =>
       _client.mutation('imob:setRotation', _t(tenantSlug, {'enabled': enabled}));
+
+  Future<void> setRotationSla(int minutes, {String? tenantSlug}) =>
+      _client.mutation('imob:setRotationSla', _t(tenantSlug, {'minutes': minutes}));
 
   Future<void> assignLead(String leadId, String? userId, {String? tenantSlug}) =>
       _client.mutation('imob:assignLead', _t(tenantSlug, {'id': leadId, 'userId': userId ?? ''}));
@@ -1202,6 +1319,16 @@ final imobPropertiesProvider = FutureProvider.autoDispose<List<ImobProperty>>((r
   final slug = ref.watch(imobActingTenantSlugProvider);
   return ref.watch(imobGrowthRepositoryProvider).listProperties(tenantSlug: slug);
 });
+
+final imobStagesProvider = FutureProvider.autoDispose<ImobStages>((ref) {
+  _imobAutoRefresh(ref, every: const Duration(seconds: 60));
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).getStages(tenantSlug: slug);
+});
+
+final imobFunnelProvider = Provider.autoDispose<ImobStages>(
+  (ref) => ref.watch(imobStagesProvider).valueOrNull ?? ImobStages.fallback,
+);
 
 final imobLeadsProvider = FutureProvider.autoDispose<List<ImobLead>>((ref) {
   _imobAutoRefresh(ref, every: const Duration(seconds: 10));
