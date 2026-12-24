@@ -9,6 +9,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/visao.dart';
 import 'alinhamento_theme.dart';
 import 'vision_board_screen.dart' show confirmarExclusao;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Cadastro/edição de uma visão. Sem [visaoId] = nova visão.
 class VisaoFormScreen extends ConsumerWidget {
@@ -42,9 +43,7 @@ class VisaoFormScreen extends ConsumerWidget {
       error: (e, _) => Scaffold(
         backgroundColor: kAlnBackground,
         appBar: AppBar(backgroundColor: Colors.transparent),
-        body: Center(
-          child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-        ),
+        body: FlowErrorView(error: e, onRetry: () => ref.invalidate(visaoProvider(visaoId!))),
       ),
       data: (d) => _VisaoForm(visao: d.visao, tipoInicial: d.visao.tipo),
     );
@@ -440,7 +439,7 @@ class _VisaoFormState extends ConsumerState<_VisaoForm> {
               .watch(pilaresProvider)
               .when(
                 loading: () => const LinearProgressIndicator(color: kAlnPrimary, backgroundColor: kAlnBorder),
-                error: (e, _) => Text(e.toString(), style: alnText(12, color: kAlnTextSec)),
+                error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(pilaresProvider), compact: true),
                 data: (dados) => Wrap(
                   spacing: 8,
                   runSpacing: 8,

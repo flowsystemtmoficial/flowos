@@ -5,6 +5,7 @@ import '../../../core/network/convex_client.dart';
 import '../data/regiao.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 String _campo(Object? v) => v is num && v != 0 ? '$v'.replaceAll(RegExp(r'\.0$'), '').replaceAll('.', ',') : '';
 
@@ -18,9 +19,7 @@ class TriforceRegiaoScreen extends ConsumerWidget {
       navIndex: AlnBottomNav.operacao,
       body: ref.watch(regiaoProvider).when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (_, _) => Center(
-              child: TextButton(onPressed: () => ref.invalidate(regiaoProvider), child: const Text('Não carregou. Tentar de novo')),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(regiaoProvider)),
             data: (dados) => _Formulario(dados: dados),
           ),
     );

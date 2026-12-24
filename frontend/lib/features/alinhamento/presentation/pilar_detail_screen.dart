@@ -12,6 +12,7 @@ import 'alinhamento_theme.dart';
 import 'semana_ideal_screen.dart' show PilarSignificadoSecao;
 import 'coerencia_widgets.dart';
 import 'registros_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _cTopicos = Color(0xFF22B8CF);
 
@@ -29,23 +30,7 @@ class PilarDetailScreen extends ConsumerWidget {
           .watch(pilarProvider(pilarId))
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      e.toString(),
-                      textAlign: TextAlign.center,
-                      style: alnText(13, color: kAlnTextSec),
-                    ),
-                    const SizedBox(height: 12),
-                    TextButton(onPressed: () => context.go('/alinhamento/pilares'), child: const Text('Voltar')),
-                  ],
-                ),
-              ),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(pilarProvider(pilarId)), acao: TextButton(onPressed: () => context.go('/alinhamento/pilares'), child: const Text('Voltar'))),
             data: (d) => _Pagina(d: d),
           ),
     );

@@ -8,6 +8,7 @@ import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'metas_planner_screen.dart' show secaoMetasCiclo;
 import 'widgets/ano_estrategico_painel.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Anos 🧭 — banco de revisão anual: Review (expectativas · performance · gratidão) e KPIs do ano
 // (livros, corridas, hábitos, relatório financeiro, produtos, YouTube e Instagram).
@@ -104,9 +105,7 @@ class AnosScreen extends ConsumerWidget {
         .watch(anosProvider)
         .when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(anosProvider)),
           data: (anos) => ListView(
             padding: const EdgeInsets.only(bottom: 48),
             children: [
@@ -200,9 +199,7 @@ class AnoScreen extends ConsumerWidget {
         .watch(anoProvider(ano))
         .when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(anoProvider(ano))),
           data: (a) => _AnoDetalhe(key: ValueKey(a.ano), a: a),
         ),
   );

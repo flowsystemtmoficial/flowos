@@ -1,3 +1,4 @@
+import 'package:flow_os/core/network/app_error.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -230,11 +231,7 @@ void showCerSnack(BuildContext context, String msg, {bool erro = false}) {
 }
 
 /// Mensagem de erro amigável a partir de uma exceção do ConvexClient.
-String erroAmigavel(Object e) {
-  final s = e.toString().replaceFirst('Exception: ', '');
-  final m = RegExp(r'"errorMessage":"([^"]+)"').firstMatch(s);
-  return m?.group(1) ?? s;
-}
+String erroAmigavel(Object e) => AppError.de(e).mensagem;
 
 /// Busca automaticamente a URL da capa do livro no Google Books / OpenLibrary.
 Future<String?> buscarCapaAutomaticaLivro(String titulo, [String? autor]) async {

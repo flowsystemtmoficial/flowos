@@ -11,6 +11,7 @@ import 'alinhamento_theme.dart' hide dataLonga, statusColor;
 import 'widgets/planner_mes_seletor_barra.dart';
 import 'widgets/planner_saida_detalhes_dialog.dart' show showDialogDetalhesSaida;
 import 'widgets/planner_saida_dialog.dart' show showDialogEditarSaida;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kEmpLaranja = Color(0xFFF59E0B);
 const _kEmpRosa = Color(0xFFF43F5E);
@@ -792,9 +793,7 @@ class _EmprestimosScreenState extends ConsumerState<EmprestimosScreen> {
         },
         child: asyncSaidas.when(
           loading: () => const Center(child: CircularProgressIndicator(color: _kEmpLaranja)),
-          error: (e, _) => Center(
-            child: Text('Erro ao carregar empréstimos: $e', style: finText(13, color: Colors.redAccent)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(saidasProvider)),
           data: (payload) => _buildBody(payload, isWide),
         ),
       ),

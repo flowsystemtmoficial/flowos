@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const Color _siteBgCard = Color(0xFF101218);
 const Color _siteCyan = Color(0xFF00E5FF);
@@ -840,22 +841,7 @@ class _TriforceSitesManagementScreenState
   }
 
   Widget _buildErrorBox() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.redAccent.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline_rounded, color: Colors.redAccent),
-          const SizedBox(width: 12),
-          Expanded(child: Text(_error!, style: alnText(13))),
-          FilledButton(onPressed: _loadSites, child: const Text('Tentar novamente')),
-        ],
-      ),
-    );
+    return FlowErrorView(error: _error!, onRetry: _loadSites);
   }
 
   Widget _buildEmptyBox() {

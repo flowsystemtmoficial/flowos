@@ -14,6 +14,7 @@ import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kImobAccent = Color(0xFF0EA5E9);
 const _kClientsRoute = '/alinhamento/operacao/infra-ia/imobgrowth/clientes';
@@ -182,12 +183,7 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
   Widget _buildBody(AsyncValue<List<ImobTenant>> async) {
     return async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('Erro ao carregar clientes: $e', style: alnText(13, color: Colors.redAccent)),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(imobAdminTenantsProvider)),
         data: (all) {
           final list = _filter(all);
           final active = all.where((t) => t.isActive).length;

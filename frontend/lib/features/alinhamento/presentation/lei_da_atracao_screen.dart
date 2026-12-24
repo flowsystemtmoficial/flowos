@@ -8,6 +8,7 @@ import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show invalidarVida;
 import 'widgets/modelo_dinheiro_card.dart';
 import 'widgets/decisao_financeira_card.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kCorOuro = Color(0xFFF5C542);
 const _kCorDeclaracao = Color(0xFF8B5CF6);
@@ -106,12 +107,7 @@ class _LeiDaAtracaoScreenState extends ConsumerState<LeiDaAtracaoScreen> {
       ),
       body: asyncDados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: _kCorOuro)),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('Erro ao carregar dados: $e', style: alnText(13, color: kAlnTextSec)),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(leiAtracaoProvider)),
         data: (dados) => RefreshIndicator(
           color: _kCorOuro,
           onRefresh: () async => ref.invalidate(leiAtracaoProvider),

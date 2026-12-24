@@ -19,6 +19,7 @@ import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_data_base.dart';
 import 'triforce_imobgrowth_niche_common.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Cores das camadas (mesma ordem de `bizLayers`).
 const _kLayerColors = {
@@ -285,7 +286,7 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erro ao carregar: $e', style: alnText(13, color: Colors.redAccent))),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessProvider)),
         data: (data) {
           final infra = watchImobGrowthInfra(ref, data);
           if (infra == null) {
@@ -941,7 +942,7 @@ class _AppToSitesIntegrationState extends ConsumerState<_AppToSitesIntegration> 
       onEdit: () => ref.invalidate(imobIntegrationStatusProvider),
       child: async.when(
         loading: () => const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
-        error: (_, _) => const ImobEmptyHint('Não foi possível ler o estado da integração. Toque em "Editar" para tentar de novo.'),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(imobIntegrationStatusProvider), compact: true),
         data: (s) {
           if (s.inApp == 0) return const ImobEmptyHint('Nenhum imóvel cadastrado no ImobApp ainda.');
           final alerts = <String>[

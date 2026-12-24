@@ -6,6 +6,7 @@ import '../../../core/network/convex_client.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'business_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _ritmos = {
   'lucro': 'Crescer com lucro',
@@ -43,9 +44,7 @@ class TriforceCapitalScreen extends ConsumerWidget {
       navIndex: AlnBottomNav.operacao,
       body: ref.watch(capitalProvider).when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (_, _) => Center(
-              child: TextButton(onPressed: () => ref.invalidate(capitalProvider), child: const Text('Não carregou. Tentar de novo')),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(capitalProvider)),
             data: (dados) => _Formulario(dados: dados),
           ),
     );

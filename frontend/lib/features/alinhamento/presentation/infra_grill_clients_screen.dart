@@ -5,6 +5,7 @@ import 'package:flow_os/features/grillflow/data/grill_restaurants.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'infra_workspace_config.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kGreen = Color(0xFF10B981);
 const _kRed = Color(0xFFEF4444);
@@ -113,15 +114,7 @@ class _InfraGrillClientsScreenState extends ConsumerState<InfraGrillClientsScree
   Widget _body(AsyncValue<GrillOperation> async, InfraWorkspaceConfig cfg) {
     return async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              'Não foi possível carregar os restaurantes. Só o administrador da plataforma tem acesso.\n$e',
-              style: alnText(13, color: Colors.redAccent),
-            ),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(grillOperationProvider)),
         data: (op) {
           final list = _apply(op.restaurants);
           final s = op.summary;

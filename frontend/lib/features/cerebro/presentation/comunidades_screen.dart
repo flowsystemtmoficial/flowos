@@ -9,6 +9,7 @@ import '../data/comunidade.dart';
 import '../data/curso.dart';
 import 'cerebro_theme.dart';
 import 'cursos_screen.dart' show ProgressoCurso, corStatusCurso, invalidarCursos;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _verde = Color(0xFF10B981);
 const _azul = Color(0xFF60A5FA);
@@ -105,7 +106,7 @@ class _ComunidadesScreenState extends ConsumerState<ComunidadesScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec))),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(comunidadesProvider)),
         data: (d) {
           final q = _busca.text.trim().toLowerCase();
           final lista = d.comunidades
@@ -276,7 +277,7 @@ class ComunidadeDetailScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec))),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(comunidadeProvider(id))),
         data: (d) {
           final c = d.comunidade;
           return ListView(
@@ -416,14 +417,14 @@ class ComunidadeFormScreen extends ConsumerWidget {
       final emails = ref.watch(comunidadesProvider);
       return emails.when(
         loading: () => const Scaffold(backgroundColor: kCerBg, body: Center(child: CircularProgressIndicator(color: kCerPrimary))),
-        error: (e, _) => Scaffold(backgroundColor: kCerBg, body: Center(child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)))),
+        error: (e, _) => Scaffold(backgroundColor: kCerBg, body: FlowErrorView(error: e, onRetry: () => ref.invalidate(comunidadesProvider))),
         data: (d) => _ComunidadeForm(comunidade: null, emails: d.emails),
       );
     }
     final async = ref.watch(comunidadeProvider(id));
     return async.when(
       loading: () => const Scaffold(backgroundColor: kCerBg, body: Center(child: CircularProgressIndicator(color: kCerPrimary))),
-      error: (e, _) => Scaffold(backgroundColor: kCerBg, body: Center(child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)))),
+      error: (e, _) => Scaffold(backgroundColor: kCerBg, body: FlowErrorView(error: e, onRetry: () => ref.invalidate(comunidadeProvider(id)))),
       data: (d) => _ComunidadeForm(comunidade: d.comunidade, emails: d.emails),
     );
   }

@@ -9,6 +9,7 @@ import 'piramide_screen.dart' show brl;
 import 'widgets/planner_conta_dialog.dart';
 import 'widgets/planner_contas_card.dart';
 import 'widgets/planner_mes_seletor_barra.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kCntRoxo = Color(0xFF8B5CF6);
 const _kCntMenta = Color(0xFF10B981);
@@ -237,9 +238,7 @@ class ContasScreen extends ConsumerWidget {
       ),
       body: asyncPlanner.when(
         loading: () => const Center(child: CircularProgressIndicator(color: _kCntRoxo)),
-        error: (e, _) => Center(
-          child: Text('Erro ao carregar contas: $e', style: alnText(13, color: Colors.redAccent)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(plannerFinanceiroProvider)),
         data: (p) {
           final carteira = _encontrarCarteira(p);
           return RefreshIndicator(

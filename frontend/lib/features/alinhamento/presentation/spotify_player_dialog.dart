@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/spotify_repository.dart';
 import 'alinhamento_theme.dart';
 import 'spotify_embed_widget.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _spGreen = Color(0xFF1DB954);
 const _kPrefsKey = 'triforce_spotify_saved_links';
@@ -442,11 +443,7 @@ class _SpotifyPlayerDialogState extends ConsumerState<_SpotifyPlayerDialog> {
       loading: () => const Center(
         child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(color: _spGreen)),
       ),
-      error: (e, _) => Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: const Color(0xFF161925), borderRadius: BorderRadius.circular(14)),
-        child: Text('$e', style: alnText(12, color: kAlnTextSec)),
-      ),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(spotifyPlayerProvider), compact: true),
       data: (p) {
         final dur = p.durationMs > 0 ? p.durationMs : 1;
         final pct = (p.progressMs / dur).clamp(0.0, 1.0);
@@ -549,7 +546,7 @@ class _SpotifyPlayerDialogState extends ConsumerState<_SpotifyPlayerDialog> {
     final async = ref.watch(spotifyPlaylistsProvider);
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator(color: _spGreen)),
-      error: (e, _) => Text('$e', style: alnText(12, color: kAlnTextSec)),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(spotifyPlaylistsProvider), compact: true),
       data: (list) {
         if (list.isEmpty) return const SizedBox.shrink();
         return Column(
@@ -632,7 +629,7 @@ class _SpotifyPlayerDialogState extends ConsumerState<_SpotifyPlayerDialog> {
         padding: EdgeInsets.all(12),
         child: Center(child: CircularProgressIndicator(color: _spGreen)),
       ),
-      error: (e, _) => Text('$e', style: alnText(12, color: kAlnTextSec)),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(spotifyPodcastEpisodiosProvider(showId)), compact: true),
       data: (eps) => Padding(
         padding: const EdgeInsets.only(left: 16, bottom: 10),
         child: Column(

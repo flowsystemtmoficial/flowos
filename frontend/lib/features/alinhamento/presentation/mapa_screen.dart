@@ -10,6 +10,7 @@ import '../data/metas_planner.dart' show kRotuloCiclo;
 import '../data/pilar.dart' show DistribuicaoTempo, VidaEquilibrio;
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Mapa de Decomposição de Metas 🎯 — Pilares da Vida Significativa (≥ 1 meta por pilar) e, por pilar, os 4 anéis
 // de dentro para fora: ✅ Processos → 💪 Consistência → 🏆 Resultados → 🧭 Jornada (nível de transformação),
@@ -90,9 +91,7 @@ class _MapaDecomposicaoScreenState extends ConsumerState<MapaDecomposicaoScreen>
       ),
       body: asyncMapa.when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(mapaDecomposicaoProvider)),
           data: (d) {
             final pilares = _maps(d['pilares']);
             if (pilares.isEmpty) {

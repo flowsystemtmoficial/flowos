@@ -8,6 +8,7 @@ import '../../data/alinhamento_repository.dart';
 import '../../data/semanas.dart';
 import '../aln_page_widgets.dart';
 import '../alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // SemanasRevisaoCards 🗓 — Carrossel de cards semanais na Revisão de Ciclos
 // Estilo fiel ao Tracker de Hábitos & Anti-Hábitos e Checklist/Review da Semana
@@ -46,12 +47,7 @@ class _SemanasRevisaoCardsState extends ConsumerState<SemanasRevisaoCards> {
           child: CircularProgressIndicator(color: kAlnPrimary),
         ),
       ),
-      error: (e, _) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text('Erro ao carregar semanas: $e', style: alnText(12, color: kAlnTextSec)),
-        ),
-      ),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(semanasProvider), compact: true),
       data: (payload) {
         final semanas = payload.semanas;
         if (semanas.isEmpty) {

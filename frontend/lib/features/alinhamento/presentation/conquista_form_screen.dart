@@ -7,6 +7,7 @@ import '../data/identidade.dart';
 import '../data/visao.dart' show toApiDate;
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Cadastro/edição de uma Conquista da Jornada.
 class ConquistaFormScreen extends ConsumerWidget {
@@ -25,9 +26,7 @@ class ConquistaFormScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kAlnBackground,
             appBar: AppBar(backgroundColor: Colors.transparent),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(conquistasProvider)),
           ),
           data: (d) {
             Conquista? c;

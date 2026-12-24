@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
+import '../config/imob_infra_mode.dart';
 import '../auth/auth_service.dart';
 import '../auth/auth_provider.dart';
 import '../auth/fga_permissions.dart';
@@ -145,6 +146,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           return grillHomeRouteForRole(role);
         }
         return config.initialRoute;
+      }
+
+      // ImobGrowth web: só as telas da infra.
+      if (isAuth && isImobInfraOnly(config) && !imobInfraAllowsPath(state.uri.path)) {
+        return kImobInfraHome;
       }
 
       // GrillFlow: garçom e caixa só acessam rotas permitidas

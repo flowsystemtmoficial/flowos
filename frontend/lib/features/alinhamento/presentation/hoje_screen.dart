@@ -13,6 +13,7 @@ import 'rotina_widgets.dart';
 import 'coerencia_widgets.dart';
 import 'execucao_widgets.dart';
 import 'registros_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Abertura do app: quem estou sendo hoje e quais batalhas vitais vencer.
 /// Batalhas por identidade + faixa dos pilares (a antiga tela Hoje, agora dentro da Zona de Ação).
@@ -27,7 +28,7 @@ class HojePorIdentidade extends ConsumerWidget {
           padding: EdgeInsets.all(16),
           child: Center(child: CircularProgressIndicator(color: kAlnPrimary)),
         ),
-        error: (e, _) => Text(e.toString(), style: alnText(12.5, color: kAlnTextSec)),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(hojeProvider), compact: true),
         data: (d) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -15,6 +15,7 @@ import 'id_pilares_widgets.dart' show PilaresIdSecao;
 import 'assistente_bot.dart' show abrirAssistente;
 import 'registros_widgets.dart';
 import 'revisoes_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Paleta das seções (mesma linguagem visual do Notion).
 const _cPrincipios = Color(0xFFD8A73A);
@@ -38,23 +39,7 @@ class IdentidadeDetailScreen extends ConsumerWidget {
           .watch(identidadeProvider(identidadeId))
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      e.toString(),
-                      textAlign: TextAlign.center,
-                      style: alnText(13, color: kAlnTextSec),
-                    ),
-                    const SizedBox(height: 12),
-                    TextButton(onPressed: () => context.go('/alinhamento/ids'), child: const Text('Voltar')),
-                  ],
-                ),
-              ),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(identidadeProvider(identidadeId)), acao: TextButton(onPressed: () => context.go('/alinhamento/ids'), child: const Text('Voltar'))),
             data: (d) => _Pagina(d: d),
           ),
     );

@@ -7,6 +7,7 @@ import '../data/vida.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show corScore;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Os 8 Horizontes: do propósito (para a vida toda) à ação de hoje.
 /// Cada horizonte dá sentido ao de baixo; cada ação concretiza o de cima.
@@ -27,9 +28,7 @@ class HorizontesScreen extends ConsumerWidget {
           .watch(horizontesProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(horizontesProvider)),
             data: (h) => RefreshIndicator(
               color: kAlnPrimary,
               onRefresh: () async => ref.invalidate(horizontesProvider),

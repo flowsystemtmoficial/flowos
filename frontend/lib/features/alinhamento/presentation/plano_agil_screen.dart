@@ -7,6 +7,7 @@ import '../data/planner.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'planner_screen.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Plano de ação ágil: OKR · Kanban · Sprints (SCRUM) · 12 Semanas · PDCA · Gemba Kaizen.
 
@@ -101,9 +102,7 @@ class PlanoAgilScreen extends ConsumerWidget {
         ),
         body: async.when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(planoAgilProvider(id))),
           data: (d) => TabBarView(
             children: [
               _OkrAba(d: d),
@@ -1337,9 +1336,7 @@ class KaizenScreen extends ConsumerWidget {
         .watch(kaizensProvider)
         .when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(kaizensProvider)),
           data: (d) => AlnCentro(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

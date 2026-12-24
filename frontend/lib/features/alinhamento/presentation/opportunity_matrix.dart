@@ -5,6 +5,7 @@ import '../data/opportunity.dart';
 import 'alinhamento_theme.dart';
 import 'opportunity_board.dart';
 import 'opportunity_editor.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 class OpportunityMatrix extends ConsumerStatefulWidget {
   final String infrastructureId;
@@ -101,17 +102,7 @@ class _OpportunityMatrixState extends ConsumerState<OpportunityMatrix> {
           .watch(opportunityMatrixProvider(widget.infrastructureId))
           .when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => Column(
-              children: [
-                Text('Não foi possível carregar a matriz.', style: alnText(13)),
-                TextButton(
-                  onPressed: () => ref.invalidate(
-                    opportunityMatrixProvider(widget.infrastructureId),
-                  ),
-                  child: const Text('Tentar novamente'),
-                ),
-              ],
-            ),
+            error: (error, _) => FlowErrorView(error: error, onRetry: () => ref.invalidate(opportunityMatrixProvider(widget.infrastructureId)), compact: true),
             data: (data) => OpportunityBoard(
               opportunities: companyRows(data['opportunities']),
               onOpen: (row) => editOpportunity(

@@ -10,6 +10,7 @@ import '../../../core/network/convex_client.dart';
 import '../../../core/utils/url_helper.dart';
 import 'alinhamento_theme.dart';
 import 'business_fornecedor_pages.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const Color _supCyan = Color(0xFF00E5FF);
 const Color _supEmerald = Color(0xFF10B981);
@@ -1739,21 +1740,6 @@ class _BusinessFornecedoresScreenState
   }
 
   Widget _buildErrorState() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.redAccent.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline_rounded, color: Colors.redAccent),
-          const SizedBox(width: 12),
-          Expanded(child: Text(_errorMessage!, style: alnText(13))),
-          FilledButton(onPressed: _fetchSuppliers, child: const Text('Tentar novamente')),
-        ],
-      ),
-    );
+    return FlowErrorView(error: _errorMessage!, onRetry: _fetchSuppliers);
   }
 }

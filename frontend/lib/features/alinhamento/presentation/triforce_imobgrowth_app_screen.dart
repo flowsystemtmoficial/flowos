@@ -11,6 +11,7 @@ import 'app_perfil_card.dart';
 import 'aln_page_widgets.dart';
 import 'imob_strategic_widgets.dart';
 import 'triforce_corretorlink_versions_screen.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kErrorsRoute = '/alinhamento/operacao/infra-ia/imobgrowth/logs-erros';
 const _kChecklistPrefs = 'imob_app_checklist_v1';
@@ -423,7 +424,7 @@ class _TriforceImobGrowthAppScreenState
                           child: CircularProgressIndicator(strokeWidth: 2))),
                 )
               else if (_errorsFail != null)
-                Text(_errorsFail!, style: alnText(12, color: _red))
+                FlowErrorView(error: _errorsFail!, onRetry: _loadErrors, compact: true)
               else if (_errors.isEmpty)
                 Text('Nenhum erro aberto no app ou no site. 🎉',
                     style: alnText(12, color: _emerald))

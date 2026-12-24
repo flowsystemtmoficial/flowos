@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show brl;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kIptvCiano = Color(0xFF38BDF8);
 const _kIptvRoxo = Color(0xFF8B5CF6);
@@ -206,9 +207,7 @@ class _BusinessIptvScreenState extends ConsumerState<BusinessIptvScreen> {
         onRefresh: () async => _refresh(),
         child: asyncDados.when(
           loading: () => const Center(child: CircularProgressIndicator(color: _kIptvCiano)),
-          error: (e, _) => Center(
-            child: Text('Erro ao carregar central IPTV: $e', style: alnText(13, color: Colors.redAccent)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(iptvDashboardProvider)),
           data: (d) => widget.secao == 'paineis' ? _buildPaineisEPlanosTab(d) : _buildClientesTab(d),
         ),
       ),

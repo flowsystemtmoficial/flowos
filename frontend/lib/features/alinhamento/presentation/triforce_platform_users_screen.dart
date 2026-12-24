@@ -9,6 +9,7 @@ import '../../../core/network/convex_client.dart';
 import '../../bioflow/data/bioflow_repository.dart';
 import '../../imobgrowth/data/imobgrowth_repository.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Tela genérica do Triforce Operação para gestão de usuários de plataformas (GrillFlow, AutoFlow, ConectaPlay).
 class TriforcePlatformUsersScreen extends ConsumerStatefulWidget {
@@ -999,27 +1000,7 @@ class _TriforcePlatformUsersScreenState
               ),
             )
           : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.error_outline,
-                          color: Colors.redAccent, size: 48),
-                      const SizedBox(height: 12),
-                      Text(_error!,
-                          style: TextStyle(
-                              color: isDark ? Colors.white70 : Colors.black87)),
-                      const SizedBox(height: 10),
-                      ElevatedButton(
-                        onPressed: _loadData,
-                        style: ElevatedButton.styleFrom(
-                            backgroundColor: _accentColor),
-                        child: const Text('Tentar novamente',
-                            style: TextStyle(color: Colors.white)),
-                      ),
-                    ],
-                  ),
-                )
+              ? FlowErrorView(error: _error!, onRetry: _loadData)
               : SingleChildScrollView(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 20, vertical: 16),

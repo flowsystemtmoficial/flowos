@@ -9,6 +9,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/zona.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Fechamento do Dia 🌙 — página dedicada (par noturno do Check-in Matinal).
 // Fluxo: a noite chegou → intenção da manhã → placar → vitórias → reflexão →
@@ -315,12 +316,7 @@ class _FechamentoDiaScreenState extends ConsumerState<FechamentoDiaScreen>
       body: ctxAsync.when(
         loading: () =>
             const Center(child: CircularProgressIndicator(color: _indigo)),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('$e', style: alnText(13, color: kAlnTextSec)),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(_fechamentoCtxProvider(dia))),
         data: (ctx) {
           _preencher(dia, ctx, campos);
           final intencao = _intencaoDaManha(dia, zona, campos);

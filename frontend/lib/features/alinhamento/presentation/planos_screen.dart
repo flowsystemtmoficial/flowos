@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/planos.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCorPlanos = Color(0xFF22C55E);
 const _laranja = Color(0xFFE8913A);
@@ -352,9 +353,7 @@ class DiarioScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(diarioProvider(null))),
         data: (regs) => AlnCentro(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
@@ -659,9 +658,7 @@ class FatoresScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(fatoresProvider)),
         data: (fatores) => AlnCentro(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),

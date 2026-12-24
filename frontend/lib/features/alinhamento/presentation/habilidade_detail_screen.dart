@@ -12,6 +12,7 @@ import '../../cerebro/presentation/hierarquia_screen.dart' show ArvoreSkillSecao
 import 'coerencia_widgets.dart';
 import 'registros_widgets.dart' show AlnSubSecao, kCorHabilidades;
 import 'segundo_cerebro_screen.dart' show NotasRefSecao;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _ouro = Color(0xFFD8A73A);
 const _ciano = Color(0xFF22B8CF);
@@ -79,9 +80,7 @@ class HabilidadeDetailScreen extends ConsumerWidget {
           .watch(habilidadeProvider(habilidadeId))
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(habilidadeProvider(habilidadeId))),
             data: (d) => _Pagina(d: d, recarregar: recarregar),
           ),
     );

@@ -5,6 +5,7 @@ import '../../../core/widgets/flow_app_bar_title.dart';
 import '../data/capsulas.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 String dataCapsula(String iso) =>
     '${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)}';
@@ -92,18 +93,7 @@ class _CapsulasScreenState extends ConsumerState<CapsulasScreen> {
         .watch(capsulasProvider)
         .when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Não foi possível carregar suas cápsulas.'),
-                TextButton(
-                  onPressed: () => ref.invalidate(capsulasProvider),
-                  child: const Text('Tentar novamente'),
-                ),
-              ],
-            ),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(capsulasProvider)),
           data: (capsulas) => RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(capsulasProvider);

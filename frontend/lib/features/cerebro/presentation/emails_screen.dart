@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../data/cerebro_repository.dart';
 import 'cerebro_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kProvedoresEmail = [
   'Gmail',
@@ -133,9 +134,7 @@ class _EmailsScreenState extends ConsumerState<EmailsScreen> {
         onRefresh: () async => ref.invalidate(emailsCerProvider),
         child: asyncDados.when(
           loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-          error: (e, _) => Center(
-            child: Text('Erro ao carregar e-mails: $e', style: const TextStyle(color: Colors.redAccent)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(emailsCerProvider)),
           data: (dados) {
             final q = _buscaCtrl.text.trim().toLowerCase();
             final filtrados = dados.emails.where((e) {

@@ -10,6 +10,7 @@ import '../../../financeiro/presentation/widgets/pagamento_sheet.dart';
 import '../../data/alinhamento_repository.dart' show plannerFinanceiroProvider;
 import '../alinhamento_theme.dart' hide dataLonga, statusColor;
 import 'planner_saida_dialog.dart' show showDialogEditarSaida;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Abre o modal de detalhes completos da saída.
 Future<void> showDialogDetalhesSaida(
@@ -216,35 +217,10 @@ class PlannerSaidaDetalhesDialog extends ConsumerWidget {
             height: 280,
             child: Center(child: CircularProgressIndicator(color: kAlnPrimary)),
           ),
-          error: (e, _) => Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline_rounded, color: Color(0xFFEF4444), size: 40),
-                const SizedBox(height: 12),
-                Text('Erro ao carregar saída', style: alnText(16, weight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                Text(e.toString().replaceFirst('Exception: ', ''),
-                    textAlign: TextAlign.center, style: alnText(12, color: kAlnTextSec)),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text('Fechar', style: alnText(13, color: Colors.white70)),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
-                      onPressed: () => _refresh(ref),
-                      child: Text('Tentar novamente', style: alnText(13, weight: FontWeight.w700)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          error: (e, _) => FlowErrorView(
+            error: e,
+            onRetry: () => _refresh(ref),
+            acao: TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fechar')),
           ),
           data: (d) {
             final s = d.saida;

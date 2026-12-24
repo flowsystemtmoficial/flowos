@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/business.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 typedef _PlataformaMeta = ({
   String id,
@@ -208,7 +209,7 @@ class _TriforcePlataformasConexoesScreenState extends ConsumerState<TriforcePlat
       ),
       body: bizAsync.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(child: Text('Erro: $e', style: alnText(13, color: kAlnTextSec))),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessProvider)),
         data: (biz) {
           final infras = biz.infrastructures;
           final totalConexoes = infras.fold<int>(0, (acc, i) => acc + _platformIdsOf(i).length);

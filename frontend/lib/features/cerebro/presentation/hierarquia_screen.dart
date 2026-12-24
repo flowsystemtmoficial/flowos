@@ -7,6 +7,7 @@ import '../data/hierarquia.dart';
 import 'cer_widgets.dart';
 import 'cerebro_theme.dart';
 import 'resumo_perfeito_widget.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _corSkill = Color(0xFF2B88D8);
 const _corTopico = Color(0xFF7210BE);
@@ -340,9 +341,7 @@ class _HierarquiaScreenState extends ConsumerState<HierarquiaScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(hierarquiaProvider)),
         data: (h) => RefreshIndicator(
           color: kCerPrimary,
           onRefresh: () async => invalidarHierarquia(ref),
@@ -573,9 +572,7 @@ class _ConceitosScreenState extends ConsumerState<ConceitosScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(conceitosProvider('todos'))),
         data: (d) {
           final lista = d.conceitos
               .where(
@@ -655,9 +652,7 @@ class ConceitoFormScreen extends ConsumerWidget {
         error: (e, _) => Scaffold(
           backgroundColor: kCerBg,
           appBar: AppBar(backgroundColor: kCerBg),
-          body: Center(
-            child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-          ),
+          body: FlowErrorView(error: e, onRetry: () => ref.invalidate(conceitosProvider('todos'))),
         ),
         data: (d) => _ConceitoForm(
           c: id == null ? null : d.conceitos.where((x) => x.id == id).firstOrNull,

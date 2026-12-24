@@ -9,6 +9,7 @@ import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show brl;
 import 'widgets/planner_categorias_card.dart';
 import 'widgets/planner_mes_seletor_barra.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kCatRoxo = Color(0xFF8B5CF6);
 const _kCatMenta = Color(0xFF10B981);
@@ -56,9 +57,7 @@ class AreasCategoriasScreen extends ConsumerWidget {
       ),
       body: asyncPlanner.when(
         loading: () => const Center(child: CircularProgressIndicator(color: _kCatRoxo)),
-        error: (e, _) => Center(
-          child: Text('Erro ao carregar áreas e categorias: $e', style: alnText(13, color: Colors.redAccent)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(plannerFinanceiroProvider)),
         data: (p) => RefreshIndicator(
           color: _kCatRoxo,
           onRefresh: () async {

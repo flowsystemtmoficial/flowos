@@ -8,6 +8,7 @@ import '../data/identidade.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'coerencia_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _promptIdPessoalIA = '''
 Você é o Mentor de Identidade e Alta Performance do Sistema Triforce. Sua missão é me entrevistar passo a passo para construir um "ID Pessoal Poderoso" (a identidade que escolho SER para conquistar meus sonhos e metas sem depender apenas de força de vontade).
@@ -144,27 +145,7 @@ class IdentidadesScreen extends ConsumerWidget {
       ),
       body: ids.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  e.toString(),
-                  textAlign: TextAlign.center,
-                  style: alnText(13, color: kAlnTextSec),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
-                  onPressed: () => ref.invalidate(identidadesProvider),
-                  child: const Text('Tentar novamente'),
-                ),
-              ],
-            ),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(identidadesProvider)),
         data: (dados) {
           final lista = dados.identidades;
           if (lista.isEmpty) {

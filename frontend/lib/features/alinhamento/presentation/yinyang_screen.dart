@@ -9,6 +9,7 @@ import '../data/yinyang.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show corScore;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _branco = Color(0xFFF3F4F6);
 const _preto = Color(0xFF111827);
@@ -212,9 +213,7 @@ class YinYangScreen extends ConsumerWidget {
           .watch(yinYangProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(yinYangProvider)),
             data: (y) => RefreshIndicator(
               color: kAlnPrimary,
               onRefresh: () async => ref.invalidate(yinYangProvider),

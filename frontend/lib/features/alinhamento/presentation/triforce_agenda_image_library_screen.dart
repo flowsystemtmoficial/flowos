@@ -7,6 +7,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/utils/url_helper.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Tela dedicada da Biblioteca de Imagens do Agenda OS (BarberFlow) dentro do Triforce Operação.
 class TriforceAgendaImageLibraryScreen extends ConsumerStatefulWidget {
@@ -258,31 +259,7 @@ class _TriforceAgendaImageLibraryScreenState
               ),
             )
           else if (_error != null)
-            Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Erro ao carregar biblioteca de imagens',
-                    style: TextStyle(
-                      color: isDark ? Colors.white : Colors.black87,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ElevatedButton(
-                    onPressed: _loadImages,
-                    style: ElevatedButton.styleFrom(backgroundColor: _accentColor),
-                    child: const Text(
-                      'Tentar novamente',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                  ),
-                ],
-              ),
-            )
+            FlowErrorView(error: _error!, onRetry: _loadImages)
           else if (_images.isEmpty)
             Center(
               child: Column(

@@ -13,6 +13,7 @@ import 'cursos_screen.dart' show CerBottomNav;
 import 'aprendizado_screen.dart' show rotaNivel;
 import 'frases_screen.dart' show invalidarAcervo;
 import 'resumo_perfeito_widget.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _verde = Color(0xFF22C55E);
 Color corDestaque(String cor) =>
@@ -94,9 +95,7 @@ class SementesScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(sementesProvider)),
         data: (todas) {
           List<SementeResumo> filhos(String? pai) =>
               todas.where((s) => s.parentId == pai).toList()..sort((a, b) => a.ordem.compareTo(b.ordem));
@@ -259,9 +258,7 @@ class SementeScreen extends ConsumerWidget {
         error: (e, _) => Scaffold(
           backgroundColor: kCerBg,
           appBar: AppBar(backgroundColor: kCerBg),
-          body: Center(
-            child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-          ),
+          body: FlowErrorView(error: e, onRetry: () => ref.invalidate(sementeProvider(id))),
         ),
         data: (d) => _SementeEditor(key: ValueKey(d.semente.id), d: d),
       );

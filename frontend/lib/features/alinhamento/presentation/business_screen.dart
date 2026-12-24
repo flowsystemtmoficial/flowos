@@ -23,6 +23,7 @@ import 'business_financeiro_screen.dart';
 import 'business_fornecedores_screen.dart';
 import 'niche_playbook_screen.dart';
 import 'imob_module_bank.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Business do Triforce: infraestruturas de IA (stacks) montadas com módulos reutilizáveis do banco.
 class BusinessScreen extends ConsumerStatefulWidget {
@@ -241,15 +242,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
             ),
       body: business.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Não foi possível carregar o Business.', style: alnText(14, color: kAlnTextSec)),
-              TextButton(onPressed: () => ref.invalidate(businessProvider), child: const Text('Tentar novamente')),
-            ],
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessProvider)),
         data: (data) => RefreshIndicator(
           color: kAlnPrimary,
           onRefresh: () async {

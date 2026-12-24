@@ -9,6 +9,7 @@ import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'dias_screen.dart' show DiasDoCicloSecao;
 import 'piramide_screen.dart' show corScore;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kAlvoCiclo = 85;
 
@@ -119,9 +120,7 @@ class CiclosScreen extends ConsumerWidget {
           .watch(ciclosProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(ciclosProvider)),
             data: (ciclos) => ListView(
               padding: const EdgeInsets.only(bottom: 96),
               children: [
@@ -230,9 +229,7 @@ class CicloDetailScreen extends ConsumerWidget {
           .watch(cicloProvider(cicloId))
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(cicloProvider(cicloId))),
             data: (d) => _CicloPagina(d: d, recarregar: recarregar),
           ),
     );

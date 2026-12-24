@@ -10,6 +10,7 @@ import 'alinhamento_theme.dart';
 import 'imob_ai_io_dialogs.dart';
 import 'infra_workspace_config.dart';
 import 'secao_recolhivel.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _origens = {
   'proprio': 'Sistema próprio',
@@ -163,7 +164,7 @@ class AppPerfilCard extends ConsumerWidget {
                   label: const Text('Editar'),
                 ),
               if (async.hasError && dados == null)
-                TextButton(onPressed: () => ref.invalidate(perfil), child: const Text('Não carregou. Tentar de novo')),
+                FlowErrorView(error: async.error!, onRetry: () => ref.invalidate(perfil), compact: true),
             ],
           ),
           child: Column(

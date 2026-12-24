@@ -13,6 +13,7 @@ import 'widgets/planner_mes_seletor_barra.dart';
 import 'widgets/planner_saida_detalhes_dialog.dart' show showDialogDetalhesSaida;
 import 'widgets/planner_saida_dialog.dart' show showDialogEditarSaida;
 import 'widgets/widget_financeiro_iphone_dialog.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kSaiRosa = Color(0xFFF43F5E);
 const _kSaiMenta = Color(0xFF10B981);
@@ -462,10 +463,7 @@ class _SaidasScreenState extends ConsumerState<SaidasScreen> {
         },
         child: asyncSaidas.when(
           loading: () => const Center(child: CircularProgressIndicator(color: _kSaiRosa)),
-          error: (e, _) => _ErrorState(
-            message: e.toString().replaceFirst('Exception: ', ''),
-            onRetry: _refreshAll,
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: _refreshAll),
           data: (payload) => _buildBody(payload, asyncPlanner.valueOrNull, isWide),
         ),
       ),
@@ -1588,31 +1586,6 @@ class _EmptyState extends StatelessWidget {
             textAlign: TextAlign.center,
             style: finText(13, color: kFinTextSec),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorState extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-  const _ErrorState({required this.message, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.cloud_off_rounded, size: 48, color: kFinAtrasado),
-          const SizedBox(height: 14),
-          Text('Não foi possível carregar suas saídas', style: finText(16, weight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Text(message, textAlign: TextAlign.center, style: finText(12, color: kFinTextSec)),
-          const SizedBox(height: 18),
-          OutlinedButton(onPressed: onRetry, child: const Text('Tentar novamente')),
         ],
       ),
     );

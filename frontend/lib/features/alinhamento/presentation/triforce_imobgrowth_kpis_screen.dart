@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kAccent = Color(0xFF0EA5E9);
 
@@ -38,12 +39,7 @@ class TriforceImobGrowthKpisScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('Erro ao carregar KPIs: $e', style: alnText(13, color: Colors.redAccent)),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(imobKpisProvider)),
         data: (k) => ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
           children: [

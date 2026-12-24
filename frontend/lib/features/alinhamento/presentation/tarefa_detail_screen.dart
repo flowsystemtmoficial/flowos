@@ -16,6 +16,7 @@ import 'habval_widgets.dart';
 import 'rotina_widgets.dart';
 import 'execucao_widgets.dart';
 import 'tarefas_screen.dart' show kCorVital3;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _verde = Color(0xFF10B981);
 const _vermelho = Color(0xFFF87171);
@@ -49,9 +50,7 @@ class TarefaDetailScreen extends ConsumerWidget {
       ),
       body: dados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(tarefasVitaisProvider)),
         data: (d) => t == null
             ? Center(
                 child: Text('Tarefa não encontrada.', style: alnText(14, color: kAlnTextSec)),

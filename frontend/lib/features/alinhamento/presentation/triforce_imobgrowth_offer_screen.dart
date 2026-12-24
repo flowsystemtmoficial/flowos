@@ -21,6 +21,7 @@ import 'imob_epic_widgets.dart';
 import 'imob_narrative_widgets.dart' show kImobAutoRefresh;
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kMechColor = Color(0xFFA78BFA);
 const _kOfferColor = Color(0xFF34D399);
@@ -273,7 +274,7 @@ class _OfferScreenState extends ConsumerState<TriforceImobGrowthOfferScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erro ao carregar: $e', style: alnText(13, color: Colors.redAccent))),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessProvider)),
         data: (data) {
           if (infra == null) return const ImobWorkspaceGate();
 

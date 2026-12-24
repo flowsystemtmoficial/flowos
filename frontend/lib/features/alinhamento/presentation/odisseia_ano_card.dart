@@ -12,6 +12,7 @@ import 'imob_ai_io_dialogs.dart';
 import '../data/imob_screen_export.dart';
 import 'imob_export_button.dart';
 import 'odisseia_prompt_dialog.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _corHorizonte = Color(0xFF7C3AED);
 const _corAno = Color(0xFFF5B942);
@@ -842,10 +843,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
             'Ano $ano: carregando…',
             style: alnText(13, color: kAlnTextSec),
           ),
-          error: (_, _) => TextButton(
-            onPressed: () => ref.invalidate(_ano(ano)),
-            child: const Text('Tentar novamente'),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(_ano(ano)), compact: true),
           data: (a) {
             final tema = a.s('palavra') ?? 'Tema do Ano';
             return _caixaNo(

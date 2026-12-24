@@ -12,6 +12,7 @@ import 'widgets/sono/sono_hero_lua.dart';
 import 'widgets/sono/sono_insights.dart';
 import 'widgets/sono/sono_relogio.dart';
 import 'widgets/sono/sono_ui.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Santuário do Sono: painel estratégico do descanso — Sleep Score, dívida de sono, relógio de 24h,
 /// heatmap, padrão semanal, correlação com a performance e a missão da noite.
@@ -49,22 +50,7 @@ class _SonoScreenState extends ConsumerState<SonoScreen> {
           const Positioned.fill(child: SonoCeu()),
           async.when(
             loading: () => const Center(child: CircularProgressIndicator(color: kSonoIndigo)),
-            error: (e, _) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(e.toString(), style: alnText(13, color: kAlnTextSec), textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: () => ref.invalidate(sonoEstrategicoProvider(_periodo)),
-                      child: const Text('Tentar de novo'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(sonoEstrategicoProvider(_periodo))),
             data: (s) => RefreshIndicator(
               color: kSonoIndigo,
               onRefresh: () async {

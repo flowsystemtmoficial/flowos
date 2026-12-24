@@ -10,6 +10,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const Color _bgCard = Color(0xFF101218);
 const Color _cyanAccent = Color(0xFF00E5FF);
@@ -1135,12 +1136,7 @@ class _TriforceSentinelaPlansScreenState
                     )
                   else if (_errorMessage != null)
                     Expanded(
-                      child: Center(
-                        child: Text(
-                          _errorMessage!,
-                          style: const TextStyle(color: Colors.redAccent),
-                        ),
-                      ),
+                      child: FlowErrorView(error: _errorMessage!, onRetry: _load),
                     )
                   else ...[
                     _buildKpiStrip(isWide),

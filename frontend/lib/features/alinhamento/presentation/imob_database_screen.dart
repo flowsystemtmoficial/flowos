@@ -11,6 +11,7 @@ import 'aln_page_widgets.dart';
 import 'clientes_cadastro.dart';
 import 'imob_database_dialogs.dart';
 import 'infra_workspace_config.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kOpenWidth = 44.0;
 const _kRowHeight = 40.0;
@@ -513,10 +514,7 @@ class _ImobDatabaseScreenState extends ConsumerState<ImobDatabaseScreen> {
         SizedBox(height: 2, child: _loading ? const LinearProgressIndicator() : null),
         Expanded(
           child: _error != null
-              ? Center(
-                  child: Text('Erro ao carregar: ${'$_error'.replaceFirst('Exception: ', '')}',
-                      style: alnText(13, color: Colors.redAccent)),
-                )
+              ? FlowErrorView(error: _error!, onRetry: _load)
               : data == null
                   ? const SizedBox.shrink()
                   : _grid(data),

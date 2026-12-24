@@ -8,6 +8,7 @@ import '../data/conhecimento.dart' show rotulo;
 import 'cer_widgets.dart';
 import 'cerebro_theme.dart';
 import 'pclr_screen.dart' show MetaAnualSelector;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _verde = Color(0xFF10B981);
 const _laranja = Color(0xFFE8913A);
@@ -87,9 +88,7 @@ class CamadasScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(camadasProvider)),
         data: (d) => RefreshIndicator(
           color: kCerPrimary,
           onRefresh: () async => invalidarCamadas(ref),
@@ -275,9 +274,7 @@ class EstudosScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(estudosProvider)),
         data: (d) => ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
           children: [
@@ -368,9 +365,7 @@ class EstudoFormScreen extends ConsumerWidget {
         error: (e, _) => Scaffold(
           backgroundColor: kCerBg,
           appBar: AppBar(backgroundColor: kCerBg),
-          body: Center(
-            child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-          ),
+          body: FlowErrorView(error: e, onRetry: () => ref.invalidate(estudoProvider(id ?? ''))),
         ),
         data: (d) => _EstudoForm(key: ValueKey(d.estudo?.id ?? 'novo'), d: d, topicosIniciais: topicosIniciais),
       );
@@ -700,9 +695,7 @@ class _IdeiasScreenState extends ConsumerState<IdeiasScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(ideiasProvider)),
         data: (d) {
           final ativas = d.ideias.where((i) => i.status != 'descartado').toList();
           return ListView(
@@ -837,9 +830,7 @@ class IdeiaFormScreen extends ConsumerWidget {
         error: (e, _) => Scaffold(
           backgroundColor: kCerBg,
           appBar: AppBar(backgroundColor: kCerBg),
-          body: Center(
-            child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-          ),
+          body: FlowErrorView(error: e, onRetry: () => ref.invalidate(ideiasProvider)),
         ),
         data: (d) => _IdeiaForm(
           i: id == null ? null : d.ideias.where((x) => x.id == id).firstOrNull,

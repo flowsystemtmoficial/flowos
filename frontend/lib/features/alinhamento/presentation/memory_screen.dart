@@ -11,6 +11,7 @@ import 'memory_entries.dart';
 import 'memory_card.dart' show confirmMemoryRemoval;
 import 'memory_filters.dart';
 import 'memory_editor.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 class MemoryScreen extends ConsumerStatefulWidget {
   const MemoryScreen({super.key});
@@ -166,15 +167,7 @@ class _MemoryScreenState extends ConsumerState<MemoryScreen> {
                     .when(
                       loading: () =>
                           const Center(child: CircularProgressIndicator()),
-                      error: (error, _) => Center(
-                        child: TextButton(
-                          onPressed: () =>
-                              ref.invalidate(memoryEntriesProvider(filter)),
-                          child: const Text(
-                            'Não foi possível carregar. Tentar novamente',
-                          ),
-                        ),
-                      ),
+                      error: (error, _) => FlowErrorView(error: error, onRetry: () => ref.invalidate(memoryEntriesProvider(filter))),
                       data: (data) => MemoryEntries(
                         data: data,
                         exporting: exporting,

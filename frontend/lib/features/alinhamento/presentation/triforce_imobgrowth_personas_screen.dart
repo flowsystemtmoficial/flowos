@@ -16,6 +16,7 @@ import 'imob_export_button.dart';
 import 'imob_narrative_widgets.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kAccent = kImobAccent;
 const _kBefore = Color(0xFFF87171);
@@ -182,7 +183,7 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
         skipLoadingOnRefresh: true,
         skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erro ao carregar: $e', style: alnText(13, color: Colors.redAccent))),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessProvider)),
         data: (_) {
           if (infra == null) return const ImobWorkspaceGate();
           _importNow = () => _import(infra, persona);

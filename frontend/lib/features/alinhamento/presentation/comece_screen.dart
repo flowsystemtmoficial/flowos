@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // 🚀 Comece aqui — onboarding guiado em 3 fases (Dia 1 · Semana 1 · Mês 1). Cada passo é marcado sozinho quando
 // você conclui, leva à tela certa e explica o porquê. Ao concluir (ou ocultar), o app passa a abrir na Zona de Ação.
@@ -89,26 +90,7 @@ class _ComeceAquiScreenState extends ConsumerState<ComeceAquiScreen> {
           loading: () => const Center(
             child: CircularProgressIndicator(color: kAlnPrimary),
           ),
-          error: (e, _) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    e.toString(),
-                    style: alnText(13, color: kAlnTextSec),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: () => context.go('/alinhamento/acao'),
-                    child: const Text('Ir para a Zona de Ação'),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(comeceAquiProvider), acao: FilledButton( onPressed: () => context.go('/alinhamento/acao'), child: const Text('Ir para a Zona de Ação'), )),
           data: (d) {
             // Concluído ou oculto: a tela inicial passa a ser a Zona de Ação.
             if (!widget.forcar &&

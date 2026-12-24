@@ -9,6 +9,7 @@ import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'coerencia_widgets.dart';
 import 'mapa_screen.dart' show ResumoPilaresMapa;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Pilares da Vida Significativa: o equilíbrio entre as áreas que sustentam a vida.
 class PilaresScreen extends ConsumerWidget {
@@ -39,27 +40,7 @@ class PilaresScreen extends ConsumerWidget {
       ),
       body: pilares.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  e.toString(),
-                  textAlign: TextAlign.center,
-                  style: alnText(13, color: kAlnTextSec),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
-                  onPressed: () => ref.invalidate(pilaresProvider),
-                  child: const Text('Tentar novamente'),
-                ),
-              ],
-            ),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(pilaresProvider)),
         data: (dados) => LayoutBuilder(
           builder: (context, c) {
             final lista = dados.pilares;

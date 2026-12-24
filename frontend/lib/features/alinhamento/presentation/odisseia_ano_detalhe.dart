@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/vida.dart';
 import 'alinhamento_theme.dart';
 import 'odisseia_trimestre_mapa.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _ramo = Color(0xFFE11D48);
 const _temas = [
@@ -130,12 +131,7 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoDetalhe> {
           const SizedBox(height: 12),
           ano.when(
             loading: () => const LinearProgressIndicator(),
-            error: (_, _) => TextButton(
-              onPressed: () => ref.invalidate(anoProvider(_ano)),
-              child: const Text(
-                'Não foi possível carregar o ano. Tentar novamente',
-              ),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(anoProvider(_ano)), compact: true),
             data: (a) {
               final tema = a.s('palavra') ?? '';
               final raiz = Material(

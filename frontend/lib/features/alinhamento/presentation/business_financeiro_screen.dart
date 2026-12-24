@@ -10,6 +10,7 @@ import 'alinhamento_theme.dart';
 import 'business_fornecedores_screen.dart';
 import 'business_tool_catalog.dart';
 import 'business_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Fonte única de sub-abas de Financeiro Operacional (Sidebar, Drawer e Hub).
 const kBizFinanceiroSubItems = [
@@ -112,9 +113,7 @@ class _BusinessFinanceiroScreenState
           child: CircularProgressIndicator(color: kAlnPrimary),
         ),
       ),
-      error: (e, _) => Center(
-        child: Text('Erro ao carregar dados financeiros: $e', style: alnText(13, color: Colors.redAccent)),
-      ),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessFinanceSettingsProvider)),
       data: (settings) {
         // Custo total das ferramentas cadastradas na operação
         final ferramentasCustoTotal = widget.data.tools.fold(

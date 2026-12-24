@@ -10,6 +10,7 @@ import '../data/livro.dart';
 import 'cerebro_theme.dart';
 import 'pclr_screen.dart' show MetaAnualSelector;
 import 'resumo_perfeito_widget.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 class LivroDetailScreen extends ConsumerWidget {
   const LivroDetailScreen({super.key, required this.livroId});
@@ -172,12 +173,7 @@ class LivroDetailScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(erroAmigavel(e), textAlign: TextAlign.center, style: const TextStyle(color: kCerTextSec)),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(livroProvider(livroId))),
         data: (l) => RefreshIndicator(
           color: kCerPrimary,
           onRefresh: () => ref.refresh(livroProvider(livroId).future),

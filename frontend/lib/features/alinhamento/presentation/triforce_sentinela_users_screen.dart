@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/utils/url_helper.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 class _ClientBillingHealth {
   final int overdueCount;
@@ -272,30 +273,7 @@ class _TriforceSentinelaUsersScreenState
               ),
             )
           : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Erro ao carregar clientes do Sentinela',
-                        style: TextStyle(
-                          color: isDark ? Colors.white : Colors.black87,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      ElevatedButton(
-                        onPressed: _loadData,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF00E5FF),
-                        ),
-                        child: const Text('Tentar novamente', style: TextStyle(color: Colors.black)),
-                      ),
-                    ],
-                  ),
-                )
+              ? FlowErrorView(error: _error!, onRetry: _loadData)
               : SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                   child: Column(

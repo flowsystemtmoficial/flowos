@@ -8,6 +8,7 @@ import '../data/business_layers.dart';
 import 'alinhamento_theme.dart';
 import 'business_widgets.dart' show brl;
 import 'triforce_imobgrowth_niche_common.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kBlue = Color(0xFF38BDF8);
 
@@ -136,7 +137,7 @@ class _MemoryState extends ConsumerState<ImobMemorySummary> {
       onEdit: () => ref.invalidate(imobMarketSummaryProvider),
       child: s == null
           ? (async.hasError
-              ? Text('Erro ao calcular: ${async.error}', style: alnText(12, color: Colors.redAccent))
+              ? FlowErrorView(error: async.error!, onRetry: () => ref.invalidate(imobMarketSummaryProvider), compact: true)
               : const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()))
           : s.total == 0
               ? const ImobEmptyHint('Ainda não há imóveis cadastrados pelos clientes.')
@@ -297,7 +298,7 @@ class _BaseState extends ConsumerState<ImobPropertyBase> {
           _drop('Tipo', _type, _typeLabels, (v) => _type = v),
         ]),
         const SizedBox(height: 10),
-        if (_error != null) Text(_error!, style: alnText(12, color: Colors.redAccent)),
+        if (_error != null) FlowErrorView(error: _error!, onRetry: _load, compact: true),
         if (_items.isEmpty && !_loading && _error == null) const ImobEmptyHint('Nenhum imóvel encontrado.'),
         for (final r in _items) _Row(row: r),
         if (_loading) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),

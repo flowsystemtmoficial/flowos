@@ -12,6 +12,7 @@ import '../data/mentor_launch.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show brl;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kProdRoxo = Color(0xFF8B5CF6);
 const _kProdCiano = Color(0xFF06B6D4);
@@ -138,9 +139,7 @@ class _BusinessProductsScreenState extends ConsumerState<BusinessProductsScreen>
         onRefresh: () async => ref.invalidate(businessProductsProvider),
         child: asyncDados.when(
           loading: () => const Center(child: CircularProgressIndicator(color: _kProdRoxo)),
-          error: (e, _) => Center(
-            child: Text('Erro ao carregar produtos: $e', style: alnText(13, color: Colors.redAccent)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessProductsProvider)),
           data: (dados) {
             final q = _buscaCtrl.text.trim().toLowerCase();
             final filtrados = dados.produtos.where((p) {

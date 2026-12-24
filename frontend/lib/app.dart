@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/config/app_config.dart';
 import 'core/config/dynamic_config_service.dart';
+import 'core/config/imob_infra_mode.dart';
 import 'features/imobgrowth/data/imob_runtime_config.dart';
 import 'features/imobgrowth/data/imob_theme_mode.dart';
 import 'features/imobgrowth/presentation/imob_theme.dart';
@@ -279,12 +280,15 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> with WidgetsBindingObserv
       tokens = (tokens ?? DesignTokens.empty)
           .forMode(ref.watch(imobBrightnessProvider), ref.watch(imobBrandBrightnessProvider));
     }
+    // ImobGrowth só-infra: telas do Triforce são escuras, sem o tema do app do corretor.
+    final soInfra = isImobInfraOnly(config);
+    if (soInfra) tokens = null;
     final isLight = (tokens?.mode.isNotEmpty ?? false)
         ? tokens!.mode == 'light'
         : clientBrightness == Brightness.light;
 
     // ImobGrowth: as telas do corretor leem cores e cantos desta paleta.
-    final imobPalette = config.flavor == Flavor.imobgrowth
+    final imobPalette = config.flavor == Flavor.imobgrowth && !soInfra
         ? ImobPalette.from(tokens, isLight ? Brightness.light : Brightness.dark)
         : null;
 

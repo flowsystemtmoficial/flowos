@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/trimestre.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Planejamento Trimestral (12 semanas) 📅
 // 1. Liste os projetos por ordem de prioridade  2. Calcule a expectativa de tempo  3. Decida o foco semanal e proteja os blocos.
@@ -187,9 +188,7 @@ class _TrimestreScreenState extends ConsumerState<TrimestreScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(planejamentoTrimestralProvider(_ciclo))),
         data: (p) {
           if (p.ciclo == null) {
             return Center(

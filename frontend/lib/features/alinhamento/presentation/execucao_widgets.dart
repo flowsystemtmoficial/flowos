@@ -10,6 +10,7 @@ import '../data/visao.dart' show toApiDate;
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'coerencia_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Planejamento & Execução de Batalhas Vitais: peças compartilhadas entre Hoje, Tarefas,
 // Projetos e Revisão semanal.
@@ -403,7 +404,7 @@ class PlanoBatalhaRevisao extends ConsumerWidget {
         padding: EdgeInsets.all(16),
         child: Center(child: CircularProgressIndicator(color: kAlnPrimary)),
       ),
-      error: (e, _) => Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(painelExecucaoProvider), compact: true),
       data: (painel) {
         final ativos = [...painel.ativos]..sort((a, b) => (b.foco ? 1 : 0) - (a.foco ? 1 : 0));
         final emFoco = ativos.where((p) => p.foco).length;

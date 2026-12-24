@@ -21,6 +21,7 @@ import 'infra_competitor_detail.dart';
 import 'infra_image_clipboard.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kGood = Color(0xFF34D399);
 const _kBad = Color(0xFFF87171);
@@ -299,8 +300,7 @@ class _CompetitorsState extends ConsumerState<InfraCompetitorsScreen> {
           skipLoadingOnRefresh: true,
           skipLoadingOnReload: true,
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) =>
-              Center(child: Text('Erro ao carregar os concorrentes: $e', style: alnText(13, color: Colors.redAccent))),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessMarketsProvider)),
           data: (data) {
             if (market == null) return const ImobWorkspaceGate();
             return SingleChildScrollView(

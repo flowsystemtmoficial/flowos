@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/planner.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Planner de Ação / Projetos ⚡
 // Criar um plano de ação poderoso (OKR + 12 Semanas + SCRUM + PDCA + Gemba Kaizen + Kanban) e visualizar
@@ -54,9 +55,7 @@ class PlannerScreen extends ConsumerWidget {
           .watch(plannerProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(plannerProvider)),
             data: (d) => RefreshIndicator(
               color: kAlnPrimary,
               onRefresh: () async => invalidarPlanner(ref),

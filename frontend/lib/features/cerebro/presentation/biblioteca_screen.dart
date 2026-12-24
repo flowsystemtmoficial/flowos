@@ -6,6 +6,7 @@ import '../../alinhamento/presentation/assistente_bot.dart' show abrirAssistente
 import '../data/cerebro_repository.dart';
 import '../data/livro.dart';
 import 'cerebro_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 enum _Filtro {
   todos('Todos', Icons.apps_rounded),
@@ -386,10 +387,7 @@ class _BibliotecaScreenState extends ConsumerState<BibliotecaScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => _ErroView(
-          mensagem: erroAmigavel(e),
-          onRetry: () => ref.invalidate(bibliotecaProvider),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(bibliotecaProvider)),
         data: (payload) {
           final todos = payload.livros;
           final livros = _aplicarFiltros(todos);
@@ -1253,31 +1251,6 @@ class _VazioView extends StatelessWidget {
             label: const Text('Adicionar livro com o 🤖 Tri'),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ErroView extends StatelessWidget {
-  const _ErroView({required this.mensagem, required this.onRetry});
-  final String mensagem;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.cloud_off_rounded, size: 48, color: kCerTextSec),
-            const SizedBox(height: 12),
-            Text(mensagem, textAlign: TextAlign.center, style: const TextStyle(color: kCerTextSec)),
-            const SizedBox(height: 16),
-            OutlinedButton(onPressed: onRetry, child: const Text('Tentar novamente')),
-          ],
-        ),
       ),
     );
   }

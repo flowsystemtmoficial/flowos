@@ -10,6 +10,7 @@ import 'deep_work_dialog.dart';
 import 'assistente_bot.dart' show abrirAssistente;
 import 'metas_planner_screen.dart' show MetaRitmoTile;
 import 'hoje_screen.dart' show HojePorIdentidade;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Zona de Ação ⚔️ — execução do plano de ação.
 // Calendário Vital · Planos de Ação · Metas · Hábitos & Rotina, com a priorização das batalhas vitais do dia em
@@ -117,9 +118,7 @@ class ZonaAcaoScreen extends ConsumerWidget {
         .watch(zonaAcaoProvider)
         .when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(zonaAcaoProvider)),
           data: (z) => RefreshIndicator(
             color: kAlnPrimary,
             onRefresh: () async {

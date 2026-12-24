@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/resultados.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Ciclos de Revisão & Ciclo de Resultados 🎯 — planeje e execute com eficiência para alcançar os resultados que deseja.
 // Pilha (Anos · Trimestres → foco em planejamento | Meses · Semanas · Dias → foco em execução), feedback de progresso ↑,
@@ -54,9 +55,7 @@ class CiclosResultadosScreen extends ConsumerWidget {
         .watch(ciclosResultadosProvider)
         .when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(ciclosResultadosProvider)),
           data: (d) => RefreshIndicator(
             color: kAlnPrimary,
             onRefresh: () async => ref.invalidate(ciclosResultadosProvider),
@@ -471,9 +470,7 @@ class RefinamentosScreen extends ConsumerWidget {
         .watch(refinamentosProvider)
         .when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(refinamentosProvider)),
           data: (lista) {
             final grupos = [
               ('novo', '📥 Caixa de entrada', 'Coletados dos fechamentos, retrospectivas, PDCA, kaizens e revisões.'),

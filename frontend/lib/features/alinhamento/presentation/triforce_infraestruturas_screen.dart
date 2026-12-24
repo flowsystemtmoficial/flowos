@@ -6,6 +6,7 @@ import '../data/bu_metrics_io.dart' show kBuStages;
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'bu_panel_section.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Infras da empresa com estágio, apps e clientes (`alinhamento:getInfraestruturas`).
 final infraestruturasProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
@@ -46,9 +47,7 @@ class TriforceInfraestruturasScreen extends ConsumerWidget {
       navIndex: AlnBottomNav.operacao,
       body: ref.watch(infraestruturasProvider).when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (_, _) => Center(
-              child: TextButton(onPressed: () => ref.invalidate(infraestruturasProvider), child: const Text('Não carregou. Tentar de novo')),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(infraestruturasProvider)),
             data: (infras) => ListView(
               padding: const EdgeInsets.all(20),
               children: [

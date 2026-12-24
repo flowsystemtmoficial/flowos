@@ -7,6 +7,7 @@ import '../../cerebro/data/curso.dart';
 import '../../cerebro/data/conhecimento.dart' show kStatusPesquisa, rotulo;
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 class SegundoCerebroEstudos extends ConsumerWidget {
   const SegundoCerebroEstudos({super.key});
@@ -26,10 +27,7 @@ class SegundoCerebroEstudos extends ConsumerWidget {
           aoVoltar: () => ref.invalidate(cursosProvider),
           conteudo: cursos.when(
             loading: () => const LinearProgressIndicator(color: kAlnPrimary),
-            error: (_, _) => Text(
-              'Não foi possível carregar os cursos.',
-              style: alnText(13, color: kAlnTextSec),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(cursosProvider), compact: true),
             data: (d) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -72,10 +70,7 @@ class SegundoCerebroEstudos extends ConsumerWidget {
           aoVoltar: () => ref.invalidate(pesquisasProvider),
           conteudo: pesquisas.when(
             loading: () => const LinearProgressIndicator(color: kAlnPrimary),
-            error: (_, _) => Text(
-              'Não foi possível carregar as pesquisas.',
-              style: alnText(13, color: kAlnTextSec),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(pesquisasProvider), compact: true),
             data: (d) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

@@ -10,6 +10,7 @@ import '../data/tarefa_vital.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'execucao_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 enum _AgendaTaskFilter {
   abertas('Abertas'),
@@ -380,12 +381,7 @@ class _TriforceAgendaTasksScreenState
         loading: () => Center(
           child: CircularProgressIndicator(color: _accentColor),
         ),
-        error: (e, _) => Center(
-          child: Text(
-            'Erro ao carregar tarefas do Triforce: $e',
-            style: alnText(13, color: kAlnTextSec),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(tarefasVitaisProvider)),
         data: (d) {
           _lastSync = DateTime.now();
           final agendaProject = _findAgendaProject(d.projetos);

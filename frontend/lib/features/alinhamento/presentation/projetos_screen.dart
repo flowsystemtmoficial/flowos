@@ -10,6 +10,7 @@ import 'planos_screen.dart';
 import 'coerencia_widgets.dart';
 import 'execucao_widgets.dart' show kCorFoco;
 import 'widgets/matriz_diferenciacao_dialog.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Alterna entre Metas e Projetos dentro da mesma aba (resultados × planos de ação).
 class MetasProjetosSwitch extends StatelessWidget {
@@ -71,9 +72,7 @@ class _ProjetosScreenState extends ConsumerState<ProjetosScreen> {
       ),
       body: dados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(projetosProvider)),
         data: (d) {
           final lista =
               d.projetos.where((p) {

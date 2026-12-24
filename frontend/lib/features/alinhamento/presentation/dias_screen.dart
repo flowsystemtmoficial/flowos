@@ -11,6 +11,7 @@ import 'piramide_screen.dart' show corScore;
 import 'widgets/dias_epico.dart';
 import 'widgets/dias_graficos_painel.dart';
 import 'zona_acao_screen.dart' show abrirCheckinMatinalGlobal;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _azul = Color(0xFF60A5FA);
 const _laranja = Color(0xFFE8913A);
@@ -356,9 +357,7 @@ class _DiasScreenState extends ConsumerState<DiasScreen> {
       body: async.when(
         loading: () =>
             const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(cicloId != null ? diasProvider(cicloId) : diasMesProvider(_mes))),
         data: (d) {
           final desc = [...d.dias]..sort((a, b) => b.dia.compareTo(a.dia));
           final porSemana = <int?, List<DiaCiclo>>{};
@@ -479,9 +478,7 @@ class DiaFormScreen extends ConsumerWidget {
               index: AlnBottomNav.revisao,
             ),
             appBar: AppBar(backgroundColor: Colors.transparent),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(diaProvider(dia))),
           ),
           data: (d) => _DiaForm(
             key: ValueKey('$dia-$autoAbrirCheckin'),
@@ -962,10 +959,7 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
                 .when(
                   loading: () =>
                       const LinearProgressIndicator(color: kAlnPrimary),
-                  error: (e, _) => Text(
-                    'Foco da semana indisponível.',
-                    style: alnText(12.5, color: kAlnTextSec),
-                  ),
+                  error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(semanaRegistroProvider( _api( DateTime( d.dia.year, d.dia.month, d.dia.day - d.dia.weekday + 1, ), ), )), compact: true),
                   data: (semana) => Text(
                     '🎯 Foco da semana: ${semana.s('focoSemana') ?? 'defina no planejamento semanal'}',
                     style: alnText(13, color: kAlnTextSec),

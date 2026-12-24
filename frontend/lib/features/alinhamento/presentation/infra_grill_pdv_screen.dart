@@ -14,6 +14,7 @@ import 'app_perfil_card.dart';
 import 'aln_page_widgets.dart';
 import 'infra_workspace_config.dart';
 import 'pdv/pdv_sections.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kGreen = Color(0xFF10B981);
 const _kRed = Color(0xFFEF4444);
@@ -210,10 +211,10 @@ class _InfraGrillPdvScreenState extends ConsumerState<InfraGrillPdvScreen> {
       ),
       body: ops.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => _Message('Não foi possível carregar os restaurantes.\n$e'),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(grillOperationProvider)),
         data: (op) => feeds.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => _Message('$e'.replaceFirst('Exception: ', '')),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(desktopFeedsProvider)),
           data: (map) => RefreshIndicator(
             onRefresh: () async => _refresh(),
             child: ListView(
@@ -326,16 +327,6 @@ class _InfraGrillPdvScreenState extends ConsumerState<InfraGrillPdvScreen> {
                 ],
     ];
   }
-}
-
-class _Message extends StatelessWidget {
-  final String text;
-  const _Message(this.text);
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(padding: const EdgeInsets.all(24), child: Text(text, style: alnText(13, color: Colors.redAccent))),
-      );
 }
 
 class _VersionCard extends StatelessWidget {

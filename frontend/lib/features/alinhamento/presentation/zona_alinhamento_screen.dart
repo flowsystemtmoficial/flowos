@@ -11,6 +11,7 @@ import 'piramide_screen.dart' show brl, corScore;
 import 'widgets/planner_graficos_card.dart';
 import 'widgets/planner_mes_seletor_barra.dart';
 import 'services/planner_financeiro_pdf_service.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _ouro = Color(0xFFFBBF24);
 const _laranja = Color(0xFFE8913A);
@@ -54,9 +55,7 @@ class ZonaAlinhamentoScreen extends ConsumerWidget {
           .watch(zonaAlinhamentoProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(zonaAlinhamentoProvider)),
             data: (z) => RefreshIndicator(
               color: kAlnPrimary,
               onRefresh: () async => ref.invalidate(zonaAlinhamentoProvider),
@@ -435,9 +434,7 @@ class _CalendarioVitalScreenState extends ConsumerState<CalendarioVitalScreen> {
                 .watch(calendarioVitalProvider(chave))
                 .when(
                   loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-                  error: (e, _) => Center(
-                    child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-                  ),
+                  error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(calendarioVitalProvider(chave))),
                   data: (cal) => RefreshIndicator(
                     color: kAlnPrimary,
                     onRefresh: () async => ref.invalidate(calendarioVitalProvider(chave)),
@@ -594,9 +591,7 @@ class PlannerFinanceiroScreen extends ConsumerWidget {
           .watch(plannerFinanceiroProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(plannerFinanceiroProvider)),
             data: (p) => RefreshIndicator(
               color: kAlnPrimary,
               onRefresh: () async => ref.invalidate(plannerFinanceiroProvider),
@@ -634,9 +629,7 @@ class GamificacaoScreen extends ConsumerWidget {
           .watch(gamificacaoProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(gamificacaoProvider)),
             data: (gm) {
               final g = gm.global;
               return RefreshIndicator(

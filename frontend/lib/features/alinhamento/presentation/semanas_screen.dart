@@ -10,6 +10,7 @@ import 'alinhamento_theme.dart';
 import 'metas_planner_screen.dart' show secaoMetasCiclo;
 import 'checkin_matinal_screen.dart' show CheckinSemanaCard;
 import 'widgets/semanas_epico.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Semanas 🗓 — banco de revisão semanal: conexões (Dias · Mês · Trimestre · Gratidão), casa, revisão, tarefas,
 // Vital 1-2-3, scores, vidas do avatar, sono, energia, meditação, disciplina, hábitos, pilares e a estrutura de revisão.
@@ -86,14 +87,14 @@ class _SemanasScreenState extends ConsumerState<SemanasScreen> {
                 children: [
                   campanha.when(
                     loading: _carregando,
-                    error: (e, _) => Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
+                    error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(semanasProvider), compact: true),
                     data: (c) => SemanasPainel(campanha: c, hoje: DateTime.now(), onRota: _abrir),
                   ),
                   AlnSeletorMes(mes: _mes, onChanged: (m) => setState(() => _mes = m)),
                   const SizedBox(height: 10),
                   ...mes.when(
                     loading: () => [_carregando()],
-                    error: (e, _) => [Text(e.toString(), style: alnText(13, color: kAlnTextSec))],
+                    error: (e, _) => [FlowErrorView(error: e, onRetry: () => ref.invalidate(semanasMesProvider(_mes)), compact: true)],
                     data: (d) => [
                       if (d.semanas.isEmpty) Text('Nenhuma semana neste mês.', style: alnText(13, color: kAlnTextSec)),
                       for (final s in d.semanas)
@@ -144,9 +145,7 @@ class SemanaRegistroScreen extends ConsumerWidget {
         .watch(semanaRegistroProvider(inicio))
         .when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(semanaRegistroProvider(inicio))),
           data: (s) => _Detalhe(key: ValueKey(s.inicio), s: s),
         ),
   );

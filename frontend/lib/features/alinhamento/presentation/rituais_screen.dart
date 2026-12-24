@@ -10,6 +10,7 @@ import '../data/rotina.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'rotina_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 String _dia(DateTime? d) =>
     d == null ? '—' : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
@@ -40,9 +41,7 @@ class RituaisScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(rituaisProvider)),
         data: (rituais) => ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
           children: [
@@ -141,9 +140,7 @@ class RitualFormScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kAlnBackground,
             appBar: AppBar(backgroundColor: Colors.transparent),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(ritualProvider(ritualId!))),
           ),
           data: (d) => _RitualForm(detalhe: d),
         );
@@ -457,9 +454,7 @@ class RitualExecucaoScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: Colors.black,
             appBar: AppBar(backgroundColor: Colors.transparent),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(ritualProvider(ritualId))),
           ),
           data: (d) => _Execucao(ritual: d.ritual, taskId: taskId, tarefaTitulo: tarefaTitulo),
         );

@@ -5,6 +5,7 @@ import '../data/business_market.dart';
 import '../data/company_map.dart';
 import 'alinhamento_theme.dart';
 import 'market_editor.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 Future<void> linkMarketsDialog(BuildContext context, String id, String name) =>
     showDialog(
@@ -79,12 +80,7 @@ class _MarketLinksDialogState extends ConsumerState<MarketLinksDialog> {
                 .when(
                   loading: () =>
                       const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Center(
-                    child: TextButton(
-                      onPressed: () => ref.invalidate(businessMarketsProvider),
-                      child: const Text('Tentar novamente'),
-                    ),
-                  ),
+                  error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessMarketsProvider)),
                   data: (data) {
                     final linked = companyRows(data['links'])
                         .where(

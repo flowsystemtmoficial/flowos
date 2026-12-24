@@ -10,6 +10,7 @@ import 'package:flow_os/features/grillflow/data/grill_app_insights.dart';
 import 'package:flow_os/features/grillflow/data/grill_restaurants.dart';
 import '../alinhamento_theme.dart';
 import '../pdv/pdv_sections.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 String appMoney(double v) => 'R\$ ${v.toStringAsFixed(2).replaceAll('.', ',')}';
 
@@ -665,10 +666,7 @@ class _ErrorTile extends ConsumerWidget {
                     padding: EdgeInsets.all(6),
                     child: LinearProgressIndicator(),
                   ),
-                  error: (e, _) => Text(
-                    'Não foi possível carregar a pilha: $e',
-                    style: alnText(11.5, color: kPdvAmber),
-                  ),
+                  error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(grillAppErrorStackProvider(log.id)), compact: true),
                   data: (s) => SelectableText(
                     [
                       log.message,

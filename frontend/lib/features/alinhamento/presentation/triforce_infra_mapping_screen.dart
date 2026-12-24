@@ -18,6 +18,7 @@ import 'imob_epic_widgets.dart';
 import 'imob_export_button.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kMarket = Color(0xFF38BDF8);
 const _kCompetitors = Color(0xFFF472B6);
@@ -55,7 +56,10 @@ class InfraMappingScreen extends ConsumerWidget {
 
     Widget body;
     if (error != null) {
-      body = Center(child: Text('Erro ao carregar: $error', style: alnText(13, color: Colors.redAccent)));
+      body = FlowErrorView(error: error, onRetry: () {
+        ref.invalidate(businessMarketsProvider);
+        ref.invalidate(businessProvider);
+      });
     } else if (markets.valueOrNull == null || data == null) {
       body = const Center(child: CircularProgressIndicator());
     } else if (market == null || infra == null) {

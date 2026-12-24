@@ -140,7 +140,11 @@ class ConvexClient {
           body: response.body,
         );
         _handleAuthError(response.body, response.statusCode, requestToken);
-        throw Exception('Erro HTTP: ${response.statusCode} - ${response.body}');
+        // Página de erro do nginx/proxy (HTML) não pode chegar à tela.
+        final corpo = response.body.trimLeft().startsWith('<')
+            ? 'Servidor temporariamente indisponível'
+            : response.body;
+        throw Exception('Erro HTTP: ${response.statusCode} - $corpo');
       }
     } catch (e, stack) {
       final msg = e.toString();

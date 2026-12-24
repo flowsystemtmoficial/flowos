@@ -9,6 +9,7 @@ import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'visao_form_screen.dart' show showIconePicker;
 import 'widgets/matriz_diferenciacao_dialog.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Cadastro/edição de projeto / plano de ação.
 class ProjetoFormScreen extends ConsumerWidget {
@@ -28,9 +29,7 @@ class ProjetoFormScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kAlnBackground,
             appBar: AppBar(backgroundColor: Colors.transparent),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(projetosProvider)),
           ),
           data: (d) {
             Projeto? p;

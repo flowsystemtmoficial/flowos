@@ -7,6 +7,7 @@ import '../data/valores.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'governantes_screen.dart' show editarDharma, invalidarValores, kCorValores, kCoresCategoria;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Página de um valor: "Eu valorizo X porque…", grupo, fim/meio, origem da história, dia da mudança
 /// e o que no plano honra este valor (IDs, sonhos, metas, projetos, pilares).
@@ -52,9 +53,7 @@ class ValorDetailScreen extends ConsumerWidget {
       ),
       body: g.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(governantesProvider)),
         data: (g) {
           final v = g.valor(valorId);
           if (v == null) {
@@ -418,9 +417,7 @@ class _BussolaScreenState extends ConsumerState<BussolaScreen> {
       ),
       body: g.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(governantesProvider)),
         data: (g) {
           final r = _resultado(g.valores);
           final avaliou = _efeito.values.any((e) => e != 0);

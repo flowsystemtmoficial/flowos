@@ -8,6 +8,7 @@ import 'company_areas.dart';
 import 'company_overview.dart';
 import 'company_value_flow.dart';
 import 'opportunity_matrix.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 Future<void> openCompanyMap(BuildContext context, String id, String name, {String categoryLabel = 'Lead / Empresa'}) =>
     showDialog(
@@ -47,20 +48,7 @@ class _CompanyMapDialogState extends ConsumerState<CompanyMapDialog> {
           .watch(companyMapProvider(widget.infrastructureId))
           .when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Não foi possível carregar o mapa.', style: alnText(14)),
-                  TextButton(
-                    onPressed: () => ref.invalidate(
-                      companyMapProvider(widget.infrastructureId),
-                    ),
-                    child: const Text('Tentar novamente'),
-                  ),
-                ],
-              ),
-            ),
+            error: (error, _) => FlowErrorView(error: error, onRetry: () => ref.invalidate(companyMapProvider(widget.infrastructureId))),
             data: (data) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

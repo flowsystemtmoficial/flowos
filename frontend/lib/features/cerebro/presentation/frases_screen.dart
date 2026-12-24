@@ -7,6 +7,7 @@ import '../data/cerebro_repository.dart';
 import 'cer_widgets.dart';
 import 'cerebro_theme.dart';
 import 'cursos_screen.dart' show CerBottomNav;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _ouro = Color(0xFFFBBF24);
 
@@ -62,9 +63,7 @@ class _FrasesScreenState extends ConsumerState<FrasesScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(frasesProvider)),
         data: (d) {
           final lista = d.frases
               .where((f) => _categoria == null || f.categoria == _categoria)
@@ -242,9 +241,7 @@ class FraseFormScreen extends ConsumerWidget {
         error: (e, _) => Scaffold(
           backgroundColor: kCerBg,
           appBar: AppBar(backgroundColor: kCerBg),
-          body: Center(
-            child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-          ),
+          body: FlowErrorView(error: e, onRetry: () => ref.invalidate(frasesProvider)),
         ),
         data: (d) => _FraseForm(f: id == null ? null : d.frases.where((x) => x.id == id).firstOrNull, d: d),
       );

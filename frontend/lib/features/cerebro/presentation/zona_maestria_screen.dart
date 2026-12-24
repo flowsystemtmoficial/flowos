@@ -8,6 +8,7 @@ import 'aprendizado_screen.dart' show rotaNivel;
 import 'camadas_screen.dart' show corCamada;
 import 'cerebro_theme.dart';
 import 'cursos_screen.dart' show CerBottomNav;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Zona de Maestria 🧠 — a tela central do Segundo Cérebro.
 // Alinhamento do aprendizado contínuo: cursos, livros, pesquisas, tópicos, fontes de inspiração e frases
@@ -55,9 +56,7 @@ class ZonaMaestriaScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(zonaMaestriaProvider)),
         data: (d) => RefreshIndicator(
           color: kCerPrimary,
           onRefresh: () async => ref.invalidate(zonaMaestriaProvider),

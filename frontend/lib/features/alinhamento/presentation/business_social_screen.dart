@@ -7,6 +7,7 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'instagram_prompt_card.dart';
 import 'whatsapp_business_section.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 final socialAccountsProvider = FutureProvider<List<Map<String, dynamic>>>((
   ref,
@@ -207,19 +208,7 @@ class BusinessSocialScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(color: Color(0xFF25D366)),
         ),
-        error: (e, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Não foi possível carregar as contas.'),
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: () => ref.invalidate(socialAccountsProvider),
-                child: const Text('Tentar novamente'),
-              ),
-            ],
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(socialAccountsProvider)),
         data: (items) => RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(socialAccountsProvider);

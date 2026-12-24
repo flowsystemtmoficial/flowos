@@ -6,6 +6,7 @@ import '../data/business_contents.dart';
 import 'alinhamento_theme.dart';
 import 'business_widgets.dart';
 import 'content_editor_dialog.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 class BusinessContentsScreen extends ConsumerStatefulWidget {
   const BusinessContentsScreen({super.key});
@@ -198,15 +199,7 @@ class _BusinessContentsScreenState extends ConsumerState<BusinessContentsScreen>
                     child: CircularProgressIndicator(color: Color(0xFFEC4899)),
                   ),
                 ),
-                error: (err, _) => Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.3)),
-                  ),
-                  child: Text('Erro ao carregar conteúdos: $err', style: alnText(13, color: Colors.white70)),
-                ),
+                error: (err, _) => FlowErrorView(error: err, onRetry: () => ref.invalidate(businessContentsProvider(filter))),
                 data: (data) {
                   final contents = data.contents;
                   if (contents.isEmpty) {

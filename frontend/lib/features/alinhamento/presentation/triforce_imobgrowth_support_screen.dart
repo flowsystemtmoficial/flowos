@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kAccent = Color(0xFF0EA5E9);
 
@@ -96,12 +97,7 @@ class _State extends ConsumerState<TriforceImobGrowthSupportScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('Erro ao carregar chamados: $e', style: alnText(13, color: Colors.redAccent)),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(imobAdminTicketsProvider)),
         data: (all) {
           final list = _filter == 'all' ? all : all.where((t) => t.status == _filter).toList();
           int count(String s) => all.where((t) => t.status == s).length;

@@ -8,6 +8,7 @@ import '../data/zona.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'yinyang_screen.dart' show ProcessosCard, YinYangCard;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCoresEtapa = {
   EtapaZona.crie: Color(0xFFF5C542),
@@ -311,7 +312,7 @@ class ZonaEtapaScreen extends ConsumerWidget {
                   if (etapa == EtapaZona.siga) ...[const ProcessosCard(), const SizedBox(height: 14)],
                   ...z.when(
                     loading: () => [const Center(child: CircularProgressIndicator(color: kAlnPrimary))],
-                    error: (e, _) => [Text(e.toString(), style: alnText(13, color: kAlnTextSec))],
+                    error: (e, _) => [FlowErrorView(error: e, onRetry: () => ref.invalidate(zonaProvider), compact: true)],
                     data: (d) => [
                       if (d.proximo != null) ...[ProximoPassoCard(p: d.proximo!), const SizedBox(height: 14)],
                       for (final b in d.da(etapa)) ...[BlocoZonaCard(b: b), const SizedBox(height: 10)],

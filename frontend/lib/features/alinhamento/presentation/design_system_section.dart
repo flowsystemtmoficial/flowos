@@ -10,6 +10,7 @@ import 'alinhamento_theme.dart';
 import 'imob_ai_io_dialogs.dart';
 import 'imob_export_button.dart';
 import 'infra_workspace_config.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kBaseTarget = 'base';
 const _kSwatches = [
@@ -217,10 +218,7 @@ class _DesignSystemState extends ConsumerState<DesignSystemSection> {
       if (_loading)
         const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
       else if (_loadError != null)
-        Row(children: [
-          Expanded(child: Text('Erro ao carregar: $_loadError', style: alnText(12.5, color: Colors.redAccent))),
-          TextButton(onPressed: _load, child: const Text('Tentar de novo')),
-        ])
+        FlowErrorView(error: _loadError!, onRetry: _load, compact: true)
       else ...[
         _toolbar(),
         const SizedBox(height: 14),

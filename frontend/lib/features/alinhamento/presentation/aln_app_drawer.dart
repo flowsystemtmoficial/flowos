@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/config/imob_infra_mode.dart';
 import '../data/infra_products.dart';
 import '../../../core/config/dynamic_config_service.dart'
     show appEcosystemLogoUrlProvider, appLogoUrlProvider, ecosystemLogosProvider, ecosystemNamesProvider;
@@ -12,6 +13,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/atendimento_unread.dart';
 import '../data/error_logs_unread.dart';
 import 'alinhamento_theme.dart';
+import 'aln_page_widgets.dart' show AlnBottomNav, AlnSideNav;
 import 'infra_workspace_config.dart';
 import 'nav_node.dart';
 import 'triforce_search_dialog.dart';
@@ -114,6 +116,9 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
 
   @override
   Widget build(BuildContext context) {
+    if (isImobInfraOnlyOf(context)) {
+      return const Drawer(width: 300, child: AlnSideNav(index: AlnBottomNav.infraIa, emDrawer: true));
+    }
     _activeKeyUsada = false;
     if (!_rolouParaAtivo) {
       _rolouParaAtivo = true;

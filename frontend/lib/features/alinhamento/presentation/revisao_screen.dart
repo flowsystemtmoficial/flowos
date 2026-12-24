@@ -11,6 +11,7 @@ import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'coerencia_widgets.dart';
 import 'execucao_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 final _diaMes = DateFormat('dd/MM', 'pt_BR');
 
@@ -45,9 +46,7 @@ class RevisaoScreen extends ConsumerWidget {
               backgroundColor: Colors.transparent,
               iconTheme: const IconThemeData(color: Colors.white),
             ),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(revisaoProvider(identidadeId))),
           ),
           data: (c) => _Form(ctx: c),
         );
@@ -554,7 +553,7 @@ class _EquilibrioPassoState extends ConsumerState<_EquilibrioPasso> {
     final dados = ref.watch(pilaresProvider);
     return dados.when(
       loading: () => const LinearProgressIndicator(color: kAlnPrimary, backgroundColor: kAlnBorder),
-      error: (e, _) => Text(e.toString(), style: alnText(12, color: kAlnTextSec)),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(pilaresProvider), compact: true),
       data: (d) {
         final v = d.vida;
         // Sugere o pilar mais fraco como foco (uma vez, sem sobrescrever a escolha).

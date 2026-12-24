@@ -9,6 +9,7 @@ import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
 import 'business_market_card.dart';
 import 'business_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 class BusinessMarkets extends ConsumerStatefulWidget {
   const BusinessMarkets({super.key});
@@ -463,10 +464,7 @@ class _BusinessMarketsState extends ConsumerState<BusinessMarkets> {
           .when(
             skipLoadingOnRefresh: true,
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => TextButton(
-              onPressed: () => ref.invalidate(businessMarketsProvider),
-              child: const Text('Não foi possível carregar. Tentar novamente'),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessMarketsProvider), compact: true),
             data: (data) {
               final rawMarkets = companyRows(data['markets']);
               final markets = [...rawMarkets]..sort((a, b) {

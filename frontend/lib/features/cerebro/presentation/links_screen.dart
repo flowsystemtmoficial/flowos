@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/cerebro_repository.dart';
 import 'cerebro_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kCategoriasLinks = [
   'Ferramentas',
@@ -181,19 +182,7 @@ class _LinksScreenState extends ConsumerState<LinksScreen> {
       ),
       body: asyncDados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: _kLinkCyan)),
-        error: (err, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Erro ao carregar links: $err', style: const TextStyle(color: Colors.redAccent)),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () => ref.invalidate(linksCerProvider),
-                child: const Text('Tentar novamente'),
-              ),
-            ],
-          ),
-        ),
+        error: (err, _) => FlowErrorView(error: err, onRetry: () => ref.invalidate(linksCerProvider)),
         data: (payload) {
           final cats = <String>{
             ..._kCategoriasLinks,

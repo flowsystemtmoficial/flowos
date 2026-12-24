@@ -11,6 +11,7 @@ import '../../../core/utils/email_validator.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'triforce_fitflow_user_detail_screen.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Tela dedicada para visualização e gestão de todos os usuários da plataforma FitFlow dentro do Triforce Operação.
 class TriforceFitflowUsersScreen extends ConsumerStatefulWidget {
@@ -909,26 +910,7 @@ class _TriforceFitflowUsersScreenState extends ConsumerState<TriforceFitflowUser
                   ),
                 )
               else if (_error != null)
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.4)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.error_outline_rounded, color: Color(0xFFEF4444)),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(_error!, style: alnText(13, color: const Color(0xFFFCA5A5)))),
-                      FilledButton(
-                        onPressed: _loadUsers,
-                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
-                        child: const Text('Tentar Novamente'),
-                      ),
-                    ],
-                  ),
-                )
+                FlowErrorView(error: _error!, onRetry: _loadUsers)
               else if (filtered.isEmpty)
                 Container(
                   padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 20),

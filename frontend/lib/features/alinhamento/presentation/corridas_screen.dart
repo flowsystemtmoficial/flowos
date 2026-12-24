@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/corridas.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCorCorrida = Color(0xFFF97316);
 
@@ -70,9 +71,7 @@ class CorridasScreen extends ConsumerWidget {
           .watch(corridasProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(corridasProvider)),
             data: (d) => RefreshIndicator(
               color: kAlnPrimary,
               onRefresh: () async => invalidarCorridas(ref),
@@ -170,9 +169,7 @@ class CorridaFormScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kAlnBackground,
             appBar: AppBar(backgroundColor: Colors.transparent),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(corridasProvider)),
           ),
           data: (d) => _CorridaForm(c: d.corridas.where((x) => x.id == id).firstOrNull),
         );

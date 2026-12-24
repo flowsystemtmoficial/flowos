@@ -11,6 +11,7 @@ import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
 import 'registros_widgets.dart';
 import 'sonho_detail_screen.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Página da visão: o "porquê" (descrição vívida, inspirações, desafios, galeria) +
 /// a execução compartilhada com o ID Pessoal (A Jornada, Processos, Resultados, Skills).
@@ -30,23 +31,7 @@ class VisaoDetailScreen extends ConsumerWidget {
           .watch(visaoProvider(visaoId))
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      e.toString(),
-                      textAlign: TextAlign.center,
-                      style: alnText(13, color: kAlnTextSec),
-                    ),
-                    const SizedBox(height: 12),
-                    TextButton(onPressed: () => context.go('/alinhamento/visoes'), child: const Text('Voltar')),
-                  ],
-                ),
-              ),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(visaoProvider(visaoId)), acao: TextButton(onPressed: () => context.go('/alinhamento/visoes'), child: const Text('Voltar'))),
             data: (d) => _Pagina(detalhe: d),
           ),
     );
@@ -302,7 +287,7 @@ class _IdBanner extends ConsumerWidget {
                       padding: EdgeInsets.all(24),
                       child: Center(child: CircularProgressIndicator(color: kAlnPrimary)),
                     ),
-                    error: (e, _) => Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
+                    error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(identidadesProvider), compact: true),
                     data: (lista) => Flexible(
                       child: ListView(
                         shrinkWrap: true,

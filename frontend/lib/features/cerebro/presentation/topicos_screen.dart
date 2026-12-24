@@ -11,6 +11,7 @@ import 'hierarquia_screen.dart' show ConceitosDoTopico;
 import 'camadas_screen.dart' show rotaNovaIdeia;
 import 'cursos_screen.dart' show CerBottomNav;
 import 'pesquisas_screen.dart' show invalidarConhecimento;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Tópicos: o elo entre livros, cursos, pesquisas, insights, pilares e habilidades.
 class TopicosScreen extends ConsumerWidget {
@@ -52,9 +53,7 @@ class TopicosScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(topicosProvider)),
         data: (d) => RefreshIndicator(
           color: kCerPrimary,
           onRefresh: () async => invalidarConhecimento(ref),
@@ -155,9 +154,7 @@ class TopicoScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kCerBg,
             appBar: AppBar(backgroundColor: kCerBg),
-            body: Center(
-              child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(topicoProvider(chave))),
           ),
           data: (d) => _TopicoForm(key: ValueKey(d.topico.id ?? d.topico.nome), d: d),
         );

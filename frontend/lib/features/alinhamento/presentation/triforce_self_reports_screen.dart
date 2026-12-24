@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/convex_client.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 class TriforceSelfReportsScreen extends ConsumerStatefulWidget {
   const TriforceSelfReportsScreen({super.key});
@@ -278,15 +279,7 @@ class _TriforceSelfReportsScreenState
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             if (_error != null)
-                              Container(
-                                margin: const EdgeInsets.only(bottom: 14),
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: Colors.redAccent.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(_error!, style: alnText(12)),
-                              ),
+                              FlowErrorView(error: _error!, onRetry: _load, compact: true),
                             Wrap(
                               spacing: 12,
                               runSpacing: 12,

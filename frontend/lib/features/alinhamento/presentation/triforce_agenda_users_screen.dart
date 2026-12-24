@@ -8,6 +8,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/network/convex_client.dart';
 import 'aln_page_widgets.dart';
 import 'triforce_agenda_user_detail_screen.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Tela dedicada para gestão e visualização de usuários e estabelecimentos do Agenda OS (BarberFlow) dentro do Triforce Operação.
 class TriforceAgendaUsersScreen extends ConsumerStatefulWidget {
@@ -388,37 +389,7 @@ class _TriforceAgendaUsersScreenState
               ),
             )
           : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.error_outline,
-                        color: Colors.redAccent,
-                        size: 48,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Erro ao carregar usuários do Agenda OS',
-                        style: TextStyle(
-                          color: isDark ? Colors.white : Colors.black87,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      ElevatedButton(
-                        onPressed: _loadData,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _accentColor,
-                        ),
-                        child: const Text(
-                          'Tentar novamente',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
+              ? FlowErrorView(error: _error!, onRetry: _loadData)
               : SingleChildScrollView(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 20, vertical: 16),

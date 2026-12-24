@@ -7,6 +7,7 @@ import '../data/visoes_infinitas.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show corScore;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCorVi = Color(0xFF38BDF8);
 
@@ -46,9 +47,7 @@ class VisaoInfinitaDetailScreen extends ConsumerWidget {
       ),
       body: dados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(visoesInfinitasProvider)),
         data: (d) {
           final v = d.visao(viId);
           if (v == null) {

@@ -14,6 +14,7 @@ import 'imob_ai_io_dialogs.dart';
 import '../data/imob_screen_export.dart';
 import 'imob_export_button.dart';
 import 'piramide_screen.dart' show corScore;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCorBemEstar = Color(0xFF10B981);
 
@@ -450,9 +451,7 @@ class SemanaIdealScreen extends ConsumerWidget {
           .watch(semanaIdealProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(semanaIdealProvider)),
             data: (s) => ListView(
               padding: const EdgeInsets.only(bottom: 60),
               children: [

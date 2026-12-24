@@ -13,6 +13,7 @@ import '../data/triforce.dart' show EnergiaTarefa;
 import '../data/visao.dart' show PrioridadeSonho, toApiDate;
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Cadastro/edição completo de uma Tarefa Vital.
 class TarefaFormScreen extends ConsumerWidget {
@@ -33,9 +34,7 @@ class TarefaFormScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kAlnBackground,
             appBar: AppBar(backgroundColor: Colors.transparent),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(tarefasVitaisProvider)),
           ),
           data: (d) {
             final t = tarefaId == null ? null : d.porId(tarefaId!);

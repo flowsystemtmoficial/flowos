@@ -12,6 +12,7 @@ import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show corScore;
 import 'semana_ideal_screen.dart' show kCorBemEstar;
 import 'visoes_infinitas_screen.dart' show invalidarVi;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _promptVisionBoardIA = '''
 Você é o Mentor de Alinhamento e Visão do Sistema Triforce. Sua missão é me entrevistar e me ajudar a cristalizar minhas visões de futuro para cadastrá-las no meu Vision Board.
@@ -180,7 +181,7 @@ class _VisionBoardScreenState extends ConsumerState<VisionBoardScreen> {
       ),
       body: board.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => _ErroView(mensagem: e.toString(), onRetry: () => ref.invalidate(visionBoardProvider)),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(visionBoardProvider)),
         data: (data) {
           final todas = data.visoes;
           final visoesFiltradas = todas.where((v) {
@@ -790,39 +791,6 @@ Future<bool> confirmarExclusao(BuildContext context, String titulo) async {
   return ok == true;
 }
 
-class _ErroView extends StatelessWidget {
-  final String mensagem;
-  final VoidCallback onRetry;
-  const _ErroView({required this.mensagem, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Não foi possível carregar seu vision board.', style: alnText(15, weight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Text(
-              mensagem,
-              textAlign: TextAlign.center,
-              style: alnText(12, color: kAlnTextSec),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
-              onPressed: onRetry,
-              child: const Text('Tentar novamente'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 void _abrirImagemAmpliada(
   BuildContext context,
   List<String> imagens,
@@ -1012,10 +980,7 @@ class _VisoesInfinitasHeroSection extends ConsumerWidget {
                   child: CircularProgressIndicator(color: emerald),
                 ),
               ),
-              error: (_, _) => Text(
-                'Não foi possível carregar as 3 Visões Infinitas.',
-                style: alnText(12, color: kAlnTextSec),
-              ),
+              error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(visoesInfinitasProvider), compact: true),
               data: (d) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1102,10 +1067,7 @@ class _VidaIdealSection extends ConsumerWidget {
               padding: EdgeInsets.symmetric(vertical: 18),
               child: Center(child: CircularProgressIndicator(color: cor)),
             ),
-            error: (_, _) => Text(
-              'Não foi possível carregar sua vida, dia e semana ideal.',
-              style: alnText(12, color: kAlnTextSec),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(semanaIdealProvider), compact: true),
             data: (s) {
               final vida = (s.vidaIdeal ?? '').trim();
               final dia = (s.diaIdeal ?? '').trim();

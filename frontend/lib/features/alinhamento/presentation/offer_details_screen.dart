@@ -9,6 +9,7 @@ import '../data/company_map.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'business_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Página dedicada para visualização e gestão de uma Oferta do Negócio.
 class OfferDetailsScreen extends ConsumerStatefulWidget {
@@ -613,9 +614,7 @@ class _OfferDetailsScreenState extends ConsumerState<OfferDetailsScreen> {
           iconTheme: const IconThemeData(color: Colors.white),
           title: Text('Oferta', style: alnText(17, weight: FontWeight.w700)),
         ),
-        body: Center(
-          child: Text('Erro ao carregar oferta: $err', style: alnText(14, color: Colors.redAccent)),
-        ),
+        body: FlowErrorView(error: err, onRetry: () => ref.invalidate(businessProvider)),
       ),
       data: (data) {
         final offer = _findOffer(data);

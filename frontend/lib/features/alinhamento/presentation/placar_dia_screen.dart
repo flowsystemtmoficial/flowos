@@ -8,6 +8,7 @@ import '../data/placar_dia.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'funil_vendas_screen.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kPlacarDiaRota = '/alinhamento/operacao/empresa/placar';
 const _verde = Color(0xFF10B981);
@@ -51,10 +52,7 @@ class _PlacarDiaScreenState extends ConsumerState<PlacarDiaScreen> {
     if (dias != null && !funis.isLoading) {
       corpo = _conteudo(dias, metaDoDia(funis.valueOrNull ?? const []));
     } else if (placar.hasError) {
-      corpo = Center(
-        child: TextButton(
-            onPressed: () => ref.invalidate(placarProvider), child: const Text('Não carregou. Tentar de novo')),
-      );
+      corpo = FlowErrorView(error: placar.error!, onRetry: () => ref.invalidate(placarProvider));
     } else {
       corpo = const Center(child: CircularProgressIndicator(color: kAlnPrimary));
     }

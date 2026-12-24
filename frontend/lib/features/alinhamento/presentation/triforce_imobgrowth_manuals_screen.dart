@@ -12,6 +12,7 @@ import 'imob_epic_widgets.dart';
 import 'imob_narrative_widgets.dart' show kImobAutoRefresh;
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Campo do banco, título, subtítulo, cor, ícone de cada item e o texto salvo.
 typedef _Manual = (String, String, String, Color, IconData, String Function(BizManual));
@@ -230,7 +231,7 @@ class _ManualsState extends ConsumerState<TriforceImobGrowthManualsScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erro ao carregar: $e', style: alnText(13, color: Colors.redAccent))),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessProvider)),
         data: (_) {
           if (infra == null) return const ImobWorkspaceGate();
           return SingleChildScrollView(

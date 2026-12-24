@@ -16,6 +16,7 @@ import 'execucao_widgets.dart';
 import 'segundo_cerebro_screen.dart' show NotasRefSecao;
 import 'zona_screen.dart' show virarTarefa;
 import 'registros_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _verde = Color(0xFF10B981);
 const _vermelho = Color(0xFFF87171);
@@ -54,9 +55,7 @@ class ProjetoDetailScreen extends ConsumerWidget {
           .watch(projetoProvider(projetoId))
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(projetoProvider(projetoId))),
             data: (d) => _Pagina(d: d, recarregar: recarregar),
           ),
     );

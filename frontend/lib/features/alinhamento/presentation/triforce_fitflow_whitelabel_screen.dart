@@ -11,6 +11,7 @@ import '../../../core/utils/url_helper.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'triforce_brand_studio_screen.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const Color _wlBgCard = Color(0xFF101218);
 const Color _wlCyan = Color(0xFF00E5FF);
@@ -762,22 +763,7 @@ class _TriforceFitflowWhiteLabelScreenState
   }
 
   Widget _buildErrorBox() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.redAccent.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline_rounded, color: Colors.redAccent),
-          const SizedBox(width: 12),
-          Expanded(child: Text(_error!, style: alnText(13, color: Colors.white))),
-          FilledButton(onPressed: _loadAll, child: const Text('Tentar novamente')),
-        ],
-      ),
-    );
+    return FlowErrorView(error: _error!, onRetry: _loadAll);
   }
 
   Widget _buildEmptyState() {

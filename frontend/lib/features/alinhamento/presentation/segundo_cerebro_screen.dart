@@ -9,6 +9,7 @@ import 'alinhamento_theme.dart';
 import 'registros_widgets.dart' show AlnSubSecao;
 import 'segundo_cerebro_habilidades.dart';
 import 'segundo_cerebro_estudos.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCorCerebro = Color(0xFFF472B6);
 
@@ -172,9 +173,7 @@ class _SegundoCerebroScreenState extends ConsumerState<SegundoCerebroScreen> {
       ),
       body: notas.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(notasProvider(null))),
         data: (d) {
           final busca = _busca.toLowerCase();
           final lista = d.notas.where((n) {

@@ -6,6 +6,7 @@ import 'package:flow_os/features/alinhamento/data/bu_metrics_io.dart';
 import 'alinhamento_theme.dart';
 import 'infra_overview_screen.dart' show buBrl;
 import 'infra_workspace_config.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 final buOverviewProvider = FutureProvider.autoDispose<BuOverview>((ref) => ref.watch(buMetricsApiProvider).overview());
 
@@ -70,7 +71,7 @@ class BuPanelSection extends ConsumerWidget {
       ]),
       ...overview.when(
         loading: () => const [Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator())],
-        error: (_, _) => [Text('Não foi possível carregar as BUs.', style: alnText(12, color: Colors.redAccent))],
+        error: (e, _) => [FlowErrorView(error: e, onRetry: () => ref.invalidate(buOverviewProvider), compact: true)],
         data: (d) => [
           Text(
             'Total: MRR ${buBrl(d.total.mrr)} · custo ${buBrl(d.total.custoMensal)} · margem ${buBrl(d.total.margemMensal)} · '

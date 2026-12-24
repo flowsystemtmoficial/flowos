@@ -13,6 +13,7 @@ import 'aln_page_widgets.dart';
 import 'funil_vendas_screen.dart';
 import 'imob_ai_io_dialogs.dart';
 import 'infra_workspace_config.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Um funil (ou estratégia própria). As mudanças são salvas sozinhas.
 class FunilDetalheScreen extends ConsumerWidget {
@@ -26,9 +27,7 @@ class FunilDetalheScreen extends ConsumerWidget {
       navIndex: infra == null ? AlnBottomNav.operacao : AlnBottomNav.infraIa,
       body: ref.watch(funisProvider).when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (_, _) => Center(
-              child: TextButton(onPressed: () => ref.invalidate(funisProvider), child: const Text('Não carregou. Tentar de novo')),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(funisProvider)),
             data: (todos) {
               final f = todos.where((f) => f.id == id).firstOrNull;
               if (f == null) return Center(child: Text('Funil não encontrado.', style: alnText(13, color: kAlnTextSec)));

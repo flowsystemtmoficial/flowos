@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/convex_client.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 class TriforceFitflowReportsScreen extends ConsumerStatefulWidget {
   const TriforceFitflowReportsScreen({super.key});
@@ -336,23 +337,7 @@ class _TriforceFitflowReportsScreenState
             child: _loading && _report == null
                 ? const Center(child: CircularProgressIndicator(color: _emerald))
                 : _error != null && _report == null
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.error_outline_rounded,
-                                color: Color(0xFFF87171), size: 36),
-                            const SizedBox(height: 10),
-                            Text('Erro ao carregar relatório: $_error',
-                                style: alnText(13, color: Colors.white70)),
-                            const SizedBox(height: 12),
-                            ElevatedButton(
-                              onPressed: _load,
-                              child: const Text('Tentar novamente'),
-                            ),
-                          ],
-                        ),
-                      )
+                    ? FlowErrorView(error: _error!, onRetry: _load)
                     : RefreshIndicator(
                         onRefresh: _load,
                         color: _emerald,

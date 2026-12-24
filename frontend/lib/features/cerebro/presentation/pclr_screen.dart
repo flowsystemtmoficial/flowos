@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../data/cerebro_repository.dart';
 import '../data/pclr.dart';
 import 'cerebro_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Fluxograma PCLR 🔁: a segunda visão do Segundo Cérebro (a primeira são as 5 Camadas).
 
@@ -55,9 +56,7 @@ class PclrScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(pclrProvider)),
         data: (d) => RefreshIndicator(
           color: kCerPrimary,
           onRefresh: () async => invalidarPclr(ref),
@@ -235,9 +234,7 @@ class MetasAnuaisScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(metasAnuaisProvider)),
         data: (d) => d.metas.isEmpty
             ? const Center(
                 child: Padding(
@@ -317,7 +314,7 @@ class EstudosDaMetaSecao extends ConsumerWidget {
     final async = ref.watch(estudosDaMetaProvider(metaId));
     return async.when(
       loading: () => const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator(minHeight: 2)),
-      error: (e, _) => Text(erroAmigavel(e), style: TextStyle(color: corSec, fontSize: 12)),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(estudosDaMetaProvider(metaId)), compact: true),
       data: (d) {
         final sub = TextStyle(color: corSec, fontSize: 12, fontWeight: FontWeight.w600);
         if (d.vazio) {

@@ -9,6 +9,7 @@ import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show corScore;
 import 'visoes_infinitas_screen.dart' show SentimentoVisoesSecao;
 import 'zona_screen.dart' show invalidarZona;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _acoesMeta = [
   ('concluir', '🏆 Concluir'),
@@ -38,9 +39,7 @@ class ReforcoCicloScreen extends ConsumerWidget {
           .watch(reforcoProvider(cicloId))
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(reforcoProvider(cicloId))),
             data: (c) => _ReforcoForm(c: c),
           ),
     );
@@ -436,9 +435,7 @@ class RevisaoAnoScreen extends ConsumerWidget {
           .watch(revisaoAnoProvider(ano))
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(revisaoAnoProvider(ano))),
             data: (c) => _AnoForm(c: c),
           ),
     );
@@ -666,9 +663,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           .watch(insightsProvider(_dias))
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(insightsProvider(_dias))),
             data: (itens) {
               final lista = _origem == null ? itens : itens.where((i) => i.origem == _origem).toList();
               return ListView(

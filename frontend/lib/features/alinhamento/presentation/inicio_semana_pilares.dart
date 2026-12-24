@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/semana.dart' show ItemGrade;
 import 'alinhamento_theme.dart';
 import 'inicio_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// "Campo de batalha da semana": foco, mapa de calor por dia e pendências.
 class InicioSemana extends ConsumerWidget {
@@ -34,19 +35,7 @@ class InicioSemana extends ConsumerWidget {
             .watch(planejamentoSemanalProvider(''))
             .when(
               loading: () => const LinearProgressIndicator(),
-              error: (_, _) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Não foi possível carregar sua semana.',
-                    style: alnText(13, color: kAlnTextSec),
-                  ),
-                  TextButton(
-                    onPressed: () => ref.invalidate(planejamentoSemanalProvider('')),
-                    child: const Text('Tentar novamente'),
-                  ),
-                ],
-              ),
+              error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(planejamentoSemanalProvider('')), compact: true),
               data: (semana) {
                 final itens = [
                   for (final dia in semana.grade)

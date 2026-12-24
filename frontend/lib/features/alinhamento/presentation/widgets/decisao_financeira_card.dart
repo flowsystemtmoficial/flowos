@@ -5,6 +5,7 @@ import '../../data/alinhamento_repository.dart';
 import '../../data/triforce.dart';
 import '../alinhamento_theme.dart';
 import '../piramide_screen.dart' show brl;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kCorMenta = Color(0xFF10B981);
 const _kCorCiano = Color(0xFF06B6D4);
@@ -52,26 +53,7 @@ class _DecisaoFinanceiraCardState extends ConsumerState<DecisaoFinanceiraCard> {
           child: CircularProgressIndicator(color: _kCorOuro),
         ),
       ),
-      error: (e, _) => Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: kAlnSurface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.error_outline, color: Colors.redAccent),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'Erro ao carregar Decisão Financeira: $e',
-                style: alnText(12, color: kAlnTextSec),
-              ),
-            ),
-          ],
-        ),
-      ),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(decisaoFinanceiraProvider), compact: true),
       data: (dados) => _buildCard(context, dados),
     );
   }

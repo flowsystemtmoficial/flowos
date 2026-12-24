@@ -10,6 +10,7 @@ import 'services/planner_financeiro_pdf_service.dart';
 import 'widgets/planner_entradas_card.dart';
 import 'widgets/planner_entradas_dialog.dart';
 import 'widgets/planner_mes_seletor_barra.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kEntMenta = Color(0xFF10B981);
 const _kEntCiano = Color(0xFF06B6D4);
@@ -84,9 +85,7 @@ class EntradasScreen extends ConsumerWidget {
       ),
       body: asyncPlanner.when(
         loading: () => const Center(child: CircularProgressIndicator(color: _kEntMenta)),
-        error: (e, _) => Center(
-          child: Text('Erro ao carregar entradas: $e', style: alnText(13, color: Colors.redAccent)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(plannerFinanceiroProvider)),
         data: (p) => RefreshIndicator(
           color: _kEntMenta,
           onRefresh: () async => ref.invalidate(plannerFinanceiroProvider),

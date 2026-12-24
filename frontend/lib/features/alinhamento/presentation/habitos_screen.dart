@@ -16,6 +16,7 @@ import 'rotina_widgets.dart';
 import 'habitos_fluidos_widgets.dart';
 import 'carga_rotina_widget.dart';
 import 'coerencia_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Hábitos e Rotina: agenda por bloco de tempo, tempo ideal x prática e qualidade.
 class HabitosScreen extends ConsumerStatefulWidget {
@@ -68,27 +69,7 @@ class _HabitosScreenState extends ConsumerState<HabitosScreen> {
       ),
       body: dados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  e.toString(),
-                  textAlign: TextAlign.center,
-                  style: alnText(13, color: kAlnTextSec),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
-                  onPressed: () => ref.invalidate(habitosProvider),
-                  child: const Text('Tentar novamente'),
-                ),
-              ],
-            ),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(habitosProvider)),
         data: (d) {
           final ativos = d.habitos.where((h) => h.ativo).toList();
           final inativos = d.habitos.where((h) => !h.ativo).toList();

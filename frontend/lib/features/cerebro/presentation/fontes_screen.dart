@@ -17,6 +17,7 @@ import 'pesquisas_screen.dart' show invalidarConhecimento;
 import 'materiais_epicos_widget.dart';
 import 'youtube_busca_sheet.dart';
 import 'youtube_embed_widget.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Fontes de inspiração: quem e o que te inspira.
 class FontesScreen extends ConsumerStatefulWidget {
@@ -91,9 +92,7 @@ class _FontesScreenState extends ConsumerState<FontesScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(fontesProvider)),
         data: (d) {
           final totalYt = d.fontes.where((f) => f.redeSocial == 'youtube').length;
           final totalNovos = d.fontes.fold<int>(0, (s, f) => s + f.novosVideosYoutube);
@@ -715,9 +714,7 @@ class FonteFormScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kCerBg,
             appBar: AppBar(backgroundColor: kCerBg),
-            body: Center(
-              child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(fontesProvider)),
           ),
           data: (d) {
             if (id == null) return _FonteForm(f: null, d: d);
@@ -751,9 +748,7 @@ class _FonteEditScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kCerBg,
             appBar: AppBar(backgroundColor: kCerBg),
-            body: Center(
-              child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(fontesProvider)),
           ),
           data: (d) => _FonteForm(f: d.fontes.where((x) => x.id == id).firstOrNull, d: d),
         );
@@ -1628,7 +1623,7 @@ class _YoutubeFonteSectionState extends ConsumerState<_YoutubeFonteSection> {
             padding: EdgeInsets.symmetric(vertical: 20),
             child: Center(child: CircularProgressIndicator(color: kCerPrimary)),
           ),
-          error: (e, _) => Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(videosFonteProvider(widget.fonte.id)), compact: true),
           data: (payload) {
             if ((widget.fonte.link ?? '').trim().isEmpty && payload.videos.isEmpty) {
               return const Text(

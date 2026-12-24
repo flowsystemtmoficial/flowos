@@ -8,6 +8,7 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'gratidao_screen.dart' show GratidaoDiaChips;
 import 'widgets/declaracao_ritual.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Check-in Matinal ☀️ — página dedicada (antes era um diálogo).
 // Fluxo: respirar → intenção → estado → sono → gratidão. Salvar leva ao dia.
@@ -217,7 +218,7 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator(color: kAlnPrimary)),
       ),
-      error: (e, _) => Text('$e', style: alnText(13, color: kAlnTextSec)),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(leiAtracaoProvider), compact: true),
       data: (dados) => DeclaracaoRitual(
         declaracoes: dados.declaracoes.where((d) => d.ativo).toList(),
         onRecitar: (d) async {
@@ -519,9 +520,7 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
       body: zona.when(
         loading: () =>
             const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text('$e', style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(zonaAcaoProvider)),
         data: (z) {
           _preencher(z);
           return Column(

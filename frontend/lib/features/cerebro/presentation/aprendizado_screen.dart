@@ -7,6 +7,7 @@ import '../data/cerebro_repository.dart';
 import 'cer_widgets.dart';
 import 'cerebro_theme.dart';
 import 'sementes_screen.dart' show corDestaque;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 Color corNivel(String nivel) => Color(nivelInfo(nivel).$5);
 
@@ -215,9 +216,7 @@ class _AprendizadoScreenState extends ConsumerState<AprendizadoScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(aprendizadoProvider)),
         data: (d) {
           final total = d.niveis['total'] ?? const {};
           final lista = d.alvos.where((a) => a.nivel == _filtro).toList();
@@ -382,9 +381,7 @@ class NivelAlvoScreen extends ConsumerWidget {
         error: (e, _) => Scaffold(
           backgroundColor: kCerBg,
           appBar: AppBar(backgroundColor: kCerBg),
-          body: Center(
-            child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-          ),
+          body: FlowErrorView(error: e, onRetry: () => ref.invalidate(nivelAlvoProvider('$tipo|$id'))),
         ),
         data: (a) => _NivelAlvo(key: ValueKey('$tipo|$id'), a: a),
       );
@@ -641,9 +638,7 @@ class _RevisaoEspacadaScreenState extends ConsumerState<RevisaoEspacadaScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(revisoesProvider)),
         data: (d) {
           if (_indice >= d.itens.length) {
             return Center(

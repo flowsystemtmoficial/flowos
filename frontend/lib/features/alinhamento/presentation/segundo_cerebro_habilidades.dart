@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/identidade.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 class SegundoCerebroHabilidades extends ConsumerWidget {
   const SegundoCerebroHabilidades({super.key});
@@ -32,10 +33,7 @@ class SegundoCerebroHabilidades extends ConsumerWidget {
           const SizedBox(height: 12),
           habilidades.when(
             loading: () => const LinearProgressIndicator(color: kAlnPrimary),
-            error: (_, _) => Text(
-              'Não foi possível carregar suas habilidades.',
-              style: alnText(13, color: kAlnTextSec),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(habilidadesProvider), compact: true),
             data: (d) {
               final ativas = d.habilidades
                   .where((h) => h.status == StatusHabilidade.ativa)

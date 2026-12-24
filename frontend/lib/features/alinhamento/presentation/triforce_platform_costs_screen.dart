@@ -9,6 +9,7 @@ import '../../../core/network/convex_client.dart';
 import '../data/business.dart' show businessProvider;
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Categorias de custo de plataforma (também usadas pelo Tri).
 const kCustoCategorias = [
@@ -821,10 +822,7 @@ class _TriforcePlatformCostsScreenState
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: _emerald))
           : _error != null
-              ? Center(
-                  child: Text('Erro ao carregar custos: $_error',
-                      style: alnText(13, color: Colors.white70)),
-                )
+              ? FlowErrorView(error: _error!, onRetry: _load)
               : SingleChildScrollView(
                   padding: const EdgeInsets.all(20),
                   child: Center(

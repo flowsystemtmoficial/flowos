@@ -6,6 +6,7 @@ import '../data/company_map.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'business_market_card.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kNicheCyan = Color(0xFF38BDF8);
 const _kNicheGold = Color(0xFFFBBF24);
@@ -131,9 +132,7 @@ class _BusinessNichesHubScreenState extends ConsumerState<BusinessNichesHubScree
         onRefresh: () async => ref.invalidate(businessMarketsProvider),
         child: asyncData.when(
           loading: () => const Center(child: CircularProgressIndicator(color: _kNicheCyan)),
-          error: (e, _) => Center(
-            child: Text('Erro ao carregar nichos: $e', style: alnText(13, color: Colors.redAccent)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessMarketsProvider)),
           data: (raw) {
             final markets = companyRows(raw['markets']);
             final infras = companyRows(raw['infrastructures']);

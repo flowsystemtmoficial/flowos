@@ -9,6 +9,7 @@ import 'alinhamento_theme.dart';
 import 'habval_widgets.dart';
 import 'coerencia_widgets.dart';
 import 'registros_widgets.dart' show kCorHabilidades;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Habilidades Valiosas: o que você está aprendendo, quanto já consumiu e o XP de conhecimento.
 class HabilidadesScreen extends ConsumerStatefulWidget {
@@ -36,9 +37,7 @@ class _HabilidadesScreenState extends ConsumerState<HabilidadesScreen> {
       ),
       body: dados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(habilidadesProvider)),
         data: (d) {
           final lista =
               d.habilidades

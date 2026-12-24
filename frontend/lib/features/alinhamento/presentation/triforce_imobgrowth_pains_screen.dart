@@ -16,6 +16,7 @@ import 'imob_export_button.dart';
 import 'imob_epic_widgets.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kFocus = Color(0xFFF59E0B);
 const _kLeak = Color(0xFFF87171);
@@ -162,12 +163,7 @@ class _PainsState extends ConsumerState<TriforceImobGrowthPainsScreen> {
         skipLoadingOnReload: true,
         skipLoadingOnRefresh: true,
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Text(
-            'Erro ao carregar: $e',
-            style: alnText(13, color: Colors.redAccent),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessMarketsProvider)),
         data: (_) {
           if (market == null) return const ImobWorkspaceGate();
           final all = _all(market);

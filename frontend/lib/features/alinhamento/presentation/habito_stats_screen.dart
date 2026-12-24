@@ -8,6 +8,7 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'coerencia_widgets.dart';
 import 'rotina_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Tela de estatísticas detalhadas e loop de um hábito específico.
 class HabitoStatsScreen extends ConsumerWidget {
@@ -62,23 +63,7 @@ class HabitoStatsScreen extends ConsumerWidget {
       ),
       body: dados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Erro ao carregar estatísticas: $e', style: alnText(13.5, color: kAlnTextSec), textAlign: TextAlign.center),
-                const SizedBox(height: 12),
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
-                  onPressed: () => ref.invalidate(habitosProvider),
-                  child: const Text('Tentar novamente'),
-                ),
-              ],
-            ),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(habitosProvider)),
         data: (d) {
           final h = d.habitos.where((item) => item.id == habitId).firstOrNull;
           if (h == null) {

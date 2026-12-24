@@ -5,6 +5,7 @@ import '../data/alinhamento_repository.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show brl;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kRaCiano = Color(0xFF06B6D4);
 const _kRaMenta = Color(0xFF10B981);
@@ -125,9 +126,7 @@ class _RendimentosAtivosScreenState extends ConsumerState<RendimentosAtivosScree
         onRefresh: () async => ref.invalidate(rendimentosAtivosProvider),
         child: asyncDados.when(
           loading: () => const Center(child: CircularProgressIndicator(color: _kRaOuro)),
-          error: (e, _) => Center(
-            child: Text('Erro ao carregar rendimentos ativos: $e', style: alnText(13, color: Colors.redAccent)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(rendimentosAtivosProvider)),
           data: (dados) {
             final filtrados = _filtroFaixa == 'todos'
                 ? dados.rendimentos

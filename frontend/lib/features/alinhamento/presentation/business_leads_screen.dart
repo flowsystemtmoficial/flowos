@@ -7,6 +7,7 @@ import 'alinhamento_theme.dart';
 import 'business_lead_card.dart';
 import 'business_widgets.dart';
 import 'lead_editor_dialog.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 class BusinessLeadsScreen extends ConsumerStatefulWidget {
   const BusinessLeadsScreen({super.key});
@@ -143,25 +144,7 @@ class _BusinessLeadsScreenState extends ConsumerState<BusinessLeadsScreen> {
               child: CircularProgressIndicator(),
             ),
           ),
-          error: (err, _) => Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEF4444).withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.3)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.error_outline, color: Color(0xFFEF4444)),
-                const SizedBox(width: 12),
-                Expanded(child: Text('Erro ao carregar leads: $err', style: alnText(13))),
-                TextButton(
-                  onPressed: () => ref.invalidate(businessLeadsProvider),
-                  child: const Text('Tentar novamente'),
-                ),
-              ],
-            ),
-          ),
+          error: (err, _) => FlowErrorView(error: err, onRetry: () => ref.invalidate(businessLeadsProvider)),
           data: (data) {
             final leads = leadRows(data['leads']);
             final summary = leadRow(data['summary']);

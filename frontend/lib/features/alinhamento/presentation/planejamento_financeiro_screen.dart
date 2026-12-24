@@ -6,6 +6,7 @@ import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'widgets/planner_mes_seletor_barra.dart';
 import 'widgets/planner_planejamento_card.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kPlanRosa = Color(0xFFEC4899);
 
@@ -49,9 +50,7 @@ class PlanejamentoFinanceiroScreen extends ConsumerWidget {
       ),
       body: asyncPlanner.when(
         loading: () => const Center(child: CircularProgressIndicator(color: _kPlanRosa)),
-        error: (e, _) => Center(
-          child: Text('Erro ao carregar planejamento: $e', style: alnText(13, color: Colors.redAccent)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(plannerFinanceiroProvider)),
         data: (p) => RefreshIndicator(
           color: _kPlanRosa,
           onRefresh: () async => ref.invalidate(plannerFinanceiroProvider),

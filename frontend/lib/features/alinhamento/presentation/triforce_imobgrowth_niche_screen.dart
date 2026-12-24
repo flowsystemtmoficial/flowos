@@ -14,6 +14,7 @@ import '../data/imob_screen_export.dart';
 import 'imob_export_button.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kFocus = Color(0xFFF59E0B);
 
@@ -156,7 +157,7 @@ class _NicheState extends ConsumerState<TriforceImobGrowthNicheScreen> {
         ),
         body: async.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Erro ao carregar: $e', style: alnText(13, color: Colors.redAccent))),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessMarketsProvider)),
           data: (_) {
             if (market == null) return const ImobWorkspaceGate();
             if (niche == null) {

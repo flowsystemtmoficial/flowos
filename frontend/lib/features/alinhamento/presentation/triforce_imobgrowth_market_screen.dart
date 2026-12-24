@@ -17,6 +17,7 @@ import 'imob_export_button.dart';
 import 'imob_narrative_widgets.dart';
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kStageColors = {
   'atrai': Color(0xFF38BDF8),
@@ -185,7 +186,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
         skipLoadingOnRefresh: true,
         skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erro ao carregar o mercado: $e', style: alnText(13, color: Colors.redAccent))),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessMarketsProvider)),
         data: (_) {
           if (market == null) return const ImobWorkspaceGate();
           final map = ImobMarketMap.fromDetails(_details(market));

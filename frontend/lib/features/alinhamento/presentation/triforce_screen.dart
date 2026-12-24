@@ -16,6 +16,7 @@ import 'odisseia_ano_card.dart';
 import 'widgets/lei_da_atracao_card.dart';
 import 'widgets/modelo_dinheiro_card.dart';
 import 'widgets/decisao_financeira_card.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCorTriforce = Color(0xFFF5C542);
 const kCorVital3 = Color(0xFFF5B942);
@@ -262,9 +263,7 @@ class TriforceScreen extends ConsumerWidget {
           .watch(triforceProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(triforceProvider)),
             data: (p) => RefreshIndicator(
               color: kAlnPrimary,
               onRefresh: () async => ref.invalidate(triforceProvider),

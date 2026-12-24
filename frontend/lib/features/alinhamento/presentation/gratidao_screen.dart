@@ -7,6 +7,7 @@ import '../data/gratidao.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCorGratidao = Color(0xFFF472B6);
 
@@ -423,9 +424,7 @@ class GratidaoScreen extends ConsumerWidget {
           .watch(gratidaoProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(gratidaoProvider)),
             data: (d) {
               final itens = [...d.itens]
                 ..sort((a, b) {
@@ -539,9 +538,7 @@ class GratidaoDetalheScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(gratidaoDetalheProvider(id))),
         data: (d) => AlnCentro(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),

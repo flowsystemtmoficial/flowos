@@ -24,6 +24,7 @@ import 'infra_workspace_config.dart';
 import 'market_niche_view.dart' show openAndSaveMarketNiche;
 import 'triforce_imobgrowth_niche_common.dart';
 import 'triforce_imobgrowth_niche_economics.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kGreen = Color(0xFF34D399);
 const _kGold = Color(0xFFFBBF24);
@@ -421,7 +422,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erro ao carregar: $e', style: alnText(13, color: Colors.redAccent))),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessProvider)),
         data: (_) {
           if (infra == null) return const ImobWorkspaceGate();
           final live = cfg.hasSitePlans ? published : null;

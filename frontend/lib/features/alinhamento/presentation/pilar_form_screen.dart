@@ -12,6 +12,7 @@ import '../data/significado.dart' show ForcaPilar;
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'visao_form_screen.dart' show AlnCapaEIcone, showIconePicker;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Cadastro/edição de um Pilar da Vida Significativa.
 class PilarFormScreen extends ConsumerWidget {
@@ -31,9 +32,7 @@ class PilarFormScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kAlnBackground,
             appBar: AppBar(backgroundColor: Colors.transparent),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(pilarProvider(pilarId!))),
           ),
           data: (d) => _Form(pilar: d.pilar),
         );

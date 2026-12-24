@@ -7,6 +7,7 @@ import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 import '../data/business.dart';
 import 'alinhamento_theme.dart';
 import 'triforce_imobgrowth_niche_common.dart' show imobBrl, kImobAccent;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kGreen = Color(0xFF34D399);
 const _kGold = Color(0xFFFBBF24);
@@ -77,14 +78,7 @@ class _ImobSitePlansSectionState extends ConsumerState<ImobSitePlansSection> {
 
     return async.when(
       loading: () => const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
-      error: (e, _) => _Box(
-        child: Row(children: [
-          const Icon(Icons.error_outline_rounded, color: _kRed),
-          const SizedBox(width: 10),
-          Expanded(child: Text('Não foi possível carregar os planos: $e', style: alnText(13, color: _kRed))),
-          TextButton(onPressed: () => ref.invalidate(imobPlanCatalogProvider), child: const Text('Tentar de novo')),
-        ]),
-      ),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(imobPlanCatalogProvider), compact: true),
       data: (state) {
         final base = state.published ?? state.draft;
         if (_draft == null || _publishedAt != state.publishedAt) {

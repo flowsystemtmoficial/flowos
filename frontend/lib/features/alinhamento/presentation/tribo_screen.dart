@@ -9,6 +9,7 @@ import '../data/visao.dart' show toApiDate;
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'forcas_widgets.dart' show ContribuicoesSecao;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Pertencimento: parceiros de compromisso que recebem o resumo da sua semana.
 class TriboScreen extends ConsumerWidget {
@@ -160,9 +161,7 @@ class TriboScreen extends ConsumerWidget {
           .watch(parceirosProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(parceirosProvider)),
             data: (lista) => ListView(
               padding: const EdgeInsets.only(bottom: 96),
               children: [
@@ -344,9 +343,7 @@ class ListaNaoScreen extends ConsumerWidget {
           .watch(listaNaoProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(listaNaoProvider)),
             data: (lista) => ListView(
               padding: const EdgeInsets.only(bottom: 96),
               children: [

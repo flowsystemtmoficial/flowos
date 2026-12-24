@@ -10,6 +10,7 @@ import 'aln_page_widgets.dart';
 import 'bu_panel_section.dart' show buOverviewProvider;
 import 'infra_overview_screen.dart' show buBrl;
 import 'infra_workspace_config.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Rota de Empresa → Financeiro.
 const kEmpresaFinanceiroRota = '/alinhamento/operacao/empresa/financeiro';
@@ -203,9 +204,7 @@ class EmpresaFinanceiroScreen extends ConsumerWidget {
       ),
       body: overview.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text('Não foi possível carregar o financeiro.\n$e', textAlign: TextAlign.center, style: alnText(13, color: Colors.redAccent)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(buOverviewProvider)),
         data: (d) => ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 96), children: [
           _suaParte(context, ref, d),
           const SizedBox(height: 20),

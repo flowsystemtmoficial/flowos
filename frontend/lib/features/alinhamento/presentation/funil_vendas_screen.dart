@@ -7,6 +7,7 @@ import '../data/funil_vendas.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'infra_workspace_config.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kFunilEmpresaRota = '/alinhamento/operacao/empresa/funil-de-vendas';
 const kFunilStatusCores = {'rascunho': Color(0xFF94A3B8), 'rodando': Color(0xFF10B981), 'encerrado': Color(0xFF38BDF8)};
@@ -83,9 +84,7 @@ class _FunilVendasScreenState extends ConsumerState<FunilVendasScreen> {
       navIndex: infra == null ? AlnBottomNav.operacao : AlnBottomNav.infraIa,
       body: ref.watch(funisProvider).when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (_, _) => Center(
-              child: TextButton(onPressed: () => ref.invalidate(funisProvider), child: const Text('Não carregou. Tentar de novo')),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(funisProvider)),
             data: (todos) {
               final modelos = [for (final f in todos) if (f.modelo) f];
               final funis = [for (final f in todos) if (!f.modelo && (infra == null || f.infra == infra.key)) f];

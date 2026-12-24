@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/config/imob_infra_mode.dart';
 import '../../../core/config/dynamic_config_service.dart'
     show appEcosystemLogoUrlProvider, appLogoUrlProvider, ecosystemLogosProvider, ecosystemNamesProvider;
 import '../data/atendimento_unread.dart';
@@ -869,6 +870,23 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
         color: cor ?? kAlnTextSec,
       );
 
+  /// Modo só-infra: as telas de dentro do ImobGrowth viram o primeiro nível do menu.
+  Widget _navSoInfra(bool recolhida) {
+    return Builder(
+      builder: (context) {
+        final uri = alnCurrentUri(context);
+        final infra = [for (final secao in _secoes()) ...secao.nos]
+            .firstWhere((n) => n.id == 'op-infra')
+            .filhos
+            .firstWhere((n) => n.id == InfraWorkspaceConfig.imobgrowth.key);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [for (final no in infra.filhos) _navTopo(no, recolhida, uri)],
+        );
+      },
+    );
+  }
+
   /// Itens de topo de uma seção da árvore (por título), opcionalmente só alguns ids.
   Widget _navSecao(String titulo, bool recolhida, {Set<String>? ids}) {
     return Builder(
@@ -1165,6 +1183,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     final brandColor = appConfig?.primaryColor ?? kAlnPrimary;
     final customLogoUrl =
         ref.watch(appEcosystemLogoUrlProvider) ?? ref.watch(appLogoUrlProvider);
+    final soInfra = appConfig != null && isImobInfraOnly(appConfig);
     final brandTitle =
         (appConfig != null && appConfig.appName.isNotEmpty)
             ? appConfig.appName.toUpperCase()
@@ -1292,7 +1311,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               child: Row(
                 children: [
-                  Expanded(child: MouseRegion(
+                  if (soInfra) const Spacer() else Expanded(child: MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(
                   onTap: () => showTriforceSearchDialog(context),
@@ -1346,7 +1365,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
               ),
             ),
             const SizedBox(height: 4),
-            if (!recolhida)
+            if (!recolhida && !soInfra)
               Padding(
                 padding: const EdgeInsets.fromLTRB(6, 2, 6, 4),
                 child: Container(
@@ -1398,7 +1417,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                 controller: _sideScroll,
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 children: [
-                  if (_navMode == 'tudo' || _navMode == 'vida') ...[
+                  if (soInfra) _navSoInfra(recolhida),
+                  if (!soInfra && (_navMode == 'tudo' || _navMode == 'vida')) ...[
                     _buildSectionHeader('CENTRAL', recolhida),
                     for (final d in centralDestinos)
                       _AlnSideNavItem(
@@ -1445,11 +1465,11 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                         onTap: () => AlnBottomNav.ir(context, d.rota),
                       ),
                   ],
-                  if (_navMode == 'cerebro') ...[
+                  if (!soInfra && _navMode == 'cerebro') ...[
                     _buildSectionHeader('SEGUNDO CÉREBRO', recolhida),
                     TriforceCerebroNav(recolhida: recolhida, selecionado: true),
                   ],
-                  if (_navMode == 'tudo' || _navMode == 'negocio') ...[
+                  if (!soInfra && (_navMode == 'tudo' || _navMode == 'negocio')) ...[
                   const SizedBox(height: 6),
                   _buildSectionHeader('OPERAÇÃO', recolhida),
                   _navSecao('OPERAÇÃO', recolhida),
@@ -1577,6 +1597,7 @@ class AlnScaffold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Bloqueio diário: sem check-in matinal feito, leva para a página do check-in.
+    if (isImobInfraOnlyOf(context)) return _construir(context, ref);
     return CheckinGate(child: _construir(context, ref));
   }
 
@@ -1585,7 +1606,8 @@ class AlnScaffold extends ConsumerWidget {
     final navFechada = ref.watch(alnNavFechadaProvider);
 
     // O Tri fica no canto inferior direito; sobe quando a tela tem um botão flutuante próprio.
-    final corpo = mostrarAssistente
+    final soInfra = isImobInfraOnlyOf(context);
+    final corpo = mostrarAssistente && !soInfra
         ? Stack(
             children: [
               Positioned.fill(child: body),
@@ -1633,8 +1655,9 @@ class AlnScaffold extends ConsumerWidget {
         extendBody: extendBody,
         extendBodyBehindAppBar: extendBodyBehindAppBar,
         resizeToAvoidBottomInset: resizeToAvoidBottomInset,
-        bottomNavigationBar:
-            bottomNavigationBar ?? (resolvedNavIndex != null ? AlnBottomNav(index: resolvedNavIndex) : null),
+        bottomNavigationBar: soInfra && (bottomNavigationBar == null || bottomNavigationBar is AlnBottomNav)
+            ? null
+            : bottomNavigationBar ?? (resolvedNavIndex != null ? AlnBottomNav(index: resolvedNavIndex) : null),
       );
     }
 

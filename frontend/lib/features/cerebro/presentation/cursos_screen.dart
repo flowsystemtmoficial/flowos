@@ -10,6 +10,7 @@ import '../data/curso.dart';
 import 'aprendizado_screen.dart' show ColoqueEmPratica;
 import 'cerebro_theme.dart';
 import 'pclr_screen.dart' show MetaAnualSelector;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _verde = Color(0xFF10B981);
 const _azul = Color(0xFF60A5FA);
@@ -211,9 +212,7 @@ class _CursosScreenState extends ConsumerState<CursosScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(cursosProvider)),
         data: (d) {
           final q = _buscaCtrl.text.trim().toLowerCase();
           final lista = d.cursos.where((c) {
@@ -539,9 +538,7 @@ class CursoDetailScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(cursoProvider(id))),
         data: (d) {
           final c = d.curso;
           return ListView(

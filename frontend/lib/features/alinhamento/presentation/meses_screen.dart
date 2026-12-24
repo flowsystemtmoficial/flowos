@@ -9,6 +9,7 @@ import 'alinhamento_theme.dart';
 import 'metas_planner_screen.dart' show secaoMetasCiclo;
 import 'widgets/mes_estrategico_painel.dart';
 import 'widgets/meses_epico.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Meses 📅 e Revisão Trimestral 🎯 — bancos de revisão com conexões (semanas, ano, gratidão, finanças),
 // efetividade/performance, pilares e KPIs de YouTube, Produtos e Instagram.
@@ -169,9 +170,7 @@ class _MesesScreenState extends ConsumerState<MesesScreen> {
           .watch(mesesProvider(_ano))
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(mesesProvider(_ano))),
             data: (meses) => RefreshIndicator(
               color: kAlnPrimary,
               onRefresh: () async => ref.invalidate(mesesProvider),
@@ -225,9 +224,7 @@ class MesScreen extends ConsumerWidget {
         .watch(mesProvider(mes))
         .when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(mesProvider(mes))),
           data: (m) => _MesDetalhe(key: ValueKey(m.mes), m: m),
         ),
   );
@@ -741,9 +738,7 @@ class _TrimestreRevisaoScreenState extends ConsumerState<TrimestreRevisaoScreen>
         .watch(trimestreRevisaoProvider(_ciclo))
         .when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(trimestreRevisaoProvider(_ciclo))),
           data: (t) => t.ciclo == null
               ? Center(
                   child: Column(

@@ -8,6 +8,7 @@ import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
 import 'execucao_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCorVital3 = Color(0xFFF5B942);
 const _vermelho = Color(0xFFF87171);
@@ -126,9 +127,7 @@ class _TarefasScreenState extends ConsumerState<TarefasScreen> {
             ),
       body: dados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(tarefasVitaisProvider)),
         data: (d) {
           final r = d.resumo;
           final vital3 = d.tarefas.where((t) => t.top3 && t.aberta).toList();

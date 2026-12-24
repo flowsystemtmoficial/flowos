@@ -7,6 +7,7 @@ import '../data/vida.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCoresNivel = {
   1: Color(0xFF2F80ED),
@@ -57,9 +58,7 @@ class PiramideScreen extends ConsumerWidget {
           .watch(piramideProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(piramideProvider)),
             data: (p) => RefreshIndicator(
               color: kAlnPrimary,
               onRefresh: () async => invalidarVida(ref),

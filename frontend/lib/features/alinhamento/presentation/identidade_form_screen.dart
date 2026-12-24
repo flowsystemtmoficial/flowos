@@ -10,6 +10,7 @@ import '../data/identidade.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'visao_form_screen.dart' show AlnCapaEIcone, showIconePicker;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Cadastro/edição de um ID Pessoal (nome, descrição, ícone e capa).
 class IdentidadeFormScreen extends ConsumerWidget {
@@ -29,9 +30,7 @@ class IdentidadeFormScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kAlnBackground,
             appBar: AppBar(backgroundColor: Colors.transparent),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(identidadeProvider(identidadeId!))),
           ),
           data: (d) => _Form(identidade: d.identidade),
         );

@@ -8,6 +8,7 @@ import '../data/metas_planner.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Planner de Metas 🎯 — os 3 pilares (mensurável · elástica · diversificada), desdobramento ÷ (anual → trimestral →
 // mensal → semanal → diária) e mensuração × (ritmo, níveis e replanejamento). Planeje, execute, mensure, replaneje, conquiste.
@@ -646,9 +647,7 @@ class _MetasPlannerScreenState extends ConsumerState<MetasPlannerScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(plannerMetasProvider(_ano))),
         data: (p) {
           final todasAtivas = p.metas.where((m) => !m.pausada).toList();
           final pausadas = p.metas.where((m) => m.pausada).toList();

@@ -12,6 +12,8 @@ import 'aln_page_widgets.dart';
 import 'app/app_sections.dart';
 import 'infra_workspace_config.dart';
 import 'pdv/pdv_sections.dart';
+import 'package:flow_os/core/network/app_error.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kGrillTools = '/alinhamento/operacao/plataformas/grillflow';
 
@@ -64,15 +66,7 @@ class InfraGrillAppScreen extends ConsumerWidget {
       ),
       body: ops.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              'Não foi possível carregar os restaurantes.\n$e',
-              style: alnText(13, color: Colors.redAccent),
-            ),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(grillOperationProvider)),
         data: (op) => RefreshIndicator(
           onRefresh: () async => _refresh(ref),
           child: ListView(
@@ -109,7 +103,7 @@ class InfraGrillAppScreen extends ConsumerWidget {
       title: '$what indisponível',
       icon: Icons.cloud_off_rounded,
       child: Text(
-        '${'$e'.replaceFirst('Exception: ', '')}. As demais seções seguem funcionando.',
+        '${AppError.de(e).mensagem} As demais seções seguem funcionando.',
         style: alnText(12.5, color: kPdvAmber),
       ),
     );

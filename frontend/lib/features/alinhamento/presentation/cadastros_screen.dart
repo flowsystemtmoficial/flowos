@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/tarefa_vital.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Canais (com métricas & KPIs agregados), clientes, temas de conteúdo e consultorias.
 class CadastrosScreen extends ConsumerStatefulWidget {
@@ -75,9 +76,7 @@ class _CadastrosScreenState extends ConsumerState<CadastrosScreen> with SingleTi
       ),
       body: dados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(cadastrosProvider)),
         data: (lista) => TabBarView(
           controller: _tabs,
           children: [

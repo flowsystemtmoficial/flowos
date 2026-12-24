@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/network/convex_client.dart';
 import 'whatsapp_prompt_card.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Modelo de Item do Catálogo do WhatsApp Business
 class WhatsappCatalogItem {
@@ -1071,24 +1072,7 @@ class _WhatsappBusinessSectionState
           child: CircularProgressIndicator(color: Color(0xFF25D366)),
         ),
       ),
-      error: (e, _) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline, color: Colors.redAccent, size: 40),
-              const SizedBox(height: 12),
-              Text('Erro ao carregar configurações: $e'),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () => ref.refresh(whatsappConfigProvider),
-                child: const Text('Tentar Novamente'),
-              ),
-            ],
-          ),
-        ),
-      ),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(whatsappConfigProvider)),
       data: (config) {
         _syncControllers(config);
         final descLength = _descCtrl.text.length;

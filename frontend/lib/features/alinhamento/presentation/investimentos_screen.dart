@@ -9,6 +9,7 @@ import 'piramide_screen.dart' show brl;
 import 'services/planner_financeiro_pdf_service.dart';
 import 'widgets/planner_investimentos_card.dart';
 import 'widgets/planner_mes_seletor_barra.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kInvMenta = Color(0xFF10B981);
 const _kInvCiano = Color(0xFF06B6D4);
@@ -157,9 +158,7 @@ class _InvestimentosScreenState extends ConsumerState<InvestimentosScreen> {
         },
         child: asyncDados.when(
           loading: () => const Center(child: CircularProgressIndicator(color: _kInvMenta)),
-          error: (e, _) => Center(
-            child: Text('Erro ao carregar investimentos: $e', style: alnText(13, color: Colors.redAccent)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(ativosCaixaProvider)),
           data: (dados) {
             final filtrados = _filtroCategoria == 'todos'
                 ? dados.ativos
@@ -210,15 +209,7 @@ class _InvestimentosScreenState extends ConsumerState<InvestimentosScreen> {
                       ),
                       child: const Center(child: CircularProgressIndicator(color: _kInvRoxo)),
                     ),
-                    error: (e, _) => Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: kAlnSurface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
-                      ),
-                      child: Text('Erro ao carregar aportes do mês: $e', style: alnText(13, color: Colors.redAccent)),
-                    ),
+                    error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(plannerFinanceiroProvider), compact: true),
                     data: (p) => PlannerInvestimentosCard(planner: p),
                   ),
               ],

@@ -6,6 +6,7 @@ import '../data/caderno.dart';
 import '../data/cerebro_repository.dart';
 import 'cer_widgets.dart';
 import 'cerebro_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kCoresCapa = [
   Color(0xFF8B7CF6),
@@ -139,12 +140,7 @@ class CadernosScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('$e', style: const TextStyle(color: kCerTextSec), textAlign: TextAlign.center),
-          ),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(cadernosProvider)),
         data: (cadernos) {
           if (cadernos.isEmpty) {
             return const Center(

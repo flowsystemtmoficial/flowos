@@ -8,6 +8,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/identidade.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _rosa = Color(0xFFE05A9A);
 final _mesAno = DateFormat("MMMM 'de' yyyy", 'pt_BR');
@@ -48,9 +49,7 @@ class _ConquistasScreenState extends ConsumerState<ConquistasScreen> {
       ),
       body: dados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(conquistasProvider)),
         data: (d) {
           final lista = d.conquistas
               .where(

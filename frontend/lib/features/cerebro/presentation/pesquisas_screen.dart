@@ -11,6 +11,7 @@ import 'cerebro_theme.dart';
 import 'pclr_screen.dart' show MetaAnualSelector;
 import 'cursos_screen.dart' show CerBottomNav;
 import 'materiais_epicos_widget.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _verde = Color(0xFF10B981);
 
@@ -86,9 +87,7 @@ class _PesquisasScreenState extends ConsumerState<PesquisasScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(pesquisasProvider)),
         data: (d) {
           final aplicadas = d.pesquisas.where((p) => p.status == 'aplicada').length;
           final lista = _filtrar(d.pesquisas);
@@ -570,9 +569,7 @@ class PesquisaFormScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kCerBg,
             appBar: AppBar(backgroundColor: kCerBg),
-            body: Center(
-              child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(pesquisasProvider)),
           ),
           data: (d) => _PesquisaForm(p: d.pesquisas.where((x) => x.id == id).firstOrNull, d: d),
         );

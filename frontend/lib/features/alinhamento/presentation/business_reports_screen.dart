@@ -13,6 +13,7 @@ import 'aln_page_widgets.dart';
 import 'business_data_dialog.dart';
 import 'business_infra_kpi_dialog.dart' show BizInfraMonthlyReportDialog;
 import 'market_links_dialog.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kGreen = Color(0xFF34D399);
 const _kBlue = Color(0xFF38BDF8);
@@ -75,9 +76,7 @@ class _ReportsState extends ConsumerState<BusinessReportsScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Text('Erro ao carregar infraestruturas: $e', style: alnText(13, color: Colors.redAccent)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(businessProvider)),
         data: (data) {
           var infras = data.infrastructures.toList();
           if (widget.onlyImob) {

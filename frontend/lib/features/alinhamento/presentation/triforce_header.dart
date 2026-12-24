@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/config/imob_infra_mode.dart';
 import '../../cerebro/data/cerebro_repository.dart' show fontesProvider;
 import '../data/alinhamento_repository.dart';
 import '../data/spotify_repository.dart';
@@ -57,10 +58,12 @@ class TriforceAccountActions extends ConsumerWidget {
       );
     });
 
+    final soInfra = isImobInfraOnlyOf(context);
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton(
+        if (!soInfra) IconButton(
           tooltip: 'Spotify Connect',
           visualDensity: VisualDensity.compact,
           icon: Icon(
@@ -70,7 +73,7 @@ class TriforceAccountActions extends ConsumerWidget {
           ),
           onPressed: () => abrirSpotifyPlayer(context),
         ),
-        IconButton(
+        if (!soInfra) IconButton(
           tooltip: 'Notificações',
           visualDensity: VisualDensity.compact,
           icon: Badge(
@@ -141,7 +144,7 @@ class TriforceAccountActions extends ConsumerWidget {
               ),
             ),
             const PopupMenuDivider(height: 1),
-            PopupMenuItem<String>(
+            if (!soInfra) PopupMenuItem<String>(
               value: 'config',
               height: 42,
               padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -160,7 +163,7 @@ class TriforceAccountActions extends ConsumerWidget {
                 ],
               ),
             ),
-            const PopupMenuDivider(height: 1),
+            if (!soInfra) const PopupMenuDivider(height: 1),
             PopupMenuItem<String>(
               value: 'logout',
               height: 42,
@@ -283,7 +286,11 @@ class TriforceHeader extends ConsumerWidget {
               ),
             Expanded(
               child: Text(
-                destino == null ? 'Triforce' : 'Aprender / ${destino.titulo}',
+                isImobInfraOnlyOf(context)
+                    ? 'ImobGrowth'
+                    : destino == null
+                        ? 'Triforce'
+                        : 'Aprender / ${destino.titulo}',
                 overflow: TextOverflow.ellipsis,
                 style: alnText(12, color: kAlnTextSec),
               ),

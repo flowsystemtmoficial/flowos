@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/semana.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Planejamento Semanal com Camadas de Priorização 🎯 — ajuste o foco usando prioridade singular por camadas.
 // Ordem de agendamento (de dentro para fora): 0 urgentes · 1 não negociáveis · 2 tarefa central · 3 vitais · 4 livres.
@@ -377,12 +378,7 @@ class _PlanejamentoSemanalConteudoState extends ConsumerState<PlanejamentoSemana
         padding: EdgeInsets.symmetric(vertical: 40),
         child: Center(child: CircularProgressIndicator(color: kAlnPrimary)),
       ),
-      error: (e, _) => Padding(
-        padding: const EdgeInsets.all(16),
-        child: Center(
-          child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-        ),
-      ),
+      error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(planejamentoSemanalProvider(_semana))),
       data: (p) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

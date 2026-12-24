@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/cardapio.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCorCardapio = Color(0xFF84CC16);
 const _laranja = Color(0xFFE8913A);
@@ -128,9 +129,7 @@ class _CardapioScreenState extends ConsumerState<CardapioScreen> {
             // ── Itens ──
             itens.when(
               loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-              error: (e, _) => Center(
-                child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-              ),
+              error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(alimentosProvider)),
               data: (d) {
                 final lista = d.itens.where((i) => _categoria == null || i.categoria == _categoria).toList();
                 return AlnCentro(
@@ -207,9 +206,7 @@ class _CardapioScreenState extends ConsumerState<CardapioScreen> {
             // ── Lista de compras ──
             itens.when(
               loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-              error: (e, _) => Center(
-                child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-              ),
+              error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(alimentosProvider)),
               data: (d) {
                 final falta = d.itens.where((i) => i.emFalta).toList();
                 return AlnCentro(
@@ -296,9 +293,7 @@ class _CardapioScreenState extends ConsumerState<CardapioScreen> {
             // ── Refeições & Receitas ──
             refeicoes.when(
               loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-              error: (e, _) => Center(
-                child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-              ),
+              error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(refeicoesProvider)),
               data: (rs) => AlnCentro(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
@@ -381,9 +376,7 @@ class AlimentoFormScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kAlnBackground,
             appBar: AppBar(backgroundColor: Colors.transparent),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(alimentosProvider)),
           ),
           data: (d) => _AlimentoForm(a: d.itens.where((i) => i.id == id).firstOrNull),
         );

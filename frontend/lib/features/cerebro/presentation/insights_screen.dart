@@ -9,6 +9,7 @@ import 'cer_widgets.dart';
 import 'cerebro_theme.dart';
 import 'cursos_screen.dart' show CerBottomNav;
 import 'frases_screen.dart' show invalidarAcervo;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 String _api(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -47,9 +48,7 @@ class _CerInsightsScreenState extends ConsumerState<CerInsightsScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kCerPrimary)),
-        error: (e, _) => Center(
-          child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(insightsProvider)),
         data: (d) {
           final lista = d.insights.where((i) => _status == null || i.status == _status).toList();
           return RefreshIndicator(
@@ -156,9 +155,7 @@ class InsightFormScreen extends ConsumerWidget {
         error: (e, _) => Scaffold(
           backgroundColor: kCerBg,
           appBar: AppBar(backgroundColor: kCerBg),
-          body: Center(
-            child: Text(erroAmigavel(e), style: const TextStyle(color: kCerTextSec)),
-          ),
+          body: FlowErrorView(error: e, onRetry: () => ref.invalidate(insightsProvider)),
         ),
         data: (d) => _InsightForm(i: id == null ? null : d.insights.where((x) => x.id == id).firstOrNull, d: d),
       );

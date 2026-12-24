@@ -10,6 +10,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/spotify_repository.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kDias = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
@@ -392,9 +393,7 @@ class _ConfiguracoesScreenState extends ConsumerState<ConfiguracoesScreen> {
             ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(configuracoesProvider)),
         data: (d) {
           final valores = Map<String, dynamic>.from(d['valores'] as Map? ?? {});
           final padrao = Map<String, dynamic>.from(d['padrao'] as Map? ?? {});

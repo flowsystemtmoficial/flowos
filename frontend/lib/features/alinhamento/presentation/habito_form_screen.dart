@@ -10,6 +10,7 @@ import 'alinhamento_theme.dart';
 import 'habval_widgets.dart';
 import 'habitos_fluidos_widgets.dart';
 import 'rotina_widgets.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Cadastro/edição de um hábito (tarefa diária com agenda, blocos de tempo e versão mini).
 class HabitoFormScreen extends ConsumerWidget {
@@ -45,9 +46,7 @@ class HabitoFormScreen extends ConsumerWidget {
           error: (e, _) => Scaffold(
             backgroundColor: kAlnBackground,
             appBar: AppBar(backgroundColor: Colors.transparent),
-            body: Center(
-              child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
-            ),
+            body: FlowErrorView(error: e, onRetry: () => ref.invalidate(habitosProvider)),
           ),
           data: (d) {
             Tarefa? habito;

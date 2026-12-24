@@ -6,6 +6,7 @@ import '../data/vida.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show invalidarVida;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 /// Tempo de Qualidade: as pessoas importantes, a frequência de contato desejada e os momentos juntos.
 class PessoasScreen extends ConsumerWidget {
@@ -233,9 +234,7 @@ class PessoasScreen extends ConsumerWidget {
           .watch(pessoasProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(pessoasProvider)),
             data: (d) {
               final ordenadas = [...d.pessoas]
                 ..sort((a, b) {

@@ -5,6 +5,7 @@ import '../../../core/network/convex_client.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'infra_workspace_config.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _vinculos = {'socio': 'Sócio', 'clt': 'CLT', 'pj': 'PJ', 'freelancer': 'Freelancer', 'estagio': 'Estágio'};
 
@@ -30,9 +31,7 @@ class TriforceEquipeScreen extends ConsumerWidget {
       navIndex: AlnBottomNav.operacao,
       body: equipe.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (_, _) => Center(
-          child: TextButton(onPressed: () => ref.invalidate(equipeProvider), child: const Text('Não carregou. Tentar de novo')),
-        ),
+        error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(equipeProvider)),
         data: (dados) => _conteudo(context, ref, dados),
       ),
     );

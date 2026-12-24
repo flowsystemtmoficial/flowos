@@ -10,6 +10,7 @@ import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'piramide_screen.dart' show corScore;
 import 'visoes_infinitas_screen.dart' show VisoesInfinitasResumoCard;
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCorValores = Color(0xFFF472B6);
 
@@ -293,9 +294,7 @@ class _GovernantesScreenState extends ConsumerState<GovernantesScreen> {
           .watch(governantesProvider)
           .when(
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-            error: (e, _) => Center(
-              child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-            ),
+            error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(governantesProvider)),
             data: (g) => RefreshIndicator(
               color: kAlnPrimary,
               onRefresh: () async => invalidarValores(ref),

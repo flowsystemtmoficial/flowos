@@ -12,6 +12,7 @@ import 'widgets/dias_revisao_cards.dart';
 import 'widgets/revisao_epico.dart';
 import 'planejamento_semanal_screen.dart' show PlanejamentoSemanalConteudo;
 import 'widgets/semanas_revisao_cards.dart';
+import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Zona de Revisão de Ciclos 🔁 — micro e macrociclos (Diário · Semanal · Mensal · Trimestral · Anual) com ciclos de
 // feedback, planejamento e replanejamento (Ciclo de Resultados). Objetivo: visão sistêmica, domínio do gerenciamento
@@ -114,9 +115,7 @@ class ZonaRevisaoScreen extends ConsumerWidget {
         .watch(zonaRevisaoProvider)
         .when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-          error: (e, _) => Center(
-            child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
-          ),
+          error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(zonaRevisaoProvider)),
           data: (d) => RefreshIndicator(
             color: kAlnPrimary,
             onRefresh: () async {
