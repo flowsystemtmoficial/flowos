@@ -117,7 +117,7 @@ class _FgaMarketingImagesScreenState extends ConsumerState<FgaMarketingImagesScr
                 onPressed: () => context.pop(),
               ),
         title: Text(
-          'Galeria de Imagens',
+          widget.embeddedInTriforce ? 'Banco de Imagens' : 'Galeria de Imagens',
           style: GoogleFonts.inter(fontWeight: FontWeight.bold),
         ),
         actions: [

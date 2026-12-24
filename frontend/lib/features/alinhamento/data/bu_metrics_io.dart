@@ -182,7 +182,9 @@ class BuTotals {
 class BuOverview {
   final List<BuMetrics> bus;
   final BuTotals total;
-  const BuOverview({required this.bus, required this.total});
+  /// Percentual do lucro da empresa pago ao dono (0 a 100).
+  final double ownerSharePct;
+  const BuOverview({required this.bus, required this.total, this.ownerSharePct = 0});
 }
 
 class BuMetricsApi {
@@ -199,8 +201,11 @@ class BuMetricsApi {
     return BuOverview(
       bus: [for (final b in (m['bus'] as List? ?? const [])) BuMetrics.fromJson(Map<String, dynamic>.from(b as Map))],
       total: BuTotals.fromJson(Map<String, dynamic>.from((m['total'] as Map?) ?? const {})),
+      ownerSharePct: (m['ownerSharePct'] as num?)?.toDouble() ?? 0,
     );
   }
+
+  Future<void> saveOwnerShare(double pct) => _c.mutation('alinhamento:saveOwnerShare', {'pct': pct});
 
   Future<void> saveTarget(String key, {required String metric, required double target, required String dueOn, String note = ''}) =>
       _c.mutation('alinhamento:saveBuTarget', {'key': key, 'metric': metric, 'target': target, 'dueOn': dueOn, 'note': note});

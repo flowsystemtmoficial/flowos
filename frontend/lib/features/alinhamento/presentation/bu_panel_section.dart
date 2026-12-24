@@ -7,35 +7,11 @@ import 'alinhamento_theme.dart';
 import 'infra_overview_screen.dart' show buBrl;
 import 'infra_workspace_config.dart';
 
-/// Dashboard › Painel das BUs: cada infraestrutura de IA lado a lado, com os totais.
-class BuPanelSection extends ConsumerStatefulWidget {
+final buOverviewProvider = FutureProvider.autoDispose<BuOverview>((ref) => ref.watch(buMetricsApiProvider).overview());
+
+/// Empresa › Infraestruturas › Painel das BUs: cada infraestrutura de IA lado a lado, com os totais.
+class BuPanelSection extends ConsumerWidget {
   const BuPanelSection({super.key});
-
-  @override
-  ConsumerState<BuPanelSection> createState() => _BuPanelSectionState();
-}
-
-class _BuPanelSectionState extends ConsumerState<BuPanelSection> {
-  BuOverview? _data;
-  Object? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
-
-  Future<void> _load() async {
-    try {
-      final o = await ref.read(buMetricsApiProvider).overview();
-      if (mounted) setState(() {
-        _data = o;
-        _error = null;
-      });
-    } catch (e) {
-      if (mounted) setState(() => _error = e);
-    }
-  }
 
   Widget _line(String label, String value, {Color? color}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
@@ -45,7 +21,7 @@ class _BuPanelSectionState extends ConsumerState<BuPanelSection> {
         ]),
       );
 
-  Widget _card(BuMetrics m) {
+  Widget _card(BuildContext context, BuMetrics m) {
     final cfg = InfraWorkspaceConfig.byKey(m.key);
     final accent = cfg?.accent ?? kAlnPrimary;
     final estagio = kBuStages.firstWhere((s) => s.$1 == m.estagio, orElse: () => kBuStages.first).$2;
@@ -81,30 +57,31 @@ class _BuPanelSectionState extends ConsumerState<BuPanelSection> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final d = _data;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text('Painel das BUs', style: alnText(16, weight: FontWeight.w800))),
-          IconButton(onPressed: _load, tooltip: 'Atualizar', icon: const Icon(Icons.refresh_rounded, size: 18)),
-        ]),
-        if (_error != null)
-          Text('Não foi possível carregar as BUs.', style: alnText(12, color: Colors.redAccent))
-        else if (d == null)
-          const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator())
-        else ...[
+  Widget build(BuildContext context, WidgetRef ref) {
+    final overview = ref.watch(buOverviewProvider);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text('Painel das BUs', style: alnText(16, weight: FontWeight.w800))),
+        IconButton(
+          onPressed: () => ref.invalidate(buOverviewProvider),
+          tooltip: 'Atualizar',
+          icon: const Icon(Icons.refresh_rounded, size: 18),
+        ),
+      ]),
+      ...overview.when(
+        loading: () => const [Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator())],
+        error: (_, _) => [Text('Não foi possível carregar as BUs.', style: alnText(12, color: Colors.redAccent))],
+        data: (d) => [
           Text(
             'Total: MRR ${buBrl(d.total.mrr)} · custo ${buBrl(d.total.custoMensal)} · margem ${buBrl(d.total.margemMensal)} · '
             '${d.total.clientesAtivos} clientes ativos',
             style: alnText(12, color: kAlnTextSec),
           ),
           const SizedBox(height: 10),
-          Wrap(spacing: 12, runSpacing: 12, children: [for (final m in d.bus) _card(m)]),
+          Wrap(spacing: 12, runSpacing: 12, children: [for (final m in d.bus) _card(context, m)]),
         ],
-        const SizedBox(height: 8),
-      ]),
-    );
+      ),
+      const SizedBox(height: 8),
+    ]);
   }
 }

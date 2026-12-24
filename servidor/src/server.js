@@ -27,7 +27,7 @@ import admin from 'firebase-admin';
 import fs from 'fs';
 import path from 'path';
 import { pool, getPlanningDataPg, savePlanningDataPg, runWatchdogAlertsPg } from './db.js';
-import authRouter from './auth.js';
+import authRouter, { requireAuth } from './auth.js';
 import marketingRouter from './marketing.js';
 import convexEmu from './convex_emu.js';
 import { setUploadHeaders, uploadGrantRewrite } from './upload_security.js';
@@ -654,7 +654,13 @@ app.get('/api/fitflow/organizations', async (req, res) => {
 });
 
 // ── Planejamento FGA (FlowOS) ──────────────────────────────────────────────────
-app.get('/api/planning', async (req, res) => {
+// Planejamento estratégico da FGA: só as contas administradoras da plataforma.
+const requirePlanningOwner = (req, res, next) =>
+  ['flowos_admin', 'alinhamento_admin'].includes(req.user?.role)
+    ? next()
+    : res.status(403).json({ status: 'error', message: 'Acesso restrito.' });
+
+app.get('/api/planning', requireAuth, requirePlanningOwner, async (req, res) => {
   try {
     const data = await getPlanningDataPg();
     res.json({ status: 'ok', data });
@@ -663,7 +669,7 @@ app.get('/api/planning', async (req, res) => {
   }
 });
 
-app.post('/api/planning', async (req, res) => {
+app.post('/api/planning', requireAuth, requirePlanningOwner, async (req, res) => {
   try {
     const jsonData = req.body;
     await savePlanningDataPg(jsonData);

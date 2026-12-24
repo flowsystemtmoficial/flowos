@@ -89,7 +89,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Marketing · Módulo de Conteúdos'), findsOneWidget);
+    expect(find.text('Posicionamento · Módulo de Conteúdos'), findsOneWidget);
     expect(find.text('Post de Aquecimento B2B'), findsOneWidget);
     expect(find.text('Objetivo: Atrair decisores de clínicas'), findsOneWidget);
     expect(find.text('CTA: Clique no link da bio'), findsOneWidget);

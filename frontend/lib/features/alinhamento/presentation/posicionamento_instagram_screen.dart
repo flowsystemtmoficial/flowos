@@ -1,37 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/convex_client.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
-import 'instagram_prompt_card.dart';
+import 'instagram_hero.dart';
+import 'instagram_overview_tab.dart';
+import 'instagram_profile_form.dart';
+import 'instagram_strategy_tab.dart';
 
 /// Rota de Empresa → Posicionamento → Redes Sociais → Instagram.
 const kPosicionamentoInstagramRota = '/alinhamento/operacao/empresa/posicionamento/redes-sociais/instagram';
 
-const _rosa = Color(0xFFE1306C);
-
-const _camposEstrategia = [
-  ('objetivo', 'Objetivo do perfil', 'Ex.: gerar conversas no Direct com donos de restaurante'),
-  ('publico', 'Público-alvo', 'Quem você quer atrair'),
-  ('pilares', 'Pilares de conteúdo', 'Ex.: bastidores, provas, opinião'),
-  ('frequencia', 'Frequência semanal', 'Ex.: 3 reels e 2 carrosséis'),
-  ('tom', 'Tom de voz', 'Ex.: direto, sem jargão'),
-  ('cta', 'Chamada para ação', 'O que a pessoa deve fazer'),
-  ('bio', 'Bio atual', 'Preencha se a bio não aparecer automaticamente'),
+const _abas = [
+  (Icons.insights_rounded, 'Visão geral'),
+  (Icons.map_rounded, 'Estratégia'),
+  (Icons.person_rounded, 'Perfil'),
 ];
-
-const _metricas = {
-  'views': 'Visualizações',
-  'reach': 'Contas alcançadas',
-  'accounts_engaged': 'Contas engajadas',
-  'total_interactions': 'Interações',
-  'profile_links_taps': 'Toques no link',
-};
-
-const _publicos = {'cidades': 'Cidades', 'idades': 'Idades', 'generos': 'Gênero'};
 
 class PosicionamentoInstagramScreen extends ConsumerStatefulWidget {
   const PosicionamentoInstagramScreen({super.key});
@@ -41,7 +26,9 @@ class PosicionamentoInstagramScreen extends ConsumerStatefulWidget {
 }
 
 class _PosicionamentoInstagramScreenState extends ConsumerState<PosicionamentoInstagramScreen> {
-  final _campos = {for (final c in _camposEstrategia) c.$1: TextEditingController()};
+  final _campos = {for (final c in kIgCamposEstrategia) c.chave: TextEditingController()};
+  Map<String, String> _salvos = {};
+  int _aba = 0;
   Map<String, dynamic>? _dados;
   String? _erro;
   bool _sincronizando = false;
@@ -71,9 +58,10 @@ class _PosicionamentoInstagramScreenState extends ConsumerState<PosicionamentoIn
       for (final campo in _campos.entries) {
         campo.value.text = estrategia[campo.key]?.toString() ?? '';
       }
+      _salvos = {for (final campo in _campos.entries) campo.key: campo.value.text.trim()};
       setState(() => _dados = dados);
       // Retrato com mais de 6 h é atualizado ao abrir a tela.
-      final quando = _data(dados['syncedAt']);
+      final quando = igData(dados['syncedAt']);
       if (dados['connected'] == true && (quando == null || DateTime.now().difference(quando).inHours >= 6)) {
         await _sincronizar();
       }
@@ -98,9 +86,9 @@ class _PosicionamentoInstagramScreenState extends ConsumerState<PosicionamentoIn
   Future<void> _salvar() async {
     setState(() => _salvando = true);
     try {
-      await ref.read(convexClientProvider).mutation('alinhamento:saveInstagramStrategy', {
-        for (final campo in _campos.entries) campo.key: campo.value.text.trim(),
-      });
+      final valores = {for (final campo in _campos.entries) campo.key: campo.value.text.trim()};
+      await ref.read(convexClientProvider).mutation('alinhamento:saveInstagramStrategy', valores);
+      if (mounted) setState(() => _salvos = valores);
       _aviso('Estratégia salva.');
     } catch (e) {
       _aviso('Não foi possível salvar: $e');
@@ -113,190 +101,116 @@ class _PosicionamentoInstagramScreenState extends ConsumerState<PosicionamentoIn
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
   }
 
-  static DateTime? _data(Object? valor) {
-    if (valor is num) return DateTime.fromMillisecondsSinceEpoch(valor.toInt());
-    // A API do Instagram manda o fuso como +0000, que o DateTime aceita sem os dois-pontos.
-    return DateTime.tryParse(valor?.toString() ?? '')?.toLocal();
+  String? _foto(Map perfil) {
+    final id = perfil['pictureId'] as String?;
+    return perfil['picture'] as String? ??
+        (id == null ? null : '${ref.read(convexClientProvider).url}/uploads/$id');
   }
 
-  static String _quando(Object? valor) {
-    final d = _data(valor);
-    if (d == null) return '';
-    String dois(int n) => n.toString().padLeft(2, '0');
-    return '${dois(d.day)}/${dois(d.month)} às ${dois(d.hour)}:${dois(d.minute)}';
+  List<IgPasso> _passos(Map perfil) {
+    bool tem(String chave) => (perfil[chave]?.toString() ?? '').isNotEmpty;
+    return [
+      (rotulo: 'colocar uma foto', ok: _foto(perfil) != null, aba: 2),
+      (rotulo: 'preencher o nome', ok: tem('name'), aba: 2),
+      (rotulo: 'definir o @usuário', ok: tem('username'), aba: 2),
+      (rotulo: 'escrever a bio', ok: tem('biography'), aba: 2),
+      (rotulo: 'adicionar um link', ok: (perfil['links'] as List? ?? const []).isNotEmpty, aba: 2),
+      for (final campo in kIgCamposEstrategia)
+        (
+          rotulo: 'definir ${campo.titulo.toLowerCase()}',
+          ok: (_salvos[campo.chave] ?? '').isNotEmpty,
+          aba: 1,
+        ),
+    ];
   }
 
-  Widget _card(String? titulo, List<Widget> filhos) => Container(
-    margin: const EdgeInsets.only(bottom: 16),
-    padding: const EdgeInsets.all(18),
+  Widget _seletor() => Container(
+    margin: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.all(4),
     decoration: BoxDecoration(
-      color: const Color(0xFF141720),
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: _rosa.withValues(alpha: 0.25)),
+      color: kAlnSurface,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: kAlnBorder),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    child: Row(
       children: [
-        if (titulo != null) ...[
-          Text(titulo, style: alnText(16, weight: FontWeight.w800)),
-          const SizedBox(height: 12),
-        ],
-        ...filhos,
-      ],
-    ),
-  );
-
-  Widget _numero(String rotulo, Object? valor) => SizedBox(
-    width: 150,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('${valor ?? '—'}', style: alnText(22, weight: FontWeight.w800)),
-        Text(rotulo, style: alnText(12, color: kAlnTextSec)),
-      ],
-    ),
-  );
-
-  Widget _imagem(String? url, double lado) => ClipRRect(
-    borderRadius: BorderRadius.circular(10),
-    child: SizedBox(
-      width: lado,
-      height: lado,
-      child: url == null
-          ? const ColoredBox(color: Colors.white10, child: Icon(Icons.image_outlined, color: Colors.white38))
-          : Image.network(
-              url,
-              fit: BoxFit.cover,
-              webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
-              errorBuilder: (_, _, _) => const ColoredBox(color: Colors.white10),
-            ),
-    ),
-  );
-
-  List<Widget> _perfil(Map<String, dynamic> dados) {
-    final conectado = dados['connected'] == true;
-    final perfil = dados['profile'] as Map?;
-    return [
-      _card(null, [
-        if (perfil != null)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _imagem(perfil['picture'] as String?, 64),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('@${perfil['username'] ?? ''}', style: alnText(17, weight: FontWeight.w800)),
-                    if (perfil['name'] != null) Text('${perfil['name']}', style: alnText(13, color: kAlnTextSec)),
-                    if (perfil['biography'] != null) ...[
-                      const SizedBox(height: 6),
-                      Text('${perfil['biography']}', style: alnText(13)),
-                    ],
-                  ],
-                ),
+        for (final (i, (icone, rotulo)) in _abas.indexed)
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => setState(() => _aba = i),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 9, 4, 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(icone, size: 16, color: _aba == i ? Colors.white : kAlnTextSec),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            rotulo,
+                            overflow: TextOverflow.ellipsis,
+                            style: alnText(
+                              13,
+                              weight: _aba == i ? FontWeight.w800 : FontWeight.w500,
+                              color: _aba == i ? Colors.white : kAlnTextSec,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    height: 3,
+                    width: 44,
+                    decoration: BoxDecoration(
+                      gradient: _aba == i ? kIgGradiente : null,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        if (perfil != null) ...[
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 16,
-            runSpacing: 12,
-            children: [
-              _numero('Seguidores', perfil['followers']),
-              _numero('Seguindo', perfil['follows']),
-              _numero('Publicações', perfil['posts']),
-            ],
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (!conectado)
-          Text(
-            dados['lastError']?.toString() ?? 'Instagram desconectado.',
-            style: alnText(13, color: Colors.amber),
-          )
-        else if (perfil == null)
-          Text(_sincronizando ? 'Buscando dados do Instagram…' : 'Nenhum dado puxado ainda.', style: alnText(13)),
-        if (dados['syncedAt'] != null) Text('Atualizado em ${_quando(dados['syncedAt'])}', style: alnText(12, color: kAlnTextSec)),
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: conectado
-              ? FilledButton.icon(
-                  onPressed: _sincronizando ? null : _sincronizar,
-                  icon: const Icon(Icons.refresh, size: 16),
-                  label: Text(_sincronizando ? 'Atualizando…' : 'Atualizar'),
-                )
-              : FilledButton.icon(
-                  onPressed: () => context.go('/alinhamento/operacao/conexao'),
-                  icon: const Icon(Icons.link_rounded, size: 16),
-                  label: const Text('Ir para Canais & Conexões'),
-                ),
-        ),
-      ]),
-    ];
-  }
+      ],
+    ),
+  );
 
-  List<Widget> _insights(Map<String, dynamic> dados) {
-    final insights = dados['insights'] as Map?;
-    if (insights == null) return const [];
-    final totais = insights['totals'] as Map? ?? {};
-    final publico = insights['audience'] as Map? ?? {};
-    final semPermissao = insights['missingPermission'] == true;
-    if (totais.isEmpty && publico.isEmpty && !semPermissao) return const [];
-    return [
-      _card('Métricas dos últimos ${insights['days'] ?? 28} dias', [
-        if (semPermissao)
-          Text(
-            'A Meta não liberou as métricas. Adicione a permissão de insights ao app na Meta e reconecte o Instagram.',
-            style: alnText(13, color: Colors.amber),
-          ),
-        Wrap(
-          spacing: 16,
-          runSpacing: 12,
+  Widget _conteudo(Map<String, dynamic> dados) {
+    final perfil = dados['view'] as Map? ?? const {};
+    final abas = [
+      InstagramOverviewTab(dados: dados, sincronizando: _sincronizando, onSincronizar: _sincronizar),
+      InstagramStrategyTab(campos: _campos, salvos: _salvos, salvando: _salvando, onSalvar: _salvar),
+      InstagramProfileForm(
+        manual: Map<String, dynamic>.from(dados['manual'] as Map? ?? const {}),
+        meta: Map<String, dynamic>.from(dados['profile'] as Map? ?? const {}),
+        onSaved: (novo) => setState(() => _dados = novo),
+      ),
+    ];
+    return SingleChildScrollView(
+      // Folga no fim para o botão do assistente não cobrir o conteúdo.
+      padding: const EdgeInsets.only(top: 20, bottom: 96),
+      child: AlnCentro(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final m in _metricas.entries)
-              if (totais[m.key] != null) _numero(m.value, totais[m.key]),
+            IgHero(
+              dados: dados,
+              fotoUrl: _foto(perfil),
+              sincronizando: _sincronizando,
+              onSincronizar: _sincronizar,
+              onEditar: () => setState(() => _aba = 2),
+            ),
+            IgForca(passos: _passos(perfil), onAbrir: (aba) => setState(() => _aba = aba)),
+            _seletor(),
+            // As abas ficam montadas para não perder o que foi digitado.
+            for (final (i, aba) in abas.indexed) Visibility(visible: _aba == i, maintainState: true, child: aba),
           ],
         ),
-        for (final grupo in _publicos.entries)
-          if (publico[grupo.key] is List) ...[
-            const SizedBox(height: 14),
-            Text(grupo.value, style: alnText(13, weight: FontWeight.w800)),
-            for (final item in publico[grupo.key] as List)
-              Text('${(item as Map)['label']}: ${item['value']}', style: alnText(13, color: kAlnTextSec)),
-          ],
-      ]),
-    ];
-  }
-
-  List<Widget> _posts(Map<String, dynamic> dados) {
-    final posts = dados['media'] as List? ?? const [];
-    if (posts.isEmpty) return const [];
-    return [
-      _card('Publicações recentes', [
-        for (final post in posts.take(12).map((p) => Map<String, dynamic>.from(p as Map)))
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: _imagem(post['thumbnail'] as String?, 48),
-            title: Text(
-              (post['caption'] as String? ?? '').isEmpty ? 'Sem legenda' : post['caption'] as String,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: alnText(13),
-            ),
-            subtitle: Text(
-              '${post['type'] ?? ''} · ${_quando(post['timestamp'])} · ♥ ${post['likes'] ?? '—'} · 💬 ${post['comments'] ?? '—'}',
-              style: alnText(12, color: kAlnTextSec),
-            ),
-            onTap: post['permalink'] == null
-                ? null
-                : () => launchUrl(Uri.parse(post['permalink'] as String), mode: LaunchMode.externalApplication),
-          ),
-      ]),
-    ];
+      ),
+    );
   }
 
   @override
@@ -308,7 +222,7 @@ class _PosicionamentoInstagramScreenState extends ConsumerState<PosicionamentoIn
       body: dados == null
           ? Center(
               child: _erro == null
-                  ? const CircularProgressIndicator(color: _rosa)
+                  ? const CircularProgressIndicator(color: kIgRosa)
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -318,42 +232,7 @@ class _PosicionamentoInstagramScreenState extends ConsumerState<PosicionamentoIn
                       ],
                     ),
             )
-          : ListView(
-              padding: const EdgeInsets.symmetric(vertical: 20),
-              children: [
-                AlnCentro(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ..._perfil(dados),
-                      ..._insights(dados),
-                      ..._posts(dados),
-                      _card('Estratégia', [
-                        for (final campo in _camposEstrategia)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: TextField(
-                              controller: _campos[campo.$1],
-                              minLines: 1,
-                              maxLines: 4,
-                              maxLength: 1000,
-                              decoration: InputDecoration(labelText: campo.$2, hintText: campo.$3, counterText: ''),
-                            ),
-                          ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: FilledButton(
-                            onPressed: _salvando ? null : _salvar,
-                            child: Text(_salvando ? 'Salvando…' : 'Salvar estratégia'),
-                          ),
-                        ),
-                      ]),
-                      const InstagramPromptCard(),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          : _conteudo(dados),
     );
   }
 }

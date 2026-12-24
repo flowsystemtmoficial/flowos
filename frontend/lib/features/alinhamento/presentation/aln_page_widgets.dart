@@ -160,7 +160,6 @@ class AlnBottomNav extends ConsumerWidget {
   static const consultoria = 18;
   static const bizFinanceiro = 19;
   static const playbook = 20;
-  static const marketing = 21;
   static const vps = 22;
   static const plataformas = 23;
   static const produtos = 24;
@@ -275,15 +274,6 @@ class AlnBottomNav extends ConsumerWidget {
         rota: '/alinhamento/business',
         navIndex: business,
         asset: 'assets/icons/ai.png',
-      ),
-    if (desktop)
-      (
-        icon: Icons.campaign_outlined,
-        selectedIcon: Icons.campaign_rounded,
-        label: 'Marketing',
-        rota: '/alinhamento/business?aba=16',
-        navIndex: marketing,
-        asset: null,
       ),
     if (desktop)
       (
@@ -1241,7 +1231,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
 
     final negocioDestinos = destinos.where((d) =>
       d.navIndex == AlnBottomNav.business ||
-      d.navIndex == AlnBottomNav.marketing ||
       d.navIndex == AlnBottomNav.bizFinanceiro ||
       d.navIndex == AlnBottomNav.consultoria ||
       d.navIndex == AlnBottomNav.produtos ||
@@ -1473,9 +1462,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                     for (final d in negocioDestinos)
                       if (d.navIndex == AlnBottomNav.business)
                         _navGrupoDestino(d, 'infra-ia', recolhida, saudePara, irSoSeGrupoInativo: true)
-                      else if (d.navIndex == AlnBottomNav.marketing)
-                        _navGrupoDestino(d, 'marketing', recolhida, saudePara,
-                            acordeao: false, irSempre: '/alinhamento/business?aba=16')
                       else if (d.navIndex == AlnBottomNav.bizFinanceiro)
                         _navGrupoDestino(d, 'biz-financeiro', recolhida, saudePara,
                             acordeao: false, irSempre: '/alinhamento/business?aba=13&sub=0')

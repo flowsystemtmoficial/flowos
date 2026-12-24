@@ -177,11 +177,16 @@ import '../../features/alinhamento/presentation/infra_grill_pdv_screen.dart';
 import '../../features/alinhamento/presentation/infra_grill_app_screen.dart';
 import '../../features/alinhamento/presentation/infra_site_screen.dart';
 import '../../features/alinhamento/presentation/infra_overview_screen.dart';
+import '../../features/alinhamento/presentation/infra_finance_overview_screen.dart';
 import '../../features/alinhamento/presentation/infra_competitors_screen.dart';
 import '../../features/alinhamento/presentation/triforce_infra_mapping_screen.dart';
 import '../../features/alinhamento/presentation/triforce_infra_positioning_screen.dart';
 import '../../features/alinhamento/presentation/imob_database_screen.dart';
 import '../../features/alinhamento/data/imob_database.dart';
+import '../../features/alinhamento/presentation/funil_vendas_screen.dart';
+import '../../features/alinhamento/presentation/empresa_financeiro_screen.dart';
+import '../../features/alinhamento/presentation/placar_dia_screen.dart';
+import '../../features/alinhamento/presentation/funil_detalhe_screen.dart';
 
 /// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
 /// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
@@ -213,6 +218,18 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
               redirect: (context, state) =>
                   cfg.odisseiaProducts.any((p) => p.$1 == state.pathParameters['produto']) ? null : '$base/odisseia',
               builder: (context, state) => host(InfraOdisseiaScreen(produto: state.pathParameters['produto'] ?? '')),
+            ),
+          ],
+        InfraScreen.funilVendas => [
+            GoRoute(
+              path: '$base/funil-de-vendas',
+              name: name('funil'),
+              builder: (context, state) => host(FunilVendasScreen(infra: cfg)),
+            ),
+            GoRoute(
+              path: '$base/funil-de-vendas/:id',
+              name: name('funil_detalhe'),
+              builder: (context, state) => host(FunilDetalheScreen(id: state.pathParameters['id'] ?? '', infra: cfg)),
             ),
           ],
         InfraScreen.mapeamento => [
@@ -424,6 +441,11 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
             ),
           ],
         InfraScreen.financeiro => [
+            GoRoute(
+              path: '$base/financeiro/visao-geral',
+              name: name('financeiro_visao_geral'),
+              builder: (context, state) => host(const InfraFinanceOverviewScreen()),
+            ),
             for (final (i, seg) in const [(0, ''), (1, '/investimentos'), (2, '/estoque')])
               GoRoute(
                 path: '$base/financeiro$seg',
@@ -1539,11 +1561,6 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     builder: (context, state) => const TriforceMarketingImagesScreen(),
   ),
   GoRoute(
-    path: '/alinhamento/business/links',
-    name: 'alinhamento_business_links',
-    builder: (context, state) => const TriforceMarketingLinksScreen(),
-  ),
-  GoRoute(
     path: '/alinhamento/operacao/plataformas/sentinela/financeiro',
     name: 'alinhamento_operacao_sentinela_financeiro',
     builder: (context, state) => const TriforceSentinelaFinanceiroScreen(),
@@ -1562,6 +1579,31 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     path: '/alinhamento/operacao/empresa/infraestruturas',
     name: 'alinhamento_operacao_empresa_infraestruturas',
     builder: (context, state) => const TriforceInfraestruturasScreen(),
+  ),
+  GoRoute(
+    path: kPlacarDiaRota,
+    name: 'alinhamento_operacao_empresa_placar',
+    builder: (context, state) => const PlacarDiaScreen(),
+  ),
+  GoRoute(
+    path: kEmpresaFinanceiroRota,
+    name: 'alinhamento_operacao_empresa_financeiro',
+    builder: (context, state) => const EmpresaFinanceiroScreen(),
+  ),
+  GoRoute(
+    path: kFunilEmpresaRota,
+    name: 'alinhamento_operacao_empresa_funil',
+    builder: (context, state) => const FunilVendasScreen(),
+  ),
+  GoRoute(
+    path: '$kFunilEmpresaRota/estrategias',
+    name: 'alinhamento_operacao_empresa_funil_estrategias',
+    builder: (context, state) => const FunilVendasScreen(estrategias: true),
+  ),
+  GoRoute(
+    path: '$kFunilEmpresaRota/:id',
+    name: 'alinhamento_operacao_empresa_funil_detalhe',
+    builder: (context, state) => FunilDetalheScreen(id: state.pathParameters['id'] ?? ''),
   ),
   GoRoute(
     path: '/alinhamento/operacao/empresa/regiao',

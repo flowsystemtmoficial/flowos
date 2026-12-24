@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { alinhamentoPool } from '../db_alinhamento.js';
 import { requireOwner } from './alinhamento_routes.js';
 import { createBusinessService } from '../business/service.js';
+import { businessError } from '../business/catalog.js';
 import {infrastructureDataQueries,infrastructureDataMutations} from './infrastructure_data_routes.js';
 import {businessDataProjection} from '../infrastructure/data/runtime.js';
 import {createCompanyService} from '../business/company-service.js';
@@ -20,6 +21,8 @@ import {buildOdisseiaContexto} from '../business/odisseia-contexto.js';
 import {createTeamService} from '../business/team.js';
 import {createCapitalService} from '../business/capital.js';
 import {createRegionService} from '../business/region.js';
+import {createSalesFunnelService} from '../business/sales-funnels.js';
+import {createDailyOutreachService} from '../business/daily-outreach.js';
 import {createInfraClientsService,listarClientes,lerCorrecoes} from '../business/infra-clients.js';
 import {APP_OPERATION} from '../mentor/infra-context.js';
 import {autoPool} from '../db_auto.js';
@@ -45,6 +48,8 @@ const buOdisseia=createBuOdisseiaService(alinhamentoPool);
 const team=createTeamService(alinhamentoPool);
 const capital=createCapitalService(alinhamentoPool);
 const region=createRegionService(alinhamentoPool);
+const funnels=createSalesFunnelService(alinhamentoPool);
+const outreach=createDailyOutreachService(alinhamentoPool);
 const infraClients=createInfraClientsService(alinhamentoPool);
 const appProfiles=createAppProfileService(alinhamentoPool);
 const buPools=()=>({alinhamento:alinhamentoPool,guardian:pool,grillflow:grillPool,fitflow:fitflowPool,autoflow:autoPool});
@@ -106,6 +111,10 @@ const ready = () => {
     .then(()=>readFile(new URL('../../scripts/migrations/business_region.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>readFile(new URL('../../scripts/migrations/business_infra_clients.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_sales_funnels.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_daily_outreach.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>alinhamentoPool.query(`
       CREATE TABLE IF NOT EXISTS aln_business_products (
@@ -263,6 +272,8 @@ export const alinhamentoBusinessQueries = {
   'alinhamento:getAppPerfil':async(req,args={})=>{const owner=await requireOwner(req);await ready();return appProfiles.get(owner,args);},
   'alinhamento:getCapital':async(req)=>{const owner=await requireOwner(req);await ready();return capital.get(owner);},
   'alinhamento:getRegiao':async(req)=>{const owner=await requireOwner(req);await ready();return region.get(owner);},
+  'alinhamento:listAbordagens':async(req)=>{const owner=await requireOwner(req);await ready();return outreach.list(owner);},
+  'alinhamento:listFunis':async(req)=>{const owner=await requireOwner(req);await ready();return funnels.list(owner);},
   'alinhamento:getEquipe':async(req)=>{const owner=await requireOwner(req);await ready();return team.get(owner);},
   // Empresa › Infraestruturas: estágio, apps e clientes de cada infra (as do sistema e as criadas à mão).
   'alinhamento:getInfraestruturas':async(req)=>{
@@ -291,7 +302,11 @@ export const alinhamentoBusinessQueries = {
   'alinhamento:getBuOverview':async(req)=>{
     const owner=await requireOwner(req);await ready();
     for(const key of Object.keys(SYSTEM_WORKSPACES))await systemWorkspace.ensureWorkspace(owner,key);
-    return buildBuOverview(buPools(),owner);
+    const [overview,share]=await Promise.all([
+      buildBuOverview(buPools(),owner),
+      alinhamentoPool.query('SELECT owner_share_pct::float8 AS pct FROM aln_business_finance_settings WHERE owner_email=$1',[owner]),
+    ]);
+    return {...overview,ownerSharePct:share.rows[0]?.pct??0};
   },
   'alinhamento:getCompanyMap':companyHandler('get'),
   'alinhamento:getOpportunityMatrix':opportunityHandler('get'),
@@ -438,9 +453,19 @@ export const alinhamentoBusinessMutations = {
   ...infrastructureDataMutations,
   'alinhamento:saveSocialAccount':socialHandler('save'),
   'alinhamento:saveInstagramStrategy':instagramHandler('saveStrategy'),
+  'alinhamento:saveInstagramProfile':instagramHandler('saveProfile'),
   'alinhamento:removeSocialAccount':socialHandler('remove'),
   'alinhamento:saveWhatsappConfig':socialHandler('saveWhatsappConfig'),
   'alinhamento:saveFinanceSettings':handler('saveFinanceSettings'),
+  // Grava só o percentual: saveFinanceSettings sobrescreveria pró-labore e impostos com os padrões.
+  'alinhamento:saveOwnerShare':async(req,args={})=>{
+    const owner=await requireOwner(req);await ready();
+    const pct=Number(args.pct);
+    if(args.pct===null||args.pct===''||!Number.isFinite(pct)||pct<0||pct>100)throw businessError('Informe um percentual entre 0 e 100.');
+    await alinhamentoPool.query(`INSERT INTO aln_business_finance_settings (owner_email,owner_share_pct) VALUES ($1,$2)
+      ON CONFLICT (owner_email) DO UPDATE SET owner_share_pct=EXCLUDED.owner_share_pct,updated_at=NOW()`,[owner,pct]);
+    return {ownerSharePct:pct};
+  },
   'alinhamento:saveBusinessMarket':marketHandler('save'),
   'alinhamento:linkBusinessMarket':marketHandler('link'),
   'alinhamento:removeBusinessMarket':marketHandler('remove'),
@@ -450,6 +475,9 @@ export const alinhamentoBusinessMutations = {
   'alinhamento:saveCapital':async(req,args={})=>{const owner=await requireOwner(req);await ready();return capital.save(owner,args);},
   'alinhamento:saveInfraCliente':async(req,args={})=>{const owner=await requireOwner(req);await ready();return infraClients.save(owner,args);},
   'alinhamento:saveRegiao':async(req,args={})=>{const owner=await requireOwner(req);await ready();return region.save(owner,args);},
+  'alinhamento:addAbordagem':async(req,args={})=>{const owner=await requireOwner(req);await ready();return outreach.add(owner,args);},
+  'alinhamento:saveFunil':async(req,args={})=>{const owner=await requireOwner(req);await ready();return funnels.save(owner,args);},
+  'alinhamento:deleteFunil':async(req,args={})=>{const owner=await requireOwner(req);await ready();return funnels.remove(owner,args);},
   'alinhamento:saveEquipe':async(req,args={})=>{const owner=await requireOwner(req);await ready();return team.save(owner,args);},
   'alinhamento:importBuOdisseia':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buOdisseia.importar(owner,args);},
   'alinhamento:saveBuOdisseia':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buOdisseia.save(owner,args);},

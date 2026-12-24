@@ -2,14 +2,38 @@ part of 'imob_niche_io.dart';
 
 // ───────────────────────────── Planos do site (/planos) ─────────────────────────────
 
-/// Resultado da importação dos Planos do site: planos, linhas de recursos e adicionais.
-/// Só monta o rascunho local; quem salva e publica é a tela.
+/// Resultado da importação da Precificação com planos do site: a decisão (preço fixo ou planos),
+/// planos, recursos, adicionais e a conta e os custos do nicho. Quem salva e publica é a tela.
 class ImobPlansImport {
   final double? yearlyDiscount; // 0..0.9
   final List<ImobPlanRow> rows;
   final List<ImobSitePlan> plans;
   final List<ImobPlanAddon> addons;
-  const ImobPlansImport({this.yearlyDiscount, this.rows = const [], this.plans = const [], this.addons = const []});
+  final String billingType; // 'preco_fixo', 'planos' ou '' (JSON sem a decisão)
+  final String rationale;
+  final MarketNicheAccount? account; // "A conta" do nicho em foco
+  final List<MarketCostItem> costs; // "Custos" do nicho em foco
+  const ImobPlansImport({
+    this.yearlyDiscount,
+    this.rows = const [],
+    this.plans = const [],
+    this.addons = const [],
+    this.billingType = '',
+    this.rationale = '',
+    this.account,
+    this.costs = const [],
+  });
+
+  /// A conta e os custos no formato que já sabe se aplicar ao nicho.
+  ImobPricingImport get nicheData => ImobPricingImport(
+        recommended: '',
+        rationale: '',
+        metric: '',
+        models: const {},
+        notes: const {},
+        account: account,
+        costs: costs,
+      );
 
   static String _clip(String s, int max) => s.length > max ? s.substring(0, max).trim() : s;
 
@@ -51,6 +75,14 @@ class ImobPlansImport {
       ));
     }
     if (plans.isEmpty) throw const FormatException('Nenhum plano com nome em "planos".');
+
+    final billingType = _cleanText(json['tipo_de_cobranca'] ?? json['billing_type']).toLowerCase();
+    if (billingType == 'preco_fixo' && plans.length > 1) {
+      final only = plans.firstWhere((p) => p.popular, orElse: () => plans.first)..popular = false;
+      plans
+        ..clear()
+        ..add(only);
+    }
 
     final rows = <ImobPlanRow>[];
     if (rawRows is List) {
@@ -100,6 +132,10 @@ class ImobPlansImport {
       rows: rows,
       plans: plans,
       addons: addons,
+      billingType: billingType,
+      rationale: _cleanText(json['justificativa'] ?? json['rationale']),
+      account: ImobPricingImport._parseAccount(json['conta_do_nicho'] ?? json['account']),
+      costs: ImobPricingImport._parseCosts(json['custos'] ?? json['costs']),
     );
   }
 
@@ -108,6 +144,8 @@ class ImobPlansImport {
         'Recursos (linhas)': rows.length,
         'Adicionais': addons.length,
         'Desconto anual': yearlyDiscount == null ? 0 : 1,
+        'A conta do nicho': account == null ? 0 : 1,
+        'Custos do nicho': costs.length,
       };
 
   /// Devolve um novo rascunho. Substituir: a IA vence tudo. Mesclar: só acrescenta planos,
@@ -146,39 +184,32 @@ class ImobPlansImport {
   }
 }
 
-/// Prompt dos Planos do site: monta os planos, a tabela de recursos (ligada ao Banco de Módulos)
-/// e os adicionais exibidos em /planos.
+/// Prompt único da Precificação: a IA decide entre preço fixo e planos e devolve tudo o que o site
+/// e a conta do nicho precisam.
 String buildImobPlansPrompt({
   required String infraName,
   String mechanism = '',
   String offer = '',
   String focusNiche = '',
-  String pricing = '',
-  List<(String id, String name)> modules = const [],
+  String nicheEconomics = '',
+  String currentPricing = '',
+  String modules = '',
+  String foundation = '',
+  String clientsRevenue = '',
+  List<(String id, String name)> moduleIds = const [],
+  InfraSector sector = kImobSector,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
+    'tipo_de_cobranca': 'preco_fixo (ou: planos)',
+    'justificativa': 'por que cobrar assim agora, em 2 a 4 frases',
     'desconto_anual_percent': 20,
     'planos': [
       {
-        'nome': 'Essencial',
-        'publico': 'corretor autônomo começando no digital',
-        'mensalidade': 97,
-        'implantacao': 0,
-        'nota_implantacao': 'Consulte valor de implantação',
-        'mais_popular': false,
-      },
-      {
-        'nome': 'Profissional',
-        'publico': 'corretor ou imobiliária em crescimento',
-        'mensalidade': 197,
-        'implantacao': 1500,
-        'mais_popular': true,
-      },
-      {
-        'nome': 'Imobiliária',
-        'publico': 'operação completa com marca própria',
-        'mensalidade': 397,
-        'implantacao': 3000,
+        'nome': 'nome do plano (no preço fixo, o nome do produto)',
+        'publico': 'para quem é',
+        'mensalidade': 147,
+        'implantacao': 297,
+        'nota_implantacao': 'o que a implantação inclui',
         'mais_popular': false,
       },
     ],
@@ -186,22 +217,12 @@ String buildImobPlansPrompt({
       {
         'nome': 'Site com catálogo, busca e filtros',
         'modulo_id': 'id do módulo da lista (ou vazio)',
-        'planos': {'essencial': true, 'profissional': true, 'imobiliaria': true},
-      },
-      {
-        'nome': 'Imóveis cadastrados',
-        'modulo_id': '',
-        'planos': {'essencial': 'até 30', 'profissional': 'até 150', 'imobiliaria': 'ilimitado'},
-      },
-      {
-        'nome': 'App com a sua marca (white-label)',
-        'modulo_id': '',
-        'planos': {'essencial': false, 'profissional': false, 'imobiliaria': true},
+        'planos': {'nome-do-plano': true},
       },
     ],
     'adicionais': [
       {
-        'nome': 'Domínio próprio',
+        'nome': 'nome do adicional',
         'descricao': 'frase curta do que o cliente ganha',
         'preco': 49,
         'cobranca': 'mensal (ou: unico, consulta)',
@@ -209,26 +230,44 @@ String buildImobPlansPrompt({
         'modulo_id': '',
       },
     ],
+    'conta_do_nicho': {
+      'oportunidades_mes': sector.exampleOpportunities,
+      'melhora_conversao_percent': 10,
+      'margem_por_venda': sector.exampleSaleMargin,
+      'implantacao': 'o que é feito na implantação para este nicho',
+      'recorrencia': 'o que é entregue todo mês para este nicho',
+    },
+    'custos': [
+      {'categoria': 'Equipe (ou: Aluguel / estrutura, Equipamentos, Marketing, Outros)', 'nome': 'Suporte e acompanhamento', 'valor': 40, 'recorrencia': 'mensal (ou: unico)'},
+    ],
   });
   String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
-  final mods = modules.isEmpty
+  final builtLines = '${line('Módulos ativos (Banco de Módulos)', modules)}'
+      '${line('Fundação (mercado, nicho e dores)', foundation)}${line('Clientes e receita hoje', clientsRevenue)}';
+  final built = builtLines.isEmpty ? '' : '\nO QUE JÁ ESTÁ CONSTRUÍDO\n$builtLines';
+  final mods = moduleIds.isEmpty
       ? ''
       : '\nMÓDULOS DO BANCO DE MÓDULOS (use o id em modulo_id quando o recurso for entregue por um deles):\n'
-          '${modules.map((m) => '- ${m.$1}: ${m.$2}').join('\n')}\n';
-  return '''Você é um estrategista de produto e preços de SaaS para o mercado imobiliário brasileiro.
+          '${moduleIds.map((m) => '- ${m.$1}: ${m.$2}').join('\n')}\n';
+  return '''Você é um estrategista de precificação de SaaS para o ${sector.marketAnalyst}.
 
-Monte a página pública de PLANOS (/planos) da infraestrutura abaixo: de 2 a 4 planos em degraus claros, a tabela de recursos (o que cada plano inclui) e os adicionais vendidos à parte.
+Decida como devo cobrar pela infraestrutura abaixo, pensando em ${sector.customerSmall}, e monte tudo o que a página de planos precisa. Primeiro escolha UM caminho:
+- preco_fixo: um preço só (implantação + mensalidade). Devolva exatamente 1 plano.
+- planos: de 2 a 4 planos em degraus claros, no máximo um como mais_popular.
+Escolha o mais simples que se sustente e justifique com o que já está construído (módulos, clientes, receita, nicho).
 
-${_ctx(infraName: infraName, basicOnly: true)}${line('Mecanismo', mechanism)}${line('Oferta', offer)}${line('Nicho em foco', focusNiche)}${line('Precificação definida', pricing)}$mods
+${_ctx(infraName: infraName, basicOnly: true, sector: sector)}${line('Mecanismo', mechanism)}${line('Oferta', offer)}${line('Nicho em foco', focusNiche)}${line('Conta e mercado do nicho', nicheEconomics)}${line('Preço atual', currentPricing)}$built$mods
 DIRETRIZES
-- Os planos precisam ser coerentes com a precificação definida acima (mesma faixa de mensalidade e implantação) e subir de degrau em valor percebido.
-- Marque no máximo um plano como mais_popular.
-- Cada recurso vale para todos os planos: em "planos" use a chave em minúsculas sem acento do nome do plano, com true (incluso), false (não incluso) ou um texto curto de até 60 caracteres (limite, ex.: "até 30").
-- No máximo 6 planos, 30 recursos e 12 adicionais. Linguagem do corretor, sem jargão técnico.
-- Valores de mensalidade, implantacao e preco: só número, sem "R\$". desconto_anual_percent: só número.
-- Não invente módulos: use só os ids da lista; sem correspondência, deixe modulo_id vazio.
+- Valores em R\$ realistas para o ${sector.customer}; compare com o que o mercado cobra. Só número em mensalidade, implantacao, preco e desconto_anual_percent.
+- desconto_anual_percent: de 0 a 50 (0 = sem plano anual).
+- recursos: em "planos" use como chave o nome do plano em minúsculas, sem acento e com hífen no lugar de espaço, com true, false ou um texto curto de até 60 caracteres.
+- Só prometa como pronto o que está nos módulos ativos; o que ainda não existe sai como "Em breve".
+- Não invente módulos: sem correspondência, deixe modulo_id vazio. No máximo 30 recursos e 12 adicionais.
+- conta_do_nicho: o ganho mensal para UM cliente. oportunidades_mes = ${sector.opportunityUnit} por mês; melhora_conversao_percent só número; margem_por_venda = ganho em cada venda (${sector.saleMarginHint}), em R\$. Seja conservador.
+- custos: o que custa operar um cliente (IA, hospedagem, suporte, ferramentas).
+- O site publica esta resposta na hora: escreva para o visitante, sem jargão, e não invente dados.
 
-${_rules(kImobSector)}
+${_rules(sector)}
 $example
 ''';
 }

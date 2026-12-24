@@ -5,14 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 
 import '../data/business.dart';
-import '../data/imob_niche_io.dart';
-import 'imob_ai_io_dialogs.dart';
-import '../data/imob_screen_export.dart';
-import 'imob_export_button.dart';
-import 'infra_workspace_config.dart' show InfraWorkspaceScope;
 import 'alinhamento_theme.dart';
-import 'triforce_imobgrowth_niche_common.dart'
-    show imobBrl, imobFocusNiche, kImobAccent, watchImobGrowthInfra, watchImobGrowthMarket, watchImobInfraContext;
+import 'triforce_imobgrowth_niche_common.dart' show imobBrl, kImobAccent;
 
 const _kGreen = Color(0xFF34D399);
 const _kGold = Color(0xFFFBBF24);
@@ -29,13 +23,14 @@ const _kAddonIcons = <String, IconData>{
   'phone': Icons.smartphone_rounded,
 };
 
-/// Triforce › ImobGrowth › Precificação › Planos do site.
+/// Editor do preço, dentro de Triforce › ImobGrowth › Precificação: um preço fixo ou vários planos.
 ///
-/// Monta os planos exibidos em /planos a partir dos módulos do Banco de Módulos:
-/// cada linha da tabela de recursos (e cada adicional) pode apontar para um módulo.
-/// O site só muda quando o rascunho é publicado.
+/// Os planos são os de /planos, com cada linha de recurso (e cada adicional) podendo apontar para um
+/// módulo do Banco de Módulos. "Salvar e publicar" muda o site na hora.
 class ImobSitePlansSection extends ConsumerStatefulWidget {
-  const ImobSitePlansSection({super.key});
+  /// Chamado depois de publicar, para a Precificação copiar o preço para a infraestrutura.
+  final Future<void> Function(ImobPlanCatalog published) onPublished;
+  const ImobSitePlansSection({super.key, required this.onPublished});
 
   @override
   ConsumerState<ImobSitePlansSection> createState() => _ImobSitePlansSectionState();
@@ -43,6 +38,7 @@ class ImobSitePlansSection extends ConsumerStatefulWidget {
 
 class _ImobSitePlansSectionState extends ConsumerState<ImobSitePlansSection> {
   ImobPlanCatalog? _draft;
+  DateTime? _publishedAt; // muda quando algo é publicado fora daqui (importação da IA)
   bool _busy = false;
 
   void _edit(void Function(ImobPlanCatalog c) change) => setState(() => change(_draft!));
@@ -56,87 +52,22 @@ class _ImobSitePlansSectionState extends ConsumerState<ImobSitePlansSection> {
     ));
   }
 
-  Future<void> _run(Future<ImobPlanCatalogState> Function() action, String ok) async {
+  Future<void> _publish(ImobPlanCatalog draft) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final state = await action();
+      final state = await ref.read(imobPlanCatalogRepositoryProvider).publish(draft);
+      final published = state.published ?? draft;
+      _draft = published.copy();
+      _publishedAt = state.publishedAt;
       ref.invalidate(imobPlanCatalogProvider);
-      if (mounted) setState(() => _draft = state.draft.copy());
-      _snack(ok);
+      await widget.onPublished(published);
+      _snack('Preço salvo e publicado no site.');
     } catch (e) {
       _snack('$e'.replaceFirst('Exception: ', ''), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Future<void> _publish(ImobPlanCatalog draft) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kAlnSurface,
-        title: Text('Publicar no site?', style: alnText(17, weight: FontWeight.w800)),
-        content: Text(
-          'Os ${draft.plans.length} planos, ${draft.rows.length} recursos e ${draft.addons.length} adicionais '
-          'passam a aparecer em /planos em até 1 minuto.',
-          style: alnText(13.5, color: kAlnTextSec),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: _kGreen, foregroundColor: Colors.black),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Publicar'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    await _run(() => ref.read(imobPlanCatalogRepositoryProvider).publish(draft), 'Planos publicados no site.');
-  }
-
-  void _prompt(List<BizModule> modules) {
-    final data = ref.read(businessProvider).valueOrNull;
-    final infra = data == null ? null : watchImobGrowthInfra(ref, data);
-    final market = watchImobGrowthMarket(ref);
-    final focus = market == null ? null : imobFocusNiche(market);
-    final ctx = watchImobInfraContext(ref, fallbackName: InfraWorkspaceScope.of(context).label);
-    final c = infra?.commercial;
-    showImobPrompt(
-      context,
-      title: 'Prompt dos planos do site',
-      onImport: _busy ? null : () => _import(_draft!, ref.read(businessProvider).valueOrNull?.modules ?? const <BizModule>[]),
-      prompt: buildImobPlansPrompt(
-        infraName: ctx.name,
-        mechanism: ctx.mechanism,
-        offer: ctx.offer,
-        focusNiche: focus == null ? '' : '${focus.name}${focus.description.isEmpty ? '' : ' (${focus.description})'}',
-        pricing: c == null || c.pricingModel.isEmpty
-            ? ''
-            : '${c.pricingModelLabel}: setup R\$ ${c.setup.round()}, mensal R\$ ${c.monthly.round()}, performance ${c.feePercent}%',
-        modules: [for (final m in modules.where((m) => m.isActive)) (m.id, m.name)],
-      ),
-    );
-  }
-
-  Future<void> _import(ImobPlanCatalog draft, List<BizModule> modules) async {
-    final ids = {for (final m in modules) m.id};
-    final result = await showImobImport<ImobPlansImport>(
-      context,
-      title: 'Importar planos da IA',
-      parse: (t) => ImobPlansImport.parse(t, moduleIds: ids),
-      counts: (v) => v.counts,
-      allowReplace: draft.plans.isNotEmpty || draft.rows.isNotEmpty,
-    );
-    if (result == null) return;
-    final next = result.$1.applyTo(draft, replace: result.$2);
-    if (next.sameAs(draft)) {
-      _snack('Nada novo para importar. Use "Substituir" para trocar pelos da IA.', error: true);
-      return;
-    }
-    setState(() => _draft = next);
-    _snack('Planos importados no rascunho. Revise, salve e publique.');
   }
 
   @override
@@ -155,36 +86,26 @@ class _ImobSitePlansSectionState extends ConsumerState<ImobSitePlansSection> {
         ]),
       ),
       data: (state) {
-        final draft = _draft ??= state.draft.copy();
-        final unsaved = !draft.sameAs(state.draft);
-        final unpublished = !draft.sameAs(state.published);
+        final base = state.published ?? state.draft;
+        if (_draft == null || _publishedAt != state.publishedAt) {
+          _draft = base.copy();
+          _publishedAt = state.publishedAt;
+        }
+        final draft = _draft!;
+        final unsaved = !draft.sameAs(state.published);
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _StatusBar(
             state: state,
             unsaved: unsaved,
-            unpublished: unpublished,
             busy: _busy,
-            onDiscard: unsaved ? () => setState(() => _draft = state.draft.copy()) : null,
-            onSave: unsaved
-                ? () => _run(() => ref.read(imobPlanCatalogRepositoryProvider).save(draft), 'Rascunho salvo.')
-                : null,
-            onPublish: unpublished && draft.plans.isNotEmpty ? () => _publish(draft) : null,
+            onDiscard: draft.sameAs(base) ? null : () => setState(() => _draft = base.copy()),
+            onPublish: unsaved && draft.plans.isNotEmpty ? () => _publish(draft) : null,
           ),
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton.icon(
-              onPressed: () => _prompt(modules),
-              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-              label: const Text('Gerar prompt de IA'),
-              style: OutlinedButton.styleFrom(foregroundColor: kImobAiColor, side: const BorderSide(color: kImobAiColor)),
-            ),
-            ImobDocExportButton(compact: true, doc: imobSitePlansExport(draft, label: InfraWorkspaceScope.of(context).label)),
-          ]),
           const SizedBox(height: 22),
           _SectionTitle(
             icon: Icons.view_column_rounded,
             title: 'Planos',
-            hint: 'Preço mensal e público de cada plano. No anual, o site aplica o desconto abaixo.',
+            hint: 'Um plano só é o preço fixo. No anual, o site aplica o desconto abaixo (0% esconde o anual).',
             action: draft.plans.length < 6
                 ? _AddButton(label: 'Novo plano', onTap: () => _editPlan(draft, null))
                 : null,
@@ -273,7 +194,7 @@ class _ImobSitePlansSectionState extends ConsumerState<ImobSitePlansSection> {
       builder: (ctx) => AlertDialog(
         backgroundColor: kAlnSurface,
         title: Text('Remover $what?', style: alnText(16, weight: FontWeight.w800)),
-        content: Text('Só sai do rascunho. O site muda quando você publicar.', style: alnText(13, color: kAlnTextSec)),
+        content: Text('O site muda quando você tocar em "Salvar e publicar".', style: alnText(13, color: kAlnTextSec)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
           FilledButton(
@@ -525,22 +446,20 @@ class _Box extends StatelessWidget {
 
 class _StatusBar extends StatelessWidget {
   final ImobPlanCatalogState state;
-  final bool unsaved, unpublished, busy;
-  final VoidCallback? onDiscard, onSave, onPublish;
+  final bool unsaved, busy;
+  final VoidCallback? onDiscard, onPublish;
   const _StatusBar({
     required this.state,
     required this.unsaved,
-    required this.unpublished,
     required this.busy,
     required this.onDiscard,
-    required this.onSave,
     required this.onPublish,
   });
 
   @override
   Widget build(BuildContext context) {
     final published = state.publishedAt;
-    final color = unpublished ? _kGold : _kGreen;
+    final color = unsaved ? _kGold : _kGreen;
     return _Box(
       border: color.withValues(alpha: 0.35),
       child: Wrap(
@@ -550,38 +469,32 @@ class _StatusBar extends StatelessWidget {
         alignment: WrapAlignment.spaceBetween,
         children: [
           Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(unpublished ? Icons.pending_rounded : Icons.verified_rounded, color: color, size: 20),
+            Icon(unsaved ? Icons.pending_rounded : Icons.verified_rounded, color: color, size: 20),
             const SizedBox(width: 10),
             Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Text(
                 published == null
                     ? 'Ainda não publicado: o site mostra os planos padrão'
-                    : unpublished
+                    : unsaved
                         ? 'Há alterações que ainda não estão no site'
-                        : 'O site está igual a este rascunho',
+                        : 'É isto que está no site',
                 style: alnText(13.5, weight: FontWeight.w700, color: color),
               ),
               if (published != null)
                 Text('Publicado em ${_fmtDate(published)}${state.publishedBy != null ? ' por ${state.publishedBy}' : ''}',
                     style: alnText(11.5, color: kAlnTextSec)),
-              if (unsaved) Text('Rascunho com alterações não salvas', style: alnText(11.5, color: _kGold)),
             ]),
           ]),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (onDiscard != null)
               TextButton(onPressed: busy ? null : onDiscard, child: const Text('Descartar')),
-            OutlinedButton.icon(
-              onPressed: busy ? null : onSave,
-              icon: const Icon(Icons.save_outlined, size: 18),
-              label: const Text('Salvar rascunho'),
-            ),
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: _kGreen, foregroundColor: Colors.black),
               onPressed: busy ? null : onPublish,
               icon: busy
                   ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.public_rounded, size: 18),
-              label: const Text('Publicar no site'),
+              label: const Text('Salvar e publicar'),
             ),
           ]),
         ],

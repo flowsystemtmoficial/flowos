@@ -86,6 +86,20 @@ _Draft _withDefaults(_Draft d) {
   }
 }
 
+/// Plano que representa o preço: o "Mais popular" ou o primeiro.
+ImobSitePlan? _mainPlan(ImobPlanCatalog? c) =>
+    c == null || c.plans.isEmpty ? null : c.plans.where((p) => p.popular).firstOrNull ?? c.plans.first;
+
+_Draft _fromPlan(ImobSitePlan p) => _Draft(
+      p.monthlyPrice <= 0
+          ? PricingModelType.projeto
+          : (p.setupPrice > 0 ? PricingModelType.setupRecorrencia : PricingModelType.recorrenciaPura),
+      p.setupPrice,
+      p.monthlyPrice,
+      0,
+      '',
+    );
+
 /// Triforce › Operação › Infraestruturas de IA › ImobGrowth › Precificação
 ///
 /// Jornada em capítulos: escolher o modelo, ajustar os valores com simulação ao vivo, ver se compensa
@@ -142,6 +156,67 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
   Future<void> _saveCommercial(BizInfra infra, Map<String, dynamic> commercial) =>
       ref.read(businessRepositoryProvider).salvar('infrastructure', bizInfraPayload(infra, commercial: commercial), id: infra.id);
 
+  /// Copia o preço publicado para a infraestrutura (Odisseia, Ofertas e prompts leem dali).
+  /// Sem [rationale], a justificativa antiga só fica se o preço não mudou.
+  Future<void> _syncCommercial(BizInfra infra, ImobPlanCatalog catalog, {String? rationale}) async {
+    final plan = _mainPlan(catalog);
+    if (plan == null) return;
+    final price = _fromPlan(plan);
+    final c = infra.commercial;
+    final count = catalog.plans.length;
+    final changed = c.setup != price.setup || c.monthly != price.monthly;
+    await _saveCommercial(infra, {
+      ..._commercialJson(infra),
+      'pricing_model': price.model.id,
+      'setup': price.setup,
+      'monthly': price.monthly,
+      'fee_percent': 0,
+      'growth_goal': rationale != null
+          ? '${count == 1 ? 'Preço fixo' : '$count planos'}: ${price.pitch}. $rationale'.trim()
+          : (changed ? '' : c.growth['growth_goal'] ?? ''),
+    });
+    ref.invalidate(businessProvider);
+  }
+
+  /// Importa a resposta da IA, publica no site e grava preço, conta e custos.
+  Future<void> _importPlans(BizInfra infra, CompanyRow? market, MarketNiche? focus) async {
+    final modules = ref.read(businessProvider).valueOrNull?.modules ?? const <BizModule>[];
+    final ids = {for (final m in modules) m.id};
+    final result = await showImobImport<ImobPlansImport>(
+      context,
+      title: 'Importar e publicar no site',
+      parse: (t) => ImobPlansImport.parse(t, moduleIds: ids),
+      counts: (v) => v.counts,
+      allowReplace: false, // a resposta sempre substitui o que está no site
+    );
+    if (result == null) return;
+    final imp = result.$1;
+    if (imp.rows.isEmpty) {
+      _snack('A resposta veio sem "recursos". Peça à IA para seguir o formato do prompt.', error: true);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final current = (await ref.read(imobPlanCatalogProvider.future)).draft;
+      final catalog = imp.applyTo(current, replace: true);
+      await ref.read(imobPlanCatalogRepositoryProvider).publish(catalog);
+      ref.invalidate(imobPlanCatalogProvider);
+      await _syncCommercial(infra, catalog, rationale: imp.rationale);
+      final data = imp.nicheData;
+      if (market != null && focus != null && data.hasNicheData) {
+        final updated = data.applyToNiche(focus, replace: true);
+        final all = MarketStructuredData.fromDetails(companyRow(market['details'])).niches;
+        await saveImobNiches(ref, market, [for (final n in all) n.id == focus.id ? updated : n]);
+        ref.invalidate(businessProvider);
+      }
+      _snack('Preço criado e publicado no site.');
+    } catch (e) {
+      _snack('$e'.replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   /// Abre o editor do nicho em foco direto na aba "A conta" (índice 7).
   VoidCallback? _editAccountCallback(CompanyRow? market, MarketNiche? focus) {
     if (market == null || focus == null) return null;
@@ -169,7 +244,8 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
             '${m.totalToolCost > 0 ? ' [custo de ferramentas ${brl(m.totalToolCost)}/mês]' : ''}',
     ];
 
-    final catalog = ref.read(imobPlanCatalogProvider).valueOrNull?.draft;
+    final catalogState = ref.read(imobPlanCatalogProvider).valueOrNull;
+    final catalog = catalogState?.published ?? catalogState?.draft;
     final plans = [
       for (final p in catalog?.plans ?? const <ImobSitePlan>[])
         '${p.name}: ${p.monthlyPrice > 0 ? '${brl(p.monthlyPrice)}/mês' : 'sem mensalidade'}'
@@ -227,20 +303,41 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
     if (gain > 0) econ.add('ganho que a infra gera ao cliente ≈ R\$ ${gain.round()}/mês');
     final cfg = InfraWorkspaceScope.of(context);
     final built = _builtContext(infra);
+    final currentPrice = c.pricingModel.isEmpty
+        ? ''
+        : '${c.pricingModelLabel}: setup R\$ ${c.setup.round()}, mensal R\$ ${c.monthly.round()}, performance ${c.feePercent}%';
+    final catalogState = ref.read(imobPlanCatalogProvider).valueOrNull;
     showImobPrompt(
       context,
       title: 'Prompt da precificação do ${cfg.label}',
       onImport: _saving ? null : () => _importNow(),
-      prompt: buildImobPricingPrompt(
+      prompt: cfg.hasSitePlans
+          ? buildImobPlansPrompt(
+              sector: cfg.sector,
+              infraName: infra.name,
+              mechanism: ctx.mechanism,
+              offer: ctx.offer,
+              focusNiche: focus == null ? '' : '${focus.name}${focus.description.isEmpty ? '' : ' (${focus.description})'}',
+              nicheEconomics: econ.join('; '),
+              currentPricing: built['planosSite']!.isNotEmpty && catalogState?.published != null
+                  ? built['planosSite']!
+                  : currentPrice,
+              modules: built['modulos'] ?? '',
+              foundation: built['fundacao'] ?? '',
+              clientsRevenue: built['clientesReceita'] ?? '',
+              moduleIds: [
+                for (final m in ref.read(businessProvider).valueOrNull?.modules ?? const <BizModule>[])
+                  if (m.isActive) (m.id, m.name),
+              ],
+            )
+          : buildImobPricingPrompt(
         sector: cfg.sector,
         infraName: infra.name,
         mechanism: ctx.mechanism,
         offer: ctx.offer,
         focusNiche: focus == null ? '' : '${focus.name}${focus.description.isEmpty ? '' : ' (${focus.description})'}',
         nicheEconomics: econ.join('; '),
-        currentPricing: c.pricingModel.isEmpty
-            ? ''
-            : '${c.pricingModelLabel}: setup R\$ ${c.setup.round()}, mensal R\$ ${c.monthly.round()}, performance ${c.feePercent}%',
+        currentPricing: currentPrice,
         modules: built['modulos'] ?? '',
         sitePlans: built['planosSite'] ?? '',
         foundation: built['fundacao'] ?? '',
@@ -298,7 +395,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
     final focus = market == null ? null : imobFocusNiche(market);
     final cfg = InfraWorkspaceScope.of(context);
     // Mantém vivos os dados que o prompt lê com ref.read (módulos, planos, clientes).
-    ref.watch(imobPlanCatalogProvider);
+    final published = ref.watch(imobPlanCatalogProvider).valueOrNull?.published;
     if (cfg.hasGrillApp) {
       ref.watch(grillOperationProvider);
     } else if (cfg.hasImobApp) {
@@ -327,9 +424,11 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
         error: (e, _) => Center(child: Text('Erro ao carregar: $e', style: alnText(13, color: Colors.redAccent))),
         data: (_) {
           if (infra == null) return const ImobWorkspaceGate();
-          final saved = _fromInfra(infra);
-          final hasModel = infra.commercial.pricingModel.isNotEmpty;
-          final draft = saved;
+          final live = cfg.hasSitePlans ? published : null;
+          final plan = _mainPlan(live);
+          final draft = plan == null ? _fromInfra(infra) : _fromPlan(plan);
+          final hasModel = plan != null || infra.commercial.pricingModel.isNotEmpty;
+          final planCount = live?.plans.length ?? 0;
           final accountGain = focus?.account.additionalContributionPerMonth ?? 0;
           // Sem "A conta" preenchida, puxa do nicho em foco: 1 venda a mais por mês pelo LTV médio.
           final estimatedGain = accountGain > 0 ? 0.0 : _ltvEstimate(focus);
@@ -337,14 +436,18 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
           final monthlyCosts = focus?.costs.totalMonthly ?? 0;
           final c = infra.commercial;
 
+          // A justificativa só aparece se ainda fala do preço que está no ar.
+          final sameAsInfra = plan == null || (c.setup == plan.setupPrice && c.monthly == plan.monthlyPrice);
+          final reason = sameAsInfra ? c.growth['growth_goal'] ?? '' : '';
+
           final steps = [
-            c.pricingModel.isNotEmpty,
-            c.setup > 0 || c.monthly > 0,
+            hasModel,
+            draft.setup > 0 || draft.monthly > 0,
             gain > 0,
             focus?.costs.hasContent ?? false,
           ];
 
-          _importNow = () => _import(infra, market, focus);
+          _importNow = () => cfg.hasSitePlans ? _importPlans(infra, market, focus) : _import(infra, market, focus);
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
             child: Center(
@@ -356,11 +459,39 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                     draft: draft,
                     hasModel: hasModel,
                     filled: steps.where((s) => s).length,
-                    doc: imobPricingExport(infra, focus, label: cfg.label),
+                    doc: live != null
+                        ? imobSitePlansExport(live, label: cfg.label, rationale: reason)
+                        : imobPricingExport(infra, focus, label: cfg.label),
+                    pitch: planCount > 1
+                        ? 'A partir de ${imobBrl(live!.plans.map((p) => p.monthlyPrice).reduce(math.min))}/mês'
+                        : null,
+                    pills: !cfg.hasSitePlans || planCount == 0
+                        ? null
+                        : [planCount == 1 ? 'Preço fixo' : '$planCount planos', 'No site'],
                     total: steps.length,
                     onPrompt: () => _prompt(infra, focus),
                   ),
+                  if (cfg.hasSitePlans)
+                    ImobChapter(
+                      number: 1,
+                      title: 'Preço',
+                      subtitle: 'Preço fixo (um plano) ou vários planos. O que você publica aqui é o que aparece em /planos.',
+                      color: draft.model.cor,
+                      onEdit: null,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        if (reason.trim().isNotEmpty) ...[
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: imobPanel(draft.model.cor, fill: 0.06),
+                            child: Text(reason.trim(), style: alnText(13).copyWith(height: 1.5)),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        ImobSitePlansSection(onPublished: (catalog) => _syncCommercial(infra, catalog)),
+                      ]),
+                    ),
                   if (hasModel) ...[
+                    if (!cfg.hasSitePlans)
                     ImobChapter(
                       number: 1,
                       title: 'Modelo escolhido pela IA',
@@ -405,15 +536,6 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                     onEdit: null,
                     child: const ImobNicheEconomicsSection(),
                   ),
-                  if (cfg.hasSitePlans)
-                    const ImobChapter(
-                      number: 5,
-                      title: 'Planos do site',
-                      subtitle: 'Monte os planos com os módulos do Banco de Módulos e publique em /planos.',
-                      color: kImobAccent,
-                      onEdit: null,
-                      child: ImobSitePlansSection(),
-                    ),
                   ],
                 ]),
               ),
@@ -481,6 +603,9 @@ class _Hero extends StatelessWidget {
   final int filled, total;
   final VoidCallback onPrompt;
   final ImobExportDoc? doc;
+  /// Substituem o preço e as etiquetas do modelo (planos do site).
+  final String? pitch;
+  final List<String>? pills;
   const _Hero({
     required this.infra,
     required this.draft,
@@ -489,13 +614,16 @@ class _Hero extends StatelessWidget {
     required this.total,
     required this.onPrompt,
     required this.doc,
+    this.pitch,
+    this.pills,
   });
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 860;
     final cor = draft.model.cor;
-    final pitch = draft.pitch;
+    final price = pitch ?? draft.pitch;
+    final sitePlans = InfraWorkspaceScope.of(context).hasSitePlans;
 
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -507,20 +635,26 @@ class _Hero extends StatelessWidget {
       Text('Quanto o ${InfraWorkspaceScope.of(context).sector.customer} paga', style: alnText(15, color: kAlnTextSec)),
       const SizedBox(height: 6),
       ImobGradientText(
-        hasModel && pitch.isNotEmpty ? pitch : 'A IA escolhe o modelo',
+        hasModel && price.isNotEmpty ? price : (sitePlans ? 'Preço fixo ou planos?' : 'A IA escolhe o modelo'),
         colors: [Colors.white, cor.withValues(alpha: 0.9), _kGreen],
         style: alnText(wide ? 44 : 30, weight: FontWeight.w900, spacing: -0.8).copyWith(height: 1.1),
       ),
       const SizedBox(height: 10),
       if (hasModel)
         Wrap(spacing: 8, runSpacing: 8, children: [
-          _Pill(draft.model.nome, cor),
-          _Pill(draft.model.tag, kAlnTextSec),
+          if (pills == null) ...[
+            _Pill(draft.model.nome, cor),
+            _Pill(draft.model.tag, kAlnTextSec),
+          ] else
+            for (var i = 0; i < pills!.length; i++) _Pill(pills![i], i == 0 ? cor : kAlnTextSec),
         ])
       else
         Text(
-          'Gere o prompt (ele já leva módulos, planos, clientes e receita), cole numa IA e importe a resposta. '
-          'Ela escolhe o melhor modelo e esta página passa a mostrar só ele.',
+          sitePlans
+              ? 'Gere o prompt, cole numa IA e importe a resposta. Ela decide entre preço fixo e planos, cria tudo '
+                  'e publica no site.'
+              : 'Gere o prompt (ele já leva módulos, planos, clientes e receita), cole numa IA e importe a resposta. '
+                  'Ela escolhe o melhor modelo e esta página passa a mostrar só ele.',
           style: alnText(12.5, color: kAlnTextSec).copyWith(height: 1.45),
         ),
       const SizedBox(height: 22),
@@ -670,7 +804,7 @@ class _ClientRoi extends StatelessWidget {
         if (estimated) ...[
           const SizedBox(height: 8),
           Text(
-            'Estimativa do nicho: 1 venda a mais por mês pelo LTV médio. Preencha "A conta" (capítulo 5) para refinar.',
+            'Estimativa do nicho: 1 venda a mais por mês pelo LTV médio. Preencha "A conta" (capítulo 4) para refinar.',
             style: alnText(11.5, color: kAlnTextSec),
           ),
           if (onEditAccount != null) ...[const SizedBox(height: 10), _accountButton()],

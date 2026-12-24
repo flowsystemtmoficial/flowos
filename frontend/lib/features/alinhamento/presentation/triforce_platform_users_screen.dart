@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/network/convex_client.dart';
 import '../../bioflow/data/bioflow_repository.dart';
+import '../../imobgrowth/data/imobgrowth_repository.dart';
 import 'aln_page_widgets.dart';
 
 /// Tela genérica do Triforce Operação para gestão de usuários de plataformas (GrillFlow, AutoFlow, ConectaPlay).
@@ -186,6 +187,21 @@ class _TriforcePlatformUsersScreenState
         }
       }
 
+      // A logo do corretor fica no cadastro do cliente, não no login.
+      if (widget.platformSlug == 'imobgrowth') {
+        try {
+          for (final t in await ref.read(imobGrowthRepositoryProvider).adminListTenants()) {
+            final org = <String, dynamic>{'slug': t.slug, 'name': t.name, 'logoUrl': t.logoUrl};
+            orgs.add(org);
+            final slug = t.slug.trim().toLowerCase();
+            if (slug.isNotEmpty) orgBySlug[slug] = org;
+          }
+        } catch (e) {
+          debugPrint('[PlatformUsers] Aviso imob:adminListTenants: $e');
+          failed = true;
+        }
+      }
+
       final usersMap = <String, Map<String, dynamic>>{};
       final appKey = widget.platformSlug;
 
@@ -216,6 +232,7 @@ class _TriforcePlatformUsersScreenState
               (u['extra_apps'] as List? ?? []).any((e) => e is Map && '${e['app']}'.toLowerCase() == appKey),
           'active': u['active'] != false,
           'photoUrl': u['photo_url'],
+          'logoUrl': org?['logoUrl'],
           'createdAt': u['created_at'],
         };
       }
@@ -1251,18 +1268,7 @@ class _TriforcePlatformUsersScreenState
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: _accentColor.withValues(alpha: 0.15),
-            child: Text(
-              name.isNotEmpty ? name[0].toUpperCase() : 'U',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: _accentColor,
-              ),
-            ),
-          ),
+          _buildAvatar(user, name),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -1361,6 +1367,29 @@ class _TriforcePlatformUsersScreenState
               onPressed: () => _confirmDeleteUser(user),
             ),
         ],
+      ),
+    );
+  }
+
+  /// Foto do usuário; sem ela, a logo do cliente; sem as duas (ou com URL quebrada), a inicial.
+  Widget _buildAvatar(Map<String, dynamic> user, String name) {
+    final photo = '${user['photoUrl'] ?? ''}'.trim();
+    final url = photo.isNotEmpty ? photo : '${user['logoUrl'] ?? ''}'.trim();
+    final initial = Center(
+      child: Text(
+        name.isNotEmpty ? name[0].toUpperCase() : 'U',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: _accentColor),
+      ),
+    );
+
+    return ClipOval(
+      child: Container(
+        width: 40,
+        height: 40,
+        color: _accentColor.withValues(alpha: 0.15),
+        child: url.isEmpty
+            ? initial
+            : Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => initial),
       ),
     );
   }

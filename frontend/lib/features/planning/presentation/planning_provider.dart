@@ -4,6 +4,9 @@ import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/auth/auth_service.dart';
+import '../data/culture_identity.dart';
+
 const _uuid = Uuid();
 
 // --- Models ---
@@ -183,13 +186,30 @@ class PlanningState {
   final String vision;
   final String pillars;
 
+  /// Demais campos da identidade, por [CultureField.name].
+  final Map<String, String> identity;
+
+  /// Só há salvamento depois de uma carga bem-sucedida (senão o vazio apagaria o servidor).
+  final bool loaded;
+  final String? error;
+
   PlanningState({
     required this.items,
     this.projects = const [],
     this.purpose = '',
     this.vision = '',
     this.pillars = '',
+    this.identity = const {},
+    this.loaded = false,
+    this.error,
   });
+
+  String culture(CultureField field) => switch (field) {
+        CultureField.purpose => purpose,
+        CultureField.vision => vision,
+        CultureField.pillars => pillars,
+        _ => identity[field.name] ?? '',
+      };
 
   PlanningState copyWith({
     List<PlanningItem>? items,
@@ -197,6 +217,9 @@ class PlanningState {
     String? purpose,
     String? vision,
     String? pillars,
+    Map<String, String>? identity,
+    bool? loaded,
+    String? error,
   }) {
     return PlanningState(
       items: items ?? this.items,
@@ -204,6 +227,9 @@ class PlanningState {
       purpose: purpose ?? this.purpose,
       vision: vision ?? this.vision,
       pillars: pillars ?? this.pillars,
+      identity: identity ?? this.identity,
+      loaded: loaded ?? this.loaded,
+      error: error,
     );
   }
 
@@ -213,6 +239,7 @@ class PlanningState {
         'purpose': purpose,
         'vision': vision,
         'pillars': pillars,
+        'identity': identity,
       };
 
   factory PlanningState.fromJson(Map<String, dynamic> json) => PlanningState(
@@ -227,12 +254,17 @@ class PlanningState {
         purpose: json['purpose'] ?? '',
         vision: json['vision'] ?? '',
         pillars: json['pillars'] ?? '',
+        identity: {
+          for (final e in ((json['identity'] as Map?) ?? const {}).entries) '${e.key}': '${e.value ?? ''}',
+        },
       );
 }
 
 // --- Provider & StateNotifier ---
 
 final planningProvider = StateNotifierProvider<PlanningNotifier, PlanningState>((ref) {
+  // Recarrega ao entrar ou sair da conta.
+  ref.watch(authTokenProvider.select((token) => token != null));
   return PlanningNotifier();
 });
 
@@ -251,38 +283,72 @@ class PlanningNotifier extends StateNotifier<PlanningState> {
     return 'https://api.fgaos.com.br/api/planning';
   }
 
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        if (AuthNotifier.currentToken != null) 'Authorization': 'Bearer ${AuthNotifier.currentToken}',
+      };
+
+  String _failure(String action, [int? status]) => switch (status) {
+        401 => 'Sessão expirada: entre de novo para $action o planejamento.',
+        403 => 'Esta conta não tem acesso ao planejamento.',
+        _ => 'Não foi possível $action o planejamento. Verifique a conexão.',
+      };
+
   Future<void> _loadData() async {
     try {
-      final response = await http.get(Uri.parse(_apiUrl));
+      final response = await http.get(Uri.parse(_apiUrl), headers: _headers);
+      if (!mounted) return;
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded['status'] == 'ok' && decoded['data'] != null) {
-          state = PlanningState.fromJson(decoded['data']);
+          state = PlanningState.fromJson(decoded['data']).copyWith(loaded: true);
+          return;
         }
       }
+      state = state.copyWith(error: _failure('carregar', response.statusCode));
     } catch (e) {
-      print('[PlanningNotifier] Erro ao carregar dados do servidor: $e');
+      debugPrint('[PlanningNotifier] Erro ao carregar dados do servidor: $e');
+      if (mounted) state = state.copyWith(error: _failure('carregar'));
     }
   }
 
   Future<void> _saveData(PlanningState newState) async {
+    if (!state.loaded) {
+      state = state.copyWith(error: 'O planejamento ainda não carregou; nada foi salvo.');
+      return;
+    }
     state = newState;
     try {
-      await http.post(
+      final response = await http.post(
         Uri.parse(_apiUrl),
-        headers: {'Content-Type': 'application/json'},
+        headers: _headers,
         body: jsonEncode(newState.toJson()),
       );
+      if (response.statusCode != 200 && mounted) {
+        state = state.copyWith(error: _failure('salvar', response.statusCode));
+      }
     } catch (e) {
-      print('[PlanningNotifier] Erro ao salvar dados no servidor: $e');
+      debugPrint('[PlanningNotifier] Erro ao salvar dados no servidor: $e');
+      if (mounted) state = state.copyWith(error: _failure('salvar'));
     }
   }
 
-  void updateCulture({String? purpose, String? vision, String? pillars}) {
+  /// Carrega de novo ou, se já carregou, reenvia o que está na tela.
+  Future<void> retry() => state.loaded ? _saveData(state.copyWith()) : _loadData();
+
+  void updateCulture(Map<CultureField, String> changes) {
+    if (changes.isEmpty) return;
+    final identity = {...state.identity};
+    for (final e in changes.entries) {
+      if (e.key != CultureField.purpose && e.key != CultureField.vision && e.key != CultureField.pillars) {
+        identity[e.key.name] = e.value;
+      }
+    }
     _saveData(state.copyWith(
-      purpose: purpose,
-      vision: vision,
-      pillars: pillars,
+      purpose: changes[CultureField.purpose],
+      vision: changes[CultureField.vision],
+      pillars: changes[CultureField.pillars],
+      identity: identity,
     ));
   }
 

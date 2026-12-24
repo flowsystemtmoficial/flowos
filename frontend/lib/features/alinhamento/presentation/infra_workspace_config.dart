@@ -13,6 +13,8 @@ enum InfraScreen {
 
   /// Plano Odisseia da BU e de cada produto (2027–2031): grupo com "Geral" e um item por [InfraWorkspaceConfig.odisseiaProducts].
   odisseia('odisseia', 'Odisseia', Icons.explore_rounded, prefix: true),
+  /// Funis de venda ligados a esta infra (os mesmos de Empresa › Funil de Vendas).
+  funilVendas('funil-de-vendas', 'Funil de Vendas', Icons.filter_alt_rounded, prefix: true),
   /// Visão estratégica do mapeamento; no menu, abre o grupo com [kInfraMappingScreens].
   mapeamento('mapeamento', 'Mapeamento', Icons.map_rounded),
   mercado('mercado', 'Mercado', Icons.public_rounded),
@@ -103,6 +105,7 @@ const kInfraPositioningScreens = <InfraScreen>[
 const kInfraScreensWithoutApp = <InfraScreen>[
   InfraScreen.visaoGeral,
   InfraScreen.odisseia,
+  InfraScreen.funilVendas,
   InfraScreen.mapeamento,
   InfraScreen.mercado,
   InfraScreen.concorrentes,
@@ -128,6 +131,7 @@ const kInfraScreensWithoutApp = <InfraScreen>[
 const kInfraScreensWithGrillApp = <InfraScreen>[
   InfraScreen.visaoGeral,
   InfraScreen.odisseia,
+  InfraScreen.funilVendas,
   InfraScreen.mapeamento,
   InfraScreen.mercado,
   InfraScreen.concorrentes,

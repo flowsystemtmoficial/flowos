@@ -13,3 +13,5 @@ CREATE TABLE IF NOT EXISTS aln_business_finance_settings (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (owner_email)
 );
+-- Percentual do lucro da empresa pago ao dono (Empresa › Financeiro).
+ALTER TABLE aln_business_finance_settings ADD COLUMN IF NOT EXISTS owner_share_pct NUMERIC(5,2) NOT NULL DEFAULT 0;

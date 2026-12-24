@@ -10,6 +10,10 @@ import 'infra_workspace_config.dart';
 /// Item de tela pesquisável do ecossistema Triforce.
 /// Busca, palavras-chave e descrição das telas de infra que pedem mais que o nome.
 const _kBuscaPorTela = <InfraScreen, (List<String>, String)>{
+  InfraScreen.funilVendas: (
+    ['funil', 'vendas', 'webinario', 'renovacao', 'lead', 'low ticket', 'prospeccao', 'aplicacao'],
+    'Funis de venda desta infraestrutura, com meta reversa, gargalo e tarefas',
+  ),
   InfraScreen.concorrentes: (
     ['concorrencia', 'competidores', 'precos', 'prints'],
     'Mapeamento dos concorrentes: planos, funcionalidades, marketing, reclamações e prints',
@@ -297,6 +301,42 @@ const triforceScreens = <TriforceScreenItem>[
     color: Color(0xFF0EA5E9),
     keywords: ['imobgrowth', 'imob', 'mapeamento', 'visao geral', 'visão geral', 'estrategia', 'estratégia', 'exportar'],
     description: 'Visão estratégica do mercado, concorrentes, nichos, dores e persona, com exportação',
+  ),
+  TriforceScreenItem(
+    title: 'Placar do Dia',
+    route: '/alinhamento/operacao/empresa/placar',
+    category: 'Operação',
+    icon: Icons.local_fire_department_rounded,
+    color: Color(0xFF00E5FF),
+    keywords: ['placar', 'abordagem', 'abordagens', 'donos', 'meta', 'diaria', 'diária', 'prospeccao'],
+    description: 'Donos de negócio abordados hoje, contra a meta do dia',
+  ),
+  TriforceScreenItem(
+    title: 'Empresa · Financeiro',
+    route: '/alinhamento/operacao/empresa/financeiro',
+    category: 'Operação',
+    icon: Icons.account_balance_wallet_rounded,
+    color: Color(0xFF00E5FF),
+    keywords: ['financeiro', 'empresa', 'lucro', 'porcentagem', 'percentual', 'minha parte', 'mrr', 'custos', 'infra'],
+    description: 'Receita, custo e lucro de todas as infras e a sua parte do lucro',
+  ),
+  TriforceScreenItem(
+    title: 'Funil de Vendas',
+    route: '/alinhamento/operacao/empresa/funil-de-vendas',
+    category: 'Operação',
+    icon: Icons.filter_alt_rounded,
+    color: Color(0xFF00E5FF),
+    keywords: ['funil', 'vendas', 'webinario', 'lancamento', 'captacao', 'renovacao', 'low ticket', 'prospeccao'],
+    description: 'Todos os funis de venda, com meta e real por infraestrutura',
+  ),
+  TriforceScreenItem(
+    title: 'Funil de Vendas · Estratégias',
+    route: '/alinhamento/operacao/empresa/funil-de-vendas/estrategias',
+    category: 'Operação',
+    icon: Icons.auto_stories_rounded,
+    color: Color(0xFF00E5FF),
+    keywords: ['estrategia', 'modelos', 'funil', 'webinario', 'aplicacao direta'],
+    description: 'Modelos prontos e estratégias próprias para criar funis',
   ),
   TriforceScreenItem(
     title: 'Posicionamento · Instagram',

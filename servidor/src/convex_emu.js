@@ -1,4 +1,5 @@
 import express from 'express';
+import { assertAccess } from './access_guard.js';
 import {mentorQueries,mentorMutations,mentorActions} from './routes/triforce_mentor_routes.js';
 import { communicationsQueries, communicationsMutations, communicationsActions } from './routes/communications_routes.js';
 import { alinhamentoCapsulasQueries, alinhamentoCapsulasMutations } from './routes/alinhamento_capsulas_routes.js';
@@ -567,6 +568,7 @@ router.post('/query', async (req, res) => {
 
   try {
     if (queryHandlers[path]) {
+      await assertAccess(req, path);
       const cacheavel = ALN_CACHEAVEIS.has(path);
       const chave = cacheavel ? alnChave(req, path, args) : null;
       const hit = cacheavel ? alnCache.get(chave) : null;
@@ -595,6 +597,7 @@ router.post('/mutation', async (req, res) => {
 
   try {
     if (mutationHandlers[path]) {
+      await assertAccess(req, path);
       const value = await mutationHandlers[path](req, args);
       alnLimparCache(path);
       return res.json({ status: 'success', value });
@@ -616,6 +619,7 @@ router.post('/action', async (req, res) => {
 
   try {
     if (actionHandlers[path]) {
+      await assertAccess(req, path);
       const value = await actionHandlers[path](req, args);
       alnLimparCache(path);
       return res.json({ status: 'success', value });

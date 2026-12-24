@@ -5,7 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 /// Converte o Markdown do Playbook ImobGrowth (títulos `#`, listas `-` com recuo,
-/// `**negrito**` e `_itálico_`) em PDF. Fundo branco, pensado para imprimir/arquivar.
+/// tabelas `|`, `**negrito**` e `_itálico_`) em PDF. Fundo branco, pensado para imprimir/arquivar.
 Future<Uint8List> buildImobPlaybookPdf(String markdown, {String title = 'Playbook ImobGrowth'}) async {
   pw.Font regular, bold, italic;
   var unicode = true;
@@ -49,8 +49,31 @@ Future<Uint8List> buildImobPlaybookPdf(String markdown, {String title = 'Playboo
   }
 
   final widgets = <pw.Widget>[];
+  final table = <List<String>>[];
+  void flushTable() {
+    if (table.isEmpty) return;
+    widgets.add(pw.TableHelper.fromTextArray(
+      headers: table.first,
+      data: table.skip(1).toList(),
+      headerStyle: pw.TextStyle(font: bold, fontSize: 9, color: ink),
+      cellStyle: pw.TextStyle(font: regular, fontSize: 9, color: ink),
+      cellAlignment: pw.Alignment.topLeft,
+      border: pw.TableBorder.all(color: muted, width: 0.5),
+    ));
+    table.clear();
+  }
+
   for (final raw in markdown.split('\n')) {
     final line = raw.trimRight();
+    if (line.startsWith('|')) {
+      // A linha |---|---| só separa o cabeçalho.
+      if (!RegExp(r'^[|\-: ]+$').hasMatch(line)) {
+        final cells = line.split('|');
+        table.add([for (final c in cells.sublist(1, cells.length - 1)) clean(c.trim())]);
+      }
+      continue;
+    }
+    flushTable();
     if (line.trim().isEmpty) {
       widgets.add(pw.SizedBox(height: 4));
     } else if (line.startsWith('# ')) {
@@ -67,6 +90,10 @@ Future<Uint8List> buildImobPlaybookPdf(String markdown, {String title = 'Playboo
       widgets.add(pw.Text(clean(line.substring(4)),
           style: pw.TextStyle(font: bold, fontSize: 13, color: ink)));
       widgets.add(pw.SizedBox(height: 2));
+    } else if (line.startsWith('#### ')) {
+      widgets.add(pw.SizedBox(height: 5));
+      widgets.add(pw.Text(clean(line.substring(5)),
+          style: pw.TextStyle(font: bold, fontSize: 11, color: ink)));
     } else if (line.trimLeft().startsWith('- ')) {
       final indent = (line.length - line.trimLeft().length) ~/ 2;
       widgets.add(pw.Padding(
@@ -95,6 +122,8 @@ Future<Uint8List> buildImobPlaybookPdf(String markdown, {String title = 'Playboo
           style: pw.TextStyle(font: isItalic ? italic : regular, fontSize: 10, color: isItalic ? muted : ink)));
     }
   }
+
+  flushTable();
 
   final doc = pw.Document(title: title, author: 'FlowOS');
   doc.addPage(pw.MultiPage(

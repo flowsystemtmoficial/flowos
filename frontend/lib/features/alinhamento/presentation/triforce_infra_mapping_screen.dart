@@ -10,8 +10,10 @@ import '../data/company_map.dart';
 import '../data/imob_market_map.dart';
 import '../data/imob_screen_export.dart' show imobMappingExport;
 import '../data/infra_competitors.dart';
+import '../data/market_dossier.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'imob_ai_io_dialogs.dart';
 import 'imob_epic_widgets.dart';
 import 'imob_export_button.dart';
 import 'infra_workspace_config.dart';
@@ -25,8 +27,9 @@ const _kPersona = Color(0xFFA78BFA);
 
 /// Triforce › Operação › Infraestruturas de IA › `<infra>` › Mapeamento › Visão geral
 ///
-/// Junta mercado, concorrentes, nichos, dores e persona numa tela só. Só lê: cada
-/// capítulo abre a tela onde o dado é editado.
+/// Junta mercado, concorrentes, nichos, dores e persona numa tela só e exporta o Dossiê de
+/// mercado. Os capítulos só leem (cada um abre a tela onde o dado é editado); o veredito é
+/// gravado aqui.
 class InfraMappingScreen extends ConsumerWidget {
   const InfraMappingScreen({super.key});
 
@@ -159,6 +162,8 @@ class _Content extends StatelessWidget {
             _hero(context, cfg, map, review.label, steps.length - missing.length, steps.length),
             const SizedBox(height: 16),
             _strategicLine(focus, pains.firstOrNull, loss),
+            const SizedBox(height: 16),
+            _VerdictCard(market: market, details: details, persona: persona),
             const SizedBox(height: 24),
             ImobChapter(
               number: 1,
@@ -297,7 +302,8 @@ class _Content extends StatelessWidget {
                 const SizedBox(height: 10),
                 imobReviewLine(lastLabel),
                 const SizedBox(height: 14),
-                ImobDocExportButton(doc: imobMappingExport(market, persona, label: cfg.label)),
+                ImobDocExportButton(
+                    doc: imobMappingExport(market, persona, label: cfg.label), label: 'Exportar dossiê'),
               ]),
             ),
             ImobProgressRing(
@@ -396,4 +402,110 @@ class _Content extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// Decisão sobre o mercado (entrar, testar ou não), gerada numa IA a partir do dossiê.
+class _VerdictCard extends ConsumerStatefulWidget {
+  final CompanyRow market;
+  final Map<String, dynamic> details;
+  final BizPersona? persona;
+  const _VerdictCard({required this.market, required this.details, required this.persona});
+
+  @override
+  ConsumerState<_VerdictCard> createState() => _VerdictCardState();
+}
+
+class _VerdictCardState extends ConsumerState<_VerdictCard> {
+  bool _saving = false;
+
+  void _snack(String msg, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: error ? const Color(0xFFB91C1C) : const Color(0xFF065F46)));
+  }
+
+  void _prompt() {
+    final label = InfraWorkspaceScope.of(context).label;
+    final doc = imobMappingExport(widget.market, widget.persona, label: label, withVerdict: false);
+    if (doc == null) {
+      _snack('Preencha o mapeamento antes de pedir o veredito.', error: true);
+      return;
+    }
+    showImobPrompt(
+      context,
+      title: 'Prompt do veredito',
+      prompt: buildMarketVerdictPrompt(infraName: label, dossier: doc.markdown),
+      onImport: _saving ? null : _import,
+    );
+  }
+
+  Future<void> _import() async {
+    final result = await showImobImport<MarketDossier>(
+      context,
+      title: 'Importar veredito',
+      parse: MarketDossier.fromAiText,
+      counts: (v) => v.counts,
+      allowReplace: false,
+    );
+    if (result == null || !mounted) return;
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final dossier = result.$1.dated('${two(now.day)}/${two(now.month)}/${now.year}');
+
+    setState(() => _saving = true);
+    try {
+      final market = widget.market;
+      await ref.read(marketRepositoryProvider).save({
+        'id': market['id'],
+        'revision': market['revision'] ?? 0,
+        'name': market['name'],
+        'status': market['status'] ?? 'ativo',
+        'details': {...widget.details, ...dossier.toDetailsFields()},
+      });
+      ref.invalidate(businessMarketsProvider);
+      _snack('Veredito salvo.');
+    } catch (e) {
+      _snack('$e'.replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = MarketDossier.fromDetails(widget.details);
+    final color = switch (d.veredito) {
+      'entrar' => const Color(0xFF34D399),
+      'testar' => _kNiches,
+      'nao_entrar' => _kPains,
+      _ => kAlnTextSec,
+    };
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: imobPanel(color),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        imobLabel(d.atualizadoEm.isEmpty ? 'Veredito' : 'Veredito · ${d.atualizadoEm}', color),
+        const SizedBox(height: 8),
+        Text(d.verdictLabel.isEmpty ? 'Ainda sem decisão sobre este mercado.' : d.verdictLabel,
+            style: alnText(20, weight: FontWeight.w900, color: color)),
+        if (d.porQue.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(d.porQue, style: alnText(13.5).copyWith(height: 1.5)),
+        ],
+        if (!d.isEmpty) ...[
+          const SizedBox(height: 12),
+          imobGrid([
+            for (final (title, items) in [
+              ('Riscos', d.riscos),
+              ('A validar', d.aValidar),
+              ('Próximos passos', d.proximosPassos),
+            ])
+              if (items.isNotEmpty) imobFieldsCard(color, title, [('', items.map((e) => '• $e').join('\n'))]),
+          ]),
+        ],
+        const SizedBox(height: 14),
+        ImobAiButtons(onPrompt: _prompt),
+      ]),
+    );
+  }
 }

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/widgets/flow_header.dart';
+import '../data/culture_identity.dart';
 import 'planning_provider.dart';
 
 class _PlanningModuleItem {
@@ -35,12 +36,15 @@ class PlanningScreen extends ConsumerWidget {
 
   String _generateFullReport(PlanningState state) {
     final sb = StringBuffer();
-    sb.writeln('# Planejamento Estratégico (FGA)');
+    final empresa = state.culture(CultureField.companyName);
+    sb.writeln('# Planejamento Estratégico${empresa.isEmpty ? '' : ' ($empresa)'}');
     sb.writeln();
     sb.writeln('## 1. Cultura & Propósito');
-    sb.writeln('**Propósito:** ${state.purpose}');
-    sb.writeln('**Visão:** ${state.vision}');
-    sb.writeln('**Pilares:** ${state.pillars}');
+    for (final field in CultureField.values) {
+      final value = state.culture(field).trim();
+      if (field == CultureField.companyName || value.isEmpty) continue;
+      sb.writeln('**${field.title}:** ${field.isList ? '\n' : ''}$value');
+    }
     sb.writeln();
 
     void appendItems(String cycleId, String title) {

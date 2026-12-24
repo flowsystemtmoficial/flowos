@@ -11,6 +11,7 @@ import 'imob_niche_export.dart';
 import 'imob_niche_map.dart';
 import 'imob_playbook_builder.dart';
 import 'infra_competitors.dart';
+import 'market_dossier.dart';
 import 'meses.dart' show AnoRegistro;
 
 /// O que uma tela exporta. O [json] volta pelo "Importar resposta" da própria tela.
@@ -353,9 +354,11 @@ ImobExportDoc? imobModulesExport(List<BizModule> modules, {required String label
 }
 
 /// Planos do site, como estão no rascunho da tela.
-ImobExportDoc? imobSitePlansExport(ImobPlanCatalog catalog, {required String label}) {
+ImobExportDoc? imobSitePlansExport(ImobPlanCatalog catalog, {required String label, String rationale = ''}) {
   if (catalog.plans.isEmpty) return null;
   final json = {
+    'tipo_de_cobranca': catalog.plans.length == 1 ? 'preco_fixo' : 'planos',
+    if (rationale.trim().isNotEmpty) 'justificativa': rationale.trim(),
     'desconto_anual_percent': (catalog.yearlyDiscount * 100).round(),
     'planos': [
       for (final p in catalog.plans)
@@ -388,7 +391,7 @@ ImobExportDoc? imobSitePlansExport(ImobPlanCatalog catalog, {required String lab
         },
     ],
   };
-  return _doc('$label · Planos do site', '${label}_planos', imobJsonMarkdown(json), json);
+  return _doc('$label · Precificação', '${label}_precificacao', imobJsonMarkdown(json), json);
 }
 
 /// Edição do nicho: o mesmo documento da tela do nicho, com o que está na tela (inclusive não salvo).
@@ -454,10 +457,12 @@ ImobExportDoc? imobOdisseiaExport(List<AnoRegistro?> anos, {required int anoInic
   return _doc('Odisseia · $label', 'odisseia_$label', body, {'anos': out});
 }
 
-/// Visão geral do Mapeamento: mercado, concorrentes, nichos, dores e persona num documento só.
-/// As partes vazias saem marcadas como não preenchidas; sem nenhuma, devolve null.
-/// O JSON é para leitura (ou IA): a tela não reimporta.
-ImobExportDoc? imobMappingExport(CompanyRow market, BizPersona? persona, {required String label}) {
+/// Dossiê de mercado (Visão geral do Mapeamento): veredito, mercado, concorrentes, nichos, dores,
+/// persona e fontes num documento só. As partes vazias saem marcadas como não preenchidas; sem
+/// nenhuma, devolve null. O JSON é para leitura (ou IA): a tela não reimporta.
+/// [withVerdict] falso deixa o veredito de fora: é o que vai no prompt que pede o veredito.
+ImobExportDoc? imobMappingExport(CompanyRow market, BizPersona? persona,
+    {required String label, bool withVerdict = true}) {
   final raw = market['details'];
   var details = <String, dynamic>{};
   try {
@@ -468,33 +473,161 @@ ImobExportDoc? imobMappingExport(CompanyRow market, BizPersona? persona, {requir
   final map = ImobMarketMap.fromDetails(details);
   final marketJson = map.toJson()..['jornada'] = [for (final s in map.jornada) if (!s.isEmpty) s.toJson()];
   final competitors = CompetitorMap.fromDetails(details);
-  // Como na tela: só o nicho em foco entra.
-  final structured = MarketStructuredData.fromDetails(details);
-  final focus = structured.niches.where((n) => n.isEmFoco).toList();
+  final niches = MarketStructuredData.fromDetails(details).niches.where((n) => !n.isArquivado).toList()
+    ..sort((a, b) => b.score.totalScore.compareTo(a.score.totalScore));
+  final focus = niches.where((n) => n.isEmFoco).firstOrNull;
+  final nicheMap = focus == null ? null : ImobNicheMap.fromDetails(details, focus.id);
+  final dossier = MarketDossier.fromDetails(details);
   final playbook = buildImobPlaybook(
-    market: {...market, 'details': {...details, ...structured.copyWith(niches: focus).toDetailsFields()}},
+    market: {...market, 'details': details},
     infra: null,
     personas: [if (persona != null) persona],
   );
+  // As fontes saem juntas no fim.
+  final marketBody = imobJsonMarkdown({...marketJson}..remove('fontes'));
   final sections = [
-    ('Mercado', imobJsonMarkdown(marketJson)),
-    ('Concorrentes', competitors.concorrentes.isEmpty ? '' : imobJsonMarkdown(competitors.toJson())),
-    ('Nicho em foco', _section(playbook, 'nichos')),
-    ('Dores', _section(playbook, 'dores')),
+    ('Mercado', marketBody),
+    ('Concorrentes', _competitorsReport(competitors)),
+    ('Nichos comparados', _nichesTable(niches)),
+    ('Nicho em foco', focus == null ? '' : _focusChapters(focus, nicheMap!, label)),
+    ('Dores e quanto custam', _section(playbook, 'dores')),
     ('Persona', _section(playbook, 'persona')),
   ];
   if (sections.every((s) => s.$2.trim().isEmpty)) return null;
+  final all = [
+    if (withVerdict) ('Veredito', _verdictReport(map.teseUmaLinha, dossier)),
+    ...sections,
+    ('Fontes', _sources([...map.fontes, ...?nicheMap?.fontes])),
+    ('O que falta validar', _toValidate(map, focus, nicheMap, persona, withVerdict ? dossier.aValidar : const [])),
+  ];
+  var n = 0;
   return _doc(
-    '$label · Mapeamento',
-    '${label}_mapeamento',
-    [for (final s in sections) '## ${s.$1}\n\n${s.$2.trim().isEmpty ? '_Ainda não preenchido._' : s.$2.trim()}'].join('\n\n'),
+    '$label · Dossiê de mercado',
+    '${label}_dossie_de_mercado',
+    [for (final s in all) '## ${++n}. ${s.$1}\n\n${s.$2.trim().isEmpty ? '_Ainda não preenchido._' : s.$2.trim()}']
+        .join('\n\n'),
     {
+      if (withVerdict && !dossier.isEmpty) 'veredito': dossier.toJson(),
       'mercado': marketJson,
       'concorrentes': competitors.toJson(),
-      if (focus.isNotEmpty) 'nicho_em_foco': focus.first.toJson(),
+      if (niches.isNotEmpty) 'nichos': [for (final n in niches) n.toJson()],
+      if (nicheMap != null && !nicheMap.isEmpty) 'nicho_em_foco': nicheMap.toJson(),
       if (persona != null) 'persona': _personaJson(persona),
     },
   );
+}
+
+String _verdictReport(String thesis, MarketDossier d) {
+  String list(String title, List<String> items) =>
+      items.isEmpty ? '' : '### $title\n\n${items.map((e) => '- $e').join('\n')}';
+  return [
+    if (thesis.isNotEmpty) '- **Tese:** $thesis',
+    if (d.verdictLabel.isNotEmpty)
+      '- **Decisão:** ${d.verdictLabel}${d.atualizadoEm.isEmpty ? '' : ' (${d.atualizadoEm})'}',
+    if (d.porQue.isNotEmpty) '- **Por quê:** ${d.porQue}',
+    list('Riscos', d.riscos),
+    list('Próximos passos', d.proximosPassos),
+  ].where((s) => s.isNotEmpty).join('\n\n');
+}
+
+/// Tabela em Markdown (o PDF também desenha).
+String _table(List<String> header, List<List<String>> rows) {
+  String cell(String v) {
+    final t = v.replaceAll('|', '/').replaceAll(RegExp(r'\s*\n\s*'), ' ').trim();
+    return t.isEmpty ? '—' : t;
+  }
+
+  String line(List<String> cells) => '| ${cells.map(cell).join(' | ')} |';
+  return [line(header), '|${'---|' * header.length}', for (final r in rows) line(r)].join('\n');
+}
+
+/// Quem tem, quem tem em parte e quem não tem a funcionalidade. Vazio quando ninguém foi avaliado.
+String _featureLine(CompetitorFeature f, List<Competitor> list) {
+  final key = f.nome.trim().toLowerCase();
+  final parts = <String>[
+    for (final (state, title) in const [('sim', 'Têm'), ('parcial', 'Parcial'), ('nao', 'Não têm')])
+      if (list.any((c) => c.funcionalidades[key] == state))
+        '$title: ${[for (final c in list) if (c.funcionalidades[key] == state) c.nome].join(', ')}',
+    if (f.nos.isNotEmpty) 'Nós: ${kFeatureStates[f.nos]}',
+  ];
+  return parts.isEmpty ? '' : '- **${f.nome}:** ${parts.join(' · ')}';
+}
+
+String _competitorsReport(CompetitorMap map) {
+  final list = map.concorrentes;
+  if (list.isEmpty) return '';
+  final features = [for (final f in map.funcionalidades) _featureLine(f, list)].where((s) => s.isNotEmpty).toList();
+  final complaints = [
+    for (final c in list)
+      for (final r in c.reclamacoes)
+        '- **${c.nome}:** ${[r.texto, r.fonte, r.url].where((e) => e.isNotEmpty).join(' · ')}',
+  ];
+  return [
+    _table(
+      ['Concorrente', 'A partir de', 'Ponto fraco', 'Brecha'],
+      [for (final c in list) [c.nome, c.menorPreco, c.fraqueza, c.brecha]],
+    ),
+    if (features.isNotEmpty) '### Funcionalidades\n\n${features.join('\n')}',
+    if (complaints.isNotEmpty) '### Reclamações dos clientes deles\n\n${complaints.join('\n')}',
+  ].join('\n\n');
+}
+
+String _nichesTable(List<MarketNiche> niches) {
+  if (niches.isEmpty) return '';
+  String range(String a, String b) => [a.trim(), b.trim()].where((e) => e.isNotEmpty).toSet().join('–');
+  return _table(
+    ['Nicho', 'Score', 'Negócios', 'Vou cobrar (R\$)'],
+    [
+      for (final n in niches)
+        [
+          n.isEmFoco ? '${n.name} (em foco)' : n.name,
+          n.score.evaluatedCount > 0 ? '${n.score.totalScore}/50' : '',
+          range(n.marketData.numEmpresasMin, n.marketData.numEmpresasMax),
+          [
+            for (final t in n.marketData.tickets)
+              if (t.min.isNotEmpty || t.max.isNotEmpty) '${range(t.min, t.max)} (${t.type})',
+          ].join('; '),
+        ],
+    ],
+  );
+}
+
+/// O documento do nicho sem o título, um nível abaixo e sem as fontes (saem no fim do dossiê).
+String _focusChapters(MarketNiche niche, ImobNicheMap map, String label) {
+  final lines = buildImobNicheMarkdown(niche, map, infraLabel: label).split('\n').skip(1);
+  final out = <String>[];
+  for (final line in lines) {
+    if (RegExp(r'^## \d+\. Fontes$').hasMatch(line)) break;
+    out.add(line.startsWith('## ') || line.startsWith('### ') ? '#$line' : line);
+  }
+  return '### ${niche.name}\n\n${out.join('\n').trim()}';
+}
+
+String _sources(List<ImobSource> sources) {
+  final seen = <String>{};
+  return [
+    for (final f in sources)
+      if (seen.add((f.url.isNotEmpty ? f.url : f.titulo).toLowerCase()))
+        '- ${[f.titulo, f.ano, f.url].where((e) => e.isNotEmpty).join(' · ')}',
+  ].join('\n');
+}
+
+/// Os itens do veredito mais o que o próprio cadastro mostra como estimativa ou sem prova.
+String _toValidate(ImobMarketMap map, MarketNiche? focus, ImobNicheMap? nicheMap, BizPersona? persona,
+    List<String> fromVerdict) {
+  bool weak(String source) => source.trim().isEmpty || source.toLowerCase().contains('estimativa');
+  return [
+    for (final item in fromVerdict) '- $item',
+    for (final s in map.contextoSetor)
+      if (!s.isPlaceholder && weak(s.fonte)) '- Número sem fonte firme: ${s.valor} ${s.rotulo}',
+    for (final g in nicheMap?.gastosHoje ?? const <ImobNicheSpend>[])
+      if (weak(g.fonte)) '- Gasto atual sem fonte firme: ${g.item} ${g.valor}',
+    for (final p in nicheMap?.dores ?? const <ImobNichePain>[])
+      if (weak(p.evidencia)) '- Dor sem prova: ${p.titulo}',
+    if (focus != null && focus.account.additionalContributionPerMonth > 0)
+      '- A conta da perda por mês: confirmar volume, percentual e margem com clientes',
+    if (persona != null) '- Persona, falas e objeções: confirmar em conversa com clientes',
+  ].join('\n');
 }
 
 /// Visão geral do Posicionamento: marca, manuais e a folha da oferta num documento só (sem custo, margem

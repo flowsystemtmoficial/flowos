@@ -55,7 +55,9 @@ function Hero({
   cycle,
   setCycle,
   yearlyDiscount,
+  single,
 }: {
+  single: boolean;
   cycle: BillingCycle;
   setCycle: (c: BillingCycle) => void;
   yearlyDiscount: number;
@@ -89,18 +91,19 @@ function Hero({
           </span>
           <h1 className="mt-6 text-4xl font-extrabold leading-[1.05] tracking-tight text-white md:text-6xl">
             Planos ImobGrowth
-            <span className="block font-medium text-white/80">Escolha o plano ideal para a sua operação.</span>
+            <span className="block font-medium text-white/80">
+              {single ? "Um plano só, com app e site." : "Escolha o plano ideal para a sua operação."}
+            </span>
           </h1>
         </Reveal>
+        {yearlyDiscount > 0 && (
         <Reveal delay={0.1}>
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 text-white shadow-2xl">
             <div className="flex items-center justify-between">
               <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/50">Ciclo de cobrança</p>
-              {yearlyDiscount > 0 && (
-                <span className="rounded-full border border-[#4ADE80]/30 bg-[#4ADE80]/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#4ADE80]">
-                  Economize {Math.round(yearlyDiscount * 100)}% no anual
-                </span>
-              )}
+              <span className="rounded-full border border-[#4ADE80]/30 bg-[#4ADE80]/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#4ADE80]">
+                Economize {Math.round(yearlyDiscount * 100)}% no anual
+              </span>
             </div>
             <div className="mt-3 grid grid-cols-2 rounded-full border border-white/10 bg-white/[0.04] p-1" role="radiogroup" aria-label="Ciclo de cobrança">
               {CYCLES.map((c) => (
@@ -120,6 +123,7 @@ function Hero({
             </div>
           </div>
         </Reveal>
+        )}
       </div>
     </section>
   );
@@ -186,7 +190,9 @@ function PlanCard({
       <p className="mt-2 min-h-[2.5rem] text-xs leading-relaxed text-white/50">
         {cycle === "yearly"
           ? `Valor equivalente à média mensal do plano anual, totalizando ${brl(yearlyTotal)}.`
-          : "Sem fidelidade. Troque para o anual quando quiser e economize."}
+          : catalog.yearlyDiscount > 0
+            ? "Sem fidelidade. Troque para o anual quando quiser e economize."
+            : "Sem fidelidade."}
       </p>
       {plan.setupPrice > 0 ? (
         <p className="mt-3 text-xs text-white/55">Implantação: {brl(plan.setupPrice)}</p>
@@ -289,7 +295,7 @@ function Extras({ catalog }: { catalog: PlanCatalog }) {
   );
 }
 
-function Checklist() {
+function Checklist({ single }: { single: boolean }) {
   return (
     <section className="border-t border-white/10">
       <div className="mx-auto max-w-6xl px-5 py-24">
@@ -298,11 +304,12 @@ function Checklist() {
           <div className="mt-5 max-w-2xl space-y-3 text-white/65">
             <p>
               Compare o mesmo ciclo de cobrança: valor mensal equivalente, total do período, implantação e o que
-              está incluído em cada plano.
+              está incluído.
             </p>
             <p>
-              Veja se você precisa de domínio próprio e de app com a sua marca agora ou mais adiante: os dois
-              podem ser adicionados depois, sem migrar seus imóveis.
+              {single
+                ? "O app, o site-catálogo com a sua marca e o domínio próprio já vêm no plano."
+                : "Veja se você precisa de domínio próprio e de app com a sua marca agora ou mais adiante: os dois podem ser adicionados depois, sem migrar seus imóveis."}
             </p>
             <p>A proposta comercial registra o plano, os adicionais e cada cobrança aplicável.</p>
           </div>
@@ -351,15 +358,17 @@ function LinksBar() {
 }
 
 export function ImobPlans({ catalog }: { catalog: PlanCatalog }) {
-  const [cycle, setCycle] = useState<BillingCycle>("yearly");
+  const [selected, setCycle] = useState<BillingCycle>("yearly");
+  // Sem desconto anual não há o que escolher: o preço é o mensal.
+  const cycle: BillingCycle = catalog.yearlyDiscount > 0 ? selected : "monthly";
   return (
     <div className="min-h-screen overflow-x-clip bg-[radial-gradient(ellipse_at_top_left,#3B1230_0%,transparent_45%),radial-gradient(ellipse_at_top_right,#0E1E3D_0%,transparent_50%)] bg-[#0B0B14] font-[family-name:var(--font-plus-jakarta-sans)] text-white antialiased selection:bg-[#0EA5E9]/40">
       <Header />
       <main>
-        <Hero cycle={cycle} setCycle={setCycle} yearlyDiscount={catalog.yearlyDiscount} />
+        <Hero cycle={cycle} setCycle={setCycle} yearlyDiscount={catalog.yearlyDiscount} single={catalog.plans.length === 1} />
         <Plans cycle={cycle} catalog={catalog} />
         <Extras catalog={catalog} />
-        <Checklist />
+        <Checklist single={catalog.plans.length === 1} />
         <LinksBar />
       </main>
       <Footer />

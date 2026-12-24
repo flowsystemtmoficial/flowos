@@ -4,7 +4,59 @@ import { communicationsConfigured, communicationsPool } from '../communications/
 import { instagramConfig, openToken } from '../communications/instagram/config.js';
 import { instagramApi } from '../communications/instagram/api.js';
 
-export const STRATEGY_FIELDS = ['objetivo', 'publico', 'pilares', 'frequencia', 'tom', 'cta', 'bio'];
+export const STRATEGY_FIELDS = ['objetivo', 'publico', 'pilares', 'frequencia', 'tom', 'cta'];
+
+const text = (value, max) => String(value ?? '').trim().slice(0, max);
+const list = value => (Array.isArray(value) ? value : []);
+const count = value => {
+  const digits = String(value ?? '').trim();
+  return /^\d{1,12}$/.test(digits) ? Number(digits) : null;
+};
+
+/** Campos do "Editar perfil" preenchidos à mão. Ficam só no Triforce; nada vai para o Instagram. */
+export const cleanManualProfile = (args = {}) => ({
+  name: text(args.name, 64),
+  username: text(args.username, 64).replace(/^@+/, ''),
+  pronouns: text(args.pronouns, 60),
+  biography: text(args.biography, 1000),
+  gender: text(args.gender, 20),
+  genderCustom: text(args.genderCustom, 40),
+  links: list(args.links)
+    .map(link => ({ title: text(link?.title, 80), url: text(link?.url, 500) }))
+    .filter(link => link.url)
+    .slice(0, 5),
+  banners: list(args.banners).map(item => text(item, 80)).filter(Boolean).slice(0, 5),
+  aiCreator: args.aiCreator === true,
+  followers: count(args.followers),
+  follows: count(args.follows),
+  posts: count(args.posts),
+  pictureId: /^[\w-][\w.-]{0,199}$/.test(String(args.pictureId ?? '')) ? String(args.pictureId) : null,
+});
+
+/** Conectado, o dado da Meta vence; o manual vale quando faltar ou estiver desconectado. */
+export const mergeProfile = (profile, saved = {}, connected = false) => {
+  // Texto vazio conta como não preenchido.
+  const manual = Object.fromEntries(Object.entries(saved).filter(([, value]) => value !== ''));
+  const pick = key => {
+    const [first, second] = connected ? [profile?.[key], manual[key]] : [manual[key], profile?.[key]];
+    return first ?? second ?? null;
+  };
+  const keys = ['name', 'username', 'biography', 'followers', 'follows', 'posts'];
+  const merged = Object.fromEntries(keys.map(key => [key, pick(key)]));
+  // A foto enviada é um arquivo nosso (pictureId); a da Meta é uma URL (picture).
+  const useMeta = Boolean(profile?.picture) && (connected || !manual.pictureId);
+  return {
+    ...merged,
+    picture: useMeta ? profile.picture : null,
+    pictureId: useMeta ? null : manual.pictureId ?? null,
+    pronouns: manual.pronouns ?? null,
+    gender: manual.gender ?? null,
+    genderCustom: manual.genderCustom ?? null,
+    links: manual.links?.length ? manual.links : profile?.website ? [{ title: '', url: profile.website }] : [],
+    banners: manual.banners ?? [],
+    aiCreator: manual.aiCreator ?? false,
+  };
+};
 
 const PROFILE_FIELDS = 'user_id,username,name,account_type,profile_picture_url,followers_count,follows_count,media_count';
 const MEDIA_FIELDS = 'id,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count';
@@ -97,7 +149,8 @@ export function createInstagramProfileService(db, communications = communication
     owner_email TEXT PRIMARY KEY,
     data JSONB NOT NULL DEFAULT '{}',
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-  );`).catch(error => { schema = null; throw error; });
+  );
+  ALTER TABLE aln_instagram_strategy ADD COLUMN IF NOT EXISTS manual JSONB NOT NULL DEFAULT '{}';`).catch(error => { schema = null; throw error; });
 
   // Só o canal do Triforce que este e-mail conectou.
   const account = async owner => (await communications.query(
@@ -115,12 +168,19 @@ export function createInstagramProfileService(db, communications = communication
     await ready();
     const [snapshots, strategy, linked] = await Promise.all([
       db.query('SELECT captured_on::text AS day, profile, media, insights, synced_at FROM aln_instagram_snapshots WHERE owner_email=$1 ORDER BY captured_on DESC LIMIT 30', [owner]),
-      db.query('SELECT data FROM aln_instagram_strategy WHERE owner_email=$1', [owner]),
+      db.query('SELECT data, manual FROM aln_instagram_strategy WHERE owner_email=$1', [owner]),
       account(owner).catch(() => null),
     ]);
     const latest = snapshots.rows[0] || null;
+    const connected = usable(linked);
+    const saved = strategy.rows[0];
+    // A bio morava na estratégia: vale até o perfil ser salvo pela primeira vez.
+    const manual = { ...saved?.manual };
+    manual.biography ??= saved?.data?.bio || '';
     return {
-      connected: usable(linked),
+      connected,
+      manual,
+      view: mergeProfile(latest?.profile, manual, connected),
       username: linked?.username || latest?.profile?.username || null,
       lastError: linked?.last_error || null,
       syncedAt: latest?.synced_at || null,
@@ -128,7 +188,7 @@ export function createInstagramProfileService(db, communications = communication
       media: latest?.media || [],
       insights: latest?.insights || null,
       history: snapshots.rows.map(r => ({ day: r.day, followers: r.profile?.followers ?? null })).reverse(),
-      strategy: strategy.rows[0]?.data || {},
+      strategy: Object.fromEntries(STRATEGY_FIELDS.map(key => [key, saved?.data?.[key] || ''])),
     };
   };
 
@@ -149,13 +209,23 @@ export function createInstagramProfileService(db, communications = communication
     await ready();
     const data = Object.fromEntries(STRATEGY_FIELDS.map(key => [key, String(args[key] ?? '').trim().slice(0, 1000)]));
     await db.query(
-      'INSERT INTO aln_instagram_strategy(owner_email, data) VALUES($1,$2) ON CONFLICT (owner_email) DO UPDATE SET data=EXCLUDED.data, updated_at=now()',
+      // Mescla para não apagar a bio antiga, que saiu desta lista de campos.
+      'INSERT INTO aln_instagram_strategy(owner_email, data) VALUES($1,$2) ON CONFLICT (owner_email) DO UPDATE SET data=aln_instagram_strategy.data || EXCLUDED.data, updated_at=now()',
       [owner, JSON.stringify(data)],
     );
     return { ok: true };
   };
 
-  return { get, sync, saveStrategy };
+  const saveProfile = async (owner, args = {}) => {
+    await ready();
+    await db.query(
+      'INSERT INTO aln_instagram_strategy(owner_email, manual) VALUES($1,$2) ON CONFLICT (owner_email) DO UPDATE SET manual=EXCLUDED.manual, updated_at=now()',
+      [owner, JSON.stringify(cleanManualProfile(args))],
+    );
+    return get(owner);
+  };
+
+  return { get, sync, saveStrategy, saveProfile };
 }
 
 const mentorServices = new WeakMap();
@@ -170,7 +240,9 @@ export const instagramMentorRecord = async (db, owner) => {
     const stale = !view.syncedAt || Date.now() - new Date(view.syncedAt) > 86400000;
     if (stale && view.connected) view = await service.sync(owner).catch(() => view);
     const strategy = Object.fromEntries(Object.entries(view.strategy).filter(([, value]) => value));
-    if (!view.profile && !Object.keys(strategy).length) return null;
+    const { picture, pictureId, ...perfil } = view.view;
+    const hasProfile = Object.values(perfil).some(value => Array.isArray(value) ? value.length : value !== null && value !== false && value !== '');
+    if (!hasProfile && !Object.keys(strategy).length) return null;
     const followers = view.history.filter(h => h.followers !== null);
     return {
       source: 'triforce:instagram',
@@ -179,7 +251,7 @@ export const instagramMentorRecord = async (db, owner) => {
       data: {
         conectado: view.connected,
         dadosDe: view.syncedAt,
-        perfil: view.profile && { ...view.profile, picture: undefined },
+        perfil: hasProfile ? { ...view.profile, picture: undefined, ...perfil } : null,
         estrategia: strategy,
         metricas: view.insights,
         seguidoresNoPeriodo: followers.length > 1

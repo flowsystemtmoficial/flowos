@@ -5,6 +5,7 @@ import '../../../core/network/convex_client.dart';
 import '../data/bu_metrics_io.dart' show kBuStages;
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'bu_panel_section.dart';
 
 /// Infras da empresa com estágio, apps e clientes (`alinhamento:getInfraestruturas`).
 final infraestruturasProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
@@ -58,6 +59,8 @@ class TriforceInfraestruturasScreen extends ConsumerWidget {
                   style: alnText(12, color: kAlnTextSec),
                 ),
                 const SizedBox(height: 16),
+                const BuPanelSection(),
+                const SizedBox(height: 16),
                 for (final i in infras) _InfraCard(infra: i),
               ],
             ),
@@ -75,6 +78,7 @@ class _InfraCard extends ConsumerWidget {
     try {
       await ref.read(convexClientProvider).mutation(nome, args);
       ref.invalidate(infraestruturasProvider);
+      ref.invalidate(buOverviewProvider);
     } catch (e) {
       msg.showSnackBar(SnackBar(backgroundColor: Colors.redAccent, content: Text('Não foi possível salvar: ${'$e'.replaceFirst('Exception: ', '')}')));
     }

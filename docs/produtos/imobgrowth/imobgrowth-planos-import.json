@@ -2,56 +2,24 @@
   "desconto_anual_percent": 20,
   "planos": [
     {
-      "nome": "Essencial",
-      "publico": "Corretor que quer configurar sozinho e começar pequeno",
+      "nome": "ImobGrowth",
+      "publico": "Corretor autônomo e imobiliária pequena: app e site-catálogo com a sua marca",
       "mensalidade": 147,
-      "implantacao": 0,
-      "nota_implantacao": "Sem taxa de implantação",
-      "mais_popular": false
-    },
-    {
-      "nome": "Parceiro",
-      "publico": "Corretor que quer tudo configurado junto com a nossa equipe",
-      "mensalidade": 297,
-      "implantacao": 497,
+      "implantacao": 297,
       "nota_implantacao": "Configuração feita junto com você",
-      "mais_popular": true
-    },
-    {
-      "nome": "Completo",
-      "publico": "Imobiliária pequena ou corretor com volume",
-      "mensalidade": 597,
-      "implantacao": 1500,
-      "nota_implantacao": "Implantação com treinamento da equipe",
       "mais_popular": false
     }
   ],
   "recursos": [
-    { "nome": "App do corretor e painel de leads", "planos": { "essencial": true, "parceiro": true, "completo": true } },
-    { "nome": "Imóveis cadastrados", "planos": { "essencial": "até 30", "parceiro": "até 100", "completo": "+100" } },
-    { "nome": "Site-catálogo com a sua marca", "planos": { "essencial": false, "parceiro": true, "completo": true } },
-    { "nome": "Atendimento por IA no WhatsApp", "planos": { "essencial": "Em breve", "parceiro": "Em breve", "completo": "Em breve" } },
-    { "nome": "Follow-up de leads", "planos": { "essencial": "3 retomadas", "parceiro": "Completo, por estágio", "completo": "Completo, por estágio" } },
-    { "nome": "Configuração da conta", "planos": { "essencial": "Você faz (guia em vídeo)", "parceiro": "Feita junto com você", "completo": "Feita por nós" } },
-    { "nome": "Corretores / números de WhatsApp", "planos": { "essencial": "1", "parceiro": "1", "completo": "até 5" } },
-    { "nome": "Integração com portais (ZAP, Viva Real, OLX)", "planos": { "essencial": false, "parceiro": false, "completo": true } },
-    { "nome": "Revisão e relatório mensal", "planos": { "essencial": false, "parceiro": "Revisão de 30 min", "completo": "Relatório + reunião" } },
-    { "nome": "Suporte", "planos": { "essencial": "Mensagem (horário comercial)", "parceiro": "WhatsApp prioritário", "completo": "Dedicado" } }
+    { "nome": "App do corretor e painel de leads", "planos": { "imobgrowth": true } },
+    { "nome": "Imóveis cadastrados", "planos": { "imobgrowth": true } },
+    { "nome": "Site-catálogo com a sua marca", "planos": { "imobgrowth": true } },
+    { "nome": "Domínio próprio", "planos": { "imobgrowth": true } },
+    { "nome": "Follow-up de leads", "planos": { "imobgrowth": "Lembretes na agenda" } },
+    { "nome": "Configuração da conta", "planos": { "imobgrowth": "Feita junto com você" } },
+    { "nome": "Suporte", "planos": { "imobgrowth": "WhatsApp" } },
+    { "nome": "Atendimento por IA no WhatsApp", "planos": { "imobgrowth": "Em breve" } },
+    { "nome": "Integração com portais (ZAP, Viva Real, OLX)", "planos": { "imobgrowth": "Em breve" } }
   ],
-  "adicionais": [
-    {
-      "nome": "Domínio próprio",
-      "descricao": "Seu catálogo no seu endereço, com HTTPS e links curtos para cada imóvel.",
-      "preco": 0,
-      "cobranca": "consulta",
-      "icone": "globe"
-    },
-    {
-      "nome": "App com sua marca",
-      "descricao": "Nome, logo, cores, tema e vídeo de login com a identidade da imobiliária.",
-      "preco": 0,
-      "cobranca": "consulta",
-      "icone": "palette"
-    }
-  ]
+  "adicionais": []
 }

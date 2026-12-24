@@ -64,6 +64,20 @@ const contarPor = (linhas, campo) => (linhas || []).reduce((acc, l) => {
     return acc;
 }, {});
 
+/**
+ * Planos publicados no site em texto corrido. Os itens vêm indexados pelo nome do recurso
+ * ("site-catalogo-com-a-sua-marca"), e como chave de objeto eles cairiam no filtro FORA.
+ */
+const resumirPlanosDoSite = catalogo => catalogo?.plans?.map(p => ({
+    nome: p.name,
+    mensalidade: p.monthlyPrice,
+    implantacao: p.setupPrice,
+    recursos: (catalogo.rows || []).map(r => {
+        const v = p.items?.[r.id];
+        return `${r.label}: ${typeof v === 'string' ? v : v ? 'sim' : 'não'}`;
+    }),
+}));
+
 /** Texto de uma infraestrutura a partir do snapshot de `buildInfraSnapshot`. */
 export const formatarInfra = (nome, s) => {
     const linhas = [`--- INFRAESTRUTURA: ${nome} ---`];
@@ -84,7 +98,7 @@ export const formatarInfra = (nome, s) => {
         linhas.push(bloco('Operação real do produto', s.clientesDaInfra ? resto : op.resumo));
         linhas.push(bloco('Clientes por plano', resumirPlanos(op.clientesWhiteLabel || op.restaurantes || op.academias)));
         if (s.clientesDaInfra) linhas.push(`Uso do app por cliente: ${resumirUso(s.clientesDaInfra)}.`);
-        linhas.push(bloco('Planos publicados no site', op.catalogoDePlanosDoSite?.published, { max: 2000 }));
+        linhas.push(bloco('Planos publicados no site', resumirPlanosDoSite(op.catalogoDePlanosDoSite?.published), { max: 3000 }));
     }
     const { layers, revenue, ...infra } = s.infraestrutura || {};
     linhas.push(bloco('Definição da infraestrutura (nicho, dores, mecanismo, oferta)', infra));

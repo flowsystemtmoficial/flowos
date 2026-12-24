@@ -73,6 +73,20 @@ void main() {
     expect(f.rota, '/alinhamento/operacao/empresa/odisseia');
   });
 
+  test('Financeiro da Empresa está no menu EMPRESA', () {
+    final f = folhas.firstWhere((f) => f.id == 'op-empresa-financeiro');
+    expect(f.rota, '/alinhamento/operacao/empresa/financeiro');
+  });
+
+  test('Funil de Vendas: em EMPRESA e no Planejamento de cada infra', () {
+    final rotas = folhas.map((f) => f.rota).toList();
+    const empresa = '/alinhamento/operacao/empresa/funil-de-vendas';
+    expect(rotas, containsAll([empresa, '$empresa/estrategias']));
+    for (final c in InfraWorkspaceConfig.generated) {
+      expect(rotas, contains('${c.basePath}/funil-de-vendas'));
+    }
+  });
+
   test('Odisseia das BUs: 2027 a 2031 e chave separada da pessoal', () {
     expect(kOdisseiaBuAnoInicio, 2027);
     expect(kOdisseiaBuAnoInicio + kOdisseiaBuAnos - 1, 2031);

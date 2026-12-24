@@ -84,7 +84,7 @@ class _BusinessContentsScreenState extends ConsumerState<BusinessContentsScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Marketing · Módulo de Conteúdos',
+                                'Posicionamento · Módulo de Conteúdos',
                                 style: alnText(18, weight: FontWeight.w900),
                               ),
                               Text(

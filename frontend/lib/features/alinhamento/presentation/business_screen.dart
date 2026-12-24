@@ -1,4 +1,3 @@
-import 'bu_panel_section.dart';
 import 'business_social_screen.dart';
 import 'business_contents_screen.dart';
 import 'package:flutter/material.dart';
@@ -273,8 +272,6 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                       ),
                       const SizedBox(height: 8),
                       _Kpis(data: data),
-                      const SizedBox(height: 16),
-                      const BuPanelSection(),
                       const SizedBox(height: 16),
                       const BusinessSupremeMappingCard(),
                       const SizedBox(height: 16),

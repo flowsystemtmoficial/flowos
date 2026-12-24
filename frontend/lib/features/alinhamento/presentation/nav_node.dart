@@ -179,14 +179,15 @@ NavNode _imob(String seg, String label, IconData icon,
 /// Telas que o menu agrupa dentro de "Planejamento", nesta ordem.
 const _kTelasPlanejamento = <InfraScreen>[
   InfraScreen.odisseia,
+  InfraScreen.funilVendas,
   InfraScreen.mapaMental,
   InfraScreen.jarvis,
   InfraScreen.relatorios,
   InfraScreen.tarefas,
 ];
 
-/// Financeiro da infra: Custos, Investimentos e Estoque (as 3 abas da tela de custos),
-/// mais a [precificacao] quando a infra tem essa tela.
+/// Financeiro da infra: Visão geral (margem), Custos, Investimentos e Estoque (as 3 abas da
+/// tela de custos), mais a [precificacao] quando a infra tem essa tela.
 NavNode _infraFinanceiro(InfraWorkspaceConfig infra, {NavNode? precificacao}) {
   final imob = infra.key == InfraWorkspaceConfig.imobgrowth.key;
   final prefixo = imob ? 'imob' : infra.key;
@@ -196,6 +197,12 @@ NavNode _infraFinanceiro(InfraWorkspaceConfig infra, {NavNode? precificacao}) {
     label: 'Financeiro',
     icon: Icons.account_balance_wallet_outlined,
     filhos: [
+      NavNode(
+        id: '$prefixo-financeiro-visao-geral',
+        label: 'Visão geral',
+        icon: Icons.dashboard_rounded,
+        rota: '$base/visao-geral',
+      ),
       NavNode(id: '$prefixo-financeiro', label: 'Custos', icon: Icons.repeat_rounded, rota: base),
       NavNode(
         id: '$prefixo-financeiro-investimentos',
@@ -1163,6 +1170,13 @@ List<NavSecao> triforceNavSecoes({
 
   final empresa = NavSecao('EMPRESA', [
       NavNode(
+        id: 'op-placar',
+        label: 'Placar do Dia',
+        icon: Icons.local_fire_department_rounded,
+        cor: ciano,
+        rota: '$opBase/empresa/placar',
+      ),
+      NavNode(
         id: 'op-cultura',
         label: 'Cultura & Propósito',
         icon: Icons.favorite_rounded,
@@ -1198,6 +1212,37 @@ List<NavSecao> triforceNavSecoes({
         rota: '$opBase/empresa/infraestruturas',
       ),
       NavNode(
+        id: 'op-empresa-financeiro',
+        label: 'Financeiro',
+        icon: Icons.account_balance_wallet_rounded,
+        cor: ciano,
+        rota: '$opBase/empresa/financeiro',
+      ),
+      NavNode(
+        id: 'op-funil',
+        label: 'Funil de Vendas',
+        icon: Icons.filter_alt_rounded,
+        cor: ciano,
+        filhos: [
+          NavNode(
+            id: 'op-funil-geral',
+            label: 'Visão geral',
+            icon: Icons.dashboard_rounded,
+            rota: '$opBase/empresa/funil-de-vendas',
+            // O detalhe de um funil (`/:id`) também marca este item.
+            match: (u) =>
+                u.path.startsWith('$opBase/empresa/funil-de-vendas') &&
+                !u.path.endsWith('/estrategias'),
+          ),
+          NavNode(
+            id: 'op-funil-estrategias',
+            label: 'Estratégias',
+            icon: Icons.auto_stories_rounded,
+            rota: '$opBase/empresa/funil-de-vendas/estrategias',
+          ),
+        ],
+      ),
+      NavNode(
         id: 'op-regiao',
         label: 'Região',
         icon: Icons.place_rounded,
@@ -1222,6 +1267,19 @@ List<NavSecao> triforceNavSecoes({
                 rota: '$opBase/empresa/posicionamento/redes-sociais/instagram',
               ),
             ],
+          ),
+          NavNode(
+            id: 'op-posicionamento-conteudos',
+            label: 'Conteúdos',
+            icon: Icons.post_add_rounded,
+            rota: '$_rotaBusiness?aba=16',
+            match: _abaIgual(16),
+          ),
+          NavNode(
+            id: 'op-posicionamento-imagens',
+            label: 'Banco de Imagens',
+            icon: Icons.photo_library_rounded,
+            rota: '$_rotaBusiness/imagens-marketing',
           ),
           NavNode(
             id: 'op-posicionamento-jarvis',
@@ -1249,28 +1307,6 @@ List<NavSecao> triforceNavSecoes({
     (label: 'Sistemas Integrados', icon: Icons.account_tree_rounded, asset: null as String?, aba: 6),
     (label: 'Agentes de IA', icon: Icons.psychology_rounded, asset: null as String?, aba: 3),
     (label: 'Mapas Estratégicos', icon: Icons.map_rounded, asset: null as String?, aba: 4),
-  ];
-
-  final telasMarketing = [
-    NavNode(
-      id: 'mkt-conteudos',
-      label: 'Conteúdos',
-      icon: Icons.post_add_rounded,
-      rota: '$_rotaBusiness?aba=16',
-      match: _abaIgual(16),
-    ),
-    NavNode(
-      id: 'mkt-imagens',
-      label: 'Imagens de Marketing',
-      icon: Icons.photo_library_rounded,
-      rota: '$_rotaBusiness/imagens-marketing',
-    ),
-    NavNode(
-      id: 'mkt-links',
-      label: 'Links',
-      icon: Icons.link_rounded,
-      rota: '$_rotaBusiness/links',
-    ),
   ];
 
   // Telas próprias do Business que não são abas (/business/nichos etc.).
@@ -1310,15 +1346,6 @@ List<NavSecao> triforceNavSecoes({
             match: rotaDedicada(a.aba) != null ? _igual(rotaDedicada(a.aba)!) : _abaIgual(a.aba),
           ),
       ],
-    ),
-    NavNode(
-      id: 'marketing',
-      label: 'Marketing',
-      icon: Icons.campaign_rounded,
-      cor: const Color(0xFFEC4899),
-      rota: '$_rotaBusiness?aba=16',
-      badge: '${telasMarketing.length} TELAS',
-      filhos: telasMarketing,
     ),
     NavNode(
       id: 'biz-financeiro',
