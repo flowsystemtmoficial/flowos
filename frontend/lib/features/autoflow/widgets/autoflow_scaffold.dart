@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:flow_os/core/screens/screen_access.dart';
 import '../data/autoflow_providers.dart';
 import 'notifications_button.dart';
 
@@ -41,9 +42,11 @@ class AutoflowScaffold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isAdmin = ref.watch(isAutoflowAdminProvider);
+    final allowed = ref.watch(screenGateProvider);
+    // Início e Ajustes nunca desligam, então sobram sempre as 2 abas que a NavigationBar exige.
     final sections = [
       for (final s in AutoflowSection.values)
-        if (isAdmin || !s.adminOnly) s,
+        if ((isAdmin || !s.adminOnly) && allowed(s.path)) s,
     ];
     final index = sections.contains(section) ? sections.indexOf(section) : 0;
     final wide = MediaQuery.sizeOf(context).width >= 800;

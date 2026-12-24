@@ -391,8 +391,10 @@ async function seed(admin) {
 }
 
 try {
-  const [row] = await q("SELECT email FROM auth_users WHERE role = 'flowos_admin' AND active = true ORDER BY id LIMIT 1");
-  if (!row) throw new Error('Nenhum flowos_admin ativo.');
+  // O administrador pode ter o perfil de plataforma só como acesso extra (mesma regra do currentUser).
+  const [row] = await q(`SELECT u.email FROM auth_users u WHERE u.active = true AND (u.role IN ('flowos_admin', 'alinhamento_admin')
+      OR EXISTS (SELECT 1 FROM user_app_access a WHERE a.user_id = u.id AND a.app = 'flowos')) ORDER BY u.id LIMIT 1`);
+  if (!row) throw new Error('Nenhum administrador da plataforma ativo.');
   await imob.ensureSchema();
   const admin = as(row.email);
   if (process.argv.includes('--remove')) await remove(admin);

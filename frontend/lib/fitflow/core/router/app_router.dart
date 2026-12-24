@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../auth/auth_provider.dart';
 import '../auth/admin_access.dart';
 import '../services/error_reporter.dart';
+import '../../../core/screens/screen_access.dart';
 import '../../features/auth/register_page.dart';
 import '../../features/auth/login_page.dart';
 import '../../features/public/sponsores_telao_page.dart';
@@ -107,6 +108,7 @@ import '../../features/student/graduation_journey_page.dart';
 class _RouterNotifier extends ChangeNotifier {
   _RouterNotifier(this._ref) {
     _ref.listen(authNotifierProvider, (_, _) => notifyListeners());
+    _ref.listen(screenAccessProvider, (_, _) => notifyListeners());
   }
 
   final Ref _ref;
@@ -169,6 +171,10 @@ class _RouterNotifier extends ChangeNotifier {
       }
       return defaultAdminHomeForUser(currentUser);
     }
+
+    // Telas desligadas voltam para o início, que nunca é bloqueado.
+    final screenHome = isStudentPortal ? '/aluno/painel' : defaultAdminHomeForUser(currentUser);
+    if (location != screenHome && !_ref.read(screenGateProvider)(location)) return screenHome;
 
     // Impede que um aluno acesse rotas de admin
     if (location.startsWith('/admin')) {

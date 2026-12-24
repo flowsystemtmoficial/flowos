@@ -14,6 +14,7 @@ import 'core/desktop/velopack_update_host.dart';
 import 'fitflow/core/update/android_ota_update_host.dart';
 import 'core/router/route_registry.dart';
 import 'core/router/router.dart';
+import 'core/screens/screen_access.dart';
 import 'core/theme/design_tokens.dart';
 import 'core/theme/flow_theme.dart';
 import 'features/alinhamento/presentation/alinhamento_theme.dart' show kAlnBackground;
@@ -57,6 +58,12 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Telas ligadas/desligadas enquanto o app estava em segundo plano.
+    if (state == AppLifecycleState.resumed && _initialized) ref.read(screenAccessProvider.notifier).refresh();
   }
 
   @override

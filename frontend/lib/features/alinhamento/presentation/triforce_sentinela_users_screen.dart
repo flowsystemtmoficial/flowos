@@ -8,6 +8,7 @@ import '../../../core/network/convex_client.dart';
 import '../../../core/utils/url_helper.dart';
 import 'aln_page_widgets.dart';
 import 'package:flow_os/core/widgets/flow_error_view.dart';
+import 'package:flow_os/core/screens/screen_access_sheet.dart';
 
 class _ClientBillingHealth {
   final int overdueCount;
@@ -761,6 +762,8 @@ class _TriforceSentinelaUsersScreenState
                   onPressed: () => _openWhatsApp(phone, name),
                 ),
             ],
+            if ('${client['email'] ?? ''}'.contains('@'))
+              ScreenAccessButton(app: 'tracker', userEmail: '${client['email']}', userName: name),
             Icon(Icons.chevron_right, color: isDark ? Colors.white30 : Colors.black26),
           ],
         ),

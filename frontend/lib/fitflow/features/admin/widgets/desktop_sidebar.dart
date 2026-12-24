@@ -11,6 +11,7 @@ import '../events_sales_page.dart';
 import '../sponsors_sales_page.dart';
 import '../store_sales_page.dart';
 import '../fitflow_platform_plan_provider.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 
 class DesktopSidebar extends ConsumerStatefulWidget {
   final String currentPath;
@@ -67,6 +68,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
   Widget build(BuildContext context) {
     final user = widget.user;
     final isInstructor = isInstructorUser(user);
+    final allowed = ref.watch(screenGateProvider);
     final isPro = widget.planInfo.isPremium;
 
     final userName = user?['name']?.toString() ?? 'Administrador';
@@ -256,27 +258,27 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                 children: [
                   // --- SEÇÃO CENTRAL ---
                   _buildSectionHeader('CENTRAL'),
-                  _buildNavItem(
+                  if (allowed('/admin/painel')) _buildNavItem(
                     label: 'Início / Painel',
                     icon: CupertinoIcons.square_grid_2x2,
                     isActive: _isRouteActive('/admin/painel', exact: true),
                     onTap: () => _navigateTo(context, '/admin/painel'),
                   ),
-                  _buildNavItem(
+                  if (allowed('/admin/painel/evolucao')) _buildNavItem(
                     label: 'Minha Evolução',
                     icon: CupertinoIcons.graph_circle_fill,
                     isActive: _isRouteActive('/admin/painel/evolucao'),
                     badgeText: 'CRESCIMENTO',
                     onTap: () => _navigateTo(context, '/admin/painel/evolucao'),
                   ),
-                  _buildNavItem(
+                  if (allowed('/admin/painel/mentor')) _buildNavItem(
                     label: 'Mentor IA',
                     icon: CupertinoIcons.sparkles,
                     isActive: _isRouteActive('/admin/painel/mentor'),
                     badgeText: 'EXPERT',
                     onTap: () => _navigateTo(context, '/admin/painel/mentor'),
                   ),
-                  _buildNavItem(
+                  if (allowed('/admin/painel/memoria')) _buildNavItem(
                     label: 'Memória da IA',
                     icon: Icons.memory_rounded,
                     isActive: _isRouteActive('/admin/painel/memoria'),
@@ -288,7 +290,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
 
                   // --- SEÇÃO GESTÃO (COM SUBITENS) ---
                   _buildSectionHeader('GESTÃO'),
-                  _buildNavItem(
+                  if (allowed('/admin/painel/gestao')) _buildNavItem(
                     label: 'Gestão',
                     icon: CupertinoIcons.briefcase,
                     isActive: _isRouteActive('/admin/painel/gestao') || _isRouteActive('/admin/gestao'),
@@ -338,21 +340,21 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                         child: Column(
                           children: [
                             if (canAccessAdminModule(user, 'members'))
-                              _buildSubNavItem(
+                              if (allowed('/admin/academia/membros')) _buildSubNavItem(
                                 label: isInstructor ? 'Alunos' : 'Membros da Equipe',
                                 icon: CupertinoIcons.person_2,
                                 isActive: _isRouteActive('/admin/academia/membros'),
                                 onTap: () => _navigateTo(context, membersListRouteForUser(user)),
                               ),
                             if (canAccessAdminModule(user, 'classes'))
-                              _buildSubNavItem(
+                              if (allowed('/admin/academia/turmas')) _buildSubNavItem(
                                 label: 'Turmas e Horários',
                                 icon: CupertinoIcons.clock,
                                 isActive: _isRouteActive('/admin/academia/turmas'),
                                 onTap: () => _navigateTo(context, '/admin/academia/turmas'),
                               ),
                             if (canAccessAdminModule(user, 'events'))
-                              _buildSubNavItem(
+                              if (allowed('/admin/academia/eventos')) _buildSubNavItem(
                                 label: 'Eventos & Graduações',
                                 icon: CupertinoIcons.calendar,
                                 isActive: _isRouteActive('/admin/academia/eventos'),
@@ -361,7 +363,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                                 onTap: () => _navigateTo(context, '/admin/academia/eventos', moduleId: 'events'),
                               ),
                             if (canAccessAdminModule(user, 'store'))
-                              _buildSubNavItem(
+                              if (allowed('/admin/academia/loja')) _buildSubNavItem(
                                 label: 'Loja Online',
                                 icon: CupertinoIcons.bag,
                                 isActive: _isRouteActive('/admin/academia/loja'),
@@ -370,7 +372,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                                 onTap: () => _navigateTo(context, '/admin/academia/loja', moduleId: 'store'),
                               ),
                             if (canAccessAdminModule(user, 'sponsors'))
-                              _buildSubNavItem(
+                              if (allowed('/admin/academia/patrocinadores')) _buildSubNavItem(
                                 label: 'Patrocinadores',
                                 icon: CupertinoIcons.star,
                                 isActive: _isRouteActive('/admin/academia/patrocinadores'),
@@ -379,7 +381,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                                 onTap: () => _navigateTo(context, '/admin/academia/patrocinadores', moduleId: 'sponsors'),
                               ),
                             if (canAccessAdminModule(user, 'tutorials'))
-                              _buildSubNavItem(
+                              if (allowed('/admin/academia/tutoriais')) _buildSubNavItem(
                                 label: 'Tutoriais & Aulas',
                                 icon: CupertinoIcons.play_circle,
                                 isActive: _isRouteActive('/admin/academia/tutoriais'),
@@ -395,7 +397,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
 
                   // --- SEÇÃO OPERAÇÃO (COM ATENDIMENTO WHATSAPP) ---
                   _buildSectionHeader('OPERAÇÃO'),
-                  _buildNavItem(
+                  if (allowed('/admin/painel/operacao')) _buildNavItem(
                     label: 'Operação',
                     icon: CupertinoIcons.chat_bubble_2_fill,
                     isActive: _isRouteActive('/admin/painel/operacao', exact: true) || _isRouteActive('/admin/operacao', exact: true),
@@ -443,45 +445,45 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                         ),
                         child: Column(
                           children: [
-                            _buildSubNavItem(
+                            if (allowed('/admin/painel/operacao/atendimento')) _buildSubNavItem(
                               label: 'Atendimento (WhatsApp)',
                               icon: Icons.chat_bubble_rounded,
                               isActive: _isRouteActive('/admin/painel/operacao/atendimento') || _isRouteActive('/admin/operacao/atendimento'),
                               onTap: () => _navigateTo(context, '/admin/painel/operacao/atendimento'),
                             ),
-                            _buildSubNavItem(
+                            if (allowed('/admin/painel/operacao/pipeline')) _buildSubNavItem(
                               label: 'Pipeline (Funil de Vendas)',
                               icon: CupertinoIcons.rectangle_split_3x1,
                               isActive: _isRouteActive('/admin/painel/operacao/pipeline') || _isRouteActive('/admin/operacao/pipeline'),
                               onTap: () => _navigateTo(context, '/admin/painel/operacao/pipeline'),
                             ),
-                            _buildSubNavItem(
+                            if (allowed('/admin/painel/operacao/contatos')) _buildSubNavItem(
                               label: 'Contatos & Audiência',
                               icon: Icons.contacts_rounded,
                               isActive: _isRouteActive('/admin/painel/operacao/contatos') || _isRouteActive('/admin/operacao/contatos'),
                               onTap: () => _navigateTo(context, '/admin/painel/operacao/contatos'),
                             ),
-                            _buildSubNavItem(
+                            if (allowed('/admin/painel/operacao/agenda')) _buildSubNavItem(
                               label: 'Agenda Operacional',
                               icon: CupertinoIcons.calendar,
                               isActive: _isRouteActive('/admin/painel/operacao/agenda') || _isRouteActive('/admin/operacao/agenda'),
                               onTap: () => _navigateTo(context, '/admin/painel/operacao/agenda'),
                             ),
-                            _buildSubNavItem(
+                            if (allowed('/admin/painel/operacao/configuracoes')) _buildSubNavItem(
                               label: 'Configurações da Operação',
                               icon: CupertinoIcons.gear_alt,
                               isActive: _isRouteActive('/admin/painel/operacao/configuracoes') || _isRouteActive('/admin/operacao/configuracoes'),
                               onTap: () => _navigateTo(context, '/admin/painel/operacao/configuracoes'),
                             ),
                             if (canAccessAdminModule(user, 'whatsapp'))
-                              _buildSubNavItem(
+                              if (allowed('/admin/academia/automacao-whatsapp')) _buildSubNavItem(
                                 label: 'Automação WhatsApp',
                                 icon: CupertinoIcons.sparkles,
                                 isActive: _isRouteActive('/admin/academia/automacao-whatsapp'),
                                 onTap: () => _navigateTo(context, '/admin/academia/automacao-whatsapp'),
                               ),
                             if (canAccessAdminModule(user, 'integrations'))
-                              _buildSubNavItem(
+                              if (allowed('/admin/configuracoes/integracoes/vzaps')) _buildSubNavItem(
                                 label: 'Conexão (QR Code)',
                                 icon: CupertinoIcons.qrcode,
                                 isActive: _isRouteActive('/admin/configuracoes/integracoes/vzaps'),
@@ -498,14 +500,14 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                   // --- SEÇÃO FINANCEIRO ---
                   _buildSectionHeader('FINANCEIRO'),
                   if (canAccessAdminModule(user, 'finance'))
-                    _buildNavItem(
+                    if (allowed('/admin/financeiro')) _buildNavItem(
                       label: 'Financeiro',
                       icon: CupertinoIcons.money_dollar_circle,
                       isActive: _isRouteActive('/admin/financeiro'),
                       onTap: () => _navigateTo(context, '/admin/financeiro'),
                     ),
                   if (isInstructor)
-                    _buildNavItem(
+                    if (allowed('/admin/perfil/faturas')) _buildNavItem(
                       label: 'Minhas Faturas',
                       icon: CupertinoIcons.doc_text,
                       isActive: _isRouteActive('/admin/perfil/faturas'),
@@ -518,14 +520,14 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                   if (isPro) ...[
                     _buildSectionHeader('INTELIGÊNCIA'),
                     if (canAccessAdminModule(user, 'whatsapp'))
-                      _buildNavItem(
+                      if (allowed('/admin/academia/automacao-whatsapp')) _buildNavItem(
                         label: 'Automação WhatsApp',
                         icon: CupertinoIcons.chat_bubble_2,
                         isActive: _isRouteActive('/admin/academia/automacao-whatsapp'),
                         onTap: () => _navigateTo(context, '/admin/academia/automacao-whatsapp'),
                       ),
                     if (canAccessAdminModule(user, 'metrics'))
-                      _buildNavItem(
+                      if (allowed('/admin/painel/metricas')) _buildNavItem(
                         label: 'Visão Geral & BI',
                         icon: CupertinoIcons.chart_bar_alt_fill,
                         isActive: _isRouteActive('/admin/painel/metricas'),
@@ -536,13 +538,13 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
 
                   // --- SEÇÃO UTILIDADES ---
                   _buildSectionHeader('UTILIDADES'),
-                  _buildNavItem(
+                  if (allowed('/admin/painel/notificacoes')) _buildNavItem(
                     label: 'Notificações',
                     icon: CupertinoIcons.bell,
                     isActive: _isRouteActive('/admin/painel/notificacoes'),
                     onTap: () => _navigateTo(context, '/admin/painel/notificacoes'),
                   ),
-                  _buildNavItem(
+                  if (allowed('/admin/painel/compartilhar')) _buildNavItem(
                     label: 'Compartilhar Portal',
                     icon: CupertinoIcons.share,
                     isActive: _isRouteActive('/admin/painel/compartilhar'),
@@ -553,7 +555,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
 
                   // --- SEÇÃO CONTA ---
                   _buildSectionHeader('CONTA'),
-                  _buildNavItem(
+                  if (allowed('/admin/perfil')) _buildNavItem(
                     label: 'Meu Perfil & Ajustes',
                     icon: CupertinoIcons.person_crop_circle,
                     isActive: _isRouteActive('/admin/perfil') && !_isRouteActive('/admin/perfil/faturas'),

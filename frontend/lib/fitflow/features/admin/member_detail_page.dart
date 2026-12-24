@@ -12,6 +12,7 @@ import 'admin_invoice_detail_page.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/widgets/glass_container.dart';
+import 'package:flow_os/core/screens/screen_access_sheet.dart';
 
 class MemberDetailPage extends ConsumerStatefulWidget {
   final String memberId;
@@ -1615,6 +1616,10 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
+          if (const {'admin', 'owner'}.contains(ref.watch(authNotifierProvider).currentUser?['role']) &&
+              !const {'admin', 'owner'}.contains(_member?['role']) &&
+              '${_member?['email'] ?? ''}'.contains('@'))
+            ScreenAccessButton(app: 'fitflow', userEmail: '${_member?['email']}', userName: name),
           IconButton(
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => Navigator.of(context)

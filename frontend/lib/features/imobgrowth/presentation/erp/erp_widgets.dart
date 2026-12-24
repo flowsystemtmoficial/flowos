@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:flow_os/core/screens/screen_access.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_erp.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
@@ -34,6 +35,7 @@ class ErpPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = imobAccent(ref);
+    final allowed = ref.watch(screenGateProvider);
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: ImobCentered(
@@ -52,7 +54,7 @@ class ErpPage extends ConsumerWidget {
                     ),
                   )
                 : Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final t in erpTabs)
+                    for (final t in erpTabs.where((t) => allowed(t.path)))
                       ChoiceChip(label: Text(t.label), selected: t.path == tab, onSelected: (_) => context.go(t.path)),
                   ]),
           ),

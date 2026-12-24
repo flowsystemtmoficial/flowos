@@ -39,6 +39,7 @@ import apkDownloadRoutes from './routes/apk_download_routes.js';
 import paginaSitesRoutes from './routes/pagina_sites_routes.js';
 import bioflowRoutes from './routes/bioflow_routes.js';
 import imobgrowthRoutes from './routes/imobgrowth_routes.js';
+import screenRoutes from './routes/screen_routes.js';
 import { growthRestauranteSiteRouter } from './routes/infra_site_routes.js';
 import { mentorStreamHandler } from './routes/triforce_mentor_routes.js';
 import desktopReleasesRouter from './routes/desktop_releases.js';
@@ -271,6 +272,9 @@ app.use('/api/bioflow', bioflowRoutes);
 
 // ImobGrowth — catálogo público de imóveis (pagina/ consome)
 app.use('/api/imobgrowth', imobgrowthRoutes);
+
+// Telas ligadas/desligadas por cliente e usuário (todos os apps)
+app.use('/api/screens', screenRoutes);
 
 // Growth Restaurante — conteúdo publicado do site (pagina/ consome)
 app.use('/api/growth-restaurante', growthRestauranteSiteRouter);

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:flow_os/core/screens/screen_access.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/theme/flow_background.dart';
@@ -184,8 +185,9 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
       ),
     ];
 
+    final allowed = ref.watch(screenGateProvider);
     final filteredModules =
-        modules.where((m) => canAccessGrillModule(userRole, m.route)).toList();
+        modules.where((m) => canAccessGrillModule(userRole, m.route) && allowed(m.route)).toList();
 
     return Scaffold(
       backgroundColor: kGrillPageBackground,

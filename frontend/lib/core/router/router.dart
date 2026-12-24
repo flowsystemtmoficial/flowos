@@ -8,6 +8,7 @@ import '../auth/auth_service.dart';
 import '../auth/auth_provider.dart';
 import '../auth/fga_permissions.dart';
 import '../services/app_error_reporter.dart';
+import '../screens/screen_access.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/change_password_screen.dart'; // <--- NEW
 import '../../features/onboarding/presentation/onboarding_screen.dart';
@@ -39,6 +40,7 @@ class RouterTransitionNotifier extends ChangeNotifier {
       clientContractAcceptedProvider,
       (_, __) => notifyListeners(),
     );
+    _ref.listen<Set<String>>(screenAccessProvider, (_, __) => notifyListeners());
   }
 }
 
@@ -160,6 +162,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         if (!canAccessGrillRoute(role, path)) {
           return grillHomeRouteForRole(role);
         }
+      }
+
+      // Telas desligadas voltam para o início, que nunca é bloqueado (senão haveria loop).
+      if (isAuth) {
+        final home = config.flavor == Flavor.grillflow
+            ? grillHomeRouteForRole(ref.read(currentUserProvider)?.role)
+            : config.initialRoute;
+        if (state.uri.path != home && !ref.read(screenGateProvider)(state.uri.path)) return home;
       }
 
       return null;

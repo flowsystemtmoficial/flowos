@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import "../../../core/widgets/flow_app_bar_title.dart";
 
 import 'package:flow_os/core/config/app_config.dart';
+import 'package:flow_os/core/screens/screen_access_sheet.dart';
+import '../../../core/auth/auth_service.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
 import '../data/member_service.dart';
@@ -122,6 +124,8 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
           gradientColors: const [Colors.purpleAccent, Colors.deepPurple],
         ),
         actions: [
+          if (widget.role != 'cliente' && ref.watch(currentUserProvider)?.role == 'barber_admin')
+            const ScreenAccessButton(app: 'barberflow', orgName: 'toda a equipe', color: Colors.white),
           if (widget.role == 'barbeiro')
             Padding(
               padding: const EdgeInsets.only(right: 12),
@@ -371,6 +375,19 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
                       if (updated == true && mounted) ref.invalidate(membersProvider);
                     },
                   ),
+                  if (_canSetScreens(member)) ...[
+                    const SizedBox(height: 6),
+                    _ActionIcon(
+                      icon: Icons.tune_rounded,
+                      color: Colors.white54,
+                      onTap: () => showScreenAccessSheet(
+                        context,
+                        app: 'barberflow',
+                        title: 'Telas de ${member.name}',
+                        userEmail: member.email!,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   _ActionIcon(
                     icon: Icons.delete_outline,
@@ -385,6 +402,12 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
       ),
     );
   }
+
+  /// Gestor configura só a equipe: clientes e outros gestores ficam de fora.
+  bool _canSetScreens(Member member) =>
+      ref.read(currentUserProvider)?.role == 'barber_admin' &&
+      (member.email ?? '').isNotEmpty &&
+      !const {'admin', 'cliente'}.contains(member.role.toLowerCase());
 
   Future<void> _confirmDeleteMember(Member member) async {
     final confirm = await showDialog<bool>(

@@ -8,6 +8,7 @@ import '../../core/widgets/animated_background.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/auth/admin_access.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 
 class _OperacaoModuleItem {
   final String title;
@@ -131,7 +132,7 @@ class _OperacaoPageState extends ConsumerState<OperacaoPage> {
     ];
 
     final modules = allModules
-        .where((m) => canAccessAdminModule(user, m.moduleId))
+        .where((m) => canAccessAdminModule(user, m.moduleId) && ref.watch(screenGateProvider)(m.route))
         .toList();
 
     return Scaffold(

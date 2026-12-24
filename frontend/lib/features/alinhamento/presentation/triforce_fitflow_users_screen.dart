@@ -12,6 +12,7 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'triforce_fitflow_user_detail_screen.dart';
 import 'package:flow_os/core/widgets/flow_error_view.dart';
+import 'package:flow_os/core/screens/screen_access_sheet.dart';
 
 /// Tela dedicada para visualização e gestão de todos os usuários da plataforma FitFlow dentro do Triforce Operação.
 class TriforceFitflowUsersScreen extends ConsumerStatefulWidget {
@@ -447,6 +448,13 @@ class _TriforceFitflowUsersScreenState extends ConsumerState<TriforceFitflowUser
           ),
         ),
         actions: [
+          ScreenAccessButton(
+            app: 'fitflow',
+            orgSlug: '${u['organizationSlug'] ?? ''}',
+            orgName: '${u['organizationName'] ?? ''}',
+            userEmail: '${u['email'] ?? ''}',
+            color: const Color(0xFF00E5FF),
+          ),
           FilledButton.icon(
             onPressed: () {
               Navigator.pop(ctx);

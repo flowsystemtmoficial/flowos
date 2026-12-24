@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
 import 'package:flow_os/core/config/app_config.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_runtime_config.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/erp/erp_widgets.dart';
@@ -32,6 +33,7 @@ class ImobTopBar extends ConsumerWidget {
     final whiteLabel = ref.watch(imobRuntimeConfigProvider) != null;
     final acting = ref.watch(imobActingTenantSlugProvider) != null;
     final notifications = imobNotificationCount(ref);
+    final allowed = ref.watch(screenGateProvider);
     final compact = MediaQuery.sizeOf(context).width < 1150;
     final isManager = tenant?.isManager ?? false;
     // Pelo Triforce o tema é o do painel: a tela de Configurações não teria efeito.
@@ -103,7 +105,7 @@ class ImobTopBar extends ConsumerWidget {
                     selected: location.startsWith('/imobgrowth/inicio'),
                     onTap: () => context.go('/imobgrowth/inicio'),
                   ),
-                  _NavLink(
+                  if (allowed('/imobgrowth/indicadores')) _NavLink(
                     label: 'Indicadores',
                     accent: accent,
                     selected: location.startsWith('/imobgrowth/indicadores'),
@@ -158,7 +160,9 @@ class ImobTopBar extends ConsumerWidget {
                 ]),
               ),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (compact)
+                if (!allowed('/imobgrowth/suporte'))
+                  const SizedBox.shrink()
+                else if (compact)
                   IconButton(
                     tooltip: 'Suporte',
                     onPressed: () => context.go('/imobgrowth/suporte'),
@@ -171,7 +175,7 @@ class ImobTopBar extends ConsumerWidget {
                     label: Text('Suporte', style: imobText(13, weight: FontWeight.w700, color: accent)),
                   ),
                 const SizedBox(width: 4),
-                IconButton(
+                if (allowed('/imobgrowth/notificacoes')) IconButton(
                   tooltip: 'Notificações',
                   onPressed: () => context.go('/imobgrowth/notificacoes'),
                   icon: Badge(
@@ -188,7 +192,7 @@ class ImobTopBar extends ConsumerWidget {
                   onSelected: (path) => _go(context, path),
                   itemBuilder: (_) => [
                     for (final e in [agenda, whatsapp, blog, if (isManager) team, plan, if (hasSettings) settings])
-                      _menuItem(context, e),
+                      if (allowed(e.path)) _menuItem(context, e),
                   ],
                 ),
                 const SizedBox(width: 4),
@@ -206,7 +210,8 @@ class ImobTopBar extends ConsumerWidget {
                       ]),
                     ),
                     const PopupMenuDivider(),
-                    for (final e in [profile, plan, if (isManager) team, if (hasSettings) settings]) _menuItem(context, e),
+                    for (final e in [profile, plan, if (isManager) team, if (hasSettings) settings])
+                      if (allowed(e.path)) _menuItem(context, e),
                     // Admin do Triforce gerenciando o cliente não sai por aqui.
                     if (!acting) _menuItem(context, (label: 'Sair', icon: Icons.logout_rounded, path: 'sair')),
                   ],
@@ -259,7 +264,7 @@ class _NavLink extends StatelessWidget {
       );
 }
 
-class _NavMenu extends StatelessWidget {
+class _NavMenu extends ConsumerWidget {
   final String label;
   final Color accent;
   final bool selected;
@@ -274,14 +279,20 @@ class _NavMenu extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<String>(
-        tooltip: label,
-        position: PopupMenuPosition.under,
-        color: context.imob.surfaceAlt,
-        onSelected: onSelected,
-        itemBuilder: (_) => [for (final e in entries) _menuItem(context, e)],
-        child: _navLabel(context, label, accent: accent, selected: selected, menu: true),
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final allowed = ref.watch(screenGateProvider);
+    final visible = entries.where((e) => allowed(e.path)).toList();
+    // Menu sem nenhuma tela ligada some da barra.
+    if (visible.isEmpty) return const SizedBox.shrink();
+    return PopupMenuButton<String>(
+      tooltip: label,
+      position: PopupMenuPosition.under,
+      color: context.imob.surfaceAlt,
+      onSelected: onSelected,
+      itemBuilder: (_) => [for (final e in visible) _menuItem(context, e)],
+      child: _navLabel(context, label, accent: accent, selected: selected, menu: true),
+    );
+  }
 }
 
 /// Põe a barra superior em telas de fora do shell (editor de imóvel).

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 import 'widgets/barber_promo_carousel.dart';
 import '../../../core/config/dynamic_config_service.dart';
 import '../../../core/config/app_config.dart';
@@ -170,6 +171,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
       final titleMatch = screen.title.toLowerCase().contains(query.toLowerCase());
       final descMatch = screen.description.toLowerCase().contains(query.toLowerCase());
       if (!(titleMatch || descMatch)) return false;
+      if (!ref.read(screenGateProvider)(screen.route)) return false;
 
       if (activePlan == AgendaOsPlan.appointmentsOnly) {
         final List<dynamic> basicFeatures = ref.read(agendaOsFeaturesProvider)?['basicPlanFeatures'] as List<dynamic>? ?? [
@@ -451,9 +453,12 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
       '/members/services'
     ];
 
-    final filteredModules = activePlan == AgendaOsPlan.appointmentsOnly
-        ? modules.where((m) => basicPlanFeatures.contains(m.route)).toList()
-        : modules;
+    final allowed = ref.watch(screenGateProvider);
+    final filteredModules = (activePlan == AgendaOsPlan.appointmentsOnly
+            ? modules.where((m) => basicPlanFeatures.contains(m.route))
+            : modules)
+        .where((m) => allowed(m.route))
+        .toList();
 
     return Scaffold(
       backgroundColor: Colors.transparent, // Fundo transparente para revelar o FlowBackground do BarberFlow

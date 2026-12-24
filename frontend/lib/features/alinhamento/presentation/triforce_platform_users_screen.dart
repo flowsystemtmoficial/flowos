@@ -11,6 +11,12 @@ import '../../imobgrowth/data/imobgrowth_repository.dart';
 import 'aln_page_widgets.dart';
 import 'triforce_imobgrowth_onboarding_sheet.dart';
 import 'package:flow_os/core/widgets/flow_error_view.dart';
+import 'package:flow_os/core/screens/screen_access_sheet.dart';
+
+const _imobManagerRole = 'imobgrowth_admin';
+const _imobBrokerRole = 'imobgrowth_corretor';
+const _imobRoles = {_imobManagerRole: 'Gestor', _imobBrokerRole: 'Corretor'};
+const _imobManagerColor = Color(0xFFF59E0B);
 
 /// Tela genérica do Triforce Operação para gestão de usuários de plataformas (GrillFlow, AutoFlow, ConectaPlay).
 class TriforcePlatformUsersScreen extends ConsumerStatefulWidget {
@@ -52,13 +58,15 @@ class _TriforcePlatformUsersScreenState
   bool get _isGrill => widget.platformSlug == 'grillflow';
   bool get _isBioFlow => widget.platformSlug == 'bioflow';
   bool get _isAutoflow => widget.platformSlug == 'autoflow';
+  bool get _isImob => widget.platformSlug == 'imobgrowth';
+  bool get _hasScreens => const {'imobgrowth', 'grillflow', 'autoflow'}.contains(widget.platformSlug);
 
   String get _orgLabel => switch (widget.platformSlug) {
     'grillflow' => 'Restaurantes',
     'conectaplay' => 'Assinaturas',
     'bioflow' => 'BioSites',
     'corretorlink' => 'Imobiliárias',
-    'imobgrowth' => 'Corretores',
+    'imobgrowth' => 'Imobiliárias',
     _ => 'Revendas',
   };
   Color get _accentColor => switch (widget.platformSlug) {
@@ -279,6 +287,7 @@ class _TriforcePlatformUsersScreenState
 
       if (_selectedRole == 'admin' && !role.contains('admin')) return false;
       if (_selectedRole == 'staff' && role.contains('admin')) return false;
+      if (_imobRoles.containsKey(_selectedRole) && role != _selectedRole) return false;
       if (_selectedStatus == 'active' && !isActive) return false;
       if (_selectedStatus == 'inactive' && isActive) return false;
       if (_selectedOrgSlug != null &&
@@ -294,7 +303,8 @@ class _TriforcePlatformUsersScreenState
         return name.contains(query) ||
             email.contains(query) ||
             orgName.contains(query) ||
-            role.contains(query);
+            role.contains(query) ||
+            (_imobRoles[role]?.toLowerCase().contains(query) ?? false);
       }
       return true;
     }).toList();
@@ -411,11 +421,7 @@ class _TriforcePlatformUsersScreenState
     final emailCtrl = TextEditingController(text: '${user['email'] ?? ''}');
     final passCtrl = TextEditingController();
     var role = '${user['role'] ?? widget.platformSlug}';
-    const imobRoles = {
-      'imobgrowth_admin': 'Gestor',
-      'imobgrowth_corretor': 'Corretor',
-    };
-    final canChangeRole = widget.platformSlug == 'imobgrowth' && imobRoles.containsKey(role);
+    final canChangeRole = _isImob && _imobRoles.containsKey(role);
     var submitting = false;
 
     InputDecoration decoration(String label) =>
@@ -460,7 +466,7 @@ class _TriforcePlatformUsersScreenState
                     style: fieldStyle,
                     decoration: decoration('Perfil'),
                     items: [
-                      for (final r in imobRoles.entries) DropdownMenuItem(value: r.key, child: Text(r.value)),
+                      for (final r in _imobRoles.entries)DropdownMenuItem(value: r.key, child: Text(r.value)),
                     ],
                     onChanged: (v) => setS(() => role = v ?? role),
                   ),
@@ -667,7 +673,9 @@ class _TriforcePlatformUsersScreenState
                       const SizedBox(height: 20),
                       _buildFilters(isDark),
                       const SizedBox(height: 16),
-                      if (filtered.isEmpty)
+                      if (_isImob && filtered.isNotEmpty)
+                        ..._buildImobGroups(filtered, isDark)
+                      else if (filtered.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 40),
                           child: Center(
@@ -696,6 +704,79 @@ class _TriforcePlatformUsersScreenState
                 );
   }
 
+  int _countRole(String role, [String? orgSlug]) => _users
+      .where((u) => u['role'] == role && (orgSlug == null || u['organizationSlug'] == orgSlug))
+      .length;
+
+  /// Um bloco por imobiliária: gestor no topo, corretores recuados abaixo.
+  List<Widget> _buildImobGroups(List<Map<String, dynamic>> users, bool isDark) {
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final u in users) {
+      groups.putIfAbsent('${u['organizationSlug'] ?? ''}', () => []).add(u);
+    }
+    String orgName(String slug) => '${groups[slug]!.first['organizationName'] ?? slug}';
+    // "Sem vínculo" (sem slug) fica por último.
+    final slugs = groups.keys.toList()
+      ..sort((a, b) {
+        if (a.isEmpty || b.isEmpty) return a.isEmpty ? 1 : -1;
+        return orgName(a).toLowerCase().compareTo(orgName(b).toLowerCase());
+      });
+    int rank(Map<String, dynamic> u) => u['role'] == _imobManagerRole ? 0 : 1;
+
+    final widgets = <Widget>[];
+    for (final slug in slugs) {
+      final members = groups[slug]!
+        ..sort((a, b) {
+          final byRole = rank(a).compareTo(rank(b));
+          return byRole != 0 ? byRole : '${a['name']}'.toLowerCase().compareTo('${b['name']}'.toLowerCase());
+        });
+      widgets.add(_buildImobGroupHeader(slug, orgName(slug), members.first['logoUrl'], isDark));
+      for (final u in members) {
+        widgets.add(Padding(
+          padding: EdgeInsets.only(left: u['role'] == _imobBrokerRole ? 28 : 0, bottom: 10),
+          child: _buildUserCard(u, isDark),
+        ));
+      }
+    }
+    return widgets;
+  }
+
+  /// Os números consideram a imobiliária inteira, não só quem passou no filtro.
+  Widget _buildImobGroupHeader(String slug, String name, dynamic logoUrl, bool isDark) {
+    final managers = _countRole(_imobManagerRole, slug);
+    final brokers = _countRole(_imobBrokerRole, slug);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 10),
+      child: Row(
+        children: [
+          _buildAvatar({'logoUrl': logoUrl}, name),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w800, color: isDark ? Colors.white : Colors.black87),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  '$managers ${managers == 1 ? 'gestor' : 'gestores'} · '
+                  '$brokers ${brokers == 1 ? 'corretor' : 'corretores'}',
+                  style: TextStyle(fontSize: 11, color: isDark ? Colors.white54 : Colors.black54),
+                ),
+              ],
+            ),
+          ),
+          if (slug.isNotEmpty && managers == 0) _badge('SEM GESTOR', Colors.orangeAccent),
+          if (slug.isNotEmpty)
+            ScreenAccessButton(app: 'imobgrowth', orgSlug: slug, orgName: name, color: _accentColor),
+        ],
+      ),
+    );
+  }
+
   Widget _buildKpiRow(
       bool isDark, int total, int active, int inactive, int orgsCount) {
     return LayoutBuilder(
@@ -709,15 +790,25 @@ class _TriforcePlatformUsersScreenState
           spacing: 12,
           runSpacing: 12,
           children: [
-            _kpi('Total de Usuários', '$total', Icons.people_alt_rounded,
-                _accentColor, cardWidth, isDark),
-            _kpi('Usuários Ativos', '$active', Icons.check_circle_rounded,
-                const Color(0xFF00E676), cardWidth, isDark),
+            if (_isImob) ...[
+              _kpi(_orgLabel, '$orgsCount', Icons.storefront_rounded,
+                  const Color(0xFF00E5FF), cardWidth, isDark),
+              _kpi('Gestores', '${_countRole(_imobManagerRole)}', Icons.manage_accounts_rounded,
+                  _imobManagerColor, cardWidth, isDark),
+              _kpi('Corretores', '${_countRole(_imobBrokerRole)}', Icons.people_alt_rounded,
+                  _accentColor, cardWidth, isDark),
+            ] else ...[
+              _kpi('Total de Usuários', '$total', Icons.people_alt_rounded,
+                  _accentColor, cardWidth, isDark),
+              _kpi('Usuários Ativos', '$active', Icons.check_circle_rounded,
+                  const Color(0xFF00E676), cardWidth, isDark),
+            ],
             _kpi('Inativos / Bloq.', '$inactive',
                 Icons.pause_circle_filled_rounded, Colors.orangeAccent,
                 cardWidth, isDark),
-            _kpi(_orgLabel, '$orgsCount', Icons.storefront_rounded,
-                const Color(0xFF00E5FF), cardWidth, isDark),
+            if (!_isImob)
+              _kpi(_orgLabel, '$orgsCount', Icons.storefront_rounded,
+                  const Color(0xFF00E5FF), cardWidth, isDark),
           ],
         );
       },
@@ -811,10 +902,15 @@ class _TriforcePlatformUsersScreenState
               _dropdown(
                 isDark: isDark,
                 value: _selectedRole,
-                items: const [
-                  DropdownMenuItem(value: 'all', child: Text('Cargo: Todos')),
-                  DropdownMenuItem(value: 'admin', child: Text('Admins')),
-                  DropdownMenuItem(value: 'staff', child: Text('Equipe')),
+                items: [
+                  const DropdownMenuItem(value: 'all', child: Text('Cargo: Todos')),
+                  if (_isImob) ...const [
+                    DropdownMenuItem(value: _imobManagerRole, child: Text('Gestores')),
+                    DropdownMenuItem(value: _imobBrokerRole, child: Text('Corretores')),
+                  ] else ...const [
+                    DropdownMenuItem(value: 'admin', child: Text('Admins')),
+                    DropdownMenuItem(value: 'staff', child: Text('Equipe')),
+                  ],
                 ],
                 onChanged: (v) {
                   if (v != null) setState(() => _selectedRole = v);
@@ -929,7 +1025,10 @@ class _TriforcePlatformUsersScreenState
                       isActive ? const Color(0xFF00E676) : Colors.redAccent,
                     ),
                     const SizedBox(width: 6),
-                    _badge(role.toUpperCase(), _accentColor),
+                    _badge(
+                      (_imobRoles[role] ?? role).toUpperCase(),
+                      role == _imobManagerRole ? _imobManagerColor : _accentColor,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 3),
@@ -952,7 +1051,8 @@ class _TriforcePlatformUsersScreenState
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                if (orgName.isNotEmpty) ...[
+                // No ImobGrowth o cabeçalho do bloco já diz a imobiliária.
+                if (orgName.isNotEmpty && !_isImob) ...[
                   const SizedBox(height: 4),
                   Row(
                     children: [
@@ -991,6 +1091,15 @@ class _TriforcePlatformUsersScreenState
             tooltip: isActive ? 'Desativar' : 'Ativar',
             onPressed: () => _toggleUserActive(user),
           ),
+          if (_hasScreens)
+            ScreenAccessButton(
+              app: widget.platformSlug,
+              orgSlug: '${user['organizationSlug'] ?? ''}',
+              orgName: orgName,
+              userEmail: email,
+              userName: name,
+              color: _accentColor,
+            ),
           IconButton(
             icon: Icon(Icons.edit_rounded, color: _accentColor, size: 20),
             tooltip: 'Editar',

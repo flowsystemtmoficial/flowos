@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_push.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_runtime_config.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 import 'package:flow_os/core/theme/design_tokens.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_theme.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_top_bar.dart';
@@ -218,7 +219,7 @@ class ImobShell extends ConsumerWidget {
 }
 
 /// Barra inferior do celular: Início, Indicadores, Atendimentos, Imóveis e Menu.
-class _BottomNav extends StatelessWidget {
+class _BottomNav extends ConsumerWidget {
   final Color accent;
   final String location;
   const _BottomNav({required this.accent, required this.location});
@@ -232,10 +233,12 @@ class _BottomNav extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
-    // Tudo que não é uma das quatro primeiras abas foi aberto pelo Menu.
-    var index = _tabs.indexWhere((t) => location.startsWith(t.path));
-    if (index < 0) index = _tabs.length - 1;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final allowed = ref.watch(screenGateProvider);
+    final tabs = _tabs.where((t) => allowed(t.path)).toList();
+    // Tudo que não é uma das outras abas foi aberto pelo Menu.
+    var index = tabs.indexWhere((t) => location.startsWith(t.path));
+    if (index < 0) index = tabs.length - 1;
     return Container(
       decoration: BoxDecoration(
         color: context.imob.surface,
@@ -244,19 +247,19 @@ class _BottomNav extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Row(children: [
-          for (var i = 0; i < _tabs.length; i++)
+          for (var i = 0; i < tabs.length; i++)
             Expanded(
               child: InkWell(
-                onTap: () => context.go(_tabs[i].path),
+                onTap: () => context.go(tabs[i].path),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(_tabs[i].icon, size: 22, color: i == index ? accent : context.imob.textSec),
+                    Icon(tabs[i].icon, size: 22, color: i == index ? accent : context.imob.textSec),
                     const SizedBox(height: 3),
                     // Com cinco abas, o nome encolhe em tela estreita em vez de cortar.
                     FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(_tabs[i].label,
+                      child: Text(tabs[i].label,
                           maxLines: 1,
                           style: imobText(11,
                               weight: i == index ? FontWeight.w800 : FontWeight.w600,

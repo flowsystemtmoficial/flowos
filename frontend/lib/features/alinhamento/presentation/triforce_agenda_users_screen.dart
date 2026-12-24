@@ -9,6 +9,7 @@ import '../../../core/network/convex_client.dart';
 import 'aln_page_widgets.dart';
 import 'triforce_agenda_user_detail_screen.dart';
 import 'package:flow_os/core/widgets/flow_error_view.dart';
+import 'package:flow_os/core/screens/screen_access_sheet.dart';
 
 /// Tela dedicada para gestão e visualização de usuários e estabelecimentos do Agenda OS (BarberFlow) dentro do Triforce Operação.
 class TriforceAgendaUsersScreen extends ConsumerStatefulWidget {
@@ -779,6 +780,13 @@ class _TriforceAgendaUsersScreenState
               ),
               tooltip: isActive ? 'Desativar usuário' : 'Ativar usuário',
               onPressed: () => _toggleUserActive(user),
+            ),
+            ScreenAccessButton(
+              app: 'barberflow',
+              orgSlug: '${user['organizationSlug'] ?? ''}',
+              orgName: orgName,
+              userEmail: '${user['email'] ?? ''}',
+              color: _accentColor,
             ),
             Icon(
               Icons.chevron_right,

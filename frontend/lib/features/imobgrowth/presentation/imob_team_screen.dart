@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:flow_os/core/screens/screen_access_sheet.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_crm_widgets.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
@@ -67,6 +68,15 @@ class ImobTeamScreen extends ConsumerWidget {
     if (access != null && context.mounted) await _showAccess(context, access!);
   }
 
+  /// Sem [member]: padrão de todos os corretores da imobiliária.
+  void _screens(BuildContext context, WidgetRef ref, [ImobMember? member]) => showScreenAccessSheet(
+        context,
+        app: 'imobgrowth',
+        title: member == null ? 'Telas dos corretores' : 'Telas de ${member.name}',
+        orgSlug: ref.read(imobMyTenantProvider).valueOrNull?.slug ?? '',
+        userEmail: member?.email ?? '',
+      );
+
   Future<void> _reset(BuildContext context, WidgetRef ref, ImobMember m) async {
     ImobAccess? access;
     await _run(context, ref, (repo, slug) async {
@@ -94,11 +104,19 @@ class ImobTeamScreen extends ConsumerWidget {
                 ImobHeader(
                   eyebrow: team.maxUsers == null ? '$active usuário(s)' : '$active de ${team.maxUsers} usuário(s) do plano',
                   title: 'Equipe',
-                  trailing: ImobHeaderButton(
-                    icon: Icons.person_add_alt_1_rounded,
-                    tooltip: 'Novo corretor',
-                    onPressed: () => _add(context, ref),
-                  ),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    ImobHeaderButton(
+                      icon: Icons.tune_rounded,
+                      tooltip: 'Telas dos corretores',
+                      onPressed: () => _screens(context, ref),
+                    ),
+                    const SizedBox(width: 8),
+                    ImobHeaderButton(
+                      icon: Icons.person_add_alt_1_rounded,
+                      tooltip: 'Novo corretor',
+                      onPressed: () => _add(context, ref),
+                    ),
+                  ]),
                 ),
                 Material(
                   type: MaterialType.transparency,
@@ -165,7 +183,9 @@ class ImobTeamScreen extends ConsumerWidget {
               PopupMenuButton<String>(
                 color: context.imob.surfaceAlt,
                 onSelected: (v) {
-                  if (v == 'erp') {
+                  if (v == 'screens') {
+                    _screens(context, ref, m);
+                  } else if (v == 'erp') {
                     _run(context, ref, (repo, slug) => repo.updateMember(m.userId, canErp: !m.canErp, tenantSlug: slug));
                   } else if (v == 'rotation') {
                     _run(context, ref, (repo, slug) => repo.updateMember(m.userId, inRotation: !m.inRotation, tenantSlug: slug));
@@ -178,6 +198,7 @@ class ImobTeamScreen extends ConsumerWidget {
                 itemBuilder: (_) => [
                   PopupMenuItem(value: 'rotation', child: Text(m.inRotation ? 'Tirar da distribuição' : 'Incluir na distribuição')),
                   if (m.isBroker) ...[
+                    const PopupMenuItem(value: 'screens', child: Text('Telas')),
                     if (ref.read(imobMyTenantProvider).valueOrNull?.erpEnabled ?? false)
                       PopupMenuItem(value: 'erp', child: Text(m.canErp ? 'Tirar acesso ao ERP' : 'Liberar ERP')),
                     PopupMenuItem(value: 'active', child: Text(m.active ? 'Desativar acesso' : 'Reativar acesso')),

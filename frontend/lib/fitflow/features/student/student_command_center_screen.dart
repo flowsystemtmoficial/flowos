@@ -16,6 +16,7 @@ import '../../core/services/cache_service.dart';
 import '../../core/network/error_handler.dart';
 import '../../core/providers/providers.dart';
 import 'widgets/financial_card.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 
 class StudentCommandCenterScreen extends ConsumerStatefulWidget {
   const StudentCommandCenterScreen({super.key});
@@ -267,7 +268,7 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
         glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/faturas.png',
       ),
-    ];
+    ].where((m) => ref.watch(screenGateProvider)(m.route)).toList();
 
     // Obtém o estado das notificações para o badge no customActions do Header
     final notifications = ref.watch(notificationsProvider);

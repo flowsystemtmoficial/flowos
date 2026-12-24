@@ -12,6 +12,7 @@ import '../../core/auth/auth_provider.dart';
 import '../../core/auth/admin_access.dart';
 import '../../core/config/client_config.dart';
 import 'fitflow_platform_plan_provider.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 
 class FitflowCommandCenterScreen extends ConsumerStatefulWidget {
   const FitflowCommandCenterScreen({super.key});
@@ -462,7 +463,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     ];
 
     final modules = allModules
-        .where((m) => canAccessAdminModule(user, m.moduleId))
+        .where((m) => canAccessAdminModule(user, m.moduleId) && ref.watch(screenGateProvider)(m.route))
         .toList();
     final showMetricsCarousel = canAccessAdminModule(user, 'finance') ||
         canAccessAdminModule(user, 'metrics');
@@ -490,7 +491,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         iconData: CupertinoIcons.bag,
         route: '/admin/academia/loja/formulario',
       ),
-    ];
+    ].where((a) => ref.watch(screenGateProvider)(a.route)).toList();
     */
 
     return Scaffold(

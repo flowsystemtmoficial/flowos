@@ -6,6 +6,7 @@ import 'package:flow_os/core/config/app_config.dart';
 import 'package:flow_os/core/desktop/velopack_api.dart';
 import 'package:flow_os/core/desktop/velopack_update_dialog.dart';
 import 'package:flow_os/core/router/flow_navigation.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 import 'package:flow_os/core/auth/auth_service.dart';
 import 'package:flow_os/core/widgets/flow_header.dart';
 import 'package:flow_os/core/widgets/flow_module_grid_card.dart';
@@ -219,9 +220,12 @@ class SettingsScreen extends ConsumerWidget {
         ? grill_config.ClientConfig.secondaryColor
         : const Color(0xFFFFB300);
 
-    final visibleModules = isGrill && userRole == 'grill_garcom'
-        ? modules.where((m) => m.route == '/settings/profile').toList()
-        : modules;
+    final allowed = ref.watch(screenGateProvider);
+    final visibleModules = (isGrill && userRole == 'grill_garcom'
+            ? modules.where((m) => m.route == '/settings/profile')
+            : modules)
+        .where((m) => allowed(m.route))
+        .toList();
 
     return FlowBackground(
       child: Scaffold(

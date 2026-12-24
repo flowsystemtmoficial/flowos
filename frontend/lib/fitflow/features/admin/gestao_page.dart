@@ -12,6 +12,7 @@ import '../../core/config/client_config.dart';
 import 'events_sales_page.dart';
 import 'sponsors_sales_page.dart';
 import 'store_sales_page.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 
 class _GestaoModuleItem {
   final String title;
@@ -226,7 +227,7 @@ class _GestaoPageState extends ConsumerState<GestaoPage> {
     ];
 
     final modules = allModules
-        .where((m) => canAccessAdminModule(user, m.moduleId))
+        .where((m) => canAccessAdminModule(user, m.moduleId) && ref.watch(screenGateProvider)(m.route))
         .toList();
 
     return Scaffold(

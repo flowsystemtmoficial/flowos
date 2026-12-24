@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:flow_os/core/screens/screen_access_sheet.dart';
+import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../data/models/funcionario_model.dart';
 import 'grill_theme.dart';
@@ -90,6 +92,8 @@ class _GrillEmployeesScreenState extends ConsumerState<GrillEmployeesScreen> {
           ),
         ),
         actions: [
+          if (ref.watch(currentUserProvider)?.role == 'grill_admin')
+            const ScreenAccessButton(app: 'grillflow', orgName: 'toda a equipe', color: Colors.white),
           IconButton(
             icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
             tooltip: 'Novo funcionário',

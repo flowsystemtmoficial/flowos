@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
 import 'package:flow_os/core/config/app_config.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/erp/erp_widgets.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_notifications_screen.dart';
@@ -30,6 +31,7 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
     final acting = ref.watch(imobActingTenantSlugProvider) != null;
     final isManager = tenant?.isManager ?? false;
     final notifications = imobNotificationCount(ref);
+    final allowed = ref.watch(screenGateProvider);
 
     final name = [user?.name, tenant?.ownerName, tenant?.name].firstWhere((v) => v != null && v.isNotEmpty, orElse: () => '')!;
     final creci = [tenant?.creci, tenant?.creciState].where((v) => v != null && v.isNotEmpty).join('/');
@@ -68,6 +70,7 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
       ],
     };
     final q = _query.trim().toLowerCase();
+    bool visible(_Item i) => allowed(i.path) && i.label.toLowerCase().contains(q);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -107,7 +110,7 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
             onChanged: (v) => setState(() => _query = v),
           ),
           for (final section in sections.entries)
-            if (section.value.any((i) => i.label.toLowerCase().contains(q))) ...[
+            if (section.value.any(visible)) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 18, bottom: 8),
                 child: Text(section.key, style: imobText(13, weight: FontWeight.w700, color: context.imob.textSec)),
@@ -116,7 +119,7 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
                 final width = (box.maxWidth - 10) / 2;
                 return Wrap(spacing: 10, runSpacing: 10, children: [
                   for (final item in section.value)
-                    if (item.label.toLowerCase().contains(q))
+                    if (visible(item))
                       SizedBox(
                         width: width,
                         child: _tile(item, accent, item.path == '/imobgrowth/notificacoes' ? notifications : 0),

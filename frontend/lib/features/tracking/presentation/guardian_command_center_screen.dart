@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 import '../../../core/auth/auth_service.dart';
 import 'widgets/guardian_vehicle_carousel.dart';
 import '../../../core/providers/settings_provider.dart';
@@ -74,7 +75,9 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
     final settingsAsync = ref.watch(settingsProvider);
     final hasRedirected = ref.watch(hasRedirectedToMapOnLoginProvider);
 
-    if (settingsAsync.value?.openMapOnLogin == true && !hasRedirected) {
+    final allowed = ref.watch(screenGateProvider);
+
+    if (settingsAsync.value?.openMapOnLogin == true && !hasRedirected && allowed('/map')) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           ref.read(hasRedirectedToMapOnLoginProvider.notifier).state = true;
@@ -165,7 +168,7 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
         coverPath: 'assets/capas/guardian/cover_history.jpg',
         liveMapUrl: historyPreviewUrl.isNotEmpty ? historyPreviewUrl : null,
       ),
-    ];
+    ].where((m) => allowed(m.route)).toList();
 
     return BillingGate(
       child: Scaffold(

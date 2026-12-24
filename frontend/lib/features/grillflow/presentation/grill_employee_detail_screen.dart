@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import 'package:flow_os/core/screens/screen_access_sheet.dart';
+import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/utils/url_helper.dart';
 import '../data/models/funcionario_model.dart';
@@ -111,6 +113,11 @@ class _GrillEmployeeDetailScreenState extends ConsumerState<GrillEmployeeDetailS
     final detailAsync = ref.watch(grillEmployeeDetailProvider(widget.funcionario.id));
     final employee = _funcionario;
     final roleColor = employee.corCargo.a > 0 ? employee.corCargo : _primary;
+    final account = detailAsync.value?['authAccount'] as Map?;
+    final accountEmail = '${account?['email'] ?? ''}';
+    final canSetScreens = ref.watch(currentUserProvider)?.role == 'grill_admin' &&
+        accountEmail.isNotEmpty &&
+        account?['role'] != 'grill_admin';
 
     return GrillPageScaffold(
       withFlowBackground: false,
@@ -137,6 +144,8 @@ class _GrillEmployeeDetailScreenState extends ConsumerState<GrillEmployeeDetailS
           style: GoogleFonts.outfit(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         actions: [
+          if (canSetScreens)
+            ScreenAccessButton(app: 'grillflow', userEmail: accountEmail, userName: employee.nome, color: Colors.white),
           IconButton(
             tooltip: 'Editar',
             icon: const Icon(Icons.edit_outlined, color: Colors.white),

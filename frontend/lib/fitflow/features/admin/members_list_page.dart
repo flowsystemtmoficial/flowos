@@ -10,6 +10,7 @@ import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/providers.dart';
 import '../../../core/config/app_config.dart';
+import 'package:flow_os/core/screens/screen_access_sheet.dart';
 
 class MembersListPage extends ConsumerStatefulWidget {
   final String roleFilter;
@@ -365,6 +366,10 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
           widget.roleFilter == 'admin' ? 'Administradores' : 'Todos os Membros',
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.2),
         ),
+        actions: [
+          if (const {'admin', 'owner'}.contains(ref.watch(authNotifierProvider).currentUser?['role']))
+            const ScreenAccessButton(app: 'fitflow', orgName: 'alunos e instrutores', color: Colors.white),
+        ],
       ),
       body: AnimatedBackground(
         child: SafeArea(
