@@ -179,6 +179,8 @@ class BuildWatcher extends Notifier<BuildWatcherState> {
       pendingToast: notice,
     );
 
+    // Com o push ativo, o som e a notificação chegam por ele (triforce_push.dart).
+    if (isWebPushActive) return;
     final played = playWebNotificationSound(success: notice.ok);
     if (!played && !kIsWeb) {
       SystemSound.play(SystemSoundType.alert);

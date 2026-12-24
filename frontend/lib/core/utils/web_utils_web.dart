@@ -68,3 +68,91 @@ void showWebNotification(String title, String body) {
     web.Notification(title, web.NotificationOptions(body: body));
   } catch (_) {}
 }
+
+// ── Web Push e número no ícone do PWA (web/push.js) ──
+
+@JS('fgaPush.status')
+external JSPromise<JSString> _jsPushStatus();
+
+@JS('fgaPush.pedirPermissao')
+external JSPromise<JSBoolean> _jsPushPermission();
+
+@JS('fgaPush.inscrever')
+external JSPromise<JSString> _jsPushSubscribe(JSString publicKey);
+
+@JS('fgaPush.atual')
+external JSPromise<JSString> _jsPushCurrent();
+
+@JS('fgaPush.remover')
+external JSPromise<JSString> _jsPushUnsubscribe();
+
+@JS('fgaPush.ativo')
+external bool get _jsPushActive;
+
+@JS('fgaPush.badge')
+external void _jsBadge(int total);
+
+@JS('fgaPush.ouvir')
+external void _jsPushListen(JSFunction? callback);
+
+Future<String> webPushStatus() async {
+  try {
+    return (await _jsPushStatus().toDart).toDart;
+  } catch (_) {
+    return 'unsupported';
+  }
+}
+
+Future<bool> askWebPushPermission() async {
+  try {
+    return (await _jsPushPermission().toDart).toDart;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Devolve a inscrição em JSON, ou '' se o navegador recusar.
+Future<String> subscribeWebPush(String publicKey) async {
+  try {
+    return (await _jsPushSubscribe(publicKey.toJS).toDart).toDart;
+  } catch (_) {
+    return '';
+  }
+}
+
+Future<String> currentWebPushSubscription() async {
+  try {
+    return (await _jsPushCurrent().toDart).toDart;
+  } catch (_) {
+    return '';
+  }
+}
+
+/// Devolve o endpoint removido ('' se não havia).
+Future<String> unsubscribeWebPush() async {
+  try {
+    return (await _jsPushUnsubscribe().toDart).toDart;
+  } catch (_) {
+    return '';
+  }
+}
+
+bool get isWebPushActive {
+  try {
+    return _jsPushActive;
+  } catch (_) {
+    return false;
+  }
+}
+
+void setAppBadge(int total) {
+  try {
+    _jsBadge(total);
+  } catch (_) {}
+}
+
+void listenWebPush(void Function(String avisoJson)? onPush) {
+  try {
+    _jsPushListen(onPush == null ? null : ((JSString json) => onPush(json.toDart)).toJS);
+  } catch (_) {}
+}

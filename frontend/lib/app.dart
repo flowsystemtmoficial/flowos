@@ -15,6 +15,7 @@ import 'core/router/route_registry.dart';
 import 'core/router/router.dart';
 import 'core/theme/design_tokens.dart';
 import 'core/theme/flow_theme.dart';
+import 'features/alinhamento/presentation/alinhamento_theme.dart' show kAlnBackground;
 import 'core/widgets/splash_video_screen.dart';
 import 'core/notifications/ignition_listener.dart';
 import 'core/auth/auth_service.dart';
@@ -244,6 +245,7 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> with WidgetsBindingObserv
       if (!_initialized) {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
+          color: config.flavor == Flavor.alinhamento ? kAlnBackground : null,
           onUnknownRoute: (_) => MaterialPageRoute(
             builder: (_) => const Scaffold(backgroundColor: Colors.black),
           ),
@@ -294,6 +296,8 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> with WidgetsBindingObserv
 
     return MaterialApp.router(
       title: config.appName,
+      // No PWA, o Flutter pinta a barra de título da janela com esta cor (theme-color).
+      color: config.flavor == Flavor.alinhamento ? kAlnBackground : null,
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: scaffoldMessengerKey,
       themeMode: config.flavor == Flavor.flowos

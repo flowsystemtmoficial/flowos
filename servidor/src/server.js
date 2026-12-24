@@ -53,6 +53,7 @@ import { authRateLimit } from './auth_rate_limit.js';
 import { handleMercadoPagoWebhook } from './mercadopago.js';
 import { runAutoflowInstallmentReminders, handleInfinityPayEvent } from './routes/autoflow_routes.js';
 import { runAlinhamentoLembretes } from './routes/alinhamento_config_routes.js';
+import { runAlinhamentoPushLembretes, runAlinhamentoPushBuilds } from './routes/alinhamento_push_routes.js';
 import { isValidInfinityPayWebhook } from './infinitypay.js';
 import { autoPool } from './db_auto.js';
 import { processSmsFallbacks } from './sms_helpers.js';
@@ -1095,6 +1096,11 @@ app.listen(HTTP_PORT, () => {
   setTimeout(runAlnLembretesSafe, 4 * 60 * 1000);
   setTimeout(() => registrarWebhookFinanceiro().catch((e) => console.error('[Triforce Telegram] webhook:', e.message)), 20 * 1000);
   setInterval(runAlnLembretesSafe, 15 * 60 * 1000);
+
+  // ── Triforce: Web Push (número no ícone e aviso com o app fechado) ──
+  const runAlnPushSafe = (job) => () => job().catch((err) => console.error('[Triforce Push]', err.message));
+  setInterval(runAlnPushSafe(runAlinhamentoPushLembretes), 5 * 60 * 1000);
+  setInterval(runAlnPushSafe(runAlinhamentoPushBuilds), 2 * 60 * 1000);
 
   // ── ImobGrowth: push diário das visitas e retornos (entre 8h e 11h de Brasília) ──
   const runImobRemindersSafe = async () => {

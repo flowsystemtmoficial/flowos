@@ -56,6 +56,7 @@ jobs:
         run: |
           flutter pub get
           flutter build web -t "$ENTRYPOINT" --release --no-pub
+          node ../scripts/ci/stamp-build.mjs build/web "$GITHUB_SHA"
       - name: Report artifact size
         env:
           FLAVOR: ${{ inputs.flavor }}

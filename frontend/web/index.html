@@ -43,6 +43,13 @@
   <link id="dynamic-favicon" rel="icon" type="image/png" href="favicon.png"/>
   <link id="dynamic-apple-touch-icon" rel="apple-touch-icon" href="icons/Icon-192.png">
 
+  <!-- Avisos por Web Push e número no ícone do PWA -->
+  <script src="push.js"></script>
+
+  <!-- Aviso de nova versão: o id é carimbado no deploy (scripts/ci/stamp-build.mjs) -->
+  <meta name="build-id" content="__BUILD_ID__">
+  <script src="update.js" defer></script>
+
   <script>
     // Chamada pelo Dart para atualizar o favicon dinamicamente com a logo do produto
     function setDynamicFavicon(url) {
@@ -177,6 +184,10 @@
         'imobgrowth.fgaos.com.br': 'imobgrowth'
       };
       var eco = ecosystems[location.hostname];
+      // Triforce: barra de título do PWA na cor do topo do app (kAlnBackground).
+      if (eco === 'alinhamento') {
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0E0E13');
+      }
       // GrillFlow white-label: <slug>.fgaos.com.br (mesma lista de grill_hostname_resolver.dart).
       var reserved = ['www','api','sites','triforce','sentinela','fitflow','agenda','grillflow','autoflow','admin','corretorlink','imobgrowth','app','mail','smtp','ftp','cdn','static','assets','download','downloads','status','blog','docs','help','suporte','painel','dashboard'];
       var m = /^([a-z0-9][a-z0-9-]{1,40})\.fgaos\.com\.br$/.exec(location.hostname);

@@ -11,3 +11,13 @@ void requestWebNotificationPermission() {}
 
 /// Mostra notificação nativa do navegador (no-op fora da web).
 void showWebNotification(String title, String body) {}
+
+// Web Push e número no ícone do PWA: só na web.
+Future<String> webPushStatus() async => 'unsupported';
+Future<bool> askWebPushPermission() async => false;
+Future<String> subscribeWebPush(String publicKey) async => '';
+Future<String> currentWebPushSubscription() async => '';
+Future<String> unsubscribeWebPush() async => '';
+bool get isWebPushActive => false;
+void setAppBadge(int total) {}
+void listenWebPush(void Function(String avisoJson)? onPush) {}

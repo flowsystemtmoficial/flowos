@@ -72,6 +72,7 @@ import { alinhamentoTiposMetaQueries, alinhamentoTiposMetaMutations } from './ro
 import { alinhamentoZonaRevisaoQueries, alinhamentoZonaRevisaoMutations } from './routes/alinhamento_zona_revisao_routes.js';
 import { alinhamentoComeceQueries, alinhamentoComeceMutations } from './routes/alinhamento_comece_routes.js';
 import { alinhamentoConfigQueries, alinhamentoConfigMutations } from './routes/alinhamento_config_routes.js';
+import { alinhamentoPushQueries, alinhamentoPushMutations } from './routes/alinhamento_push_routes.js';
 import { spotifyQueries, spotifyMutations } from './routes/spotify_routes.js';
 import { invalidarMedicoes } from './routes/alinhamento_tipos_meta_routes.js';
 
@@ -425,6 +426,7 @@ const queryHandlers = {
   ...alinhamentoZonaRevisaoQueries,
   ...alinhamentoComeceQueries,
   ...alinhamentoConfigQueries,
+  ...alinhamentoPushQueries,
   ...alinhamentoAssistenteQueries,
   ...alinhamentoZonaHubQueries,
   ...alinhamentoDiasQueries,
@@ -534,6 +536,7 @@ const mutationHandlers = {
   ...alinhamentoZonaRevisaoMutations,
   ...alinhamentoComeceMutations,
   ...alinhamentoConfigMutations,
+  ...alinhamentoPushMutations,
   ...alinhamentoDiasMutations,
   ...alinhamentoGratidaoMutations,
   ...alinhamentoCardapioMutations,

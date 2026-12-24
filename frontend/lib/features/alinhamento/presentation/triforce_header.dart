@@ -7,6 +7,8 @@ import '../../cerebro/data/cerebro_repository.dart' show fontesProvider;
 import '../data/alinhamento_repository.dart';
 import '../data/spotify_repository.dart';
 import '../data/triforce_build_watcher.dart';
+import '../data/triforce_push.dart';
+import '../../../core/utils/web_utils.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart' show alnCurrentUri, alnNavFechadaProvider;
 import 'spotify_player_dialog.dart';
@@ -23,12 +25,16 @@ class TriforceAccountActions extends ConsumerWidget {
     final email = perfil?['email'] as String? ?? '';
     final nome = perfil?['nome'] as String? ?? email.split('@').first;
     final foto = perfil?['fotoUrl'] as String?;
+    final lembretesAsync = ref.watch(lembretesProvider);
     final lembretes =
-        ref.watch(lembretesProvider).asData?.value ??
+        lembretesAsync.asData?.value ??
         const <Map<String, dynamic>>[];
+    ref.watch(triforcePushProvider);
     final spotifyConnected = ref.watch(spotifyStatusProvider).asData?.value.connected == true;
     final buildNotices = ref.watch(buildWatcherProvider).notices;
     final totalNotif = lembretes.length + buildNotices.length;
+    // Número no ícone do PWA (só depois de carregar, para não apagar o que o push pôs).
+    if (lembretesAsync.hasValue) setAppBadge(totalNotif);
 
     // Toast quando um build termina (o som/notificação do navegador vêm do vigia).
     ref.listen(buildWatcherProvider, (_, next) {
@@ -506,6 +512,7 @@ class _CentralNotificacoesSheetState extends ConsumerState<_CentralNotificacoesS
                     ),
                   ],
                 ),
+                const _AvisosNesteComputador(),
                 if (items.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   SingleChildScrollView(
@@ -701,6 +708,83 @@ class _NotifChip extends StatelessWidget {
           label,
           style: alnText(11.5, weight: FontWeight.w700, color: selected ? Colors.white : kAlnTextSec),
         ),
+      ),
+    );
+  }
+}
+
+/// Liga ou desliga os avisos (Web Push) neste navegador.
+class _AvisosNesteComputador extends ConsumerStatefulWidget {
+  const _AvisosNesteComputador();
+
+  @override
+  ConsumerState<_AvisosNesteComputador> createState() => _AvisosNesteComputadorState();
+}
+
+class _AvisosNesteComputadorState extends ConsumerState<_AvisosNesteComputador> {
+  String _status = 'unsupported';
+  String? _erro;
+  bool _ocupado = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _carregar();
+  }
+
+  Future<void> _carregar() async {
+    final status = await webPushStatus();
+    if (mounted) setState(() => _status = status);
+  }
+
+  Future<void> _alternar() async {
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    final repo = ref.read(alinhamentoRepositoryProvider);
+    String? erro;
+    if (_status == 'on') {
+      await desativarAvisos(repo);
+    } else {
+      erro = await ativarAvisos(repo);
+    }
+    if (!mounted) return;
+    await _carregar();
+    if (mounted) {
+      setState(() {
+        _ocupado = false;
+        _erro = erro;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_status == 'unsupported') return const SizedBox.shrink();
+    final ligado = _status == 'on';
+    final aviso = _erro ??
+        (_status == 'denied' ? 'Notificações bloqueadas nas configurações do site.' : null);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_status != 'denied')
+            TextButton.icon(
+              onPressed: _ocupado ? null : _alternar,
+              icon: Icon(
+                ligado ? Icons.notifications_off_outlined : Icons.add_alert_rounded,
+                size: 16,
+                color: const Color(0xFFC4B5FD),
+              ),
+              label: Text(
+                ligado ? 'Desativar avisos neste computador' : 'Ativar avisos neste computador',
+                style: alnText(11.5, weight: FontWeight.w700, color: const Color(0xFFC4B5FD)),
+              ),
+            ),
+          if (aviso != null) Text(aviso, style: alnText(11, color: const Color(0xFFF87171))),
+        ],
       ),
     );
   }

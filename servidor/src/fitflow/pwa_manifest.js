@@ -200,7 +200,9 @@ function buildGenericIcons(origin) {
 function buildEcosystemManifest(origin, ecosystem, row) {
   const meta = ECOSYSTEM_PWA[ecosystem] || { name: 'FlowOS', description: 'FlowOS' };
   const base = origin.replace(/\/$/, '');
-  const color = row?.primary_color ? `#${String(row.primary_color).replace('#', '')}` : '#0B0C10';
+  const brandColor = row?.primary_color ? `#${String(row.primary_color).replace('#', '')}` : '#0B0C10';
+  // Triforce: barra de título na cor do topo do app, não na cor da Marca.
+  const color = ecosystem === 'alinhamento' ? '#0E0E13' : brandColor;
   const logo = resolvePublicAssetUrl(origin, row?.logo_url || '');
   const hasLogo = !!logo && !isSvgUrl(logo);
   return {

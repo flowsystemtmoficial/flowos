@@ -10,8 +10,12 @@ const router = express.Router();
 // Gerenciamento (listar/forçar/apagar) é usado pelo FGA Admin logado — usa a sessão
 // JWT normal (requireAuth), não o token estático de upload do CI (requireUploadToken).
 // Mantém os dois modelos de auth separados: o token de upload nunca é embutido no app.
+export function isFlowosAdminRole(role) {
+  return role === 'flowos_admin' || role === 'alinhamento_admin';
+}
+
 function requireFlowosAdmin(req, res, next) {
-  if (req.user?.role !== 'flowos_admin' && req.user?.role !== 'alinhamento_admin') {
+  if (!isFlowosAdminRole(req.user?.role)) {
     return res.status(403).json({ error: 'Acesso restrito ao administrador FlowOS.' });
   }
   return next();

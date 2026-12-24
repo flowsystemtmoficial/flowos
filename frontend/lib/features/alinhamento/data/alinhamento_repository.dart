@@ -1674,6 +1674,21 @@ final lembretesProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>
   return ref.watch(alinhamentoRepositoryProvider).lembretes();
 });
 
+// ── 🔔 Web Push ──
+extension AlinhamentoPushRepository on AlinhamentoRepository {
+  /// Chave pública VAPID; nula enquanto o servidor não tiver o push configurado.
+  Future<String?> pushChave() async {
+    final res = await _client.query('alinhamento:pushChave', {}) as Map;
+    return res['chave'] as String?;
+  }
+
+  Future<void> pushInscrever(Map<String, dynamic> subscription) =>
+      _client.mutation('alinhamento:pushInscrever', {'subscription': subscription});
+
+  Future<void> pushRemover(String endpoint) =>
+      _client.mutation('alinhamento:pushRemover', {'endpoint': endpoint});
+}
+
 // ── 👤 Perfil (foto no chat do Tri) ──
 
 extension AlinhamentoPerfilRepository on AlinhamentoRepository {

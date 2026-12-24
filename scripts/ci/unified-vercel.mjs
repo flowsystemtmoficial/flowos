@@ -92,7 +92,7 @@ export function buildUnifiedVercelConfig() {
     rewrites,
     headers: [
       {
-        source: '/(.*)/(index\\.html|flutter_service_worker\\.js|firebase-messaging-sw\\.js)',
+        source: '/(.*)/(index\\.html|flutter_service_worker\\.js|firebase-messaging-sw\\.js|push-sw\\.js|push\\.js|update\\.js|build-id\\.json)',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' }],
       },
       {
@@ -176,6 +176,9 @@ export function computeFlavorBuildKey(flavor, entrypoint, logo = '') {
     'frontend/.flutter-version',
     'frontend/web/index.html',
     'frontend/web/manifest.json',
+    'frontend/web/push.js',
+    'frontend/web/push-sw.js',
+    'frontend/web/update.js',
     ...(logo ? [`frontend/${logo}`] : []),
   ];
   const allFiles = [...new Set([...files, ...extraFiles])].sort();

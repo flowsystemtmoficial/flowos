@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 import '../network/convex_client.dart';
+import '../utils/web_utils.dart';
 import 'fga_permissions.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1258,6 +1259,9 @@ class AuthNotifier extends StateNotifier<bool> {
     } catch (e) {
       debugPrint('[AuthNotifier] Erro ao obter token para logout: $e');
     } finally {
+      // Quem saiu não recebe mais avisos neste navegador (o servidor apaga a inscrição expirada).
+      unawaited(unsubscribeWebPush());
+      setAppBadge(0);
       // Garante que a sessão local SEMPRE é limpa, mesmo se a rede falhar
       await _clearLocalSession(prefs);
     }
