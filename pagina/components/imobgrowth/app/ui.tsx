@@ -35,16 +35,18 @@ export function Card({ className, children }: { className?: string; children: Re
   return <div className={cn("rounded-2xl border border-border bg-card p-4 text-card-foreground", className)}>{children}</div>;
 }
 
-export function Page({ title, subtitle, actions, children }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode }) {
+export function Page({ title, subtitle, actions, children }: { title?: string; subtitle?: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 p-4 md:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-          {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+      {(title || actions) && (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            {title && <h1 className="text-2xl font-bold tracking-tight">{title}</h1>}
+            {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+          </div>
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-      </div>
+      )}
       {children}
     </div>
   );

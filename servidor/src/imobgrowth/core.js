@@ -11,6 +11,8 @@ export const PROPERTY_TYPES = new Set([
 export const PROPERTY_STATUSES = new Set(['available', 'reserved', 'sold', 'rented', 'hidden']);
 export const TENANT_STATUSES = new Set(['active', 'suspended']);
 export const PAYMENT_STATUSES = new Set(['em_dia', 'atrasado', 'cortesia', 'cancelado']);
+/** Conta de demonstração (seed-imobgrowth-demo.mjs): fica fora dos números do negócio. */
+export const DEMO_SLUG = 'demo-imobiliaria';
 export const THEME_MODES = new Set(['dark', 'light']);
 export const LEAD_SOURCES = new Set(['form', 'whatsapp_click', 'manual', 'olx', 'integracao', 'whatsapp', 'importado']);
 export const LOST_REASONS = new Set(['preco', 'credito', 'outro_lugar', 'sem_resposta', 'desistiu', 'outro']);

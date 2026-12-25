@@ -42,8 +42,13 @@ export const fee = (t: AdminTenant) => Number(t.monthlyFee ?? 0) || 0;
 export const paymentOf = (t: AdminTenant) => t.paymentStatus || "em_dia";
 export const isActive = (t: AdminTenant) => (t.status || "active") === "active";
 export const isCanceled = (t: AdminTenant) => paymentOf(t) === "cancelado";
-/** Conta para o MRR: ativo, não cancelado e não cortesia. */
-export const isPaying = (t: AdminTenant) => isActive(t) && !isCanceled(t) && paymentOf(t) !== "cortesia";
+/** Conta de demonstração (seed-imobgrowth-demo.mjs): não é cliente. Mesmo valor de DEMO_SLUG na API. */
+export const DEMO_SLUG = "demo-imobiliaria";
+export const isDemo = (t: AdminTenant) => t.slug === DEMO_SLUG;
+/** Cliente piloto: não paga nada (cortesia sem mensalidade), mas tem os recursos do plano. */
+export const isPilot = (t: AdminTenant) => !!t.planId && paymentOf(t) === "cortesia" && !fee(t);
+/** Conta para o MRR: ativo, não cancelado, não cortesia e não demo. */
+export const isPaying = (t: AdminTenant) => !isDemo(t) && isActive(t) && !isCanceled(t) && paymentOf(t) !== "cortesia";
 
 export const siteUrl = (t: AdminTenant) => (t.customDomain ? `https://${t.customDomain}` : `${CATALOG_BASE}/${t.slug}`);
 

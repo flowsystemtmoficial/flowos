@@ -5,6 +5,7 @@ import { buildFitflowOperation } from './fitflow-operation.js';
 import { buildAutoOperation } from './auto-operation.js';
 import { listarClientes, lerCorrecoes } from '../business/infra-clients.js';
 import { fetchInfraSite } from './infra-site-content.js';
+import { DEMO_SLUG } from '../imobgrowth/core.js';
 import { createBuOdisseiaService } from '../business/bu-odisseia.js';
 import { buildBuMetrics } from '../business/bu-metrics.js'; // ciclo seguro: ambos só se usam dentro de funções
 
@@ -148,16 +149,16 @@ const buildImobOperation = async ({ guardian: guard }) => {
             (SELECT COUNT(*)::int FROM ig_properties p WHERE p.tenant_id=t.id) AS imoveis,
             (SELECT COUNT(*)::int FROM ig_leads l WHERE l.tenant_id=t.id) AS leads_total,
             (SELECT COUNT(*)::int FROM ig_leads l WHERE l.tenant_id=t.id AND l.created_at>=NOW()-INTERVAL '30 days') AS leads_30d
-            FROM ig_tenants t ORDER BY t.created_at DESC LIMIT 200`),
+            FROM ig_tenants t WHERE t.slug<>'${DEMO_SLUG}' ORDER BY t.created_at DESC LIMIT 200`),
         qSafe(guard, `SELECT status,purpose,property_type,COUNT(*)::int AS total,COALESCE(SUM(price),0)::float8 AS valor_total
-            FROM ig_properties GROUP BY status,purpose,property_type ORDER BY total DESC`),
+            FROM ig_properties WHERE tenant_id NOT IN (SELECT id FROM ig_tenants WHERE slug='${DEMO_SLUG}') GROUP BY status,purpose,property_type ORDER BY total DESC`),
         qSafe(guard, `SELECT status,source,COUNT(*)::int AS total,COUNT(*) FILTER (WHERE created_at>=NOW()-INTERVAL '30 days')::int AS ultimos_30d
-            FROM ig_leads GROUP BY status,source ORDER BY total DESC`),
+            FROM ig_leads WHERE tenant_id NOT IN (SELECT id FROM ig_tenants WHERE slug='${DEMO_SLUG}') GROUP BY status,source ORDER BY total DESC`),
         qSafe(guard, `SELECT l.id,t.name AS cliente,p.title AS imovel,l.source,l.status,l.created_at::text AS created_at
             FROM ig_leads l JOIN ig_tenants t ON t.id=l.tenant_id LEFT JOIN ig_properties p ON p.id=l.property_id
-            WHERE l.created_at>=NOW()-INTERVAL '30 days' ORDER BY l.created_at DESC LIMIT 60`),
+            WHERE l.created_at>=NOW()-INTERVAL '30 days' AND t.slug<>'${DEMO_SLUG}' ORDER BY l.created_at DESC LIMIT 60`),
         qSafe(guard, `SELECT s.id,t.name AS cliente,s.subject,LEFT(s.message,400) AS message,s.status,s.created_at::text AS created_at
-            FROM ig_support_tickets s JOIN ig_tenants t ON t.id=s.tenant_id WHERE s.status<>'closed' ORDER BY s.created_at DESC LIMIT 40`),
+            FROM ig_support_tickets s JOIN ig_tenants t ON t.id=s.tenant_id WHERE s.status<>'closed' AND t.slug<>'${DEMO_SLUG}' ORDER BY s.created_at DESC LIMIT 40`),
         qSafe(guard, 'SELECT published,draft,published_at::text AS published_at FROM ig_plan_catalog WHERE id=1'),
     ]);
     const activeTenants = tenants.filter(t => t.status === 'active');
@@ -166,7 +167,7 @@ const buildImobOperation = async ({ guardian: guard }) => {
             clientesTotal: tenants.length,
             clientesAtivos: activeTenants.length,
             mrr: Math.round(activeTenants.reduce((s, t) => s + (Number(t.monthly_fee) || 0), 0) * 100) / 100,
-            inadimplentes: activeTenants.filter(t => t.payment_status && t.payment_status !== 'em_dia').length,
+            inadimplentes: activeTenants.filter(t => t.payment_status && !['em_dia', 'cortesia'].includes(t.payment_status)).length,
             imoveis: propertiesStats.reduce((s, r) => s + (Number(r.total) || 0), 0),
             leads: leadsStats.reduce((s, r) => s + (Number(r.total) || 0), 0),
             leads30d: leadsStats.reduce((s, r) => s + (Number(r.ultimos_30d) || 0), 0),

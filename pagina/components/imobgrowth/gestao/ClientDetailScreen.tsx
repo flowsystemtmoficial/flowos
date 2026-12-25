@@ -1,18 +1,21 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, Building2, CheckCircle2, Circle, Copy, ExternalLink, MessageCircle, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { mutate, query, uploadImage } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
+import { plays, type Play } from "@/lib/imob-gestao/plays";
 import {
-  APP_URL, CATALOG_BASE, PAYMENT, PAYMENT_COLOR, fee, health, isActive, lastSeenLabel, money, onboarding, paymentOf,
-  signals, siteUrl, useAdminTenant, type AdminTenant,
+  APP_URL, CATALOG_BASE, PAYMENT, PAYMENT_COLOR, fee, health, isActive, isDemo, isPilot, lastSeenLabel, money, onboarding, paymentOf,
+  signals, siteUrl, useAdminTenant, whatsappUrl, type AdminTenant,
 } from "@/lib/imob-gestao/tenants";
 import { cn } from "@/lib/utils";
 import { Btn, Card, Field, Page, Pill, QueryState, Select, copy, inputClass } from "../app/ui";
-import { Avatar, Chips, Progress } from "./parts";
+import { Funnel, HealthAvatar } from "./ClientVisuals";
+import { Chips, Progress } from "./parts";
 
 type Plan = { id: string; name: string; audience?: string; monthlyPrice?: number; setupPrice?: number; popular?: boolean; items?: Record<string, unknown> };
 type Catalog = { plans: Plan[]; rows: { id: string; label: string }[] };
@@ -20,6 +23,7 @@ type Form = Record<string, string>;
 
 const TABS = { visao: "Visão geral", plano: "Plano e cobrança", marca: "Marca do app", dados: "Dados e domínio" };
 const CUSTOM = "__custom";
+const PILOT = "__pilot";
 
 const toForm = (t: AdminTenant): Form => ({
   name: t.name ?? "", whatsapp: t.whatsapp ?? "", creci: t.creci ?? "", creciState: t.creciState ?? "", city: t.city ?? "",
@@ -58,6 +62,8 @@ export function ClientDetailScreen({ id }: { id: string }) {
   );
 }
 
+const secondary = "inline-flex items-center gap-2 rounded-lg border border-border px-3.5 py-2 text-sm font-semibold hover:bg-muted";
+
 function Detail({ t }: { t: AdminTenant }) {
   const [tab, setTab] = useState("visao");
   const [form, setForm] = useState<Form>(() => toForm(t));
@@ -73,6 +79,7 @@ function Detail({ t }: { t: AdminTenant }) {
   const h = health(t);
   const active = isActive(t);
   const plans = catalog.data ? catalog.data.plans : catalog.data === null ? [] : undefined;
+  const whatsapp = whatsappUrl(t.whatsapp);
 
   const save = () =>
     void run(async () => {
@@ -80,54 +87,148 @@ function Detail({ t }: { t: AdminTenant }) {
       setBase(form);
     }, "Cliente atualizado.");
 
+  const toggle = () => {
+    if (active && !window.confirm(`Suspender ${t.name}? O site e o app ficam bloqueados.`)) return;
+    void run(() => mutate("imob:adminUpdateTenant", { id: t.id, status: active ? "suspended" : "active" }),
+      active ? `${t.name} suspenso (site e app bloqueados).` : `${t.name} reativado.`);
+  };
+
   return (
-    <Page title={t.appName || t.name} subtitle={`${t.loginEmail || "sem login"}${t.city ? ` · ${t.city}` : ""} · /${t.slug}`}
-      actions={<Link href="/gestao/clientes"><Btn variant="ghost">Voltar</Btn></Link>}>
-      <Card className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Avatar name={t.name} url={t.logoUrl} />
-          <Pill color={h.color}>{h.label}</Pill>
-          <Pill color={active ? "#10B981" : "#EF4444"}>{active ? "ATIVO" : "SUSPENSO"}</Pill>
-          <Pill color={PAYMENT_COLOR[paymentOf(t)]}>{PAYMENT[paymentOf(t)] ?? paymentOf(t)}</Pill>
-          <span className="text-xs text-muted-foreground">
-            {t.planName || "Sem plano"} · {money(fee(t))}/mês · {t.publishedCount ?? 0}/{t.propertyCount ?? 0} no site · {t.leadsMonth ?? 0} leads/mês
-          </span>
+    <Page>
+      <Link href="/gestao/clientes" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Clientes
+      </Link>
+
+      <Card className="space-y-4 bg-linear-to-br from-primary/15 via-card to-card">
+        <div className="flex flex-wrap items-start gap-3">
+          <HealthAvatar t={t} />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-2xl font-bold tracking-tight">{t.appName || t.name}</h1>
+            <div className="truncate text-sm text-muted-foreground">
+              {t.city ? `${t.city} · ` : ""}{siteUrl(t).replace("https://", "")} · {t.loginEmail || "sem login"}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <Pill color={h.color}>{h.label}</Pill>
+              {isDemo(t) && <Pill color="#F59E0B">DEMO</Pill>}
+              <Pill color={active ? "#10B981" : "#EF4444"}>{active ? "ATIVO" : "SUSPENSO"}</Pill>
+              <Pill color={PAYMENT_COLOR[paymentOf(t)]}>{PAYMENT[paymentOf(t)] ?? paymentOf(t)}</Pill>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-2xl font-bold">{money(fee(t))}<span className="text-sm font-normal text-muted-foreground">/mês</span></div>
+            <div className="text-xs text-muted-foreground">
+              {isPilot(t) ? "Piloto" : t.planName || "Sem plano"}{t.billingDay ? ` · vence dia ${t.billingDay}` : ""}
+            </div>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href={`/gestao/clientes/${t.id}/imoveis`}><Btn variant="ghost">Gerenciar imóveis ({t.propertyCount ?? 0})</Btn></Link>
-          <Btn variant="ghost" onClick={() => void copy(siteUrl(t), (m) => toast.success(m))}>Copiar link</Btn>
-          <Btn variant="ghost" onClick={() => window.open(siteUrl(t), "_blank", "noopener")}>Abrir site</Btn>
-          <Btn variant="ghost" onClick={() => window.open(APP_URL, "_blank", "noopener")}>Abrir app</Btn>
-          <Btn variant={active ? "danger" : "ghost"} loading={busy}
-            onClick={() => void run(() => mutate("imob:adminUpdateTenant", { id: t.id, status: active ? "suspended" : "active" }),
-              active ? `${t.name} suspenso (site e app bloqueados).` : `${t.name} reativado.`)}>
-            {active ? "Suspender" : "Reativar"}
-          </Btn>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={`/gestao/clientes/${t.id}/imoveis`} className="inline-flex items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
+            <Building2 className="size-4" /> Gerenciar imóveis ({t.propertyCount ?? 0})
+          </Link>
+          {whatsapp && <a href={whatsapp} target="_blank" rel="noreferrer" className={secondary}><MessageCircle className="size-4" /> WhatsApp</a>}
+          <a href={siteUrl(t)} target="_blank" rel="noreferrer" className={secondary}><ExternalLink className="size-4" /> Abrir site</a>
+          <a href={APP_URL} target="_blank" rel="noreferrer" className={secondary}><Smartphone className="size-4" /> Abrir app</a>
+          <button type="button" className={cn(secondary, "cursor-pointer")} onClick={() => void copy(siteUrl(t), (m) => toast.success(m))}>
+            <Copy className="size-4" /> Copiar link
+          </button>
+          <Btn variant={active ? "danger" : "ghost"} className="ml-auto" loading={busy} onClick={toggle}>{active ? "Suspender" : "Reativar"}</Btn>
         </div>
       </Card>
+
       <Chips options={TABS} value={tab} onChange={setTab} />
-      {tab === "visao" && <Overview t={t} />}
+      {tab === "visao" && <Overview t={t} goTo={setTab} />}
       {tab === "plano" && <Billing t={t} form={form} set={set} catalog={catalog.data} loading={catalog.isLoading} />}
       {tab === "marca" && <Brand form={form} set={set} />}
       {tab === "dados" && <Data form={form} set={set} />}
-      <div className="sticky bottom-3 flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
-        <span className="flex-1 text-sm text-muted-foreground">{dirty ? "Alterações não salvas" : "Tudo salvo"}</span>
-        <Btn variant="ghost" disabled={!dirty} onClick={() => setForm(base)}>Descartar</Btn>
-        <Btn disabled={!dirty} loading={busy} onClick={save}>Salvar</Btn>
-      </div>
+      {dirty && (
+        <div className="sticky bottom-3 flex items-center gap-3 rounded-2xl border border-primary bg-card p-3">
+          <span className="flex-1 text-sm text-muted-foreground">Alterações não salvas</span>
+          <Btn variant="ghost" onClick={() => setForm(base)}>Descartar</Btn>
+          <Btn loading={busy} onClick={save}>Salvar</Btn>
+        </div>
+      )}
     </Page>
   );
 }
 
-function Overview({ t }: { t: AdminTenant }) {
+/** Botão que leva à solução de cada jogada. */
+function PlayAction({ t, play, goTo }: { t: AdminTenant; play: Play; goTo: (tab: string) => void }) {
+  if (play.key === "cobrar" || play.key === "teste" || play.key === "reativar") {
+    return play.whatsapp ? <a href={play.whatsapp} target="_blank" rel="noreferrer" className={secondary}>WhatsApp</a> : null;
+  }
+  if (play.key === "preco") return <Btn variant="ghost" onClick={() => goTo("plano")}>Definir plano</Btn>;
+  if (play.key === "conversao") return <a href={siteUrl(t)} target="_blank" rel="noreferrer" className={secondary}>Abrir site</a>;
+  if (play.key === "publicar" || play.key === "atualizar") {
+    return <Link href={`/gestao/clientes/${t.id}/imoveis`} className={secondary}>Ver imóveis</Link>;
+  }
+  // Onboarding: se só falta a logo, vai direto para a marca.
+  return <Btn variant="ghost" onClick={() => goTo(play.detail === "Falta: logo" ? "marca" : "dados")}>Completar</Btn>;
+}
+
+function Checklist({ items }: { items: [string, boolean][] }) {
+  return (
+    <ul className="space-y-1.5">
+      {items.map(([label, ok]) => (
+        <li key={label} className={cn("flex items-center gap-2 text-sm", !ok && "text-muted-foreground")}>
+          {ok ? <CheckCircle2 className="size-4 shrink-0 text-emerald-500" /> : <Circle className="size-4 shrink-0" />}
+          {label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Overview({ t, goTo }: { t: AdminTenant; goTo: (tab: string) => void }) {
   const links: [string, string][] = [["Site-catálogo", siteUrl(t)]];
   if (t.customDomain) links.push(["Link alternativo", `${CATALOG_BASE}/${t.slug}`]);
   links.push(["App do corretor", APP_URL]);
   const steps = onboarding(t);
   const done = steps.filter(([, ok]) => ok).length;
+  const list = plays(t);
   return (
     <div className="grid gap-3 lg:grid-cols-2">
+      <Card className="overflow-hidden p-0 lg:col-span-2">
+        <h2 className="px-4 pt-4 font-bold">Jogadas deste cliente</h2>
+        {list.length === 0 ? (
+          <p className="px-4 py-4 text-sm text-muted-foreground">{isDemo(t) ? "Conta de demonstração." : "Tudo em dia."}</p>
+        ) : (
+          <ol className="mt-3 divide-y divide-border border-t border-border">
+            {list.map((play, i) => (
+              <li key={play.key} className="flex items-center gap-3 px-4 py-2.5">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                  style={{ color: play.color, backgroundColor: `${play.color}22` }}>
+                  {i + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{play.title}</span>
+                  <span className="block text-xs text-muted-foreground">{play.detail}</span>
+                </span>
+                <PlayAction t={t} play={play} goTo={goTo} />
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
+
+      <Card className="space-y-3 lg:col-span-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-bold">Funil</h2>
+          <p className="text-xs text-muted-foreground">{t.leadsTotal ?? 0} leads no total · {lastSeenLabel(t)}</p>
+        </div>
+        <Funnel t={t} />
+      </Card>
+
       <Card className="space-y-3">
+        <h2 className="font-bold">Onboarding {done}/{steps.length}</h2>
+        <Progress done={done} total={steps.length} />
+        <Checklist items={steps} />
+      </Card>
+      <Card className="space-y-3">
+        <h2 className="font-bold">Sinais de saúde</h2>
+        <Checklist items={signals(t)} />
+      </Card>
+
+      <Card className="space-y-3 lg:col-span-2">
         <h2 className="font-bold">Acessos</h2>
         {links.map(([label, url]) => (
           <div key={label} className="flex items-center gap-2">
@@ -135,20 +236,11 @@ function Overview({ t }: { t: AdminTenant }) {
               <div className="text-xs text-muted-foreground">{label}</div>
               <a href={url} target="_blank" rel="noreferrer" className="block truncate text-sm text-primary">{url}</a>
             </div>
-            <Btn variant="ghost" onClick={() => void copy(url, (m) => toast.success(m))}>Copiar</Btn>
+            <Btn variant="ghost" aria-label={`Copiar ${label}`} title="Copiar" onClick={() => void copy(url, (m) => toast.success(m))}><Copy className="size-4" /></Btn>
+            <a href={url} target="_blank" rel="noreferrer" aria-label={`Abrir ${label}`} title="Abrir" className={secondary}><ExternalLink className="size-4" /></a>
           </div>
         ))}
         <p className="text-sm text-muted-foreground">Login: {t.loginEmail || "— nenhum usuário vinculado"}</p>
-      </Card>
-      <Card className="space-y-2">
-        <h2 className="font-bold">Saúde e onboarding</h2>
-        <p className="text-sm text-muted-foreground">
-          {t.leadsMonth ?? 0} leads no mês · {t.leadsTotal ?? 0} no total · {t.whatsappClicksMonth ?? 0} cliques · {lastSeenLabel(t)}
-        </p>
-        <Progress done={done} total={steps.length} />
-        {[...steps, ...signals(t)].map(([label, ok]) => (
-          <div key={label} className={cn("text-sm", !ok && "text-muted-foreground")}>{ok ? "✅" : "○"} {label}</div>
-        ))}
       </Card>
     </div>
   );
@@ -168,16 +260,25 @@ function Billing({ t, form, set, catalog, loading }: TabProps & { t: AdminTenant
   const plans = catalog?.plans ?? [];
   const selected = plans.find((p) => p.id === form.planId);
   const stale = !!catalog && !!form.planId && form.planId !== CUSTOM && !selected;
-  const options = [...plans, { id: CUSTOM, name: "Personalizado", audience: "Nome e valor negociados" } as Plan, { id: "", name: "Sem plano" } as Plan];
+  // Piloto = plano em destaque como cortesia, sem mensalidade: libera os recursos sem cobrar.
+  const featured = plans.find((p) => p.popular) ?? plans[0];
+  const pilot = !!selected && form.paymentStatus === "cortesia" && !Number(amount(form.monthlyFee));
+  const pilotOption: Plan[] = featured ? [{ id: PILOT, name: "Piloto", audience: "Não paga nada · tudo do plano" }] : [];
+  const options = [...plans, ...pilotOption, { id: CUSTOM, name: "Personalizado", audience: "Nome e valor negociados" } as Plan, { id: "", name: "Sem plano" } as Plan];
 
   // Preenche os valores se estavam vazios ou iguais à tabela do plano anterior.
   const pick = (p: Plan) => {
+    if (p.id === PILOT) {
+      set({ planId: featured.id, planName: featured.name, monthlyFee: "", setupFee: "", paymentStatus: "cortesia", trialEndsAt: "" });
+      return;
+    }
     const next: Form = { planId: p.id, planName: p.id && p.id !== CUSTOM ? p.name : p.id ? form.planName : "" };
     if (p.id && p.id !== CUSTOM) {
       const follows = (v: string, price?: number) => !Number(amount(v)) || (price !== undefined && Number(amount(v)) === price);
       if (follows(form.monthlyFee, selected?.monthlyPrice)) next.monthlyFee = String(p.monthlyPrice ?? "");
       if (follows(form.setupFee, selected?.setupPrice)) next.setupFee = String(p.setupPrice ?? "");
     }
+    if (pilot) next.paymentStatus = "em_dia";
     set(next);
   };
 
@@ -190,16 +291,19 @@ function Billing({ t, form, set, catalog, loading }: TabProps & { t: AdminTenant
       {!loading && !plans.length && <p className="text-sm text-muted-foreground">Nenhum plano publicado. Publique em Precificação › Planos do site.</p>}
       {stale && <p className="text-sm text-amber-500">O plano &quot;{form.planName}&quot; saiu do catálogo publicado; ao salvar ele vira personalizado.</p>}
       <div className="grid gap-2 sm:grid-cols-3">
-        {options.map((p) => (
-          <button key={p.id || "none"} type="button" onClick={() => pick(p)} aria-pressed={form.planId === p.id}
-            className={cn("cursor-pointer rounded-xl border p-3 text-left", form.planId === p.id ? "border-primary bg-primary/10" : "border-border hover:bg-muted")}>
-            <div className="text-sm font-bold">{p.name}{p.popular ? " ★" : ""}</div>
-            <div className="text-xs text-muted-foreground">{p.monthlyPrice !== undefined ? `${money(p.monthlyPrice)}/mês` : p.audience}</div>
-          </button>
-        ))}
+        {options.map((p) => {
+          const on = pilot ? p.id === PILOT : form.planId === p.id;
+          return (
+            <button key={p.id || "none"} type="button" onClick={() => pick(p)} aria-pressed={on}
+              className={cn("cursor-pointer rounded-xl border p-3 text-left", on ? "border-primary bg-primary/10" : "border-border hover:bg-muted")}>
+              <div className="text-sm font-bold">{p.name}{p.popular ? " ★" : ""}</div>
+              <div className="text-xs text-muted-foreground">{p.monthlyPrice !== undefined ? `${money(p.monthlyPrice)}/mês` : p.audience}</div>
+            </button>
+          );
+        })}
       </div>
       {form.planId === CUSTOM && <Input label="Nome do plano" k="planName" form={form} set={set} />}
-      {selected && Number(amount(form.monthlyFee)) !== (selected.monthlyPrice ?? 0) && (
+      {selected && !pilot && Number(amount(form.monthlyFee)) !== (selected.monthlyPrice ?? 0) && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-amber-500">
           Mensalidade diferente da tabela ({money(selected.monthlyPrice ?? 0)}).
           <Btn variant="ghost" onClick={() => set({ monthlyFee: String(selected.monthlyPrice ?? 0) })}>Usar preço do plano</Btn>

@@ -28,12 +28,12 @@ const alinhamento = fakePool([
 ]);
 
 const guardian = fakePool([
-  ['FROM ig_tenants t ORDER BY', [
+  ['FROM ig_tenants t WHERE', [
     { id: 'a', name: 'Cliente A', status: 'active', monthly_fee: 297, payment_status: 'em_dia', logo_url: 'x.png' },
     { id: 'b', name: 'Cliente B', status: 'active', monthly_fee: 197, payment_status: 'atrasado' },
   ]],
-  ['FROM ig_properties GROUP BY', [{ status: 'available', purpose: 'sale', total: 12, valor_total: 100 }]],
-  ['FROM ig_leads GROUP BY', [{ status: 'novo', source: 'form', total: 5, ultimos_30d: 3 }]],
+  ['FROM ig_properties WHERE', [{ status: 'available', purpose: 'sale', total: 12, valor_total: 100 }]],
+  ['FROM ig_leads WHERE', [{ status: 'novo', source: 'form', total: 5, ultimos_30d: 3 }]],
 ]);
 
 test('camada ImobGrowth traz infra, mercado, personas da infra e operação real', async () => {

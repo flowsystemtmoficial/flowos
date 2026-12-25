@@ -6,7 +6,7 @@ import { mutate } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
 import { toNumber, useWorkspace, type InfraRow } from "@/lib/imob-gestao/business";
 import { useAln } from "@/lib/imob-gestao/queries";
-import { fee, isActive, isPaying, money, useTenants } from "@/lib/imob-gestao/tenants";
+import { fee, isActive, isDemo, isPaying, money, useTenants } from "@/lib/imob-gestao/tenants";
 import { Btn, Card, Empty, Modal, Page, QueryState, copy } from "../app/ui";
 import { BusinessDataModal } from "./BusinessDataModal";
 import { Kpi } from "./parts";
@@ -76,7 +76,7 @@ export function ReportsScreen() {
   const linked = (markets.data?.links ?? []).filter((l) => l.infrastructure_id === infra?.id).map((l) => l.market_id);
 
   // A receita vem dos clientes (mensalidades), não do valor digitado na infra.
-  const list = tenants.data;
+  const list = tenants.data?.filter((t) => !isDemo(t));
   const paying = list?.filter(isPaying);
   const mrr = paying?.reduce((s, t) => s + fee(t), 0);
   const revenue = mrr ?? toNumber(infra?.revenue);

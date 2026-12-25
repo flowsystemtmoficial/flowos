@@ -17,6 +17,7 @@ import {
   cleanTenantBillingInput,
   cleanTenantInput,
   DEFAULT_PLAN_CATALOG,
+  DEMO_SLUG,
   cleanTenantSlug,
   imobError,
   slugify,
@@ -692,11 +693,13 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       SELECT t.status, t.payment_status, t.monthly_fee, t.created_at, t.canceled_at, t.trial_ends_at, t.last_seen_at,
              (SELECT COUNT(*)::int FROM ig_properties p WHERE p.tenant_id = t.id) AS property_count,
              EXISTS (SELECT 1 FROM ig_invoices i WHERE i.tenant_id = t.id AND i.status = 'paid') AS has_paid_invoice
-        FROM ig_tenants t`);
+        FROM ig_tenants t
+       WHERE t.slug <> $1`, [DEMO_SLUG]);
     const paid = await db.query(`
       SELECT to_char(date_trunc('month', paid_at), 'YYYY-MM') AS month, SUM(amount) AS total
         FROM ig_invoices WHERE status = 'paid' AND paid_at >= date_trunc('month', NOW()) - INTERVAL '5 months'
-       GROUP BY 1 ORDER BY 1`);
+         AND tenant_id NOT IN (SELECT id FROM ig_tenants WHERE slug = $1)
+       GROUP BY 1 ORDER BY 1`, [DEMO_SLUG]);
     let funnel = {};
     try {
       const f = await db.query(`SELECT status, COUNT(*)::int AS n FROM gt_leads WHERE product_id = 'imobgrowth' GROUP BY status`);

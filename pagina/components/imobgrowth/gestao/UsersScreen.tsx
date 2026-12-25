@@ -5,7 +5,7 @@ import { Pencil, Power, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { getSession, rest } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
-import { useTenants } from "@/lib/imob-gestao/tenants";
+import { DEMO_SLUG, isDemo, useTenants } from "@/lib/imob-gestao/tenants";
 import { Btn, Card, Empty, Field, Modal, Page, Pill, QueryState, Select, inputClass } from "../app/ui";
 import { OnboardingModal } from "./OnboardingModal";
 import { Avatar, Kpi } from "./parts";
@@ -74,6 +74,9 @@ export function UsersScreen() {
   const tenantOf = (slug: string) => tenants.find((t) => t.slug.toLowerCase() === slug);
   const orgName = (slug: string) => tenantOf(slug)?.name ?? (slug ? slug.toUpperCase() : "Sem vínculo");
   const count = (r: string, slug?: string) => users.filter((u) => u.role === r && (slug === undefined || u.slug === slug)).length;
+  // Os cartões do topo ignoram a demo; a lista continua mostrando todos.
+  const realUsers = users.filter((u) => u.slug !== DEMO_SLUG);
+  const realCount = (r: string) => realUsers.filter((u) => u.role === r).length;
 
   const term = search.trim().toLowerCase();
   const filtered = users.filter(
@@ -95,10 +98,10 @@ export function UsersScreen() {
       {q.data && (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Kpi label="Imobiliárias" value={tenants.length} />
-            <Kpi label="Gestores" value={count(MANAGER)} />
-            <Kpi label="Corretores" value={count(BROKER)} />
-            <Kpi label="Inativos / Bloq." value={users.filter((u) => !u.active).length} />
+            <Kpi label="Imobiliárias" value={tenants.filter((t) => !isDemo(t)).length} />
+            <Kpi label="Gestores" value={realCount(MANAGER)} />
+            <Kpi label="Corretores" value={realCount(BROKER)} />
+            <Kpi label="Inativos / Bloq." value={realUsers.filter((u) => !u.active).length} />
           </div>
           <Card className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
             <input className={inputClass} placeholder="Buscar por nome, e-mail, cargo ou unidade..." value={search} onChange={(e) => setSearch(e.target.value)} />

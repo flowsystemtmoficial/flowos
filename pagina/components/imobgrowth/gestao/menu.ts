@@ -2,13 +2,22 @@ import { BookOpen, Boxes, Brain, Briefcase, Building2, Cable, CalendarCheck, Com
 import { DB_TABLES } from "@/lib/imob-gestao/database";
 
 /** `exact`: não fica marcado nas rotas filhas (quando elas têm item próprio). */
-export type MenuItem = { label: string; icon: LucideIcon; href?: string; exact?: boolean; children?: MenuItem[] };
+export type Zone = "operar" | "crescer" | "construir";
+export type MenuItem = { label: string; icon: LucideIcon; href?: string; exact?: boolean; zone?: Zone; children?: MenuItem[] };
+
+/** Zonas do ciclo do negócio, na ordem em que aparecem. Classes inteiras para o Tailwind enxergar. */
+export const ZONES: Record<Zone, { label: string; hint: string; text: string; bar: string; active: string }> = {
+  operar: { label: "Operar", hint: "hoje", text: "text-emerald-500", bar: "bg-emerald-500 shadow-emerald-500/70", active: "from-emerald-500/20" },
+  crescer: { label: "Crescer", hint: "mercado", text: "text-violet-500", bar: "bg-violet-500 shadow-violet-500/70", active: "from-violet-500/20" },
+  construir: { label: "Construir", hint: "base", text: "text-sky-500", bar: "bg-sky-500 shadow-sky-500/70", active: "from-sky-500/20" },
+};
 
 /** Só o que já foi portado do app Flutter. Cada fase acrescenta os seus itens (e grupos com `children`). */
 export const MENU: MenuItem[] = [
   { label: "Visão geral", href: "/gestao/visao-geral", icon: TrendingUp },
   {
     label: "Operação",
+    zone: "operar",
     icon: Briefcase,
     children: [
       { label: "Clientes", href: "/gestao/clientes", icon: Building2 },
@@ -17,16 +26,32 @@ export const MENU: MenuItem[] = [
     ],
   },
   {
-    label: "Produtos",
-    icon: Package,
+    label: "Planejamento",
+    zone: "operar",
+    icon: CalendarCheck,
     children: [
-      { label: "ImobGrowth App", href: "/gestao/app", icon: Smartphone },
-      { label: "ImobGrowth Sites", href: "/gestao/sites", icon: Globe },
-      { label: "Logs de erros", href: "/gestao/logs-erros", icon: TriangleAlert },
+      { label: "Funil de vendas", href: "/gestao/funil-de-vendas", icon: Filter },
+      { label: "Relatórios", href: "/gestao/relatorios", icon: FileText },
+      { label: "Tarefas", href: "/gestao/tarefas", icon: ListChecks },
+      { label: "Extração Maps", href: "/gestao/extracao-maps", icon: MapPin },
+      { label: "Funil de prospecção", href: "/gestao/prospeccao", icon: Users },
+    ],
+  },
+  {
+    label: "Financeiro",
+    zone: "operar",
+    icon: Wallet,
+    children: [
+      { label: "Visão geral", href: "/gestao/financeiro/visao-geral", icon: TrendingUp },
+      { label: "Custos", href: "/gestao/financeiro", exact: true, icon: Receipt },
+      { label: "Investimentos", href: "/gestao/financeiro/investimentos", icon: PiggyBank },
+      { label: "Estoque", href: "/gestao/financeiro/estoque", icon: Boxes },
+      { label: "Precificação", href: "/gestao/precificacao", icon: Tag },
     ],
   },
   {
     label: "Estratégia",
+    zone: "crescer",
     icon: Flag,
     children: [
       { label: "Odisseia", href: "/gestao/odisseia", icon: MapIcon },
@@ -36,6 +61,7 @@ export const MENU: MenuItem[] = [
   },
   {
     label: "Mapeamento",
+    zone: "crescer",
     icon: Compass,
     children: [
       { label: "Visão", href: "/gestao/mapeamento", icon: Eye },
@@ -48,6 +74,7 @@ export const MENU: MenuItem[] = [
   },
   {
     label: "Posicionamento",
+    zone: "crescer",
     icon: Megaphone,
     children: [
       { label: "Visão", href: "/gestao/posicionamento", icon: Eye },
@@ -57,7 +84,18 @@ export const MENU: MenuItem[] = [
     ],
   },
   {
+    label: "Produtos",
+    zone: "construir",
+    icon: Package,
+    children: [
+      { label: "ImobGrowth App", href: "/gestao/app", icon: Smartphone },
+      { label: "ImobGrowth Sites", href: "/gestao/sites", icon: Globe },
+      { label: "Logs de erros", href: "/gestao/logs-erros", icon: TriangleAlert },
+    ],
+  },
+  {
     label: "Infraestrutura",
+    zone: "construir",
     icon: Layers,
     children: [
       { label: "Visão", href: "/gestao/infraestrutura", icon: Eye, exact: true },
@@ -71,30 +109,19 @@ export const MENU: MenuItem[] = [
     ],
   },
   {
-    label: "Planejamento",
-    icon: CalendarCheck,
-    children: [
-      { label: "Funil de vendas", href: "/gestao/funil-de-vendas", icon: Filter },
-      { label: "Relatórios", href: "/gestao/relatorios", icon: FileText },
-      { label: "Tarefas", href: "/gestao/tarefas", icon: ListChecks },
-      { label: "Extração Maps", href: "/gestao/extracao-maps", icon: MapPin },
-      { label: "Funil de prospecção", href: "/gestao/prospeccao", icon: Users },
-    ],
-  },
-  {
     label: "Banco de dados",
+    zone: "construir",
     icon: Database,
     children: DB_TABLES.map(([key, label]) => ({ label, href: `/gestao/banco-de-dados/${key}`, icon: Table2 })),
   },
-  {
-    label: "Financeiro",
-    icon: Wallet,
-    children: [
-      { label: "Visão geral", href: "/gestao/financeiro/visao-geral", icon: TrendingUp },
-      { label: "Custos", href: "/gestao/financeiro", exact: true, icon: Receipt },
-      { label: "Investimentos", href: "/gestao/financeiro/investimentos", icon: PiggyBank },
-      { label: "Estoque", href: "/gestao/financeiro/estoque", icon: Boxes },
-      { label: "Precificação", href: "/gestao/precificacao", icon: Tag },
-    ],
-  },
 ];
+
+
+export const hasPath = (item: MenuItem, path: string): boolean =>
+  (!!item.href && (item.exact ? path === item.href : path.startsWith(item.href))) || !!item.children?.some((c) => hasPath(c, path));
+
+/** Telas do menu (sem os grupos), com o grupo e a zona de cada uma. */
+export type Screen = MenuItem & { href: string; group?: string };
+export const SCREENS: Screen[] = MENU.flatMap((i) =>
+  i.children ? i.children.map((c) => ({ ...c, href: c.href!, group: i.label, zone: i.zone })) : [{ ...i, href: i.href! }],
+);
