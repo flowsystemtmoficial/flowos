@@ -23,6 +23,7 @@ import '../data/alinhamento_repository.dart'
         lembretesProvider,
         zonaAlinhamentoProvider;
 import 'alinhamento_theme.dart';
+import 'infra_copilot.dart' show InfraCopilot, infraDaRota;
 import 'infra_workspace_config.dart';
 import 'nav_node.dart';
 import 'assistente_bot.dart' show AssistenteFab;
@@ -1574,7 +1575,8 @@ class AlnScaffold extends ConsumerWidget {
   final Widget? bottomNavigationBar;
   final bool resizeToAvoidBottomInset;
 
-  /// Mostra o 🤖 Tri flutuante no canto (criar ID, meta anual, hábito e tarefa vital).
+  /// Mostra o 🤖 Tri flutuante no canto (criar ID, meta anual, hábito e tarefa vital). Nas telas de
+  /// Infraestrutura de IA o copilot da infra entra no lugar dele, independente desta opção.
   final bool mostrarAssistente;
 
   const AlnScaffold({
@@ -1605,16 +1607,25 @@ class AlnScaffold extends ConsumerWidget {
     final isDesktop = MediaQuery.sizeOf(context).width >= 800;
     final navFechada = ref.watch(alnNavFechadaProvider);
 
-    // O Tri fica no canto inferior direito; sobe quando a tela tem um botão flutuante próprio.
+    // O assistente fica no canto inferior direito; sobe quando a tela tem um botão flutuante próprio.
     final soInfra = isImobInfraOnlyOf(context);
-    final corpo = mostrarAssistente && !soInfra
-        ? Stack(
-            children: [
-              Positioned.fill(child: body),
-              Positioned(right: 16, bottom: floatingActionButton != null ? 84 : 16, child: const AssistenteFab()),
-            ],
-          )
-        : body;
+    final rota = alnCurrentUri(context).path;
+    final infra = infraDaRota(rota);
+    final bottomAssistente = floatingActionButton != null ? 84.0 : 16.0;
+    Widget? assistente;
+    // O copilot vale em todas as telas da infra, mesmo nas que dispensam o Tri.
+    if (infra != null) {
+      // Sem copilot na tela cheia da IA (já é o chat) nem em scaffold aninhado (o pai já mostra).
+      final aninhado = context.findAncestorWidgetOfExactType<AlnScaffold>() != null;
+      if (!aninhado && rota != '${infra.basePath}/jarvis') {
+        assistente = Positioned.fill(child: InfraCopilot(config: infra, rota: rota, bottom: bottomAssistente));
+      }
+    } else if (mostrarAssistente && !soInfra) {
+      assistente = Positioned(right: 16, bottom: bottomAssistente, child: const AssistenteFab());
+    }
+    final corpo = assistente == null
+        ? body
+        : Stack(children: [Positioned.fill(child: body), assistente]);
 
     final resolvedNavIndex =
         navIndex ?? (bottomNavigationBar is AlnBottomNav ? (bottomNavigationBar as AlnBottomNav).index : null);

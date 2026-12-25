@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/mentor_controller.dart';
-import '../data/mentor_repository.dart';
 import '../data/mentor_specialists.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'infra_copilot.dart';
 import 'infra_workspace_config.dart';
-import 'mentor_chat.dart';
 
 /// Papel do Jarvis travado numa Infraestrutura de IA. O texto vem do [InfraSector] da config,
 /// então qualquer infra nova ganha o Jarvis sem escrever prompt à mão.
@@ -54,97 +52,33 @@ MentorSpecialist infraJarvisSpecialist(InfraWorkspaceConfig cfg) {
   );
 }
 
-class InfraJarvisScreen extends ConsumerStatefulWidget {
+/// Tela cheia da IA da infra. Fora do menu (o copilot flutuante é o caminho principal), mas a rota
+/// continua para a busca e links antigos.
+class InfraJarvisScreen extends ConsumerWidget {
   const InfraJarvisScreen({super.key});
 
   @override
-  ConsumerState<InfraJarvisScreen> createState() => _InfraJarvisScreenState();
-}
-
-class _InfraJarvisScreenState extends ConsumerState<InfraJarvisScreen> {
-  late final InfraWorkspaceConfig _cfg;
-  late final MentorController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _cfg = InfraWorkspaceScope.read(context);
-    _controller = MentorController(
-      ref.read(mentorRepositoryProvider),
-      specialist: infraJarvisSpecialist(_cfg),
-    )
-      ..infraKey = _cfg.key
-      ..initialise();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _limparConversa() async {
-    if (_controller.busy || _controller.messages.isEmpty) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kAlnSurface,
-        title: Text('Limpar conversa?', style: alnText(16, weight: FontWeight.w800)),
-        content: Text(
-          'O histórico visual deste chat será limpo. Os dados da infraestrutura continuam intactos.',
-          style: alnText(13, color: kAlnTextSec),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Limpar conversa'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true && mounted) await _controller.clearChat();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final key = InfraWorkspaceScope.of(context).key;
+    final controller = ref.watch(infraCopilotControllerProvider(key))..telaAtual = '';
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
       backgroundColor: kAlnBackground,
-      body: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          if (_controller.loading) return const Center(child: CircularProgressIndicator());
-          if (_controller.status.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Não foi possível abrir a ${_cfg.iaName}.'),
-                  const SizedBox(height: 8),
-                  TextButton(onPressed: _controller.initialise, child: const Text('Tentar novamente')),
-                ],
+      body: Column(
+        children: [
+          // Sem cabeçalho nem atalhos: só o botão de limpar, e apenas quando há conversa.
+          if (controller.messages.isNotEmpty)
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                tooltip: 'Limpar conversa',
+                visualDensity: VisualDensity.compact,
+                onPressed: controller.busy ? null : () => confirmarLimparConversaInfra(context, controller),
+                icon: const Icon(Icons.delete_sweep_outlined, color: Color(0xFFF87171), size: 19),
               ),
-            );
-          }
-          return Column(
-            children: [
-              // Sem cabeçalho nem atalhos: só o botão de limpar, e apenas quando há conversa.
-              if (_controller.messages.isNotEmpty)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: IconButton(
-                    tooltip: 'Limpar conversa',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: _controller.busy ? null : _limparConversa,
-                    icon: const Icon(Icons.delete_sweep_outlined, color: Color(0xFFF87171), size: 19),
-                  ),
-                ),
-              Expanded(child: MentorChat(controller: _controller)),
-            ],
-          );
-        },
+            ),
+          Expanded(child: InfraCopilotChat(controller: controller)),
+        ],
       ),
     );
   }

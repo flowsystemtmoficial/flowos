@@ -11,6 +11,10 @@ import 'infra_workspace_config.dart';
 /// Item de tela pesquisável do ecossistema Triforce.
 /// Busca, palavras-chave e descrição das telas de infra que pedem mais que o nome.
 const _kBuscaPorTela = <InfraScreen, (List<String>, String)>{
+  InfraScreen.estrategia: (
+    ['estrategia', 'objetivos', 'metas', 'projetos alvo', 'odisseia', 'trimestre'],
+    'Objetivos, metas e Projetos Alvo de todas as Odisseias desta infraestrutura',
+  ),
   InfraScreen.funilVendas: (
     ['funil', 'vendas', 'webinario', 'renovacao', 'lead', 'low ticket', 'prospeccao', 'aplicacao'],
     'Funis de venda desta infraestrutura, com meta reversa, gargalo e tarefas',

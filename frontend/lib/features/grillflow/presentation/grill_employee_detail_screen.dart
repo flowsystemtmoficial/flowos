@@ -113,7 +113,7 @@ class _GrillEmployeeDetailScreenState extends ConsumerState<GrillEmployeeDetailS
     final detailAsync = ref.watch(grillEmployeeDetailProvider(widget.funcionario.id));
     final employee = _funcionario;
     final roleColor = employee.corCargo.a > 0 ? employee.corCargo : _primary;
-    final account = detailAsync.value?['authAccount'] as Map?;
+    final account = detailAsync.valueOrNull?['authAccount'] as Map?;
     final accountEmail = '${account?['email'] ?? ''}';
     final canSetScreens = ref.watch(currentUserProvider)?.role == 'grill_admin' &&
         accountEmail.isNotEmpty &&

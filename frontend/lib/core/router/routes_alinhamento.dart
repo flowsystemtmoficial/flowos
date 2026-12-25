@@ -93,6 +93,8 @@ import '../../features/alinhamento/presentation/triforce_platform_finance_screen
 import '../../features/alinhamento/presentation/triforce_agenda_tasks_screen.dart';
 import '../../features/alinhamento/presentation/triforce_marketing_screens.dart';
 import '../../features/alinhamento/presentation/odisseia_screen.dart';
+import '../../features/alinhamento/presentation/estrategia_screen.dart';
+import '../../features/alinhamento/data/bu_odisseia_io.dart' show kOdisseiaAlvos;
 import '../../features/alinhamento/presentation/triforce_capital_screen.dart';
 import '../../features/alinhamento/presentation/triforce_equipe_screen.dart';
 import '../../features/alinhamento/presentation/triforce_infraestruturas_screen.dart';
@@ -220,6 +222,19 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
                   cfg.odisseiaProducts.any((p) => p.$1 == state.pathParameters['produto']) ? null : '$base/odisseia',
               builder: (context, state) => host(InfraOdisseiaScreen(produto: state.pathParameters['produto'] ?? '')),
             ),
+          ],
+        InfraScreen.estrategia => [
+            GoRoute(
+              path: '$base/estrategia',
+              name: name('estrategia'),
+              builder: (context, state) => host(const EstrategiaScreen()),
+            ),
+            for (final (tipo, _) in kOdisseiaAlvos)
+              GoRoute(
+                path: '$base/estrategia/$tipo',
+                name: name('estrategia_$tipo'),
+                builder: (context, state) => host(EstrategiaScreen(key: ValueKey(tipo), tipo: tipo)),
+              ),
           ],
         InfraScreen.funilVendas => [
             GoRoute(

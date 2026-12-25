@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'business_financeiro_screen.dart' show kBizFinanceiroSubItems;
 import 'infra_workspace_config.dart';
+import '../data/bu_odisseia_io.dart' show kOdisseiaAlvos;
 import '../data/imob_database.dart';
 import '../data/infra_products.dart';
 
@@ -179,9 +180,9 @@ NavNode _imob(String seg, String label, IconData icon,
 /// Telas que o menu agrupa dentro de "Planejamento", nesta ordem.
 const _kTelasPlanejamento = <InfraScreen>[
   InfraScreen.odisseia,
+  InfraScreen.estrategia,
   InfraScreen.funilVendas,
   InfraScreen.mapaMental,
-  InfraScreen.jarvis,
   InfraScreen.relatorios,
   InfraScreen.tarefas,
 ];
@@ -317,6 +318,35 @@ NavNode _infraNode(
         ],
       );
     }
+    if (s == InfraScreen.estrategia) {
+      final base = cfg.screenPath(s);
+      return NavNode(
+        id: '${cfg.key}-estrategia',
+        label: s.label,
+        icon: s.icon,
+        cor: cfg.accent,
+        filhos: [
+          NavNode(
+            id: '${cfg.key}-estrategia-geral',
+            label: 'Visão geral',
+            icon: Icons.dashboard_rounded,
+            rota: base,
+            match: _igual(base),
+          ),
+          for (final (tipo, rotulo) in kOdisseiaAlvos)
+            NavNode(
+              id: '${cfg.key}-estrategia-$tipo',
+              label: rotulo,
+              icon: switch (tipo) {
+                'objetivos' => Icons.outlined_flag_rounded,
+                'metas' => Icons.track_changes_rounded,
+                _ => Icons.rocket_launch_rounded,
+              },
+              rota: '$base/$tipo',
+            ),
+        ],
+      );
+    }
     if (s != InfraScreen.infraestrutura) {
       return _imob(s.seg, cfg.screenLabel(s), s.icon, prefixo: s.prefix, infra: cfg);
     }
@@ -357,6 +387,8 @@ NavNode _infraNode(
 
   // Telas que entram no menu por um grupo, não soltas.
   final agrupadas = <InfraScreen>{
+    // A IA da infra é o copilot flutuante, não um item de menu.
+    InfraScreen.jarvis,
     ..._kTelasPlanejamento,
     if (cfg.screens.contains(InfraScreen.mapeamento)) ...kInfraMappingScreens,
     if (cfg.screens.contains(InfraScreen.posicionamento)) ...kInfraPositioningScreens,

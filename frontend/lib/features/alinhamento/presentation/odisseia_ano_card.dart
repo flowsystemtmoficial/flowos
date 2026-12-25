@@ -11,6 +11,7 @@ import 'alinhamento_theme.dart';
 import 'imob_ai_io_dialogs.dart';
 import '../data/imob_screen_export.dart';
 import 'imob_export_button.dart';
+import 'odisseia_alvos_dialog.dart';
 import 'odisseia_prompt_dialog.dart';
 import 'package:flow_os/core/widgets/flow_error_view.dart';
 
@@ -996,33 +997,12 @@ class _OdisseiaAnoCardState extends ConsumerState<OdisseiaAnoCard> {
   /// Edita os objetivos, metas ou projetos de um trimestre (um por linha).
   Future<void> _editarAlvos(int ano, int q, String tipo, String rotulo) async {
     final temas = ref.read(_ano(ano)).valueOrNull?.m('temasTrimestres') ?? const {};
-    final ctrl = TextEditingController(text: odisseiaAlvos(temas, tipo, q + 1).join('\n'));
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kAlnSurface,
-        title: Text('$rotulo · ${q + 1}º Trimestre ($ano)', style: alnText(17, weight: FontWeight.w800)),
-        content: SizedBox(
-          width: 520,
-          child: TextField(
-            controller: ctrl,
-            autofocus: true,
-            minLines: 4,
-            maxLines: 10,
-            style: alnText(14),
-            decoration: const InputDecoration(labelText: 'Um por linha (até 6)', alignLabelWithHint: true),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar')),
-        ],
-      ),
+    final linhas = await editarAlvosOdisseia(
+      context,
+      titulo: '$rotulo · ${q + 1}º Trimestre ($ano)',
+      atuais: odisseiaAlvos(temas, tipo, q + 1),
     );
-    final linhas = [for (final l in ctrl.text.split('\n')) if (l.trim().isNotEmpty) l.trim()].take(6).toList();
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    ctrl.dispose();
-    if (ok != true || !mounted) return;
+    if (linhas == null || !mounted) return;
     try {
       await _salvar('salvarEstrategiaTrimestre', {'ano': ano, 'trimestre': q + 1, tipo: linhas});
       ref.invalidate(_ano(ano));

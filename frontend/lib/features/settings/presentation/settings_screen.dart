@@ -224,7 +224,7 @@ class SettingsScreen extends ConsumerWidget {
     final visibleModules = (isGrill && userRole == 'grill_garcom'
             ? modules.where((m) => m.route == '/settings/profile')
             : modules)
-        .where((m) => allowed(m.route))
+        .where((m) => m.route == null || allowed(m.route!))
         .toList();
 
     return FlowBackground(

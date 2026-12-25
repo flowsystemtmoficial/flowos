@@ -24,6 +24,12 @@ class MentorController extends ChangeNotifier {
   /// Quando definido, o Jarvis fica travado nesta infra (system_key): o servidor manda só os
   /// dados dela e libera as ações da infra. Ignora o papel salvo no roster global.
   String? infraKey;
+
+  /// Tela aberta quando a pergunta é feita pelo copilot da infra.
+  String telaAtual = '';
+
+  /// Chamado depois de cada resposta: a IA pode ter gravado dados.
+  void Function()? onRespondido;
   bool researchEnabled = false;
   bool deepMode = false;
   String researchTopic = '';
@@ -276,7 +282,7 @@ class MentorController extends ChangeNotifier {
           : question;
       if (spec.id != 'supremo' && spec.systemPrompt.isNotEmpty) {
         contextualQuestion =
-            '[PAPEL ATIVO: ${spec.name} (${spec.role})]\n${spec.systemPrompt}\n\nSOLICITAÇÃO:\n$contextualQuestion';
+            '[PAPEL ATIVO: ${spec.name} (${spec.role})]\n${spec.systemPrompt}${telaAtual.isEmpty ? '' : '\nTELA ABERTA PELO USUÁRIO AGORA: $telaAtual. Se o pedido não disser do que se trata, é sobre essa tela.'}\n\nSOLICITAÇÃO:\n$contextualQuestion';
       }
       final sessionTitle = spec.id == 'supremo'
           ? question
@@ -347,6 +353,7 @@ class MentorController extends ChangeNotifier {
       }
       busy = false;
       emit();
+      if (!disposed) onRespondido?.call();
     }
   }
 
