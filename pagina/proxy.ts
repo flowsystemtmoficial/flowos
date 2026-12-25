@@ -10,6 +10,20 @@ function isOpemHost(hostname: string): boolean {
   return OPEM_HOSTS.has(hostname.toLowerCase());
 }
 
+// ── ImobGrowth: domínio da plataforma (site comercial, painel, gestão e catálogos) ──
+const IMOB_SITE_HOSTS = new Set(["imobgrowthos.com.br", "www.imobgrowthos.com.br"]);
+
+/** Rotas que têm o mesmo caminho no imobgrowthos.com.br e na `pagina/`. */
+const IMOB_SAME_PATHS = ["/painel", "/gestao", "/imoveis", "/site-indisponivel", "/baixar", "/app-download"];
+
+const isUnder = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+/** Caminho interno de uma URL do imobgrowthos.com.br: a landing mora em /imobgrowth. */
+function imobSitePath(pathname: string): string {
+  if (IMOB_SAME_PATHS.some((p) => isUnder(pathname, p)) || LEGACY_FILE.test(pathname)) return pathname;
+  return pathname === "/" ? "/imobgrowth" : `/imobgrowth${pathname}`;
+}
+
 // ── ImobGrowth: domínio próprio do corretor → /imoveis/<slug> ──
 const IMOB_DOMAINS_URL =
   process.env.IMOB_DOMAINS_API_URL || "https://api.fgaos.com.br/api/imobgrowth/public/domains";
@@ -23,6 +37,7 @@ function isPlatformHost(hostname: string): boolean {
     h === "fgaos.com.br" ||
     h.endsWith(".fgaos.com.br") ||
     h.endsWith(".vercel.app") ||
+    IMOB_SITE_HOSTS.has(h) ||
     OPEM_HOSTS.has(h)
   );
 }
@@ -32,7 +47,7 @@ type ImobSite = { slug: string; redirects: Record<string, string> };
 let imobDomainsCache: { at: number; map: Map<string, ImobSite>; apps: Set<string> } | null = null;
 
 /** Hosts nossos que nunca são app white-label. `<slug>.fgaos.com.br` pode ser. */
-const NOT_APP_HOSTS = new Set(["localhost", "fgaos.com.br", "api.fgaos.com.br", "sites.fgaos.com.br", "imobgrowth.fgaos.com.br"]);
+const NOT_APP_HOSTS = new Set(["localhost", "fgaos.com.br", "api.fgaos.com.br", "sites.fgaos.com.br", "imobgrowth.fgaos.com.br", "imobgrowthos.com.br"]);
 
 /** Endereços de sites antigos (PHP, ASP, HTML) que podem ter redirecionamento cadastrado. */
 const LEGACY_FILE = /\.(php|aspx?|html?)$/i;
@@ -100,21 +115,6 @@ async function getDisabledPaths(): Promise<string[]> {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (pathname !== "/site-indisponivel") {
-    const disabledPaths = await getDisabledPaths();
-    const isDisabled = disabledPaths.some(
-      (p) => pathname === p || pathname.startsWith(`${p}/`),
-    );
-    if (isDisabled) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/site-indisponivel";
-      return NextResponse.rewrite(url);
-    }
-  }
-
-  // Arquivos de SEO só mudam em domínio próprio de corretor; nos demais hosts seguem como estão.
-  const isSeoFile = pathname === "/sitemap.xml" || pathname === "/robots.txt";
-
   const requestHost = (
     request.headers.get("x-forwarded-host") ||
     request.headers.get("host") ||
@@ -123,6 +123,36 @@ export async function proxy(request: NextRequest) {
     .split(",")[0]
     .trim()
     .split(":")[0];
+
+  // Arquivos de SEO só mudam no ImobGrowth e em domínio próprio de corretor; nos demais hosts seguem como estão.
+  const isSeoFile = pathname === "/sitemap.xml" || pathname === "/robots.txt";
+  const isImobSite = IMOB_SITE_HOSTS.has(requestHost.toLowerCase());
+  const targetPath = isImobSite ? imobSitePath(pathname) : pathname;
+
+  // A checagem usa o caminho interno: no imobgrowthos.com.br, "/" é /imobgrowth.
+  if (pathname !== "/site-indisponivel") {
+    const disabledPaths = await getDisabledPaths();
+    if (disabledPaths.some((p) => isUnder(targetPath, p))) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/site-indisponivel";
+      return NextResponse.rewrite(url);
+    }
+  }
+
+  if (isImobSite) {
+    // O app Flutter web morava em /app; o navegador mantém o `#/...` no redirecionamento.
+    if (isUnder(pathname, "/app")) return NextResponse.redirect(new URL("/painel", request.url));
+    // Endereço interno digitado ou indexado → caminho curto.
+    if (!isSeoFile && isUnder(pathname, "/imobgrowth")) {
+      const url = request.nextUrl.clone();
+      url.pathname = pathname.slice("/imobgrowth".length) || "/";
+      return NextResponse.redirect(url, 308);
+    }
+    if (targetPath === pathname) return NextResponse.next();
+    const url = request.nextUrl.clone();
+    url.pathname = targetPath;
+    return NextResponse.rewrite(url);
+  }
 
   // Domínio do app white-label do ImobGrowth: a raiz abre o painel do cliente.
   if (pathname === "/" && requestHost && (await isImobAppHost(requestHost))) {

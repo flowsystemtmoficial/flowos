@@ -14,12 +14,18 @@ import { businessDataProjection, dataService } from '../infrastructure/data/runt
 import { createInfraActions } from '../mentor/infra-actions.js';
 import { infraRoute } from '../mentor/infra-context.js';
 import { mentorActionHandlers } from './triforce_mentor_actions.js';
+import { platformCostsQueries, platformCostsMutations } from './platform_costs_routes.js';
 
 const owned = operation => async (req, args = {}) => {
     const owner = await requireOwner(req); await mentorStorage.ready(); return operation(owner, args, req);
 };
 
-const infraActions = createInfraActions(alinhamentoPool);
+const infraActions = createInfraActions(alinhamentoPool, {
+    costs: {
+        list: (req, platform) => platformCostsQueries['platform_costs:list'](req, { platform }),
+        create: (req, args) => platformCostsMutations['platform_costs:create'](req, args),
+    },
+});
 
 const executeMentorActions = async (req, owner, actions = [], { infraKey = null } = {}) => {
     const results = [];
@@ -37,7 +43,7 @@ const executeMentorActions = async (req, owner, actions = [], { infraKey = null 
                     results.push({ type: t, label: `✅ Tarefa da infra criada: ${titulo}`, route: `${infraRoute(infraKey)}/tarefas`, title: titulo });
                     continue;
                 }
-                const done = await infraActions.run(owner, infraKey, t, p);
+                const done = await infraActions.run(owner, infraKey, t, p, { req });
                 if (done) results.push(done);
                 continue;
             }

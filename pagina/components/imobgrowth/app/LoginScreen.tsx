@@ -23,6 +23,21 @@ function Logo({ url, className }: { url: string; className: string }) {
 }
 
 export default function LoginScreen() {
+  return <Login home="/painel" checkTenant />;
+}
+
+/** `checkTenant`: exige conta de corretor do domínio. A gestão interna não tem tenant. */
+export function Login({
+  home,
+  checkTenant,
+  headline = ["SEUS IMÓVEIS", "NA VITRINE"],
+  tagline = "Cadastre seus imóveis e envie seu catálogo digital aos clientes.",
+}: {
+  home: string;
+  checkTenant?: boolean;
+  headline?: [string, string];
+  tagline?: string;
+}) {
   const brand = useBrand();
   const router = useRouter();
   const saved = useSyncExternalStore(noSubscribe, savedUser, () => "");
@@ -45,11 +60,13 @@ export default function LoginScreen() {
     try {
       const session = await login(email.trim().toLowerCase(), password);
       // Domínio de um cliente só aceita a conta daquele cliente.
-      const tenant = await query<Tenant>("imob:getMyTenant");
-      if (brand.slug && tenant.slug !== brand.slug) throw new Error(`Sua conta não pertence a ${brand.appName}.`);
+      if (checkTenant) {
+        const tenant = await query<Tenant>("imob:getMyTenant");
+        if (brand.slug && tenant.slug !== brand.slug) throw new Error(`Sua conta não pertence a ${brand.appName}.`);
+      }
       if (remember) window.localStorage.setItem(REMEMBER_KEY, email.trim());
       else window.localStorage.removeItem(REMEMBER_KEY);
-      router.replace(session.needsPasswordChange ? "/painel/senha" : "/painel");
+      router.replace(session.needsPasswordChange ? `${home}/senha` : home);
     } catch (err) {
       await logout();
       setError(err instanceof Error ? err.message : "Não foi possível entrar.");
@@ -79,12 +96,10 @@ export default function LoginScreen() {
             <span className="truncate text-base font-bold uppercase tracking-[2px]">{brand.appName}</span>
           </div>
           <h2 className="mt-auto text-4xl font-extrabold leading-[1.05] tracking-tight">
-            SEUS IMÓVEIS<br />NA VITRINE
+            {headline[0]}<br />{headline[1]}
           </h2>
           <div className="mt-6 h-1 w-[60px] bg-primary" />
-          <p className="mt-8 text-base leading-snug text-white/90">
-            Cadastre seus imóveis e envie seu catálogo digital aos clientes.
-          </p>
+          <p className="mt-8 text-base leading-snug text-white/90">{tagline}</p>
           <p className="mt-12 text-[10px] font-bold tracking-[2px] text-white/40">DESENVOLVIDO POR LAISNEX</p>
           <button type="button" className="sr-only min-[801px]:hidden">Entrar</button>
         </div>

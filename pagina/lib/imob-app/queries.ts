@@ -1,14 +1,20 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { toast } from "sonner";
 import { mutate, query } from "./api";
 import { DEFAULT_STAGES, type Lead, type Property, type Stage, type Task, type Team, type Tenant, type Ticket } from "./types";
 
+/** Admin agindo em nome de um cliente (painel de gestão): `slug` vai como `tenantSlug`; `base` é a rota dos imóveis. */
+export const Acting = createContext<{ slug?: string; base: string }>({ base: "/painel/imoveis" });
+
+const scoped = (slug: string | undefined, args: object) => (slug ? { ...args, tenantSlug: slug } : args);
+
 /** Consulta `imob:<nome>`; a chave é o próprio nome + argumentos. */
 export function useImob<T>(name: string, args: object = {}, options: { enabled?: boolean; refetchInterval?: number } = {}) {
-  return useQuery({ queryKey: [name, args], queryFn: () => query<T>(`imob:${name}`, args), ...options });
+  const all = scoped(useContext(Acting).slug, args);
+  return useQuery({ queryKey: [name, all], queryFn: () => query<T>(`imob:${name}`, all), ...options });
 }
 
 export const useTenant = () => useImob<Tenant>("getMyTenant");
@@ -37,6 +43,7 @@ export function useStages() {
 /** Executa uma ação, avisa o resultado e recarrega o que estiver na tela. */
 export function useAction() {
   const client = useQueryClient();
+  const { slug } = useContext(Acting);
   const [busy, setBusy] = useState(false);
   async function run<T>(fn: () => Promise<T>, ok?: string): Promise<T | undefined> {
     setBusy(true);
@@ -52,6 +59,6 @@ export function useAction() {
       setBusy(false);
     }
   }
-  const save = <T = unknown>(name: string, args: object = {}, ok?: string) => run(() => mutate<T>(`imob:${name}`, args), ok);
+  const save = <T = unknown>(name: string, args: object = {}, ok?: string) => run(() => mutate<T>(`imob:${name}`, scoped(slug, args)), ok);
   return { busy, run, save };
 }

@@ -82,7 +82,7 @@ function refresh(used: string) {
   return refreshing;
 }
 
-async function call<T>(kind: "query" | "mutation", path: string, args: object, retry = true): Promise<T> {
+async function call<T>(kind: "query" | "mutation" | "action", path: string, args: object, retry = true): Promise<T> {
   const token = getSession()?.token;
   const res = await fetch(`${API_URL}/api/${kind}`, {
     method: "POST",
@@ -99,6 +99,21 @@ async function call<T>(kind: "query" | "mutation", path: string, args: object, r
 
 export const query = <T>(path: string, args: object = {}) => call<T>("query", path, args);
 export const mutate = <T = unknown>(path: string, args: object = {}) => call<T>("mutation", path, args);
+export const action = <T = unknown>(path: string, args: object = {}) => call<T>("action", path, args);
+
+/** Rotas REST (fora do /api/query): mesmo token e mesma renovação. `flavor` só quando não for o do ImobGrowth. */
+export async function rest<T>(method: string, path: string, body?: object, flavor?: string, retry = true): Promise<T> {
+  const token = getSession()?.token;
+  const res = await fetch(`${API_URL}${path}`, {
+    method,
+    headers: { ...headers(token), ...(flavor ? { "X-App-Flavor": flavor } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401 && retry && token && (await refresh(token))) return rest<T>(method, path, body, flavor, false);
+  const data = await json(res);
+  if (!res.ok) throw new ApiError(String(data.error || `HTTP ${res.status}`), res.status);
+  return data as T;
+}
 
 /** O corretor abriu o WhatsApp do cliente: conta como primeira resposta. Falha não atrapalha a conversa. */
 export const registerContact = (id: string) => void mutate("imob:registerContact", { id }).catch(() => {});

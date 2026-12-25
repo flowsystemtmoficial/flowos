@@ -3,15 +3,16 @@
 import { Home, Star } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { toast } from "sonner";
-import { useAction, useImob, useProperties, useTenant } from "@/lib/imob-app/queries";
+import { Acting, useAction, useImob, useProperties, useTenant } from "@/lib/imob-app/queries";
 import { PROPERTY_STATUSES, PROPERTY_TYPES, PURPOSES, priceText, siteUrl, type Property } from "@/lib/imob-app/types";
 import { cn } from "@/lib/utils";
 import { Btn, Card, Empty, Page, Pill, QueryState, Select, copy, inputClass } from "./ui";
 
 export default function PropertiesScreen() {
   const properties = useProperties();
+  const { base } = useContext(Acting);
   const tenant = useTenant().data!;
   const shares = useImob<{ propertyId: string }[]>("listMyShares");
   const { save } = useAction();
@@ -44,7 +45,7 @@ export default function PropertiesScreen() {
     <Page
       title="Imóveis"
       subtitle={`${all.length} no portfólio · ${all.filter((p) => p.status === "available").length} disponíveis`}
-      actions={<Link href="/painel/imoveis/novo"><Btn>Novo imóvel</Btn></Link>}
+      actions={<Link href={`${base}/novo`}><Btn>Novo imóvel</Btn></Link>}
     >
       <div className="flex flex-wrap gap-2">
         <input className={cn(inputClass, "max-w-xs")} placeholder="Título, bairro ou cidade" value={f.search} onChange={set("search")} />
@@ -75,10 +76,11 @@ export default function PropertiesScreen() {
 
 function PropertyCard({ p, url, manager, shared, onMove }: { p: Property; url: string; manager: boolean; shared: boolean; onMove?: (delta: number) => void }) {
   const { save } = useAction();
+  const { base } = useContext(Acting);
   const action = "cursor-pointer text-xs font-semibold text-primary";
   return (
     <Card className="flex h-full flex-col overflow-hidden p-0">
-      <Link href={`/painel/imoveis/${p._id}`} className="relative block aspect-video bg-muted">
+      <Link href={`${base}/${p._id}`} className="relative block aspect-video bg-muted">
         {p.photoUrls?.[0] ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={p.photoUrls[0]} alt="" loading="lazy" className="size-full object-cover" />
@@ -111,7 +113,7 @@ function PropertyCard({ p, url, manager, shared, onMove }: { p: Property; url: s
         )}
         <p className="text-xs text-muted-foreground">30 dias: {p.leads30d ?? 0} contato(s) · {p.whatsapp30d ?? 0} clique(s) no WhatsApp</p>
         <div className="mt-auto flex flex-wrap items-center gap-3 border-t border-border pt-2">
-          <Link href={`/painel/imoveis/${p._id}`} className={action}>Editar</Link>
+          <Link href={`${base}/${p._id}`} className={action}>Editar</Link>
           <button type="button" className={action} onClick={() => void copy(url, toast.success)}>Copiar link</button>
           <a className={action} target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${p.title}\n${url}`)}`}>WhatsApp</a>
           {onMove && (

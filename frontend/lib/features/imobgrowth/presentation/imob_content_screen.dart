@@ -127,7 +127,7 @@ class _TrackingState extends ConsumerState<_TrackingCard> {
           Row(children: [
             TextButton(
               onPressed: () {
-                Clipboard.setData(ClipboardData(text: 'https://sites.fgaos.com.br/imoveis/${widget.tracking.slug}/sitemap.xml'));
+                Clipboard.setData(ClipboardData(text: 'https://imobgrowthos.com.br/imoveis/${widget.tracking.slug}/sitemap.xml'));
                 imobSnack(context, 'Endereço do sitemap copiado.');
               },
               child: const Text('Copiar sitemap'),

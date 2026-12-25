@@ -272,7 +272,7 @@ export function parsedProperty(raw) {
 }
 
 export function siteBase(tenant) {
-  return tenant.custom_domain ? `https://${tenant.custom_domain}` : `https://sites.fgaos.com.br/imoveis/${tenant.slug}`;
+  return tenant.custom_domain ? `https://${tenant.custom_domain}` : `https://imobgrowthos.com.br/imoveis/${tenant.slug}`;
 }
 
 /** Só imóvel que o visitante consegue abrir ganha link. */

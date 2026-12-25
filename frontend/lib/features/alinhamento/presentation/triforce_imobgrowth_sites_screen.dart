@@ -20,7 +20,7 @@ import 'package:flow_os/core/widgets/flow_error_view.dart';
 const _kErrorsRoute = '/alinhamento/operacao/infra-ia/imobgrowth/logs-erros';
 const _kChecklistPrefs = 'imob_sites_checklist_v1';
 const _kApi = 'https://api.fgaos.com.br';
-const _kInstitucional = 'https://imobgrowth.fgaos.com.br';
+const _kInstitucional = 'https://imobgrowthos.com.br';
 
 const _checklist = <(String, List<ImobCheckItem>)>[
   (

@@ -12,8 +12,8 @@ import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 
 /// URLs públicas do ImobGrowth.
 class ImobUrls {
-  static const appUrl = 'https://imobgrowth.fgaos.com.br';
-  static const catalogBase = 'https://sites.fgaos.com.br/imoveis';
+  static const appUrl = 'https://imobgrowthos.com.br';
+  static const catalogBase = 'https://imobgrowthos.com.br/imoveis';
   static const apiBase = 'https://api.fgaos.com.br';
 
   static String site(ImobTenant t) =>

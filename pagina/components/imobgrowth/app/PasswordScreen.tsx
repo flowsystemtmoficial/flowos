@@ -7,6 +7,10 @@ import { changePassword } from "@/lib/imob-app/api";
 import { Btn, Card, Field, inputClass } from "./ui";
 
 export default function PasswordScreen() {
+  return <ChangePassword home="/painel" />;
+}
+
+export function ChangePassword({ home }: { home: string }) {
   const router = useRouter();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -20,7 +24,7 @@ export default function PasswordScreen() {
     try {
       await changePassword(current, next);
       toast.success("Senha alterada");
-      router.replace("/painel");
+      router.replace(home);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao alterar a senha.");
       setBusy(false);

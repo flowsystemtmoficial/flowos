@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/config/imob_infra_mode.dart';
 import '../data/alinhamento_repository.dart';
 import '../data/identidade.dart' show BlocoTempo;
 import '../data/projeto.dart' show TipoProjeto;
@@ -688,9 +687,7 @@ class _FormState extends ConsumerState<_Form> {
                   _ref('Tema do conteúdo', _temaId, [
                     for (final c in d.de(TipoCadastro.tema)) (c.id, cad(c)),
                   ], (v) => setState(() => _temaId = v)),
-                  // A tela de cadastros fica fora das rotas do ImobGrowth web.
-                  if (!isImobInfraOnlyOf(context) &&
-                      (d.de(TipoCadastro.canal).isEmpty || d.de(TipoCadastro.tema).isEmpty))
+                  if (d.de(TipoCadastro.canal).isEmpty || d.de(TipoCadastro.tema).isEmpty)
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(

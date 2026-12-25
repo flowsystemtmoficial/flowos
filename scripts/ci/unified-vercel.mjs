@@ -15,14 +15,17 @@ export const UNIFIED_SUBDOMAINS = [
   { host: 'corretorlink.fgaos.com.br', dir: 'corretorlink', label: 'CorretorLink' },
   {
     host: 'imobgrowth.fgaos.com.br',
-    dir: 'imobgrowth',
     label: 'ImobGrowth',
-    // Landing comercial (Next.js da `pagina/`) na raiz; o app Flutter (hash routing) fica em /app.
+    // Tudo em Next.js (`pagina/`), sem pasta de Flutter web: o Flutter do ImobGrowth é só APK.
     // `pages`: subpáginas da landing, servidas de `${path}${page}` na `pagina/`.
     landing: {
       target: 'https://sites-three-beta.vercel.app',
       path: '/imobgrowth',
-      appPath: '/app',
+      // App do corretor (/painel), painel interno (/gestao) e catálogo público (/imoveis, usado na
+      // prévia do site), com o mesmo caminho nos dois lados.
+      nextPaths: ['/painel', '/painel/:path*', '/gestao', '/gestao/:path*', '/imoveis', '/imoveis/:path*'],
+      // O app Flutter web morava em /app. O navegador mantém o `#/...` no redirecionamento.
+      redirects: [['/app', '/painel'], ['/app/:path*', '/painel']],
       pages: [
         '/produtos', '/produtos/sites', '/produtos/app', '/planos',
         '/solucoes/corretor-autonomo', '/solucoes/imobiliaria', '/comparativo/portais',
@@ -53,8 +56,20 @@ export const UNIFIED_PROXIES = [
   { host: 'sites.fgaos.com.br', target: 'https://sites-three-beta.vercel.app', label: 'Sites & Páginas' },
 ];
 
+const RETIRED_SW = 'retired/flutter_service_worker.js';
+
+/** Apaga o cache do app antigo e se desregistra; as abas abertas recarregam já na versão Next.js. */
+const RETIRED_SW_JS = `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  for (const key of await caches.keys()) if (key.startsWith('flutter')) await caches.delete(key);
+  await self.registration.unregister();
+  for (const client of await self.clients.matchAll({ type: 'window' })) client.navigate(client.url);
+})()));
+`;
+
 export function buildUnifiedVercelConfig() {
   const rewrites = [];
+  const redirects = [];
 
   // Proxies externos por host vêm ANTES de /api/:path* para preservar as API routes do Next.js.
   for (const proxy of UNIFIED_PROXIES) {
@@ -74,14 +89,32 @@ export function buildUnifiedVercelConfig() {
   for (const item of UNIFIED_SUBDOMAINS) {
     const has = [{ type: 'host', value: item.host }];
     if (item.landing) {
-      const { target, path: landingPath, appPath, pages = [] } = item.landing;
+      const { target, path: landingPath, appPath, pages = [], nextPaths = [], redirects: moved = [] } = item.landing;
+      redirects.push(...moved.map(([source, destination]) => ({ source, has, destination, permanent: false })));
       rewrites.push(
         { source: '/', has, destination: `${target}${landingPath}` },
         ...pages.map(page => ({ source: page, has, destination: `${target}${landingPath}${page}` })),
+        ...nextPaths.map(source => ({ source, has, destination: `${target}${source}` })),
         { source: '/_next/:path*', has, destination: `${target}/_next/:path*` },
-        { source: appPath, has, destination: `/${item.dir}/index.html` },
-        { source: `${appPath}/`, has, destination: `/${item.dir}/index.html` },
       );
+      if (appPath) {
+        rewrites.push(
+          { source: appPath, has, destination: `/${item.dir}/index.html` },
+          { source: `${appPath}/`, has, destination: `/${item.dir}/index.html` },
+        );
+      }
+    }
+    if (!item.dir) {
+      // O host se fecha aqui: sem as duas últimas regras ele cairia no curinga do GrillFlow white-label.
+      // Arquivos públicos vêm da `pagina/`; caminho desconhecido abre a landing.
+      const { target, path: landingPath } = item.landing;
+      rewrites.push(
+        // Troca o service worker do Flutter que ficou instalado por um que se remove.
+        { source: '/flutter_service_worker.js', has, destination: `/${RETIRED_SW}` },
+        { source: '/(.*\\..*)', has, destination: `${target}/$1` },
+        { source: '/(.*)', has, destination: `${target}${landingPath}` },
+      );
+      continue;
     }
     rewrites.push(
       { source: '/', has, destination: `/${item.dir}/index.html` },
@@ -93,6 +126,7 @@ export function buildUnifiedVercelConfig() {
   rewrites.push({ source: '/', destination: '/hub/index.html' });
 
   return {
+    redirects,
     rewrites,
     headers: [
       {
@@ -162,6 +196,8 @@ export function writeUnifiedDistFiles(distDir, projectId, orgId = 'team_SZO3A6xJ
   if (fs.existsSync(rootIndex)) fs.unlinkSync(rootIndex);
   fs.mkdirSync(path.join(distDir, 'hub'), { recursive: true });
   fs.writeFileSync(path.join(distDir, 'hub', 'index.html'), buildUnifiedHubHtml());
+  fs.mkdirSync(path.join(distDir, path.dirname(RETIRED_SW)), { recursive: true });
+  fs.writeFileSync(path.join(distDir, RETIRED_SW), RETIRED_SW_JS);
   if (projectId) {
     fs.mkdirSync(path.join(distDir, '.vercel'), { recursive: true });
     fs.writeFileSync(

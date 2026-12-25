@@ -2,11 +2,11 @@
 
 import { Sparkles, Upload, X } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { toast } from "sonner";
 import { AMENITY_LABEL } from "@/lib/imobgrowth";
 import { uploadImage } from "@/lib/imob-app/api";
-import { useAction, useImob, useTeam, useTenant } from "@/lib/imob-app/queries";
+import { Acting, useAction, useImob, useTeam, useTenant } from "@/lib/imob-app/queries";
 import { PROPERTY_STATUSES, PROPERTY_TYPES, PURPOSES, SEASON_UNITS, type Owner, type Property } from "@/lib/imob-app/types";
 import { cn } from "@/lib/utils";
 import { FillWithAi, GeneratePost } from "./PropertyAi";
@@ -30,6 +30,11 @@ function toForm(p?: Property): Form {
 
 export default function PropertyEditor() {
   const { id } = useParams<{ id?: string }>();
+  return <PropertyEditorFor id={id} />;
+}
+
+/** `id` vazio = cadastro novo. */
+export function PropertyEditorFor({ id }: { id?: string }) {
   const existing = useImob<Property>("getProperty", { id }, { enabled: !!id });
   if (id && !existing.data) return <Page title="Imóvel"><QueryState q={existing} /></Page>;
   return <Editor key={id ?? "novo"} property={existing.data} />;
@@ -37,6 +42,7 @@ export default function PropertyEditor() {
 
 function Editor({ property }: { property?: Property }) {
   const router = useRouter();
+  const { base } = useContext(Acting);
   const manager = !!useTenant().data?.isManager;
   const { busy, save } = useAction();
   const [f, setF] = useState<Form>(() => toForm(property));
@@ -70,11 +76,11 @@ function Editor({ property }: { property?: Property }) {
     const out = property
       ? await save("updateProperty", { id: property._id, ...f }, "Imóvel salvo")
       : await save("createProperty", f, "Imóvel publicado");
-    if (out) router.push("/painel/imoveis");
+    if (out) router.push(base);
   }
 
   return (
-    <Page title={property ? "Editar imóvel" : "Novo imóvel"} actions={<Btn variant="ghost" onClick={() => router.push("/painel/imoveis")}>Voltar</Btn>}>
+    <Page title={property ? "Editar imóvel" : "Novo imóvel"} actions={<Btn variant="ghost" onClick={() => router.push(base)}>Voltar</Btn>}>
       <div className="grid gap-4 xl:grid-cols-2">
         <FillWithAi onFields={(fields) => setF((old) => {
           const next: Record<string, unknown> = { ...old };

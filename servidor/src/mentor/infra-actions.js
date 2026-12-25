@@ -17,9 +17,12 @@ export const INFRA_ACTION_TYPES = new Set([
     'infra_salvar_nicho', 'infra_salvar_dor', 'infra_salvar_persona',
     'infra_salvar_oferta', 'infra_salvar_camada', 'infra_conectar_modulo',
     'infra_salvar_funil', 'infra_salvar_manual',
+    'infra_adicionar_custo', 'infra_adicionar_custo_cliente',
 ]);
+// Custos pedem confirmação de verdade: um comando ("cadastre...") não basta (ver action-guard.js).
+export const INFRA_COST_TYPES = ['infra_adicionar_custo', 'infra_adicionar_custo_cliente'];
 // Ações que sobrescrevem ou conectam cobrança: só rodam com confirmação do usuário (ver service.js).
-export const INFRA_RISKY_TYPES = ['infra_salvar_oferta', 'infra_salvar_camada', 'infra_conectar_modulo', 'infra_salvar_funil', 'infra_salvar_manual'];
+export const INFRA_RISKY_TYPES = ['infra_salvar_oferta', 'infra_salvar_camada', 'infra_conectar_modulo', 'infra_salvar_funil', 'infra_salvar_manual', ...INFRA_COST_TYPES];
 
 const MANUAL_FIELDS = { vendas: 'sales_script', onboarding: 'onboarding_plan', suporte: 'support_manual', juridico: 'legal_checklist' };
 
@@ -27,6 +30,23 @@ const LAYER_STATUSES = ['pendente', 'definida', 'implantada', 'validada'];
 const LAYER_IDS = ['dados', 'inteligencia', 'orquestracao', 'interface', 'governanca'];
 const PRICING_MODELS = ['mensal', 'uso', 'gratuito', 'recorrente_mensal', 'unico', 'setup_mais_mensal', 'por_performance', 'outro'];
 const same = (a, b) => clean(a, 200).toLowerCase() === clean(b, 200).toLowerCase();
+// Mesmas opções das telas de Custos (CostsScreen e NicheEconomics).
+const COST_CATEGORIES = ['Infra / VPS', 'IA / APIs', 'Domínio / SSL', 'Mensageria / WhatsApp', 'Lojas / Taxas', 'Marketing', 'Outros'];
+const NICHE_COST_CATEGORIES = ['Equipe', 'Aluguel / estrutura', 'Equipamentos', 'Marketing', 'Outros'];
+const COST_PLATFORMS = ['fitflow', 'sentinela', 'agenda', 'grillflow', 'autoflow', 'conectaplay', 'triforce', 'corretorlink', 'imobgrowth', 'growth-restaurante', 'fightgrowth', 'autogrowth', 'bioflow'];
+const brl = value => `R$ ${value.toFixed(2).replace('.', ',')}`;
+
+/** Nome e valor obrigatórios ("97,90" e "R$ 1.234,56" valem). Erro aparece no chat: nada some em silêncio. */
+const costInput = p => {
+    const name = clean(p.nome ?? p.name, 160);
+    const raw = p.valor ?? p.value;
+    let text = String(raw ?? '').replace(/R\$|\s/g, '');
+    if (text.includes(',')) text = text.replace(/\./g, '').replace(',', '.');
+    const value = Math.round((typeof raw === 'number' ? raw : Number(text)) * 100) / 100;
+    if (!name) throw new Error('faltou o nome do custo');
+    if (!Number.isFinite(value) || value <= 0) throw new Error('o valor do custo precisa ser maior que zero');
+    return { name, value };
+};
 // Copia só os campos que a IA realmente enviou (o resto do cadastro existente é preservado).
 const pick = (payload, map) => Object.fromEntries(
     Object.entries(map).filter(([from]) => payload[from] != null && payload[from] !== '').map(([from, to]) => [to, payload[from]]));
@@ -59,7 +79,8 @@ const mergeStages = (current = [], sent = []) => {
     });
 };
 
-export const createInfraActions = (pool, { business } = {}) => {
+// `costs`: { list(req, platform), create(req, args) } dos Custos cadastrados, que ficam em outro banco.
+export const createInfraActions = (pool, { business, costs } = {}) => {
     const markets = createMarketService(pool);
     const workspace = createSystemWorkspaceService(pool);
     const service = business || createBusinessService(pool);
@@ -225,12 +246,54 @@ export const createInfraActions = (pool, { business } = {}) => {
             });
             return { label: `📘 Manual de ${kind} salvo`, route: `${infraRoute(key)}/manuais`, title: kind };
         },
+        // Novo item em Custos cadastrados (OPEX). Não edita nem exclui.
+        async infra_adicionar_custo(owner, key, p, { req } = {}) {
+            if (!costs) return null;
+            const { name, value } = costInput(p);
+            const route = `${infraRoute(key)}/financeiro`;
+            const current = await costs.list(req, key);
+            if (current.some(c => same(c.nome, name))) return { label: `💸 Já existe um custo "${name}"; nada foi gravado`, route, title: name };
+            const recurrence = ['mensal', 'anual', 'unico'].includes(p.recorrencia) ? p.recorrencia : 'mensal';
+            const platforms = [...new Set([key, ...(Array.isArray(p.saas) ? p.saas : []).map(s => clean(s, 40).toLowerCase()).filter(s => COST_PLATFORMS.includes(s))])];
+            await costs.create(req, {
+                platform: key, platforms, nome: name, valor: value, recorrencia: recurrence,
+                categoria: COST_CATEGORIES.find(c => same(c, p.categoria)) || 'Outros',
+                observacoes: clean(p.observacoes, 500) || null,
+            });
+            const split = platforms.length > 1 ? `, rateado entre ${platforms.join(', ')}` : '';
+            return { label: `💸 Custo adicionado: ${name} (${brl(value)}, ${recurrence}${split})`, route, title: name };
+        },
+        // Novo item no custo por cliente do nicho (não entra no OPEX).
+        async infra_adicionar_custo_cliente(owner, key, p) {
+            const { name, value } = costInput(p);
+            const route = `${infraRoute(key)}/financeiro`;
+            const market = await loadMarket(owner, key);
+            if (!market) return null;
+            const details = typeof market.details === 'string' ? JSON.parse(market.details) : (market.details || {});
+            const niches = parseJson(details.niches_json).filter(n => n && typeof n === 'object');
+            const wanted = clean(p.nicho, 120);
+            // Sem nicho informado: a mesma regra do "nicho em foco" da tela (currentNiche).
+            const live = niches.filter(n => n.status !== 'arquivado');
+            const niche = wanted
+                ? niches.find(n => same(n.name, wanted))
+                : live.find(n => n.status === 'foco') || [...live].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), 'pt-BR'))[0];
+            if (!niche) return { label: wanted ? `💸 Nicho "${wanted}" não existe; nada foi gravado` : '💸 Nenhum nicho cadastrado; crie um antes do custo por cliente', route, title: name };
+            const items = Array.isArray(niche.costs) ? niche.costs : [];
+            if (items.some(c => same(c.name, name))) return { label: `💸 O nicho ${niche.name} já tem o custo "${name}"; nada foi gravado`, route, title: name };
+            const recurrence = p.recorrencia === 'unico' ? 'unico' : 'mensal';
+            niche.costs = [...items, {
+                id: `jarvis_${Date.now().toString(36)}`, name, amount: value, recurrence,
+                category: NICHE_COST_CATEGORIES.find(c => same(c, p.categoria)) || 'Outros',
+            }];
+            await saveDetails(owner, market, { niches_json: JSON.stringify(niches) });
+            return { label: `💸 Custo por cliente adicionado em ${niche.name}: ${name} (${brl(value)}${recurrence === 'unico' ? ' único' : '/mês'})`, route, title: name };
+        },
     };
 
     /** Executa uma ação `infra_*`; devolve `{type,label,route,title}` ou null quando não aplicável. */
-    const run = async (owner, infraKey, type, payload = {}) => {
+    const run = async (owner, infraKey, type, payload = {}, context = {}) => {
         if (!isSystemWorkspaceKey(infraKey) || !Object.hasOwn(handlers, type)) return null;
-        const result = await handlers[type](owner, infraKey, payload || {});
+        const result = await handlers[type](owner, infraKey, payload || {}, context);
         return result ? { type, ...result } : null;
     };
     return { run };

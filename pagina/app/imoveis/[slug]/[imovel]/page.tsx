@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!data) return { title: "Imóvel", robots: { index: false } };
   const { tenant, property: p } = data;
   const h = await headers();
-  const host = h.get("x-forwarded-host") || h.get("host") || "sites.fgaos.com.br";
+  const host = h.get("x-forwarded-host") || h.get("host") || "imobgrowthos.com.br";
   const origin = `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
   const url = `${origin}${catalogBase(slug, h.get("x-imob-base"))}/${p.slug}`;
   const place = [p.neighborhood, p.city].filter(Boolean).join(", ");
@@ -50,7 +50,7 @@ export default async function ImobPropertyPage({ params }: Params) {
   if (!data) notFound();
   const h = await headers();
   const base = catalogBase(slug, h.get("x-imob-base"));
-  const host = h.get("x-forwarded-host") || h.get("host") || "sites.fgaos.com.br";
+  const host = h.get("x-forwarded-host") || h.get("host") || "imobgrowthos.com.br";
   const proto = host.startsWith("localhost") ? "http" : "https";
   const pageUrl = `${proto}://${host}${base}/${data.property.slug}`;
   const site = await fetchImobSite(slug);

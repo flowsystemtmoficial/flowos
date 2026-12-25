@@ -12,7 +12,7 @@ export type Brand = {
   themeMode: "dark" | "light";
 };
 
-const DEFAULT_BRAND: Brand = {
+export const DEFAULT_BRAND: Brand = {
   slug: null, appName: "ImobGrowth", primary: "#0EA5E9", secondary: "#0B0C10", logoUrl: "", loginVideoUrl: "", themeMode: "dark",
 };
 

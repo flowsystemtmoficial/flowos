@@ -196,7 +196,7 @@ export async function fetchImobPost(slug: string, post: string) {
 
 /** Origem pública da requisição (domínio próprio do corretor ou o nosso). */
 export function requestOrigin(h: { get(name: string): string | null }) {
-  const host = h.get("x-forwarded-host") || h.get("host") || "sites.fgaos.com.br";
+  const host = h.get("x-forwarded-host") || h.get("host") || "imobgrowthos.com.br";
   return `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
 }
 

@@ -19,7 +19,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { DEMO_HREF, IMOB_APP_URL, whatsappLink } from "./config";
+import { DEMO_HREF, IMOB_APP_URL, IMOB_SITE_URL, whatsappLink } from "./config";
 import { FEATURES, type Feature } from "./features";
 
 /* ───────────────────────── Botões ───────────────────────── */
@@ -30,7 +30,7 @@ export function CtaButton({ children, href, variant = "primary", className = "" 
   variant?: "primary" | "ghost" | "light";
   className?: string;
 }) {
-  const external = href.startsWith("http") && !href.includes("imobgrowth.fgaos.com.br");
+  const external = href.startsWith("http") && !href.startsWith(IMOB_SITE_URL);
   const styles = {
     primary:
       "bg-[#0EA5E9] text-white shadow-[0_0_40px_-8px_rgba(14,165,233,0.7)] hover:bg-[#38BDF8]",
@@ -78,7 +78,7 @@ function featureItems(group: Feature["group"]): MenuItem[] {
   }));
 }
 
-/** Caminhos de produção (host imobgrowth.fgaos.com.br): a landing mora em "/" e as demais páginas em "/produtos", "/planos"… */
+/** Caminhos de produção (host imobgrowthos.com.br): a landing mora em "/" e as demais páginas em "/produtos", "/planos"… */
 const NAV: NavItem[] = [
   {
     href: "/produtos",
@@ -506,7 +506,7 @@ export function Chip({ children, light = false }: { children: ReactNode; light?:
 }
 
 export function MoreLink({ href, light = false, children = "Saiba mais" }: { href: string; light?: boolean; children?: ReactNode }) {
-  const external = href.startsWith("http") && !href.includes("imobgrowth.fgaos.com.br");
+  const external = href.startsWith("http") && !href.startsWith(IMOB_SITE_URL);
   return (
     <a
       href={href}

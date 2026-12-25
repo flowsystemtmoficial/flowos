@@ -85,7 +85,7 @@ const PLATFORMS: PlatformCard[] = [
   {
     title: "ImobGrowth",
     description: "Infraestrutura de IA para imobiliárias e corretores: sites, leads e catálogo de imóveis.",
-    host: "imobgrowth.fgaos.com.br",
+    host: "imobgrowthos.com.br",
     badge: "IA",
     icon: <BrainCircuit className="w-6 h-6" />,
     themeColor: "from-violet-500 to-fuchsia-600",

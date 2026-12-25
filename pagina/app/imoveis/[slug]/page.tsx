@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!data) return { title: "Catálogo de imóveis", robots: { index: false } };
   const { tenant, properties } = data;
   const h = await headers();
-  const host = h.get("x-forwarded-host") || h.get("host") || "sites.fgaos.com.br";
+  const host = h.get("x-forwarded-host") || h.get("host") || "imobgrowthos.com.br";
   const origin = `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
   const base = catalogBase(slug, h.get("x-imob-base"));
   const url = `${origin}${base || "/"}`;

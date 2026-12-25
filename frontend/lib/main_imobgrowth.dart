@@ -1,11 +1,9 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/router/route_bundle_triforce.dart';
 import 'core/config/app_config.dart';
-import 'core/config/imob_infra_mode.dart';
 import 'core/utils/http_overrides.dart';
 import 'core/services/app_error_reporter.dart';
 import 'app.dart';
@@ -34,8 +32,7 @@ void main() {
       final config = AppConfig(
         flavor: Flavor.imobgrowth,
         appName: runtime?.appName ?? 'ImobGrowth',
-        // Web sem marca de cliente entra direto na infra (ver imob_infra_mode.dart).
-        initialRoute: kIsWeb && runtime == null ? kImobInfraHome : '/imobgrowth/inicio',
+        initialRoute: '/imobgrowth/inicio',
         primaryColor: runtime?.primaryColor ?? ImobAccentCache.color ?? const Color(0xFF0EA5E9),
         isWhiteLabel: runtime != null,
         orgSlug: runtime?.orgSlug,

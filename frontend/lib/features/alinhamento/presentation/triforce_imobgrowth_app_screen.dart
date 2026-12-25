@@ -43,7 +43,7 @@ const _checklist = <(String, List<ImobCheckItem>)>[
     'Confiança e dados',
     [
       ImobCheckItem('dominio', 'Domínio do PWA',
-          'imobgrowth.fgaos.com.br com HTTPS e instalação testada.', Icons.language_rounded),
+          'imobgrowthos.com.br com HTTPS e instalação testada.', Icons.language_rounded),
       ImobCheckItem('termos', 'Termos e privacidade (LGPD)',
           'Links publicados no app e nas lojas.', Icons.verified_user_rounded),
       ImobCheckItem('analytics', 'Analytics de uso',
@@ -217,7 +217,7 @@ class _TriforceImobGrowthAppScreenState
                   TriforceCorretorLinkVersionsScreen(
                     slug: 'imobgrowth',
                     title: 'ImobGrowth',
-                    pwaUrl: 'https://imobgrowth.fgaos.com.br',
+                    pwaUrl: 'https://imobgrowthos.com.br',
                     flavorMatch: 'imob',
                     embedded: true,
                     tenantsLoader: () async => [

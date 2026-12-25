@@ -153,7 +153,7 @@ router.get('/public/site/:slug/feed/vrsync.xml', async (req, res) => {
     if (!data) return res.status(404).type('text/plain').send('Site não encontrado.');
     const t = data.tenant;
     const origin = resolveRequestOrigin(req);
-    const site = t.customDomain ? `https://${t.customDomain}` : `https://sites.fgaos.com.br/imoveis/${t.slug}`;
+    const site = t.customDomain ? `https://${t.customDomain}` : `https://imobgrowthos.com.br/imoveis/${t.slug}`;
     const { xml } = buildVrSyncXml({
       tenant: t,
       contactEmail: await imob.feedContactEmail(t.slug),
@@ -270,7 +270,7 @@ async function handleLead(req, res, source) {
   }
 }
 
-// Chat do site comercial (imobgrowth.fgaos.com.br).
+// Chat do site comercial (imobgrowthos.com.br).
 router.post('/public/sales-lead', leadLimiter, async (req, res) => {
   try {
     res.status(201).json(await imob.publicCreateSalesLead(req.body || {}));

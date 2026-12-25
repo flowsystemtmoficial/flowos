@@ -85,11 +85,6 @@ jobs:
             title: CorretorLink
             logo: assets/logos/FGA OS/triforce-pwa-icon.png
             filter_assets: true
-          - flavor: imobgrowth
-            entrypoint: lib/main_imobgrowth.dart
-            title: ImobGrowth
-            logo: assets/logos/FGA OS/triforce-pwa-icon.png
-            filter_assets: true
     steps:
       - uses: actions/checkout@v4
 
@@ -234,12 +229,6 @@ jobs:
         with:
           path: raw-artifacts/unified-web-corretorlink
           key: unified-web-corretorlink-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Restore web builds from cache (imobgrowth)
-        uses: actions/cache/restore@v4
-        with:
-          path: raw-artifacts/unified-web-imobgrowth
-          key: unified-web-imobgrowth-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Assemble dist subfolders
         run: |

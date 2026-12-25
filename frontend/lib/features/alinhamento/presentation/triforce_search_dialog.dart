@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/config/imob_infra_mode.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/config/dynamic_config_service.dart' show ecosystemNamesProvider;
 import 'alinhamento_theme.dart';
@@ -1526,8 +1525,7 @@ const triforceScreens = <TriforceScreenItem>[
 bool isTriforceSearchDialogOpen = false;
 
 Future<void> showTriforceSearchDialog(BuildContext context, {String initialQuery = ''}) async {
-  // ImobGrowth só-infra: a busca lista telas do Triforce inteiro.
-  if (isTriforceSearchDialogOpen || isImobInfraOnlyOf(context)) return;
+  if (isTriforceSearchDialogOpen) return;
   isTriforceSearchDialogOpen = true;
   try {
     await showDialog<void>(

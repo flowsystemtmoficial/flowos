@@ -27,7 +27,7 @@ export function DemoForm() {
       event.preventDefault();
       setOpen(true);
     };
-    // Link direto (imobgrowth.fgaos.com.br/#demonstracao) em anúncio ou bio.
+    // Link direto (imobgrowthos.com.br/#demonstracao) em anúncio ou bio.
     if (window.location.hash === DEMO_HREF) setOpen(true);
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);

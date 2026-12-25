@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/config/imob_infra_mode.dart';
 import '../../../core/network/convex_client.dart';
 import '../data/alinhamento_repository.dart';
 import '../data/tarefa_vital.dart';
@@ -860,12 +859,7 @@ class _TriforceAgendaTasksScreenState
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: () async {
-          // No ImobGrowth web só abrem rotas da infra: vai direto ao formulário (editar/excluir).
-          await context.push(
-            isImobInfraOnlyOf(context)
-                ? '${GoRouterState.of(context).uri.path}/${t.id}'
-                : '/alinhamento/tarefas/${t.id}',
-          );
+          await context.push('/alinhamento/tarefas/${t.id}');
           ref.invalidate(tarefasVitaisProvider);
         },
         child: Padding(

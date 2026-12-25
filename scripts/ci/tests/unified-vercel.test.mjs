@@ -5,8 +5,8 @@ import { buildUnifiedVercelConfig } from '../unified-vercel.mjs';
 const IMOB = 'imobgrowth.fgaos.com.br';
 const byHost = (rewrites, host) => rewrites.filter(r => r.has?.[0]?.value === host);
 
-test('imobgrowth: landing da pagina na raiz e app Flutter em /app, antes do catch-all', () => {
-  const { rewrites } = buildUnifiedVercelConfig();
+test('imobgrowth: tudo na pagina (Next.js) e /app redireciona para /painel', () => {
+  const { rewrites, redirects } = buildUnifiedVercelConfig();
   const imob = byHost(rewrites, IMOB);
   const idx = source => imob.findIndex(r => r.source === source);
 
@@ -17,17 +17,22 @@ test('imobgrowth: landing da pagina na raiz e app Flutter em /app, antes do catc
     assert.equal(imob[idx(page)].destination, `https://sites-three-beta.vercel.app/imobgrowth${page}`);
   }
   assert.equal(imob[idx('/_next/:path*')].destination, 'https://sites-three-beta.vercel.app/_next/:path*');
-  assert.equal(imob[idx('/app')].destination, '/imobgrowth/index.html');
-  assert.equal(imob[idx('/app/')].destination, '/imobgrowth/index.html');
-
-  // O primeiro match vence: as rotas da landing precisam vir antes das genéricas do Flutter.
-  const catchAll = idx('/(.*)');
-  const assets = idx('/(.*\\..*)');
-  for (const source of ['/', '/produtos', '/produtos/sites', '/produtos/app', '/planos', '/_next/:path*', '/app', '/app/']) {
-    assert.ok(idx(source) < assets && idx(source) < catchAll, `${source} deve vir antes do catch-all`);
+  for (const path of ['/painel', '/painel/:path*', '/gestao', '/gestao/:path*', '/imoveis', '/imoveis/:path*']) {
+    assert.equal(imob[idx(path)].destination, `https://sites-three-beta.vercel.app${path}`);
   }
-  // Assets do Flutter (main.dart.js etc.) continuam vindo da pasta do flavor.
-  assert.equal(imob[assets].destination, '/imobgrowth/$1');
+  assert.deepEqual(
+    byHost(redirects, IMOB).map(r => [r.source, r.destination]),
+    [['/app', '/painel'], ['/app/:path*', '/painel']],
+  );
+
+  // O host se fecha antes do curinga do GrillFlow; arquivos e desconhecidos vêm da pagina.
+  assert.equal(imob[idx('/(.*\\..*)')].destination, 'https://sites-three-beta.vercel.app/$1');
+  assert.equal(imob[idx('/(.*)')].destination, 'https://sites-three-beta.vercel.app/imobgrowth');
+  assert.equal(imob.at(-1).source, '/(.*)');
+
+  // Sem Flutter web: nada aponta para a pasta do flavor e o service worker antigo é substituído.
+  assert.ok(!imob.some(r => r.destination.startsWith('/imobgrowth/')));
+  assert.equal(imob[idx('/flutter_service_worker.js')].destination, '/retired/flutter_service_worker.js');
 });
 
 test('outros subdomínios continuam abrindo o Flutter na raiz', () => {

@@ -111,7 +111,7 @@ export function whatsappUrl(phone: string | null | undefined, text = ""): string
 }
 
 export const siteUrl = (t: Pick<Tenant, "slug" | "customDomain">) =>
-  t.customDomain ? `https://${t.customDomain}` : `https://sites.fgaos.com.br/imoveis/${t.slug}`;
+  t.customDomain ? `https://${t.customDomain}` : `https://imobgrowthos.com.br/imoveis/${t.slug}`;
 
 export const isClick = (l: Lead) => l.source === "whatsapp_click";
 export const leadLabel = (l: Lead) => l.name || l.phone || "Contato sem nome";

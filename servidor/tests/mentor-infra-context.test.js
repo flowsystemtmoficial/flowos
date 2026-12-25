@@ -3,6 +3,7 @@ process.env.MENTOR_SITE_FETCH = 'off'; // sem rede nos testes
 import assert from 'node:assert/strict';
 import { buildInfraSnapshot, buildInfraLayers, infraTaskPatterns } from '../src/mentor/infra-context.js';
 import { createInfraActions } from '../src/mentor/infra-actions.js';
+import { splitHeldActions } from '../src/mentor/action-guard.js';
 
 const OWNER = 'dono@teste.com';
 const INFRA = '11111111-1111-4111-8111-111111111111';
@@ -142,4 +143,52 @@ test('módulo: só conecta módulo do banco da própria infra e não duplica', a
   business.list = async () => ({ modules: [{ id: 'm1', name: 'X', product: 'growth-restaurante' }], connections: [{ infrastructure_id: INFRA, module_id: 'm1' }] });
   assert.match((await actions.run(OWNER, 'growth-restaurante', 'infra_conectar_modulo', { modulo: 'X' })).label, /já conectado/);
   assert.equal(business.saved.length, 1);
+});
+
+const fakeCosts = (current = []) => {
+  const created = [];
+  return { created, list: async () => current, create: async (_req, args) => { created.push(args); return {}; } };
+};
+
+test('custo cadastrado: cria na infra atual, filtra o rateio e não duplica', async () => {
+  const costs = fakeCosts([{ nome: 'VPS' }]);
+  const actions = createInfraActions(infraPool(), { costs });
+  const done = await actions.run(OWNER, 'growth-restaurante', 'infra_adicionar_custo', { nome: 'Gemini', valor: '97,90', categoria: 'ia / apis', saas: ['imobgrowth', 'inventado'] });
+  assert.match(done.label, /adicionado/);
+  assert.deepEqual(costs.created[0], {
+    platform: 'growth-restaurante', platforms: ['growth-restaurante', 'imobgrowth'], nome: 'Gemini', valor: 97.9,
+    recorrencia: 'mensal', categoria: 'IA / APIs', observacoes: null,
+  });
+  assert.match((await actions.run(OWNER, 'growth-restaurante', 'infra_adicionar_custo', { nome: 'vps', valor: 10 })).label, /Já existe/);
+  await assert.rejects(actions.run(OWNER, 'growth-restaurante', 'infra_adicionar_custo', { nome: 'X', valor: 0 }), /maior que zero/);
+  assert.equal(costs.created.length, 1);
+});
+
+test('custo por cliente: vai para o nicho em foco e mantém os itens que já existem', async () => {
+  const market = { id: MARKET, name: 'Mercado', status: 'ativo', revision: 0, details: { niches_json: JSON.stringify([{ id: 'n1', name: 'Autônomos' }, { id: 'n2', name: 'Corretores', status: 'foco', costs: [{ id: 'c1', name: 'Suporte', amount: 10 }] }]) } };
+  const saved = [];
+  const pool = {
+    query: async sql => ({ rows: sql.replace(/\s+/g, ' ').includes('SELECT * FROM aln_business_markets') ? [market] : [] }),
+    connect: async () => ({
+      query: async (sql, params) => {
+        const s = sql.replace(/\s+/g, ' ');
+        if (s.includes('FOR UPDATE')) return { rows: [market] };
+        if (s.startsWith('UPDATE aln_business_markets')) { saved.push(JSON.parse(params[1])); return { rows: [{ ...market }] }; }
+        return { rows: [] };
+      },
+      release() {},
+    }),
+  };
+  const done = await createInfraActions(pool).run(OWNER, 'growth-restaurante', 'infra_adicionar_custo_cliente', { nome: 'Hospedagem', valor: 8 });
+  assert.match(done.label, /Corretores/);
+  const corretores = JSON.parse(saved[0].niches_json).find(n => n.name === 'Corretores');
+  assert.deepEqual(corretores.costs.map(c => c.name), ['Suporte', 'Hospedagem']);
+  assert.equal(corretores.costs[1].recurrence, 'mensal');
+});
+
+test('custos só executam com "sim" ou o botão de confirmação', () => {
+  const action = { type: 'infra_adicionar_custo' };
+  assert.equal(splitHeldActions('cadastre um custo de R$ 20', [action]).held.length, 1);
+  assert.equal(splitHeldActions('Confirmo. Execute agora as ações que você deixou pendentes: infra_adicionar_custo.', [action]).held.length, 0);
+  assert.equal(splitHeldActions('sim', [action]).held.length, 0);
 });

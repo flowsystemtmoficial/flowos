@@ -1,0 +1,82 @@
+"use client";
+
+// Clientes ImobGrowth vistos pelo admin (mesmas regras de ImobTenant e ImobTenantHealth do app Flutter).
+import { useQuery } from "@tanstack/react-query";
+import { query } from "@/lib/imob-app/api";
+
+export const APP_URL = "https://imobgrowthos.com.br";
+export const CATALOG_BASE = "https://imobgrowthos.com.br/imoveis";
+
+export type AdminTenant = {
+  id: string; _id?: string; slug: string; name: string; loginEmail?: string | null; city?: string | null;
+  whatsapp?: string | null; creci?: string | null; creciState?: string | null; about?: string | null;
+  logoUrl?: string | null; customDomain?: string | null; appDomain?: string | null; appName?: string | null;
+  primaryColor?: string | null; secondaryColor?: string | null; loginVideoUrl?: string | null; themeMode?: string | null;
+  status?: string | null; propertyCount?: number; publishedCount?: number; recentPropertyCount?: number;
+  planName?: string | null; planId?: string | null; monthlyFee?: number | string | null; setupFee?: number | string | null;
+  billingDay?: number | null; startedAt?: string | null; trialEndsAt?: string | null; paymentStatus?: string | null;
+  canceledAt?: string | null; billingNotes?: string | null; lastSeenAt?: string | null;
+  leadsMonth?: number; whatsappClicksMonth?: number; leadsTotal?: number; onboardingDone?: string[] | null;
+};
+
+const withId = (t: AdminTenant): AdminTenant => ({ ...t, id: String(t._id ?? t.id) });
+
+export const useTenants = () =>
+  useQuery({
+    queryKey: ["adminListTenants"],
+    queryFn: async () => ((await query<AdminTenant[]>("imob:adminListTenants")) ?? []).map(withId),
+    refetchInterval: 30_000,
+  });
+
+export const useAdminTenant = (id: string) =>
+  useQuery({
+    queryKey: ["adminGetTenant", id],
+    queryFn: async () => withId(await query<AdminTenant>("imob:adminGetTenant", { id })),
+  });
+
+export const PAYMENT: Record<string, string> = { em_dia: "Em dia", atrasado: "Atrasado", cortesia: "Cortesia", cancelado: "Cancelado" };
+export const PAYMENT_COLOR: Record<string, string> = { em_dia: "#10B981", atrasado: "#EF4444", cortesia: "#A78BFA", cancelado: "#94A3B8" };
+
+export const money = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+export const fee = (t: AdminTenant) => Number(t.monthlyFee ?? 0) || 0;
+export const paymentOf = (t: AdminTenant) => t.paymentStatus || "em_dia";
+export const isActive = (t: AdminTenant) => (t.status || "active") === "active";
+export const isCanceled = (t: AdminTenant) => paymentOf(t) === "cancelado";
+/** Conta para o MRR: ativo, não cancelado e não cortesia. */
+export const isPaying = (t: AdminTenant) => isActive(t) && !isCanceled(t) && paymentOf(t) !== "cortesia";
+
+export const siteUrl = (t: AdminTenant) => (t.customDomain ? `https://${t.customDomain}` : `${CATALOG_BASE}/${t.slug}`);
+
+export const onboarding = (t: AdminTenant): [string, boolean][] => [
+  ["Perfil completo", !!(t.whatsapp && t.city && t.about)],
+  ["Logo", !!t.logoUrl],
+  ["5+ imóveis no site", (t.publishedCount ?? 0) >= 5],
+  ["Domínio próprio", !!t.customDomain],
+  ["Primeiro lead", (t.leadsTotal ?? 0) > 0],
+];
+
+export const signals = (t: AdminTenant): [string, boolean][] => [
+  ["Atualizou imóveis nos últimos 30 dias", (t.recentPropertyCount ?? 0) > 0],
+  ["Recebeu leads ou cliques no mês", (t.leadsMonth ?? 0) + (t.whatsappClicksMonth ?? 0) > 0],
+  ["Usou o app nos últimos 14 dias", !!t.lastSeenAt && Date.now() - new Date(t.lastSeenAt).getTime() < 15 * 86_400_000],
+];
+
+export function health(t: AdminTenant) {
+  if (!isActive(t) || isCanceled(t)) return { key: "inativo", label: "Inativo", color: "#94A3B8" };
+  const ok = signals(t).filter(([, v]) => v).length;
+  if (ok === 3) return { key: "verde", label: "Saudável", color: "#10B981" };
+  if (ok === 2) return { key: "amarelo", label: "Atenção", color: "#F59E0B" };
+  return { key: "vermelho", label: "Em risco", color: "#EF4444" };
+}
+
+export function lastSeenLabel(t: AdminTenant) {
+  if (!t.lastSeenAt) return "nunca usou o app";
+  const hours = (Date.now() - new Date(t.lastSeenAt).getTime()) / 3_600_000;
+  return hours < 24 ? "usou o app hoje" : `último uso há ${Math.floor(hours / 24)} d`;
+}
+
+/** Link wa.me; número sem DDI ganha o 55. */
+export function whatsappUrl(phone?: string | null) {
+  const d = (phone ?? "").replace(/\D/g, "");
+  return d ? `https://wa.me/${d.length <= 11 ? "55" : ""}${d}` : null;
+}

@@ -1,4 +1,4 @@
-import {INFRA_RISKY_TYPES} from './infra-actions.js';
+import {INFRA_RISKY_TYPES,INFRA_COST_TYPES} from './infra-actions.js';
 
 // Ações que mexem em dinheiro, bloqueio, exclusão ou dados de clientes: só executam com confirmação explícita.
 export const RISKY_ACTION_TYPES=new Set([
@@ -27,9 +27,14 @@ export const isExplicitConfirmation=question=>{
  return AFFIRMATIVE_START.test(text);
 };
 
+// Custos: o próprio pedido ("cadastre um custo...") não vale como confirmação, só o botão ou um "sim".
+const COST_TYPES=new Set(INFRA_COST_TYPES);
+const YES_START=/^(sim|ok|confirmo|confirmado|autorizo|pode)(\W|$)/i;
+
 export const splitHeldActions=(question,actions=[])=>{
  const list=Array.isArray(actions)?actions:[];
- if(isExplicitConfirmation(question))return {allowed:list,held:[]};
- const held=list.filter(a=>RISKY_ACTION_TYPES.has(a?.type));
+ const confirmed=isExplicitConfirmation(question);
+ const yes=confirmed&&YES_START.test(String(question).trim());
+ const held=list.filter(a=>COST_TYPES.has(a?.type)?!yes:!confirmed&&RISKY_ACTION_TYPES.has(a?.type));
  return {allowed:list.filter(a=>!held.includes(a)),held};
 };

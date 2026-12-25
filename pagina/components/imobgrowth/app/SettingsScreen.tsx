@@ -1,26 +1,20 @@
 "use client";
 
-import { useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { useAction, useTenant } from "@/lib/imob-app/queries";
 import { cn } from "@/lib/utils";
-import { THEME_KEY, applyTheme, useBrand } from "./Providers";
+import { useTheme } from "./Providers";
 import { Card, Page } from "./ui";
 
 export default function SettingsScreen() {
-  const brand = useBrand();
   const tenant = useTenant().data;
   const { busy, save } = useAction();
-  const [mode, setMode] = useState(() => (typeof window === "undefined" ? brand.themeMode : window.localStorage.getItem(THEME_KEY) || brand.themeMode));
+  const { mode, setMode } = useTheme();
   return (
     <Page title="Configurações" subtitle="Preferências deste aparelho">
       <div className="grid max-w-xl grid-cols-2 gap-3">
         {[["dark", "Escuro"], ["light", "Claro"]].map(([value, label]) => (
-          <button key={value} type="button" className="cursor-pointer text-left" onClick={() => {
-            window.localStorage.setItem(THEME_KEY, value);
-            applyTheme(value);
-            setMode(value);
-          }}>
+          <button key={value} type="button" className="cursor-pointer text-left" onClick={() => setMode(value)}>
             <Card className={cn(mode === value && "border-2 border-primary")}>{label}</Card>
           </button>
         ))}

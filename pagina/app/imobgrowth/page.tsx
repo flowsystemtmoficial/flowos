@@ -21,10 +21,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#070A14" };
 
 /**
- * O app Flutter do corretor usa hash routing e mora em /app. Este script roda antes da pintura e
- * leva para lá os links antigos (imobgrowth.fgaos.com.br/#/login) e o PWA já instalado (start_url "/").
+ * Roda antes da pintura e leva ao app do corretor os links antigos do app Flutter
+ * (imobgrowth.fgaos.com.br/#/login) e o PWA já instalado (start_url "/").
  */
-const appRedirect = `(function(){try{var h=location.hash;var pwa=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;if((h&&h.indexOf('#/')===0)||pwa){location.replace('/app'+(h&&h.indexOf('#/')===0?h:'#/login'));}}catch(e){}})();`;
+const appRedirect = `(function(){try{var h=location.hash;var pwa=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;if((h&&h.indexOf('#/')===0)||pwa){location.replace('/painel');}}catch(e){}})();`;
 
 /** O preço "a partir de" vem do catálogo do Triforce. */
 export const revalidate = 60;

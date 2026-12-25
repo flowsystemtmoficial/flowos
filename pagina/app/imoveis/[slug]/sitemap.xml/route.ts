@@ -11,7 +11,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
   const { tenant, properties } = data;
   const base = tenant.customDomain
     ? `https://${tenant.customDomain}`
-    : `https://sites.fgaos.com.br/imoveis/${encodeURIComponent(tenant.slug)}`;
+    : `https://imobgrowthos.com.br/imoveis/${encodeURIComponent(tenant.slug)}`;
   const posts = await fetchImobPosts(slug);
   const urls: { loc: string; lastmod?: string | null }[] = [
     { loc: base },

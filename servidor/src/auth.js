@@ -1140,14 +1140,18 @@ router.post('/forgot-password', async (req, res) => {
     );
 
     // 4. Envia o e-mail utilizando o helper configurado com Resend
+    // Pedido vindo do ImobGrowth sai com o remetente e o nome dele, quando IMOB_EMAIL_FROM existe.
+    const imobFrom = req.headers['x-app-flavor'] === 'imobgrowth' ? process.env.IMOB_EMAIL_FROM : undefined;
+    const brand = imobFrom ? 'ImobGrowth' : 'FlowOS';
     await sendEmail({
       to: user.email,
-      subject: 'Recuperação de Senha — FlowOS',
+      ...(imobFrom ? { from: imobFrom } : {}),
+      subject: `Recuperação de Senha — ${brand}`,
       html: `
         <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
           <h2 style="color: #00E5FF; text-align: center; margin-bottom: 24px;">Recuperação de Senha</h2>
           <p>Olá,</p>
-          <p>Recebemos uma solicitação de redefinição de senha para o seu usuário <strong>${user.username}</strong> no FlowOS.</p>
+          <p>Recebemos uma solicitação de redefinição de senha para o seu usuário <strong>${user.username}</strong> no ${brand}.</p>
           <p>Utilize o código de verificação abaixo para prosseguir com a redefinição diretamente no aplicativo:</p>
           <div style="text-align: center; margin: 32px 0;">
             <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #00E5FF; background: #0b0c10; padding: 12px 24px; border-radius: 8px; border: 1px solid #00E5FF;">
@@ -1158,7 +1162,7 @@ router.post('/forgot-password', async (req, res) => {
           <p>Se você não solicitou a redefinição de senha, por favor ignore este e-mail.</p>
           <br />
           <hr style="border: none; border-top: 1px solid #eee;" />
-          <p style="font-size: 11px; color: #999; text-align: center;">FlowOS Security Team</p>
+          <p style="font-size: 11px; color: #999; text-align: center;">${brand} Security Team</p>
         </div>
       `,
     });

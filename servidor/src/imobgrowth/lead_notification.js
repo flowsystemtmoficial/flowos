@@ -27,9 +27,11 @@ export function buildLeadEmail({ tenant, lead, propertyTitle }) {
   return { subject, text, html };
 }
 
-/** Cria o `notify` do serviço a partir de um `sendEmail({ to, subject, html, text })`. */
+/** Cria o `notify` do serviço a partir de um `sendEmail({ to, subject, html, text, from })`. */
 export function createLeadNotifier(sendEmail) {
   return async ({ tenant, lead, propertyTitle }) => {
-    await sendEmail({ to: tenant.email, ...buildLeadEmail({ tenant, lead, propertyTitle }) });
+    // Sem IMOB_EMAIL_FROM, vale o remetente padrão (RESEND_FROM_EMAIL).
+    const from = process.env.IMOB_EMAIL_FROM;
+    await sendEmail({ to: tenant.email, ...(from ? { from } : {}), ...buildLeadEmail({ tenant, lead, propertyTitle }) });
   };
 }
