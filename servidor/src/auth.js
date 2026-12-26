@@ -540,7 +540,7 @@ router.post('/refresh', async (req, res) => {
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT id, email, role, app, organization_slug, needs_password_change, created_at FROM auth_users WHERE id = $1 AND active = true',
+      'SELECT id, email, role, app, organization_slug, needs_password_change, created_at, photo_url FROM auth_users WHERE id = $1 AND active = true',
       [req.user.sub]
     );
 

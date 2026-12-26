@@ -231,7 +231,7 @@ function isUniqueViolation(err, hint) {
  * @param {(req) => Promise<string|null>} deps.getEmail  e-mail do JWT
  * @param {(row) => object} [deps.toClient]   conversão para o app (padrão: toPublic)
  */
-export function createImobService({ db, getEmail, toClient = toPublic, notify = null, createPix = null, onNewLead = null, onNewMessage = null, onReaction = null }) {
+export function createImobService({ db, getEmail, toClient = toPublic, notify = null, createPix = null, onNewLead = null, onNewMessage = null, onReaction = null, onSalesLead = null }) {
   let schemaReady = false;
   async function ensureSchema() {
     if (schemaReady) return;
@@ -1088,6 +1088,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
        VALUES ($1, $2, $3, 'imobgrowth', 'novo', 'site_chat', $4)`,
       [lead.name, lead.phone, whatsapp, lead.message],
     );
+    onSalesLead?.({ lead });
     return { ok: true };
   }
 

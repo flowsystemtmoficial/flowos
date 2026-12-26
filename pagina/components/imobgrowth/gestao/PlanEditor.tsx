@@ -6,7 +6,9 @@ import { mutate } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
 import { toField, toNumber, type ModuleRow } from "@/lib/imob-gestao/business";
 import { BILLINGS, ICONS, normalize, uniqueId, type Addon, type Catalog, type CatalogState, type Plan, type PlanRow, type PlanValue } from "@/lib/imob-gestao/plans";
+import { SCREEN_GROUPS, SCREENS } from "@/lib/imob-gestao/screens";
 import { money } from "@/lib/imob-gestao/tenants";
+import { cn } from "@/lib/utils";
 import { Btn, Card, Empty, Field, Modal, Select, inputClass } from "../app/ui";
 
 type Editing =
@@ -88,6 +90,9 @@ export function PlanEditor({ state, modules, onPublished }: { state: CatalogStat
               <div className="text-xs text-muted-foreground">Anual: {money(yearly)}/mês · {money(yearly * 12)}/ano</div>
               <div className="text-xs text-muted-foreground">{p.setupPrice > 0 ? `Implantação: ${money(p.setupPrice)}` : p.setupNote}</div>
               <div className="text-xs font-bold text-emerald-500">{draft.rows.filter((r) => p.items[r.id] !== false).length} de {draft.rows.length} módulos</div>
+              <div className="text-xs text-muted-foreground">
+                {p.screens?.length ? `${SCREENS.filter((s) => p.screens!.includes(s.key)).length} de ${SCREENS.length} telas do app` : "Telas do app não definidas"}
+              </div>
               <div className="flex flex-wrap gap-1 pt-1">
                 <Btn variant="ghost" disabled={i === 0} aria-label="Mover para a esquerda" onClick={() => setDraft({ ...draft, plans: move(draft.plans, i, -1) })}>←</Btn>
                 <Btn variant="ghost" disabled={i === draft.plans.length - 1} aria-label="Mover para a direita" onClick={() => setDraft({ ...draft, plans: move(draft.plans, i, 1) })}>→</Btn>
@@ -194,9 +199,9 @@ function Cell({ label, value, onChange }: { label: string; value: PlanValue; onC
 
 type ModalProps = { draft: Catalog; onSave: (c: Catalog) => void; onClose: () => void };
 
-function Form({ title, onClose, onSubmit, children }: { title: string; onClose: () => void; onSubmit: () => void; children: React.ReactNode }) {
+function Form({ title, wide, onClose, onSubmit, children }: { title: string; wide?: boolean; onClose: () => void; onSubmit: () => void; children: React.ReactNode }) {
   return (
-    <Modal open onClose={onClose} title={title}>
+    <Modal open onClose={onClose} title={title} wide={wide}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSubmit(); onClose(); }}>
         {children}
         <Btn type="submit">OK</Btn>
@@ -211,11 +216,14 @@ function PlanModal({ plan, draft, onSave, onClose }: ModalProps & { plan: Plan |
     setupNote: plan?.setupNote ?? "Consulte valor de implantação",
   });
   const [popular, setPopular] = useState(plan?.popular ?? false);
+  const [screens, setScreens] = useState(() => new Set(plan?.screens));
   const submit = () => {
     const id = plan?.id ?? uniqueId(f.name, draft.plans.map((p) => p.id), "plano");
     const next: Plan = {
       id, name: f.name.trim(), audience: f.audience.trim(), monthlyPrice: toNumber(f.monthly), setupPrice: toNumber(f.setup),
       setupNote: f.setupNote.trim(), popular, items: plan?.items ?? Object.fromEntries(draft.rows.map((r) => [r.id, true])),
+      // Na ordem do catálogo, para a comparação com o publicado não acusar mudança à toa.
+      screens: SCREENS.map((s) => s.key).filter((k) => screens.has(k)),
     };
     const plans = plan ? draft.plans.map((p) => (p.id === id ? next : p)) : [...draft.plans, next];
     onSave(normalize({ ...draft, plans: popular ? plans.map((p) => ({ ...p, popular: p.id === id })) : plans }));
@@ -226,7 +234,7 @@ function PlanModal({ plan, draft, onSave, onClose }: ModalProps & { plan: Plan |
     </Field>
   );
   return (
-    <Form title={plan ? "Editar plano" : "Novo plano"} onClose={onClose} onSubmit={submit}>
+    <Form title={plan ? "Editar plano" : "Novo plano"} wide onClose={onClose} onSubmit={submit}>
       {input("Nome", "name", "Ex.: Profissional")}
       {input("Para quem é", "audience", "Ex.: Corretor ou imobiliária em crescimento")}
       <div className="grid grid-cols-2 gap-3">
@@ -237,7 +245,51 @@ function PlanModal({ plan, draft, onSave, onClose }: ModalProps & { plan: Plan |
       <label className="flex cursor-pointer items-center gap-2 text-sm">
         <input type="checkbox" className="size-4" checked={popular} onChange={(e) => setPopular(e.target.checked)} /> Destacar como &quot;Mais popular&quot;
       </label>
+      <ScreenPicker value={screens} onChange={setScreens} />
     </Form>
+  );
+}
+
+function ScreenPicker({ value, onChange }: { value: Set<string>; onChange: (v: Set<string>) => void }) {
+  const set = (keys: string[], on: boolean) => {
+    const next = new Set(value);
+    for (const k of keys) {
+      if (on) next.add(k);
+      else next.delete(k);
+    }
+    onChange(next);
+  };
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-bold">Telas que o plano libera</legend>
+      <p className="text-xs text-muted-foreground">Vira o atalho &quot;Aplicar plano&quot; nas telas do cliente. Não bloqueia nada.</p>
+      {SCREEN_GROUPS.map((g) => {
+        const keys = g.screens.map((s) => s.key);
+        const all = keys.every((k) => value.has(k));
+        return (
+          <div key={g.name}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase text-muted-foreground">{g.name}</span>
+              <button type="button" className="cursor-pointer text-xs text-primary" onClick={() => set(keys, !all)}>
+                {all ? "Nenhuma" : "Todas"}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {g.screens.map((s) => {
+                const on = value.has(s.key);
+                return (
+                  <button key={s.key} type="button" aria-pressed={on} onClick={() => set([s.key], !on)}
+                    className={cn("cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold",
+                      on ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground hover:bg-muted")}>
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </fieldset>
   );
 }
 

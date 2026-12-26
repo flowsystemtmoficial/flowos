@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import {
   Bell, CalendarDays, ChartPie, FileText, Globe, Home, House, LayoutDashboard, LifeBuoy, LogOut, Menu, MessageCircle,
   Network, Plus, Search, Settings, Shuffle, User, Users, UsersRound, Wallet, Contact,
@@ -10,7 +11,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { toast } from "sonner";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { getSession, logout, rawSession, subscribeSession } from "@/lib/imob-app/api";
+import { getSession, logout, rawSession, rest, subscribeSession } from "@/lib/imob-app/api";
 import { useLeads, useProperties, useStages, useTasks, useTenant } from "@/lib/imob-app/queries";
 import { isClick, leadLabel } from "@/lib/imob-app/types";
 import { cn } from "@/lib/utils";
@@ -18,42 +19,47 @@ import { CopilotPopup } from "./Copilot";
 import { useBrand } from "./Providers";
 import { Btn, QueryState } from "./ui";
 
-type Item = { label: string; href: string; icon: typeof Home; manager?: boolean };
+type Item = { label: string; href: string; icon: typeof Home; manager?: boolean;
+  /** Chave em screen_access; sem ela a tela não pode ser desligada. */
+  screen?: string };
 
 export const NAV: { group: string; items: Item[] }[] = [
   { group: "Geral", items: [
     { label: "Início", href: "/painel/inicio", icon: House },
-    { label: "Indicadores", href: "/painel/indicadores", icon: LayoutDashboard, manager: true },
+    { label: "Indicadores", href: "/painel/indicadores", icon: LayoutDashboard, manager: true, screen: "indicadores" },
     { label: "Estatísticas", href: "/painel/estatisticas", icon: ChartPie, manager: true },
   ] },
   { group: "Atendimentos", items: [
-    { label: "Atendimentos", href: "/painel/atendimentos", icon: Contact },
-    { label: "Agenda", href: "/painel/agenda", icon: CalendarDays },
-    { label: "Clientes", href: "/painel/clientes", icon: Users },
-    { label: "Transferir leads", href: "/painel/transferir", icon: Shuffle, manager: true },
+    { label: "Atendimentos", href: "/painel/atendimentos", icon: Contact, screen: "atendimentos" },
+    { label: "Agenda", href: "/painel/agenda", icon: CalendarDays, screen: "agenda" },
+    { label: "Clientes", href: "/painel/clientes", icon: Users, screen: "clientes" },
+    { label: "Transferir leads", href: "/painel/transferir", icon: Shuffle, manager: true, screen: "transferir" },
     { label: "Importar planilha", href: "/painel/importar", icon: FileText, manager: true },
   ] },
   { group: "Imóveis", items: [
-    { label: "Imóveis", href: "/painel/imoveis", icon: Home },
-    { label: "Comunidade", href: "/painel/comunidade", icon: Network },
+    { label: "Imóveis", href: "/painel/imoveis", icon: Home, screen: "imoveis" },
+    { label: "Comunidade", href: "/painel/comunidade", icon: Network, screen: "comunidade" },
   ] },
   { group: "Mais", items: [
-    { label: "Meu site", href: "/painel/site", icon: Globe },
-    { label: "WhatsApp", href: "/painel/whatsapp", icon: MessageCircle },
-    { label: "Equipe", href: "/painel/equipe", icon: UsersRound, manager: true },
-    { label: "Meu plano", href: "/painel/plano", icon: Wallet, manager: true },
+    { label: "Meu site", href: "/painel/site", icon: Globe, screen: "site" },
+    { label: "WhatsApp", href: "/painel/whatsapp", icon: MessageCircle, screen: "whatsapp" },
+    { label: "Equipe", href: "/painel/equipe", icon: UsersRound, manager: true, screen: "equipe" },
+    { label: "Meu plano", href: "/painel/plano", icon: Wallet, manager: true, screen: "plano" },
   ] },
 ];
 
 /** Ficam no popup de perfil do header, fora do menu lateral. */
 const ACCOUNT: Item[] = [
   { label: "Meu perfil", href: "/painel/perfil", icon: User },
-  { label: "Configurações", href: "/painel/configuracoes", icon: Settings },
+  { label: "Configurações", href: "/painel/configuracoes", icon: Settings, screen: "configuracoes" },
 ];
 
 /** Só ícone, no header. */
-const NOTIFICATIONS: Item = { label: "Notificações", href: "/painel/notificacoes", icon: Bell };
-const SUPPORT: Item = { label: "Suporte", href: "/painel/suporte", icon: LifeBuoy };
+const NOTIFICATIONS: Item = { label: "Notificações", href: "/painel/notificacoes", icon: Bell, screen: "notificacoes" };
+const SUPPORT: Item = { label: "Suporte", href: "/painel/suporte", icon: LifeBuoy, screen: "suporte" };
+
+/** Telas sem item no menu. */
+const EXTRA: Item[] = [{ label: "Blog e medição", href: "/painel/conteudo", icon: FileText, screen: "blog" }];
 
 const MENU_KEY = "imob_menu";
 
@@ -87,6 +93,24 @@ function Frame({ children }: { children: ReactNode }) {
   };
   const [palette, setPalette] = useState(false);
 
+  // Telas desligadas para quem está logado. Se a consulta falhar, mostra tudo (como no app).
+  const screens = useQuery({
+    queryKey: ["my-screens", getSession()?.email],
+    queryFn: () => rest<{ hidden: string[] }>("GET", "/api/screens/me"),
+    retry: false,
+  });
+  const hidden = new Set(screens.data?.hidden);
+  const allowed = (i: { screen?: string }) => !i.screen || !hidden.has(i.screen);
+  const canLeads = allowed({ screen: "atendimentos" });
+  const canProperties = allowed({ screen: "imoveis" });
+  const current = [...NAV.flatMap((g) => g.items), ...ACCOUNT, NOTIFICATIONS, SUPPORT, ...EXTRA].find(
+    (i) => pathname === i.href || pathname.startsWith(`${i.href}/`),
+  );
+  const blocked = !!current && !allowed(current);
+  useEffect(() => {
+    if (blocked) router.replace("/painel/inicio");
+  }, [blocked, router]);
+
   const wrongTenant = !!brand.slug && !!tenant.data && tenant.data.slug !== brand.slug;
   useEffect(() => {
     if (wrongTenant) {
@@ -103,12 +127,12 @@ function Frame({ children }: { children: ReactNode }) {
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || document.querySelector("[role=dialog]")) return;
-      if (e.key === "n") router.push("/painel/atendimentos?novo=1");
-      if (e.key === "i") router.push("/painel/imoveis/novo");
+      if (e.key === "n" && canLeads) router.push("/painel/atendimentos?novo=1");
+      if (e.key === "i" && canProperties) router.push("/painel/imoveis/novo");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router]);
+  }, [router, canLeads, canProperties]);
 
   const leads = useLeads();
   const tasks = useTasks();
@@ -118,7 +142,7 @@ function Frame({ children }: { children: ReactNode }) {
     (leads.data?.filter((l) => !isClick(l) && l.status === entry).length ?? 0) +
     (tasks.data?.filter((t) => t.dueAt < now).length ?? 0);
 
-  if (!tenant.data || wrongTenant) {
+  if (!tenant.data || screens.isLoading || wrongTenant) {
     return (
       <div className="p-10">
         <QueryState q={tenant} />
@@ -127,7 +151,8 @@ function Frame({ children }: { children: ReactNode }) {
     );
   }
   const manager = tenant.data.isManager;
-  const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => manager || !i.manager) }));
+  const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (manager || !i.manager) && allowed(i)) }))
+    .filter((g) => g.items.length);
 
   return (
     <div className="flex min-h-screen w-full">
@@ -183,34 +208,46 @@ function Frame({ children }: { children: ReactNode }) {
             <kbd className="rounded border border-border px-1.5 text-[11px]">Ctrl K</kbd>
           </button>
           <div className="ml-auto flex gap-2">
-            <Btn onClick={() => router.push("/painel/atendimentos?novo=1")}><Plus className="size-4" /><span className="hidden sm:inline">Atendimento</span></Btn>
-            <Link
-              href={NOTIFICATIONS.href}
-              title={NOTIFICATIONS.label}
-              aria-label={pending > 0 ? `${NOTIFICATIONS.label} (${pending})` : NOTIFICATIONS.label}
-              className="relative flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-card hover:bg-muted"
-            >
-              <NOTIFICATIONS.icon className="size-4" />
-              {pending > 0 && (
-                <span className="absolute -right-1 -top-1 rounded-full bg-red-500 px-1 text-[10px] font-bold leading-4 text-white">{pending > 99 ? "99+" : pending}</span>
-              )}
-            </Link>
-            <Link href={SUPPORT.href} title={SUPPORT.label} aria-label={SUPPORT.label} className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-card hover:bg-muted">
-              <SUPPORT.icon className="size-4" />
-            </Link>
-            <ProfileMenu />
+            {canLeads && (
+              <Btn onClick={() => router.push("/painel/atendimentos?novo=1")}><Plus className="size-4" /><span className="hidden sm:inline">Atendimento</span></Btn>
+            )}
+            {allowed(NOTIFICATIONS) && (
+              <Link
+                href={NOTIFICATIONS.href}
+                title={NOTIFICATIONS.label}
+                aria-label={pending > 0 ? `${NOTIFICATIONS.label} (${pending})` : NOTIFICATIONS.label}
+                className="relative flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-card hover:bg-muted"
+              >
+                <NOTIFICATIONS.icon className="size-4" />
+                {pending > 0 && (
+                  <span className="absolute -right-1 -top-1 rounded-full bg-red-500 px-1 text-[10px] font-bold leading-4 text-white">{pending > 99 ? "99+" : pending}</span>
+                )}
+              </Link>
+            )}
+            {allowed(SUPPORT) && (
+              <Link href={SUPPORT.href} title={SUPPORT.label} aria-label={SUPPORT.label} className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-card hover:bg-muted">
+                <SUPPORT.icon className="size-4" />
+              </Link>
+            )}
+            <ProfileMenu items={ACCOUNT.filter(allowed)} />
           </div>
         </header>
-        <main className="min-w-0 flex-1 pb-20">{children}</main>
+        <main className="min-w-0 flex-1 pb-20">{blocked ? null : children}</main>
       </div>
 
-      <Palette open={palette} onOpenChange={setPalette} nav={nav} />
+      <Palette
+        open={palette}
+        onOpenChange={setPalette}
+        screens={[...nav.flatMap((g) => g.items), ...[NOTIFICATIONS, SUPPORT, ...ACCOUNT].filter(allowed)]}
+        canLeads={canLeads}
+        canProperties={canProperties}
+      />
       <CopilotPopup manager={manager} />
     </div>
   );
 }
 
-function ProfileMenu() {
+function ProfileMenu({ items }: { items: Item[] }) {
   const router = useRouter();
   const email = getSession()?.email ?? "";
   return (
@@ -221,7 +258,7 @@ function ProfileMenu() {
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel className="truncate font-normal text-muted-foreground">{email}</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {ACCOUNT.map((i) => (
+        {items.map((i) => (
           <DropdownMenuItem key={i.href} className="cursor-pointer gap-2" onSelect={() => router.push(i.href)}>
             <i.icon className="size-4" /> {i.label}
           </DropdownMenuItem>
@@ -235,7 +272,9 @@ function ProfileMenu() {
   );
 }
 
-function Palette({ open, onOpenChange, nav }: { open: boolean; onOpenChange: (v: boolean) => void; nav: typeof NAV }) {
+type PaletteProps = { open: boolean; onOpenChange: (v: boolean) => void; screens: Item[]; canLeads: boolean; canProperties: boolean };
+
+function Palette({ open, onOpenChange, screens, canLeads, canProperties }: PaletteProps) {
   const router = useRouter();
   const leads = useLeads();
   const properties = useProperties();
@@ -248,30 +287,36 @@ function Palette({ open, onOpenChange, nav }: { open: boolean; onOpenChange: (v:
       <CommandInput placeholder="Imóvel, cliente, tela ou ação…" />
       <CommandList className="max-h-[60vh]">
         <CommandEmpty>Nada encontrado.</CommandEmpty>
-        <CommandGroup heading="Criar">
-          <CommandItem onSelect={() => go("/painel/atendimentos?novo=1")}><Plus /> Novo atendimento (N)</CommandItem>
-          <CommandItem onSelect={() => go("/painel/imoveis/novo")}><Plus /> Novo imóvel (I)</CommandItem>
-        </CommandGroup>
+        {(canLeads || canProperties) && (
+          <CommandGroup heading="Criar">
+            {canLeads && <CommandItem onSelect={() => go("/painel/atendimentos?novo=1")}><Plus /> Novo atendimento (N)</CommandItem>}
+            {canProperties && <CommandItem onSelect={() => go("/painel/imoveis/novo")}><Plus /> Novo imóvel (I)</CommandItem>}
+          </CommandGroup>
+        )}
         <CommandGroup heading="Telas">
-          {[...nav.flatMap((g) => g.items), NOTIFICATIONS, SUPPORT, ...ACCOUNT].map((i) => (
+          {screens.map((i) => (
             <CommandItem key={i.href} onSelect={() => go(i.href)}><i.icon /> {i.label}</CommandItem>
           ))}
         </CommandGroup>
-        <CommandGroup heading="Imóveis">
-          {properties.data?.map((p) => (
-            <CommandItem key={p._id} value={`${p.title} ${p.neighborhood ?? ""} ${p.city ?? ""} ${p._id}`} onSelect={() => go(`/painel/imoveis/${p._id}`)}>
-              <Home /> <span className="truncate">{p.title}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-        <CommandGroup heading="Clientes">
-          {leads.data?.filter((l) => !isClick(l)).map((l) => (
-            <CommandItem key={l._id} value={`${leadLabel(l)} ${l.phone ?? ""} ${l.email ?? ""} ${l._id}`} onSelect={() => go(`/painel/atendimentos?lead=${l._id}`)}>
-              <User /> <span className="truncate">{leadLabel(l)}</span>
-              <span className="ml-auto text-xs text-muted-foreground">{l.propertyTitle}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
+        {canProperties && (
+          <CommandGroup heading="Imóveis">
+            {properties.data?.map((p) => (
+              <CommandItem key={p._id} value={`${p.title} ${p.neighborhood ?? ""} ${p.city ?? ""} ${p._id}`} onSelect={() => go(`/painel/imoveis/${p._id}`)}>
+                <Home /> <span className="truncate">{p.title}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+        {canLeads && (
+          <CommandGroup heading="Clientes">
+            {leads.data?.filter((l) => !isClick(l)).map((l) => (
+              <CommandItem key={l._id} value={`${leadLabel(l)} ${l.phone ?? ""} ${l.email ?? ""} ${l._id}`} onSelect={() => go(`/painel/atendimentos?lead=${l._id}`)}>
+                <User /> <span className="truncate">{leadLabel(l)}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{l.propertyTitle}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
       </CommandList>
     </CommandDialog>
   );

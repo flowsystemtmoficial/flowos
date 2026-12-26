@@ -3,7 +3,7 @@
 // Time de uma imobiliária: gestor no topo e corretores ligados a ele.
 import { MANAGER, USAGE, roleLabel, seenLabel, usageOf, type User } from "@/lib/imob-gestao/users";
 import { cn } from "@/lib/utils";
-import { Btn, Card, Pill } from "../app/ui";
+import { Card, Pill } from "../app/ui";
 import { Avatar } from "./parts";
 import { UsageBar } from "./UsersPulse";
 
@@ -47,12 +47,9 @@ type Props = {
   shown: User[];
   now: number;
   onOpen: (u: User) => void;
-  onScreens: () => void;
-  onOnboarding: () => void;
-  onLink: () => void;
 };
 
-export function TeamCard({ name, logoUrl, demo, team, shown, now, onOpen, onScreens, onOnboarding, onLink }: Props) {
+export function TeamCard({ name, logoUrl, demo, team, shown, now, onOpen }: Props) {
   const byName = (a: User, b: User) => a.name.localeCompare(b.name, "pt-BR");
   const managers = shown.filter((u) => u.role === MANAGER).sort(byName);
   const others = shown.filter((u) => u.role !== MANAGER).sort(byName);
@@ -72,11 +69,6 @@ export function TeamCard({ name, logoUrl, demo, team, shown, now, onOpen, onScre
           <p className="text-xs text-muted-foreground">
             {team.length ? `${using} de ${team.length} usaram nesta semana` : "Nenhum usuário"}
           </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Btn onClick={onLink}>Vincular usuário</Btn>
-          <Btn variant="ghost" onClick={onOnboarding}>Onboarding</Btn>
-          <Btn variant="ghost" onClick={onScreens}>Telas do cliente</Btn>
         </div>
       </div>
 

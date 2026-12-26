@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { Empty, Page, QueryState, inputClass } from "../app/ui";
 import { OnboardingModal } from "./OnboardingModal";
 import { ScreenAccessModal, type ScreenTarget } from "./ScreenAccessModal";
-import { EditModal, LinkModal, UserSheet } from "./UserSheet";
+import { EditModal, UserSheet } from "./UserSheet";
 import { NextActions, UsersPulse } from "./UsersPulse";
 import { PersonRow, TeamCard } from "./UsersTeam";
 
@@ -30,7 +30,6 @@ export function UsersScreen() {
   const [editing, setEditing] = useState<User | null>(null);
   const [screens, setScreens] = useState<ScreenTarget | null>(null);
   const [onboarding, setOnboarding] = useState<string | null>(null);
-  const [linking, setLinking] = useState<AdminTenant | null>(null);
 
   const users = q.data ?? [];
   const tenants = tq.data ?? [];
@@ -116,9 +115,6 @@ export function UsersScreen() {
               shown={shown}
               now={now}
               onOpen={(u) => setSelected(u.email)}
-              onScreens={() => setScreens({ title: `Telas de ${t.name}`, orgSlug: slug, userEmail: "" })}
-              onOnboarding={() => setOnboarding(slug)}
-              onLink={() => setLinking(t)}
             />
           ))}
 
@@ -159,11 +155,10 @@ export function UsersScreen() {
           }}
           onScreens={() => {
             setSelected(null);
-            setScreens({ title: `Telas de ${user.name}`, orgSlug: user.slug, userEmail: user.email });
+            setScreens({ title: `Telas de ${user.name}`, orgSlug: user.slug, userEmail: user.email, planId: tenant?.planId });
           }}
         />
       )}
-      {linking && <LinkModal tenant={linking} users={users} onClose={() => setLinking(null)} />}
       {editing && <EditModal user={editing} onClose={() => setEditing(null)} />}
       {screens && <ScreenAccessModal target={screens} onClose={() => setScreens(null)} />}
       {onboarding && <OnboardingModal slug={onboarding} onClose={() => setOnboarding(null)} />}

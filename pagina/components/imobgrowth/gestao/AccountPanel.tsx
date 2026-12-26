@@ -1,11 +1,12 @@
 "use client";
 
 // Central de comando do avatar: quem está logado, como está o negócio, o que fazer agora e os controles rápidos.
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, ChevronRight, KeyRound, LogOut, Monitor, Moon, Search, Settings, Sun, Target, User, Zap } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { getSession, logout } from "@/lib/imob-app/api";
+import { getSession, logout, rest } from "@/lib/imob-app/api";
 import { INFRA_KEY, useAln } from "@/lib/imob-gestao/queries";
 import { fee, isPaying, money, useTenants } from "@/lib/imob-gestao/tenants";
 import type { BuMetrics } from "@/lib/imob-gestao/types";
@@ -46,13 +47,28 @@ export function AccountPanel({ zone, play, onOpenSearch }: Props) {
   // Ao abrir a busca, o foco não volta para o avatar.
   const searching = useRef(false);
   const email = getSession()?.email ?? "";
-  const initial = email[0] ?? <User className="size-4" />;
+  // Foto da própria conta; sem foto, ou com a URL quebrada, fica a inicial.
+  const me = useQuery({
+    queryKey: ["authMe", email],
+    queryFn: () => rest<{ user: { photo_url?: string | null } }>("GET", "/auth/me"),
+    staleTime: 5 * 60_000,
+  });
+  const photo = me.data?.user.photo_url;
+  const initial = (
+    <>
+      {email[0] ?? <User className="size-4" />}
+      {photo && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={photo} src={photo} alt="" className="absolute inset-0 size-full rounded-full object-cover" onError={(e) => (e.currentTarget.style.display = "none")} />
+      )}
+    </>
+  );
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label="Abrir central de comando"
-        className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-sm font-bold uppercase hover:bg-muted data-[state=open]:border-primary data-[state=open]:ring-2 data-[state=open]:ring-primary/30"
+        className="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-sm font-bold uppercase hover:bg-muted data-[state=open]:border-primary data-[state=open]:ring-2 data-[state=open]:ring-primary/30"
       >
         {initial}
       </PopoverTrigger>
@@ -109,7 +125,7 @@ function Panel({ zone, play, email, initial, close, search }: PanelProps) {
   return (
     <>
       <div className={cn("flex items-center gap-3 border-b border-border bg-gradient-to-br to-transparent p-4", zone?.active ?? "from-primary/20")}>
-        <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-card text-lg font-bold uppercase ring-4 ring-primary/15">
+        <span aria-hidden className="relative flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-card text-lg font-bold uppercase ring-4 ring-primary/15">
           {initial}
         </span>
         <div className="min-w-0">

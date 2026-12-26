@@ -45,6 +45,13 @@ function onReaction({ tenant, assignee = null, detail }) {
     .catch((err) => console.error('[ImobGrowth] push de resposta:', err.message));
 }
 
+/** Lead do site comercial (interessado no ImobGrowth): avisa o time de vendas. Sem IMOB_SALES_EMAIL não envia. */
+function onSalesLead({ lead }) {
+  const email = process.env.IMOB_SALES_EMAIL;
+  if (!email) return;
+  emailLead({ tenant: { name: 'ImobGrowth', email }, lead }).catch((err) => console.error('[ImobGrowth] aviso de lead comercial:', err.message));
+}
+
 const imob = createImobService({
   db: pool,
   getEmail: getUserEmailFromRequest,
@@ -54,6 +61,7 @@ const imob = createImobService({
   onNewLead,
   onNewMessage,
   onReaction,
+  onSalesLead,
   createPix: ({ amount, description, email, name, invoiceId }) => createPixPayment(amount, description, email, name, invoiceId),
 });
 

@@ -6,6 +6,8 @@ export type PlanRow = { id: string; moduleId: string | null; label: string };
 export type Plan = {
   id: string; name: string; audience: string; monthlyPrice: number; setupPrice: number; setupNote: string; popular: boolean;
   items: Record<string, PlanValue>;
+  /** Telas do app que o plano libera (chaves de screens.ts). Só sugere no cockpit de telas: não bloqueia. */
+  screens?: string[];
 };
 export type Addon = {
   id: string; moduleId: string | null; label: string; description: string; price: number; billing: string; icon: string; href: string | null;
@@ -34,6 +36,7 @@ export function normalize(c: Partial<Catalog> | null | undefined): Catalog {
         const v = p.items?.[r.id];
         return [r.id, typeof v === "string" && v.trim() ? v.trim() : v === true];
       })),
+      ...(p.screens?.length ? { screens: [...p.screens] } : {}),
     })),
     addons: (c?.addons ?? []).map((a) => ({
       id: a.id, moduleId: orNull(a.moduleId), label: a.label ?? "", description: a.description ?? "", price: cents(a.price),

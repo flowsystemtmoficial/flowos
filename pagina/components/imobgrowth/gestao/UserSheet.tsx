@@ -144,34 +144,6 @@ function LinkSection({ user: u, tenants, tenant, lastManager }: { user: User; te
   );
 }
 
-/** Vincula a um cliente uma conta FlowOS que já existe, pelo e-mail. */
-export function LinkModal({ tenant, users, onClose }: { tenant: AdminTenant; users: User[]; onClose: () => void }) {
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState(BROKER);
-  const { busy, run } = useAction();
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const value = email.trim().toLowerCase();
-    const current = users.find((u) => u.email.toLowerCase() === value);
-    if (current?.slug && current.slug !== tenant.slug.toLowerCase() &&
-      !window.confirm(`${value} já está em outro cliente.\n\nMover para ${tenant.name}? Os atendimentos abertos e as tarefas pendentes de lá ficam sem responsável.`)) return;
-    const ok = await run(() => linkUser({ email: value, tenantId: tenant.id, role }), "Usuário vinculado!");
-    if (ok) onClose();
-  };
-
-  return (
-    <Modal open onClose={onClose} title={`Vincular usuário · ${tenant.name}`}>
-      <form className="space-y-3" onSubmit={submit}>
-        <Field label="E-mail da conta *"><input className={inputClass} type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-        <Field label="Cargo"><Select options={ROLES} value={role} onChange={(e) => setRole(e.target.value)} /></Field>
-        <p className="text-xs text-muted-foreground">A conta precisa existir. Se for de outro produto, o acesso a ele continua.</p>
-        <Btn type="submit" loading={busy}>Vincular</Btn>
-      </form>
-    </Modal>
-  );
-}
-
 export function EditModal({ user, onClose }: { user: User; onClose: () => void }) {
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);

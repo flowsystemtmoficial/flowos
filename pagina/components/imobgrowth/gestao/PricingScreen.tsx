@@ -141,6 +141,11 @@ function PricingTools({ infra, catalog }: { infra: InfraRow; catalog: CatalogSta
       <AiButton title="Prompt da precificação do ImobGrowth" prompt={prompt} hint="Importar publica a resposta direto no site (/planos)."
         onImport={async (text) => {
           const result = parsePlans(text, new Set(modules.map((m) => m.id)), live.yearlyDiscount);
+          // A IA não conhece as telas de cada plano: mantém as já marcadas (mesmo id ou mesmo nome).
+          result.catalog.plans = result.catalog.plans.map((p) => {
+            const old = live.plans.find((x) => x.id === p.id) ?? live.plans.find((x) => x.name.toLowerCase() === p.name.toLowerCase());
+            return old?.screens ? { ...p, screens: old.screens } : p;
+          });
           if (!window.confirm("Publicar estes planos no site agora?")) throw new Error("Importação cancelada.");
           const next = await mutate<CatalogState>("imob:adminPublishPlanCatalog", { catalog: result.catalog });
           await syncCommercial(infra, next.published ? normalize(next.published) : result.catalog, result.rationale);

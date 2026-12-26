@@ -1,4 +1,5 @@
 // ImobGrowth — helpers puros (sem banco), usados pelo serviço e pelos testes.
+import { normalizeHidden } from '../screens/screen_access.js';
 
 export const IMOB_ADMIN_ROLES = new Set(['flowos_admin', 'alinhamento_admin']);
 export const IMOB_TENANT_ROLES = new Set(['imobgrowth_admin', 'imobgrowth_corretor']);
@@ -441,6 +442,8 @@ export function cleanPlanCatalogInput(input) {
       setupNote: catalogText(p.setupNote, `nota de implantação do plano ${name}`, 120),
       popular: p.popular === true,
       items,
+      // Telas do app que o plano libera. Sem marcação, a chave nem é gravada.
+      ...(p.screens?.length ? { screens: normalizeHidden(p.screens) } : {}),
     };
   });
   uniqueIds(plans, 'planos');
