@@ -63,6 +63,7 @@ import { runImobTaskReminders } from './imobgrowth/task_reminders.js';
 import { runImobRentEmails, runImobRentReminders } from './imobgrowth/erp/reminders.js';
 import { sendEmail } from './email.js';
 import { runImobLeadRedistribution } from './imobgrowth/redistribution.js';
+import { runImobReferralRewards } from './imobgrowth/referrals.js';
 import { runSentinelaBillingReminders } from './sentinela_billing_notifications.js';
 import {evolutionWebhook} from './communications/webhook.js';
 import {instagramRouter} from './communications/instagram/webhook.js';
@@ -1156,4 +1157,16 @@ app.listen(HTTP_PORT, () => {
     }
   };
   setInterval(runImobRedistributionSafe, 5 * 60 * 1000);
+
+  // ── ImobGrowth: mês grátis de quem indicou (30 dias após o 1º pagamento do indicado) ──
+  const runImobReferralRewardsSafe = async () => {
+    try {
+      const r = await runImobReferralRewards({ db: pool });
+      if (r.rewarded > 0) console.log(`[ImobGrowth] ${r.rewarded} mês(es) grátis por indicação.`);
+    } catch (err) {
+      if (!['42P01', '42703'].includes(err.code)) console.error('[ImobGrowth] Erro no prêmio de indicação:', err.message);
+    }
+  };
+  setTimeout(runImobReferralRewardsSafe, 10 * 60 * 1000);
+  setInterval(runImobReferralRewardsSafe, 6 * 60 * 60 * 1000);
 });

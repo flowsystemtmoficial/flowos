@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import 'package:flow_os/features/imobgrowth/data/imob_agreements.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_deals.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_crm_widgets.dart';
@@ -190,6 +192,11 @@ class ImobProposalsSection extends ConsumerWidget {
                 icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
                 label: const Text('PDF'),
               ),
+              if (p.status != 'rejected')
+                TextButton(
+                  onPressed: () => context.go(agreementNewPath('sale', proposalId: p.id)),
+                  child: const Text('Gerar contrato'),
+                ),
               if (isManager && p.isPending) ...[
                 TextButton(onPressed: () => _accept(context, ref, p), child: const Text('Aceitar')),
                 TextButton(

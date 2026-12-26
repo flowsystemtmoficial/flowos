@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:flow_os/features/imobgrowth/data/imob_agreements.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_erp.dart';
 import 'package:flow_os/features/imobgrowth/presentation/erp/erp_charge_card.dart';
 import 'package:flow_os/features/imobgrowth/presentation/erp/erp_overview_screens.dart';
@@ -40,6 +41,11 @@ class ErpContractDetailScreen extends ConsumerWidget {
               const SizedBox(height: 10),
               Wrap(spacing: 8, runSpacing: 4, children: [
                 OutlinedButton(onPressed: () => _edit(context, ref, c), child: const Text('Editar')),
+                if (c.isActive)
+                  FilledButton.tonal(
+                    onPressed: () => context.go(agreementNewPath('rent', rentContractId: c.id)),
+                    child: const Text('Gerar contrato'),
+                  ),
                 if (c.isActive)
                   OutlinedButton(
                     onPressed: () async {

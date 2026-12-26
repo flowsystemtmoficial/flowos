@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
@@ -68,6 +69,7 @@ class ImobPlanScreen extends ConsumerWidget {
                 _CurrentPlanCard(plan: p, accent: accent),
                 if (p.hasPlan && p.monthlyFee > 0 && p.paymentStatus != 'cortesia' && p.paymentStatus != 'cancelado')
                   _PixCard(plan: p, accent: accent),
+                _ReferralCard(accent: accent),
                 if (p.plan != null && p.rows.isNotEmpty) _IncludedCard(plan: p.plan!, rows: p.rows, accent: accent),
                 if (p.otherPlans.isNotEmpty) _OtherPlans(myPlan: p, accent: accent),
                 if (p.addons.isNotEmpty) _Addons(addons: p.addons, accent: accent),
@@ -517,6 +519,67 @@ class _PixCardState extends ConsumerState<_PixCard> {
           const SizedBox(height: 10),
           Text(_error!, style: imobText(12.5, color: Colors.redAccent)),
         ],
+      ]),
+    );
+  }
+}
+
+const _kReferralStatus = {
+  'contato': 'Entrou em contato',
+  'teste': 'Testando',
+  'pagando': 'Pagou: mês grátis em até 30 dias',
+  'liberada': 'Mês grátis liberado',
+  'premiada': 'Mês grátis recebido',
+  'cancelada': 'Cancelou',
+};
+
+/// Indique e ganhe: link pessoal e situação de cada indicado. Some se a consulta falhar
+/// (corretor sem permissão de gestor ou servidor ainda sem a funcionalidade).
+class _ReferralCard extends ConsumerWidget {
+  final Color accent;
+  const _ReferralCard({required this.accent});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(imobMyReferralsProvider).valueOrNull;
+    if (data == null) return const SizedBox.shrink();
+    final link = ImobUrls.referral('${data['code']}');
+    final items = [for (final i in (data['items'] as List? ?? const [])) i as Map];
+    final message = 'Uso o ImobGrowth para mostrar meus imóveis. Deixa seu contato aqui que eles te mostram: $link';
+    return _Card(
+      title: 'Indique e ganhe',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(
+          'Cada corretor que você indicar e virar cliente vale 1 mês grátis, liberado 30 dias depois do primeiro pagamento dele.',
+          style: imobText(12.5, color: context.imob.textSec),
+        ),
+        const SizedBox(height: 10),
+        SelectableText(link, style: imobText(12.5, weight: FontWeight.w700)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: accent),
+            onPressed: () => launchUrl(
+              Uri.parse('https://wa.me/?text=${Uri.encodeComponent(message)}'),
+              mode: LaunchMode.externalApplication,
+            ),
+            icon: const Icon(Icons.send_rounded, size: 16),
+            label: const Text('Mandar no WhatsApp'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: link));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copiado.')));
+            },
+            icon: const Icon(Icons.copy_rounded, size: 16),
+            label: const Text('Copiar'),
+          ),
+        ]),
+        for (final i in items)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: _Meta(Icons.person_rounded, '${i['name']}: ${_kReferralStatus[i['status']] ?? i['status']}'),
+          ),
       ]),
     );
   }

@@ -31,8 +31,9 @@ export function ImobTracking({ slug, gaId, pixelId, base }: Props) {
   );
   const [session, setSession] = useState("");
   const choice = session || saved;
-  // A página do cliente tem link secreto: ele não pode ir para o Google nem para a Meta.
-  const secret = usePathname()?.includes("/selecao/");
+  // Página do cliente e contrato têm link secreto: ele não pode ir para o Google nem para a Meta.
+  const path = usePathname() ?? "";
+  const secret = path.includes("/selecao/") || path.includes("/contrato/");
 
   if (secret || (!ga && !pixel)) return null;
 

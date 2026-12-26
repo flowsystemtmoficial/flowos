@@ -277,6 +277,7 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                   if (hasSettings) _settingsLink,
                   if (allowed('/imobgrowth/suporte'))
                     (icon: Icons.support_agent_rounded, title: 'Suporte', subtitle: 'Fale com a gente, veja dúvidas frequentes e seus chamados', path: '/imobgrowth/suporte'),
+                  (icon: Icons.assignment_turned_in_outlined, title: 'Termo de adesão', subtitle: 'Leia e veja sua confirmação', path: '/imobgrowth/termo'),
                 ]),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),

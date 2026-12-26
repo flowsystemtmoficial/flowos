@@ -2,6 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:flow_os/features/imobgrowth/data/imob_shared_contact.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_agreement_detail_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_agreement_form_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_agreements_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_terms_screen.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_clients_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_menu_screen.dart';
@@ -214,6 +218,40 @@ List<RouteBase> buildImobgrowthRoutes() => [
             path: '/imobgrowth/equipe',
             name: 'imobgrowth_equipe',
             builder: (context, state) => const ImobTeamScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/termo',
+            name: 'imobgrowth_termo',
+            builder: (context, state) => const ImobTermsScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/contratos-digitais',
+            name: 'imobgrowth_contratos_digitais',
+            builder: (context, state) => const ImobAgreementsScreen(),
+          ),
+          // Estáticas antes do parâmetro.
+          GoRoute(
+            path: '/imobgrowth/contratos-digitais/novo',
+            name: 'imobgrowth_contrato_digital_novo',
+            builder: (context, state) {
+              final q = state.uri.queryParameters;
+              return ImobAgreementFormScreen(
+                // Outra origem recria o formulário.
+                key: ValueKey(state.uri.toString()),
+                agreementId: q['id'],
+                source: (kind: q['tipo'] ?? 'custom', rentContractId: q['aluguel'], propertyId: q['imovel'], proposalId: q['proposta']),
+              );
+            },
+          ),
+          GoRoute(
+            path: '/imobgrowth/contratos-digitais/modelos',
+            name: 'imobgrowth_contrato_modelos',
+            builder: (context, state) => const ImobAgreementTemplatesScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/contratos-digitais/:id',
+            name: 'imobgrowth_contrato_digital',
+            builder: (context, state) => ImobAgreementDetailScreen(agreementId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: '/imobgrowth/plano',

@@ -24,6 +24,11 @@ class ImobUrls {
   static String property(ImobTenant t, ImobProperty p) => '${site(t)}/${p.slug}';
 
   static String selection(ImobTenant t, String token) => '${site(t)}/selecao/$token';
+
+  static String contract(ImobTenant t, String token) => '${site(t)}/contrato/$token';
+
+  /// Link de indicação do cliente (slug) ou do parceiro (`p.…`).
+  static String referral(String code) => '$appUrl/indicacao/$code';
 }
 
 Color imobParseColor(String? hex, {Color fallback = const Color(0xFF0EA5E9)}) {
@@ -136,12 +141,16 @@ class ImobTenant {
     this.whatsappClicksMonth = 0,
     this.leadsTotal = 0,
     this.lastLeadAt,
+    this.termsAccepted = false,
     this.memberId,
     this.isManager = true,
     this.erpEnabled = false,
     this.requireApproval = false,
     this.onboardingDoneSteps = const [],
   });
+
+  /// Termo de adesão atual confirmado (só em `adminListTenants`).
+  final bool termsAccepted;
 
   /// Etapas do plano de onboarding já marcadas no Triforce (texto de cada uma).
   final List<String> onboardingDoneSteps;
@@ -208,6 +217,7 @@ class ImobTenant {
         whatsappClicksMonth: _i(j['whatsappClicksMonth']),
         leadsTotal: _i(j['leadsTotal']),
         lastLeadAt: _s(j['lastLeadAt']),
+        termsAccepted: j['termsAcceptedAt'] != null,
       );
 }
 
@@ -1142,6 +1152,19 @@ class ImobGrowthRepository {
     return ImobPixCharge.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
+  /// `{code, items: [{name, status}]}` do cliente logado.
+  Future<Map<String, dynamic>> getMyReferrals({String? tenantSlug}) async =>
+      Map<String, dynamic>.from(await _client.query('imob:getMyReferrals', _t(tenantSlug)) as Map);
+
+  Future<Map<String, dynamic>> adminListReferrals() async =>
+      Map<String, dynamic>.from(await _client.query('imob:adminListReferrals', {}) as Map);
+
+  Future<void> adminSaveReferralPartner({required String name, String whatsapp = ''}) =>
+      _client.mutation('imob:adminSaveReferralPartner', {'name': name, 'whatsapp': whatsapp});
+
+  /// `{id, paid: true}` ou `{tenantId, referrerTenantId | partnerId}`.
+  Future<void> adminSetReferral(Map<String, dynamic> data) => _client.mutation('imob:adminSetReferral', data);
+
   Future<ImobTenant> updateMyTenant(Map<String, dynamic> data, {String? tenantSlug}) async {
     final res = await _client.mutation('imob:updateMyTenant', _t(tenantSlug, data));
     return ImobTenant.fromJson(Map<String, dynamic>.from(res as Map));
@@ -1337,6 +1360,15 @@ void _imobAutoRefresh(Ref ref, {Duration every = const Duration(seconds: 30)}) {
   });
   ref.onDispose(timer.cancel);
 }
+
+final imobMyReferralsProvider = FutureProvider.autoDispose<Map<String, dynamic>>((ref) {
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).getMyReferrals(tenantSlug: slug);
+});
+
+final imobAdminReferralsProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
+  (ref) => ref.watch(imobGrowthRepositoryProvider).adminListReferrals(),
+);
 
 final imobAdminTenantsProvider = FutureProvider.autoDispose<List<ImobTenant>>((ref) {
   _imobAutoRefresh(ref);

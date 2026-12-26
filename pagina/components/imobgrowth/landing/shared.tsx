@@ -440,6 +440,7 @@ const FOOTER_COLUMNS = [
       { href: "/sobre", label: "Sobre nós" },
       { href: "/comparativo", label: "Comparação" },
       { href: "/contato", label: "Contato" },
+      { href: "/contrato", label: "Termo de adesão" },
     ],
   },
   {

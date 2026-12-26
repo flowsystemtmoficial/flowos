@@ -44,6 +44,10 @@ function onReaction({ tenant, leadId, assignee = null, detail }) {
   sendPush({ tenant, assignee, title: 'Resposta na página de imóveis', body: detail, route: leadRoute(leadId), label: 'resposta' });
 }
 
+function onSigned({ tenant, agreementId, assignee = null, detail }) {
+  sendPush({ tenant, assignee, title: 'Contrato digital', body: detail, route: `/imobgrowth/contratos-digitais/${agreementId}`, label: 'contrato' });
+}
+
 /** Lead do site comercial (interessado no ImobGrowth): avisa o time de vendas. Sem IMOB_SALES_EMAIL não envia. */
 function onSalesLead({ lead }) {
   const email = process.env.IMOB_SALES_EMAIL;
@@ -61,6 +65,7 @@ const imob = createImobService({
   onNewMessage,
   onReaction,
   onSalesLead,
+  onSigned,
   createPix: ({ amount, description, email, name, invoiceId }) => createPixPayment(amount, description, email, name, invoiceId),
 });
 
@@ -118,6 +123,12 @@ router.get('/public/plans', async (_req, res) => {
     console.error('[ImobGrowth] public/plans:', err.message);
     res.status(500).json({ error: 'Erro ao carregar os planos.' });
   }
+});
+
+// Texto vigente do termo de adesão, para a página /contrato do site comercial.
+router.get('/public/terms', (_req, res) => {
+  publicCache(res);
+  res.json(imob.publicTerms());
 });
 
 router.get('/public/domains', async (_req, res) => {
@@ -348,6 +359,37 @@ router.post('/public/site/:slug/selection/:token/view', selectionLimiter, async 
 router.post('/public/site/:slug/selection/:token/reaction', selectionLimiter, async (req, res) => {
   try {
     res.json(await imob.publicSelectionReaction(req.params.slug, req.params.token, req.body || {}));
+  } catch (err) {
+    selectionError(res, err);
+  }
+});
+
+// ── Contrato digital (link secreto por signatário). Nunca logar a URL: ela carrega o token. ──
+router.get('/public/site/:slug/contract/:token', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const data = await imob.publicAgreement(req.params.slug, req.params.token);
+    if (!data) return res.status(404).json({ error: 'Contrato não encontrado.' });
+    res.json(data);
+  } catch (err) {
+    selectionError(res, err);
+  }
+});
+
+router.post('/public/site/:slug/contract/:token/view', selectionLimiter, async (req, res) => {
+  try {
+    res.json(await imob.publicAgreementView(req.params.slug, req.params.token));
+  } catch (err) {
+    selectionError(res, err);
+  }
+});
+
+// Limite curto: é o passo que confere o CPF/CNPJ.
+const acceptLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Muitas tentativas. Tente novamente mais tarde.' } });
+
+router.post('/public/site/:slug/contract/:token/accept', acceptLimiter, async (req, res) => {
+  try {
+    res.json(await imob.publicAgreementAccept(req.params.slug, req.params.token, req.body || {}, req));
   } catch (err) {
     selectionError(res, err);
   }

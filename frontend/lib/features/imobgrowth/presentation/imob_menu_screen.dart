@@ -27,6 +27,7 @@ Map<String, List<ImobMenuItem>> imobMenuSections({
         (label: 'Atendimentos', icon: Icons.assignment_ind_outlined, path: '/imobgrowth/leads'),
         (label: 'Agenda', icon: Icons.event_outlined, path: '/imobgrowth/agenda'),
         (label: 'Clientes', icon: Icons.people_outline_rounded, path: '/imobgrowth/clientes'),
+        (label: 'Contratos digitais', icon: Icons.draw_outlined, path: '/imobgrowth/contratos-digitais'),
         if (isManager) (label: 'Transferir leads', icon: Icons.swap_horiz_rounded, path: '/imobgrowth/transferir'),
       ],
       'Imóveis': [

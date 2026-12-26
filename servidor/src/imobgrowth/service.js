@@ -45,6 +45,7 @@ import { IMOB_STAGES_SQL, activeStages, closedKeys, createImobStages, loadEntryS
 import { listingIssues, listingWarnings } from './portal_feed.js';
 import { computeKpis } from './kpis.js';
 import { IMOB_BILLING_SQL, getOrCreatePix, nextCharge, ymd } from './billing.js';
+import { IMOB_REFERRALS_SQL, createImobReferrals, linkReferralTenant, recordReferralLead } from './referrals.js';
 import bcrypt from 'bcrypt';
 import { generateTempPassword } from '../temp_password.js';
 import { SITES_OVERVIEW_SQL, mapSiteOverviewRow } from './sites_overview.js';
@@ -59,6 +60,8 @@ import { createImobReconciliation } from './erp/reconciliation.js';
 import { createImobFiscal } from './erp/fiscal.js';
 import { createImobOrganize } from './erp/organize.js';
 import { createImobGateway } from './erp/gateway.js';
+import { IMOB_AGREEMENTS_SQL, createImobAgreements } from './agreements.js';
+import { IMOB_TERMS_SQL, TERMS_VERSION, createImobTerms, publicTerms } from './terms.js';
 
 export const IMOB_SCHEMA_SQL = `
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -187,6 +190,7 @@ ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS plan_id VARCHAR(60);
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS site_enabled BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS onboarding_done TEXT[] NOT NULL DEFAULT '{}';
 ${IMOB_BILLING_SQL}
+${IMOB_REFERRALS_SQL}
 ${IMOB_AUDIT_SQL}
 ${IMOB_CRM_SQL}
 ${IMOB_SELECTIONS_SQL}
@@ -201,6 +205,8 @@ ${IMOB_HOME_SQL}
 ${IMOB_ERP_SQL}
 ${IMOB_VISITS_SQL}
 ${IMOB_APP_CLIENTS_SQL}
+${IMOB_TERMS_SQL}
+${IMOB_AGREEMENTS_SQL}
 `;
 
 /** Métricas por cliente usadas no Triforce (mês corrente e últimos 30 dias). */
@@ -233,7 +239,7 @@ function isUniqueViolation(err, hint) {
  * @param {(req) => Promise<string|null>} deps.getEmail  e-mail do JWT
  * @param {(row) => object} [deps.toClient]   conversão para o app (padrão: toPublic)
  */
-export function createImobService({ db, getEmail, toClient = toPublic, notify = null, createPix = null, onNewLead = null, onNewMessage = null, onReaction = null, onSalesLead = null }) {
+export function createImobService({ db, getEmail, toClient = toPublic, notify = null, createPix = null, onNewLead = null, onNewMessage = null, onReaction = null, onSalesLead = null, onSigned = null }) {
   let schemaReady = false;
   async function ensureSchema() {
     if (schemaReady) return;
@@ -369,7 +375,9 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     await requireAdmin(req);
     const res = await db.query(`
       SELECT t.*,${TENANT_STATS_SQL}
-        (${managerLoginSql('email', 't.slug')}) AS login_email
+        (${managerLoginSql('email', 't.slug')}) AS login_email,
+        (SELECT a.accepted_at FROM ig_terms_acceptances a
+          WHERE a.tenant_id = t.id AND a.version = '${TERMS_VERSION}') AS terms_accepted_at
       FROM ig_tenants t
       ORDER BY t.created_at DESC`);
     return res.rows.map(toClient);
@@ -532,6 +540,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
         `INSERT INTO ig_tenants (${allCols.join(', ')}) VALUES (${placeholders}) RETURNING *`,
         allValues,
       );
+      await linkReferralTenant({ db, tenant: res.rows[0] });
       return toClient(res.rows[0]);
     } catch (err) {
       if (isUniqueViolation(err, 'app_domain')) throw imobError('Este domínio de app já está em uso por outro cliente.', 409);
@@ -552,6 +561,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       adminEmail: admin.email,
       trialDays: args.trialDays,
     });
+    await linkReferralTenant({ db, tenant, leadId: args.leadId });
     return { ...toClient(tenant), alreadyConverted };
   }
 
@@ -694,7 +704,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     const tenants = await db.query(`
       SELECT t.status, t.payment_status, t.monthly_fee, t.created_at, t.canceled_at, t.trial_ends_at, t.last_seen_at,
              (SELECT COUNT(*)::int FROM ig_properties p WHERE p.tenant_id = t.id) AS property_count,
-             EXISTS (SELECT 1 FROM ig_invoices i WHERE i.tenant_id = t.id AND i.status = 'paid') AS has_paid_invoice
+             EXISTS (SELECT 1 FROM ig_invoices i WHERE i.tenant_id = t.id AND i.status = 'paid' AND i.amount > 0) AS has_paid_invoice
         FROM ig_tenants t
        WHERE t.slug <> $1`, [DEMO_SLUG]);
     const paid = await db.query(`
@@ -1094,11 +1104,21 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     );
     if (dup.rows.length) return { ok: true, duplicate: true };
 
-    await db.query(
+    const inserted = await db.query(
       `INSERT INTO gt_leads (name, phone, whatsapp, product_id, status, source, notes)
-       VALUES ($1, $2, $3, 'imobgrowth', 'novo', 'site_chat', $4)`,
+       VALUES ($1, $2, $3, 'imobgrowth', 'novo', 'site_chat', $4) RETURNING id`,
       [lead.name, lead.phone, whatsapp, lead.message],
     );
+    // Link de indicação: falhar aqui não pode perder o lead.
+    if (body.ref) {
+      try {
+        const leadId = inserted.rows[0]?.id;
+        const by = await recordReferralLead({ db, code: body.ref, leadId, name: lead.name, whatsapp });
+        if (by) await db.query(`UPDATE gt_leads SET notes = CONCAT_WS(' · ', notes, $2::text) WHERE id = $1`, [leadId, `Indicação de ${by}`]);
+      } catch (err) {
+        console.error('[ImobGrowth] indicação do lead:', err.message);
+      }
+    }
     onSalesLead?.({ lead });
     return { ok: true };
   }
@@ -1399,6 +1419,9 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
   const erpFiscal = createImobFiscal({ db, getImobTenant, toClient });
   const erpOrganize = createImobOrganize({ db, getImobTenant, toClient });
   const gateway = createImobGateway({ db, getImobTenant, ensureSchema, settleCharge: charges.settleCharge });
+  const terms = createImobTerms({ db, getImobTenant });
+  const referrals = createImobReferrals({ db, getImobTenant, requireManager, requireAdmin, toClient });
+  const agreements = createImobAgreements({ db, getImobTenant, toClient, ensureSchema, tenantColumns: PUBLIC_TENANT_COLUMNS, onSigned });
   // Ações que mudam parcelas cancelam, em seguida, o boleto que ficou desatualizado.
   const sweeping = (mutations, names) => Object.fromEntries(
     Object.entries(mutations).map(([path, handler]) => [path, names.includes(path) ? gateway.thenSweep(handler) : handler]),
@@ -1458,6 +1481,9 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       ...erpFiscal.queries,
       ...erpOrganize.queries,
       ...gateway.queries,
+      ...terms.queries,
+      ...referrals.queries,
+      ...agreements.queries,
     },
     mutations: {
       'imob:adminCreateTenant': adminCreateTenant,
@@ -1501,15 +1527,22 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       ...home.mutations,
       ...appClients.mutations,
       ...mcp.mutations,
+      ...terms.mutations,
+      ...referrals.mutations,
+      ...agreements.mutations,
     },
     asaasWebhook: gateway.webhook,
     publicPlans,
+    publicTerms,
     publicAppDomains,
     publicSite,
     publicCreateLead,
     publicSelection: selections.publicSelection,
     publicSelectionView: selections.publicSelectionView,
     publicSelectionReaction: selections.publicSelectionReaction,
+    publicAgreement: agreements.publicAgreement,
+    publicAgreementView: agreements.publicAgreementView,
+    publicAgreementAccept: agreements.publicAgreementAccept,
     publicRegisterVisit: visits.publicRegisterVisit,
     publicRegisterEvent: visits.publicRegisterEvent,
     receiveLead: inbound.receiveLead,

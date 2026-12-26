@@ -654,3 +654,68 @@ CREATE TABLE IF NOT EXISTS ig_app_clients (
   last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (tenant_id, device_id)
 );
+
+-- Termo de adesão (src/imobgrowth/terms.js)
+CREATE TABLE IF NOT EXISTS ig_terms_acceptances (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  user_id VARCHAR(64) NOT NULL,
+  version VARCHAR(20) NOT NULL,
+  text_hash CHAR(64) NOT NULL,
+  name VARCHAR(160) NOT NULL,
+  document VARCHAR(14) NOT NULL,
+  ip VARCHAR(64),
+  user_agent VARCHAR(400),
+  accepted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (tenant_id, version)
+);
+
+-- Contratos digitais (src/imobgrowth/agreements.js)
+CREATE TABLE IF NOT EXISTS ig_agreements (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  broker_id VARCHAR(64),
+  kind VARCHAR(16) NOT NULL DEFAULT 'custom',
+  title VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  body_hash CHAR(64),
+  status VARCHAR(10) NOT NULL DEFAULT 'draft',
+  property_id UUID REFERENCES ig_properties(id) ON DELETE SET NULL,
+  lead_id UUID REFERENCES ig_leads(id) ON DELETE SET NULL,
+  rent_contract_id UUID,
+  proposal_id UUID,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  sent_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  canceled_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_ig_agreements_tenant ON ig_agreements(tenant_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS ig_agreement_signers (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  agreement_id UUID NOT NULL REFERENCES ig_agreements(id) ON DELETE CASCADE,
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  position SMALLINT NOT NULL DEFAULT 0,
+  role VARCHAR(40),
+  name VARCHAR(160) NOT NULL,
+  document VARCHAR(14),
+  phone VARCHAR(40),
+  email VARCHAR(255),
+  token VARCHAR(64) NOT NULL UNIQUE,
+  viewed_at TIMESTAMPTZ,
+  accepted_at TIMESTAMPTZ,
+  accepted_name VARCHAR(160),
+  accepted_document VARCHAR(14),
+  ip VARCHAR(64),
+  user_agent VARCHAR(400),
+  accepted_hash CHAR(64)
+);
+CREATE INDEX IF NOT EXISTS idx_ig_agreement_signers ON ig_agreement_signers(agreement_id, position);
+CREATE TABLE IF NOT EXISTS ig_agreement_templates (
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  kind VARCHAR(16) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (tenant_id, kind)
+);

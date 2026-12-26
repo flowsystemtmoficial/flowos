@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import 'package:flow_os/features/imobgrowth/data/imob_agreements.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_deals.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
@@ -75,6 +77,14 @@ class _OwnerFormState extends ConsumerState<_OwnerForm> {
     }
   }
 
+  /// Usa o proprietário já salvo. Sai da edição do imóvel, por isso pergunta antes.
+  Future<void> _authorization() async {
+    final router = GoRouter.of(context);
+    if (!await imobConfirmDiscard(context) || !mounted) return;
+    Navigator.pop(context);
+    router.go(agreementNewPath('intermediation', propertyId: widget.propertyId));
+  }
+
   Widget _field(TextEditingController c, String label, {TextInputType? type, String? suffix, int maxLines = 1}) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: TextField(
@@ -120,6 +130,7 @@ class _OwnerFormState extends ConsumerState<_OwnerForm> {
       _field(_notes, 'Observações (chaves, exclusividade)', maxLines: 3),
       const SizedBox(height: 6),
       FilledButton(onPressed: _saving ? null : () => _save(isManager), child: Text(_saving ? 'Salvando…' : 'Salvar')),
+      TextButton(onPressed: _saving ? null : _authorization, child: const Text('Gerar autorização de intermediação')),
     ]);
   }
 }

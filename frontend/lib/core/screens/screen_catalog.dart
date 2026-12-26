@@ -34,6 +34,7 @@ const Map<String, List<AppScreen>> kScreenCatalog = {
     AppScreen('transferir', 'Transferir leads', 'Atendimentos', ['/imobgrowth/transferir']),
     AppScreen('whatsapp', 'WhatsApp', 'Atendimentos', ['/imobgrowth/whatsapp']),
     AppScreen('importar', 'Importar planilha', 'Atendimentos', []),
+    AppScreen('contratos_digitais', 'Contratos digitais', 'Atendimentos', ['/imobgrowth/contratos-digitais']),
     AppScreen('imoveis', 'Imóveis', 'Imóveis', ['/imobgrowth/imoveis']),
     AppScreen('comunidade', 'Comunidade', 'Imóveis', ['/imobgrowth/comunidade']),
     AppScreen('gestao.painel', 'Painel', 'Gestão', ['/imobgrowth/gestao/painel']),

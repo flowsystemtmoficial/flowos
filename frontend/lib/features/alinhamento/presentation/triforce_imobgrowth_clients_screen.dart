@@ -14,6 +14,7 @@ import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'triforce_imobgrowth_referrals.dart';
 import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const _kImobAccent = Color(0xFF0EA5E9);
@@ -210,6 +211,14 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
                   'e um site-catálogo próprio para enviar aos compradores.',
                   style: alnText(12.5, color: kAlnTextSec),
                 ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => showImobReferrals(context),
+                    icon: const Icon(Icons.group_add_rounded, size: 16),
+                    label: const Text('Indicações e parceiros'),
+                  ),
+                ),
                 const SizedBox(height: 14),
                 Wrap(spacing: 10, runSpacing: 10, children: [
                   _Kpi(label: 'MRR (${paying.length} pagantes)', value: _brl(mrr), icon: Icons.payments_rounded),
@@ -391,6 +400,7 @@ class _ClientCard extends StatelessWidget {
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
               _PaymentChip(status: t.paymentStatus),
+              _TermsChip(accepted: t.termsAccepted),
               Text(
                 [
                   t.planName ?? 'Sem plano',
@@ -449,6 +459,21 @@ class _PaymentChip extends StatelessWidget {
       decoration: BoxDecoration(color: c.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
       child: Text((kImobPaymentStatuses[status] ?? status).toUpperCase(),
           style: alnText(10, weight: FontWeight.w800, color: c)),
+    );
+  }
+}
+
+class _TermsChip extends StatelessWidget {
+  final bool accepted;
+  const _TermsChip({required this.accepted});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = accepted ? const Color(0xFF10B981) : const Color(0xFFF59E0B);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
+      child: Text(accepted ? 'TERMO CONFIRMADO' : 'TERMO PENDENTE', style: alnText(10, weight: FontWeight.w800, color: c)),
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_terms_screen.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_app_heartbeat.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_offline.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_push.dart';
@@ -218,6 +219,7 @@ class ImobShell extends ConsumerWidget {
         acting != null
             ? MediaQuery.removePadding(context: context, removeTop: true, child: ImobMobileHeader(accent: accent))
             : ImobMobileHeader(accent: accent),
+      if (acting == null && location == '/imobgrowth/inicio') const ImobTermsBanner(),
       Expanded(
         child: wide || mobileHeader ? MediaQuery.removePadding(context: context, removeTop: true, child: child) : child,
       ),

@@ -124,6 +124,9 @@ async function getJson<T>(path: string): Promise<T | null> {
   }
 }
 
+/** Texto vigente do termo de adesão (o texto mora na API). */
+export const fetchImobTerms = () => getJson<{ version: string; title: string; text: string }>("/terms");
+
 export async function fetchImobSite(slug: string) {
   const data = await getJson<{ tenant: ImobTenant; properties: ImobProperty[] }>(
     `/site/${encodeURIComponent(slug)}`,
@@ -178,6 +181,58 @@ export const trackSelectionView = (slug: string, token: string) => postSelection
 
 export const sendSelectionReaction = (slug: string, token: string, propertyId: string, reaction: ImobReaction | null) =>
   postSelection(slug, token, "reaction", { propertyId, reaction });
+
+export type ImobContract = {
+  tenant: ImobTenant;
+  title: string;
+  status: "sent" | "accepted" | "canceled";
+  body: string | null;
+  hash: string;
+  me: {
+    role: string | null;
+    name: string;
+    acceptedAt: string | null;
+    acceptedName: string | null;
+    acceptedDocument: string | null;
+  };
+  signers: { role: string | null; name: string; acceptedAt: string | null }[];
+};
+
+const contractPath = (slug: string, token: string) =>
+  `/site/${encodeURIComponent(slug)}/contract/${encodeURIComponent(token)}`;
+
+/** Contrato digital aberto pelo link individual de quem vai confirmar. */
+export async function fetchImobContract(slug: string, token: string) {
+  const data = await getJson<ImobContract>(contractPath(slug, token));
+  return data?.tenant ? data : null;
+}
+
+export async function trackImobContractView(slug: string, token: string) {
+  try {
+    await fetch(`${IMOB_API_URL}/api/imobgrowth/public${contractPath(slug, token)}/view`, { method: "POST", keepalive: true });
+  } catch {
+    // a contagem de abertura nunca atrapalha a leitura
+  }
+}
+
+/** Sai do navegador do signatário, para o IP registrado ser o dele. */
+export async function acceptImobContract(
+  slug: string,
+  token: string,
+  body: { name: string; document: string; accepted: boolean },
+): Promise<{ data: ImobContract } | { error: string }> {
+  try {
+    const res = await fetch(`${IMOB_API_URL}/api/imobgrowth/public${contractPath(slug, token)}/accept`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const json = await res.json();
+    return res.ok ? { data: json as ImobContract } : { error: json.error || "Não foi possível confirmar." };
+  } catch {
+    return { error: "Sem conexão. Tente de novo." };
+  }
+}
 
 export async function fetchImobTeam(slug: string) {
   const data = await getJson<{ team: { name: string }[] }>(`/site/${encodeURIComponent(slug)}/team`);
@@ -459,7 +514,7 @@ export async function sendImobLead(slug: string, lead: ImobLeadInput): Promise<{
 }
 
 /** Grava o contato do chat do site comercial no funil de vendas. `message` leva o resumo da conversa. */
-export async function sendImobSalesLead(lead: { name: string; phone: string; message: string }): Promise<boolean> {
+export async function sendImobSalesLead(lead: { name: string; phone: string; message: string; ref?: string }): Promise<boolean> {
   try {
     const res = await fetch(`${IMOB_API_URL}/api/imobgrowth/public/sales-lead`, {
       method: "POST",

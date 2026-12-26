@@ -117,11 +117,13 @@ class ImobTopBar extends ConsumerWidget {
                     accent: accent,
                     selected: location.startsWith('/imobgrowth/leads') ||
                         location.startsWith(agenda.path) ||
+                        location.startsWith('/imobgrowth/contratos-digitais') ||
                         location.startsWith(whatsapp.path),
                     entries: const [
                       (label: 'Quadro de atendimentos', icon: Icons.view_kanban_outlined, path: '/imobgrowth/leads'),
                       (label: 'Novo atendimento', icon: Icons.person_add_alt_1_outlined, path: '/imobgrowth/leads/novo'),
                       (label: 'Clientes', icon: Icons.people_outline_rounded, path: '/imobgrowth/clientes'),
+                      (label: 'Contratos digitais', icon: Icons.draw_outlined, path: '/imobgrowth/contratos-digitais'),
                       agenda,
                       whatsapp,
                     ],

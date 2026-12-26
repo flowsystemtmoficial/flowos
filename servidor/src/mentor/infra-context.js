@@ -145,7 +145,7 @@ const buildImobOperation = async ({ guardian: guard }) => {
         qSafe(guard, `SELECT t.id,t.slug,t.name,t.app_name,t.city,t.creci_state,t.status,t.plan_id,t.plan_name,
             t.monthly_fee::float8 AS monthly_fee,t.setup_fee::float8 AS setup_fee,t.billing_day,t.started_at::text AS started_at,
             t.payment_status,t.trial_ends_at::text AS trial_ends_at,
-            EXISTS (SELECT 1 FROM ig_invoices i WHERE i.tenant_id=t.id AND i.status='paid') AS has_paid_invoice,t.canceled_at::text AS canceled_at,t.custom_domain,t.last_seen_at::text AS last_seen_at,t.created_at::text AS created_at,
+            EXISTS (SELECT 1 FROM ig_invoices i WHERE i.tenant_id=t.id AND i.status='paid' AND i.amount>0) AS has_paid_invoice,t.canceled_at::text AS canceled_at,t.custom_domain,t.last_seen_at::text AS last_seen_at,t.created_at::text AS created_at,
             (SELECT COUNT(*)::int FROM ig_properties p WHERE p.tenant_id=t.id) AS imoveis,
             (SELECT COUNT(*)::int FROM ig_leads l WHERE l.tenant_id=t.id) AS leads_total,
             (SELECT COUNT(*)::int FROM ig_leads l WHERE l.tenant_id=t.id AND l.created_at>=NOW()-INTERVAL '30 days') AS leads_30d
