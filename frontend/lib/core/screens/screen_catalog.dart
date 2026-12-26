@@ -25,12 +25,15 @@ String? screenAppFor(Flavor flavor) => switch (flavor) {
 const Map<String, List<AppScreen>> kScreenCatalog = {
   'imobgrowth': [
     AppScreen('indicadores', 'Indicadores', 'Geral', ['/imobgrowth/indicadores']),
+    // Estatísticas e Importar planilha só existem no painel web.
+    AppScreen('estatisticas', 'Estatísticas', 'Geral', []),
     AppScreen('notificacoes', 'Notificações', 'Geral', ['/imobgrowth/notificacoes']),
     AppScreen('atendimentos', 'Atendimentos', 'Atendimentos', ['/imobgrowth/leads']),
     AppScreen('agenda', 'Agenda', 'Atendimentos', ['/imobgrowth/agenda']),
     AppScreen('clientes', 'Clientes', 'Atendimentos', ['/imobgrowth/clientes']),
     AppScreen('transferir', 'Transferir leads', 'Atendimentos', ['/imobgrowth/transferir']),
     AppScreen('whatsapp', 'WhatsApp', 'Atendimentos', ['/imobgrowth/whatsapp']),
+    AppScreen('importar', 'Importar planilha', 'Atendimentos', []),
     AppScreen('imoveis', 'Imóveis', 'Imóveis', ['/imobgrowth/imoveis']),
     AppScreen('comunidade', 'Comunidade', 'Imóveis', ['/imobgrowth/comunidade']),
     AppScreen('gestao.painel', 'Painel', 'Gestão', ['/imobgrowth/gestao/painel']),

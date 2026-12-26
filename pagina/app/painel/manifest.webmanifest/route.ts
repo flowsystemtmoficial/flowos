@@ -1,13 +1,13 @@
-import { getBrand } from "@/lib/imob-app/brand";
+import { getBrand, getPanelBase } from "@/lib/imob-app/brand";
 
 export async function GET() {
-  const brand = await getBrand();
+  const [brand, base] = await Promise.all([getBrand(), getPanelBase()]);
   return Response.json(
     {
       name: brand.appName,
       short_name: brand.appName.slice(0, 12),
-      start_url: "/painel",
-      scope: "/painel",
+      start_url: base,
+      scope: base,
       display: "standalone",
       background_color: brand.secondary,
       theme_color: brand.primary,

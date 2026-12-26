@@ -3,11 +3,11 @@
 import { Building2, Check, CircleCheck, FileText, Pencil, Phone, MapPin, Target } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { useAction, useImob, useTasks } from "@/lib/imob-app/queries";
+import { useAction, useImob, useMyScreens, useTasks } from "@/lib/imob-app/queries";
 import { PURPOSES, dateTime, type Task } from "@/lib/imob-app/types";
 import { cn } from "@/lib/utils";
 import { TaskForm } from "./TaskForm";
-import { Card, Page, QueryState } from "./ui";
+import { Card, Empty, Page, QueryState } from "./ui";
 
 type Opportunity = {
   funnel: { stage: string; name: string; color: string; count: number }[];
@@ -45,15 +45,24 @@ const Line = ({ color, value, label }: { color: string; value: number; label: st
 export default function HomeScreen() {
   const home = useImob<Home>("getHome", {}, { refetchInterval: 60_000 });
   const d = home.data;
+  // Cada bloco acompanha a tela correspondente: desligada no menu, some daqui também.
+  const screens = useMyScreens();
+  const agenda = screens.allowed("agenda");
+  const leads = screens.allowed("atendimentos");
+  const properties = screens.allowed("imoveis");
+  const left = agenda || properties;
   return (
     <Page title="Início">
       <QueryState q={home} />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <div className="space-y-4">
-          <Activities />
-          {d && <Properties health={d.properties} />}
-        </div>
-        {d && (
+      {!left && !leads && <Empty>Use o menu para acessar as suas telas.</Empty>}
+      <div className={cn("grid items-start gap-4", left && leads && "lg:grid-cols-2")}>
+        {left && (
+          <div className="space-y-4">
+            {agenda && <Activities canOpenLead={leads} />}
+            {d && properties && <Properties health={d.properties} />}
+          </div>
+        )}
+        {d && leads && (
           <div className="space-y-4">
             <Opportunities data={d.opportunities} />
             <Block icon={FileText} title="Propostas" href="/painel/atendimentos" link="Ver atendimentos">
@@ -68,7 +77,7 @@ export default function HomeScreen() {
   );
 }
 
-function Activities() {
+function Activities({ canOpenLead }: { canOpenLead: boolean }) {
   const tasks = useTasks();
   const { save } = useAction();
   const [editing, setEditing] = useState<Task | null>(null);
@@ -88,7 +97,8 @@ function Activities() {
           </div>
           {t.leadId && (
             <p className="text-sm text-muted-foreground">
-              Vinculada ao atendimento de <Link href={`/painel/atendimentos?lead=${t.leadId}`} className="text-primary">{t.leadName || "cliente"}</Link>
+              Vinculada ao atendimento de{" "}
+              {canOpenLead ? <Link href={`/painel/atendimentos?lead=${t.leadId}`} className="text-primary">{t.leadName || "cliente"}</Link> : t.leadName || "cliente"}
             </p>
           )}
           <p className={cn("text-xs", t.dueAt < now ? "font-semibold text-red-500" : "text-muted-foreground")}>● {dateTime(t.dueAt)}</p>

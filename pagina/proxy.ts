@@ -169,6 +169,18 @@ export async function proxy(request: NextRequest) {
         return NextResponse.redirect(new URL(site.redirects[moved], request.url), 301);
       }
       if (LEGACY_FILE.test(pathname)) return NextResponse.next();
+      // Painel do cliente no domínio do site: /app na barra de endereço, /painel por dentro.
+      if (isUnder(pathname, "/app")) {
+        const url = request.nextUrl.clone();
+        url.pathname = `/painel${pathname.slice("/app".length)}`;
+        return NextResponse.rewrite(url);
+      }
+      // Os links internos apontam para /painel.
+      if (isUnder(pathname, "/painel")) {
+        const url = request.nextUrl.clone();
+        url.pathname = `/app${pathname.slice("/painel".length)}`;
+        return NextResponse.redirect(url);
+      }
       const prefix = `/imoveis/${site.slug}`;
       // Link antigo com o caminho completo no domínio próprio → caminho curto.
       if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {

@@ -1,6 +1,6 @@
 // Telas do app do corretor. Espelho de kScreenCatalog['imobgrowth'] (frontend/lib/core/screens/screen_catalog.dart).
 import {
-  ArrowLeftRight, BellRing, Bell, Building2, CalendarDays, ChartColumn, CreditCard, FileCheck2, FileSignature, Gauge, Globe,
+  ArrowLeftRight, BellRing, Bell, Building2, CalendarDays, ChartColumn, ChartPie, CreditCard, FileCheck2, FileSignature, FileText, Gauge, Globe,
   Globe2, HandCoins, Landmark, LayoutDashboard, LifeBuoy, ListChecks, MessageCircle, MessagesSquare, Newspaper, ReceiptText,
   Settings, TrendingUp, Users, UsersRound, Wallet, type LucideIcon,
 } from "lucide-react";
@@ -15,6 +15,7 @@ export const SCREEN_GROUPS: ScreenGroup[] = [
     name: "Geral",
     screens: [
       s("indicadores", "Indicadores", "Números de desempenho", Gauge),
+      s("estatisticas", "Estatísticas", "Análise dos resultados", ChartPie),
       s("notificacoes", "Notificações", "Avisos de leads e tarefas", Bell),
     ],
   },
@@ -26,6 +27,7 @@ export const SCREEN_GROUPS: ScreenGroup[] = [
       s("clientes", "Clientes", "Carteira de clientes", Users),
       s("transferir", "Transferir leads", "Passar leads entre corretores", ArrowLeftRight),
       s("whatsapp", "WhatsApp", "Conversas no app", MessageCircle),
+      s("importar", "Importar planilha", "Trazer leads de um arquivo", FileText),
     ],
   },
   {

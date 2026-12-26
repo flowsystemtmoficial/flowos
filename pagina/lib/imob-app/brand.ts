@@ -32,16 +32,27 @@ async function getJson<T>(path: string): Promise<T | null> {
   }
 }
 
-async function slugForHost(): Promise<string | null> {
+type Domain = { host: string; slug: string };
+
+/** Cliente dono do domínio e o caminho do painel nele: `/app` no domínio do site, `/painel` no do app. */
+async function tenantForHost(): Promise<{ slug: string | null; base: "/app" | "/painel" }> {
   const h = await headers();
   const host = (h.get("x-forwarded-host") || h.get("host") || "")
     .split(",")[0].trim().split(":")[0].toLowerCase().replace(/^www\./, "");
-  const data = await getJson<{ apps?: { host: string; slug: string }[] }>("/api/imobgrowth/public/domains");
-  return data?.apps?.find((a) => a.host === host)?.slug ?? (process.env.IMOB_DEV_APP_SLUG || null);
+  const data = await getJson<{ apps?: Domain[]; domains?: Domain[] }>("/api/imobgrowth/public/domains");
+  const app = data?.apps?.find((a) => a.host === host);
+  if (app) return { slug: app.slug, base: "/painel" };
+  const site = data?.domains?.find((d) => d.host === host);
+  if (site) return { slug: site.slug, base: "/app" };
+  return { slug: process.env.IMOB_DEV_APP_SLUG || null, base: "/painel" };
+}
+
+export async function getPanelBase() {
+  return (await tenantForHost()).base;
 }
 
 export async function getBrand(): Promise<Brand> {
-  const slug = await slugForHost();
+  const { slug } = await tenantForHost();
   if (!slug) return DEFAULT_BRAND;
   const c = await getJson<Record<string, string>>(`/api/imobgrowth/whitelabel/config?slug=${encodeURIComponent(slug)}`);
   // Mesmo sem a marca (API fora), o domínio continua preso ao cliente dele.

@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import {
   Bell, CalendarDays, ChartPie, FileText, Globe, Home, House, LayoutDashboard, LifeBuoy, LogOut, Menu, MessageCircle,
   Network, Plus, Search, Settings, Shuffle, User, Users, UsersRound, Wallet, Contact,
@@ -11,8 +10,8 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { toast } from "sonner";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { getSession, logout, rawSession, rest, subscribeSession } from "@/lib/imob-app/api";
-import { useLeads, useProperties, useStages, useTasks, useTenant } from "@/lib/imob-app/queries";
+import { getSession, logout, rawSession, subscribeSession } from "@/lib/imob-app/api";
+import { useLeads, useMyScreens, useProperties, useStages, useTasks, useTenant } from "@/lib/imob-app/queries";
 import { isClick, leadLabel } from "@/lib/imob-app/types";
 import { cn } from "@/lib/utils";
 import { CopilotPopup } from "./Copilot";
@@ -27,14 +26,14 @@ export const NAV: { group: string; items: Item[] }[] = [
   { group: "Geral", items: [
     { label: "Início", href: "/painel/inicio", icon: House },
     { label: "Indicadores", href: "/painel/indicadores", icon: LayoutDashboard, manager: true, screen: "indicadores" },
-    { label: "Estatísticas", href: "/painel/estatisticas", icon: ChartPie, manager: true },
+    { label: "Estatísticas", href: "/painel/estatisticas", icon: ChartPie, manager: true, screen: "estatisticas" },
   ] },
   { group: "Atendimentos", items: [
     { label: "Atendimentos", href: "/painel/atendimentos", icon: Contact, screen: "atendimentos" },
     { label: "Agenda", href: "/painel/agenda", icon: CalendarDays, screen: "agenda" },
     { label: "Clientes", href: "/painel/clientes", icon: Users, screen: "clientes" },
     { label: "Transferir leads", href: "/painel/transferir", icon: Shuffle, manager: true, screen: "transferir" },
-    { label: "Importar planilha", href: "/painel/importar", icon: FileText, manager: true },
+    { label: "Importar planilha", href: "/painel/importar", icon: FileText, manager: true, screen: "importar" },
   ] },
   { group: "Imóveis", items: [
     { label: "Imóveis", href: "/painel/imoveis", icon: Home, screen: "imoveis" },
@@ -82,7 +81,8 @@ export function Shell({ children }: { children: ReactNode }) {
 function Frame({ children }: { children: ReactNode }) {
   const brand = useBrand();
   const router = useRouter();
-  const pathname = usePathname();
+  // No domínio do site o endereço é /app/...; o menu compara com /painel/...
+  const pathname = usePathname().replace(/^\/app(?=\/|$)/, "/painel");
   const tenant = useTenant();
   const [menu, setMenu] = useState(false);
   // Recolhido vale só no computador (classes lg:). O Frame só existe no navegador, depois da sessão.
@@ -93,16 +93,10 @@ function Frame({ children }: { children: ReactNode }) {
   };
   const [palette, setPalette] = useState(false);
 
-  // Telas desligadas para quem está logado. Se a consulta falhar, mostra tudo (como no app).
-  const screens = useQuery({
-    queryKey: ["my-screens", getSession()?.email],
-    queryFn: () => rest<{ hidden: string[] }>("GET", "/api/screens/me"),
-    retry: false,
-  });
-  const hidden = new Set(screens.data?.hidden);
-  const allowed = (i: { screen?: string }) => !i.screen || !hidden.has(i.screen);
-  const canLeads = allowed({ screen: "atendimentos" });
-  const canProperties = allowed({ screen: "imoveis" });
+  const screens = useMyScreens();
+  const allowed = (i: Item) => screens.allowed(i.screen);
+  const canLeads = screens.allowed("atendimentos");
+  const canProperties = screens.allowed("imoveis");
   const current = [...NAV.flatMap((g) => g.items), ...ACCOUNT, NOTIFICATIONS, SUPPORT, ...EXTRA].find(
     (i) => pathname === i.href || pathname.startsWith(`${i.href}/`),
   );

@@ -11,6 +11,10 @@ Código: `pagina/app/painel/`, `pagina/components/imobgrowth/app/`, `pagina/lib/
 A raiz do domínio abre `/painel` com nome, logo, cor e tema do cliente, e só aceita contas dele.
 Não use um `<slug>.fgaos.com.br` que já aponte para outro produto.
 
+## Painel no domínio do site
+
+Cliente com **Domínio** do site e site ativo já tem o painel em `www.<domínio do site>/app`, com a marca dele e só para as contas dele, sem DNS nem cadastro extra. Em `pagina/proxy.ts`, `/app` mostra o `/painel`, e os links `/painel/...` redirecionam para `/app/...`.
+
 ## Domínio da plataforma
 
 `imobgrowthos.com.br` aponta direto para o projeto Vercel da `pagina/`; o encaminhamento fica em `pagina/proxy.ts` (landing na raiz, `/painel`, `/gestao`, `/imoveis/<slug>`, `robots.txt` e `sitemap.xml` próprios).

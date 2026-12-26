@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useState } from "react";
 import { toast } from "sonner";
-import { mutate, query } from "./api";
+import { getSession, mutate, query, rest } from "./api";
 import { DEFAULT_STAGES, type Lead, type Property, type Stage, type Task, type Team, type Tenant, type Ticket } from "./types";
 
 /** Admin agindo em nome de um cliente (painel de gestão): `slug` vai como `tenantSlug`; `base` é a rota dos imóveis. */
@@ -23,6 +23,17 @@ export const useLeads = () => useImob<Lead[]>("listLeads", {}, { refetchInterval
 export const useTasks = () => useImob<Task[]>("listTasks", {}, { refetchInterval: 60_000 });
 export const useTickets = () => useImob<Ticket[]>("listMyTickets");
 export const useTeam = (enabled: boolean) => useImob<Team>("getTeam", {}, { enabled });
+
+/** Telas desligadas para quem está logado. Se a consulta falhar, mostra tudo (como no app). */
+export function useMyScreens() {
+  const q = useQuery({
+    queryKey: ["my-screens", getSession()?.email],
+    queryFn: () => rest<{ hidden: string[] }>("GET", "/api/screens/me"),
+    retry: false,
+  });
+  const hidden = new Set(q.data?.hidden);
+  return { isLoading: q.isLoading, allowed: (screen?: string) => !screen || !hidden.has(screen) };
+}
 
 /** Funil do cliente. `label` e `color` também resolvem etapas já excluídas (histórico). */
 export function useStages() {
