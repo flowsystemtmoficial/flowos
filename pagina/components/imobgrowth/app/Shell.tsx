@@ -12,7 +12,6 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { getSession, logout, rawSession, subscribeSession } from "@/lib/imob-app/api";
 import { sendHeartbeat } from "@/lib/imob-app/heartbeat";
-import { sendHeartbeat } from "@/lib/imob-app/heartbeat";
 import { Acting, useLeads, useMyScreens, useProperties, useTenant } from "@/lib/imob-app/queries";
 import { isClick, leadLabel, siteUrl, type Tenant } from "@/lib/imob-app/types";
 import { cn } from "@/lib/utils";
@@ -115,17 +114,13 @@ function Frame({ children }: { children: ReactNode }) {
     }
   }, [wrongTenant, brand.appName]);
 
-  const tenantSlug = wrongTenant ? undefined : tenant.data?.slug;
-  useEffect(() => {
-    if (tenantSlug) void sendHeartbeat(tenantSlug);
-  }, [tenantSlug, pathname]);
-
   // Admin gerenciando um cliente não conta como uso dele.
   const acting = useContext(Acting).slug;
-  const usingSlug = tenant.data?.slug;
+  const tenantSlug = acting || wrongTenant ? undefined : tenant.data?.slug;
   useEffect(() => {
-    if (!acting && !wrongTenant && usingSlug) void sendHeartbeat(usingSlug);
-  }, [acting, wrongTenant, usingSlug]);
+    // Roda a cada navegação; sendHeartbeat limita a frequência dos envios.
+    if (tenantSlug) void sendHeartbeat(tenantSlug);
+  }, [tenantSlug, pathname]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

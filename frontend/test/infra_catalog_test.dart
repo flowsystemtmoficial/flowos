@@ -98,7 +98,8 @@ void main() {
         expect(existe, isTrue, reason: 'menu aponta para rota inexistente: $rota');
       }
       // Grupos (infraestrutura, aplicações) não têm folha própria: as folhas são as camadas/apps do grupo.
-      for (final s in c.screens.where((s) => s != InfraScreen.infraestrutura && s != InfraScreen.aplicacoes)) {
+      // O Jarvis é o copilot flutuante: tem rota, mas não item de menu.
+      for (final s in c.screens.where((s) => s != InfraScreen.infraestrutura && s != InfraScreen.aplicacoes && s != InfraScreen.jarvis)) {
         expect(doMenu.map((n) => n.rota), contains(c.screenPath(s)), reason: '${c.key}: ${s.seg} fora do menu');
       }
       if (c.screens.contains(InfraScreen.aplicacoes)) {

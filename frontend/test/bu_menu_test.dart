@@ -60,7 +60,7 @@ void main() {
   test('Odisseia: Geral + um item por produto, no ImobGrowth e no ChefGrowth', () {
     expect(
       folhas.where((f) => f.id.startsWith('imobgrowth-odisseia')).map((f) => f.rota),
-      ['$imob/odisseia', '$imob/odisseia/app', '$imob/odisseia/sites'],
+      ['$imob/odisseia', '$imob/odisseia/app', '$imob/odisseia/web', '$imob/odisseia/sites'],
     );
     expect(
       folhas.where((f) => f.id.startsWith('growth-restaurante-odisseia')).map((f) => f.rota),

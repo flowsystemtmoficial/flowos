@@ -320,7 +320,7 @@ class InfraWorkspaceConfig {
     hasSitePlans: true,
     screens: kInfraScreensWithoutApp,
     extraTaskKeywords: ['imob growth', 'corretorlink'],
-    odisseiaProducts: [('app', 'App'), ('sites', 'Sites')],
+    odisseiaProducts: [('app', 'App'), ('web', 'Web'), ('sites', 'Sites')],
   );
 
   static const growthRestaurante = InfraWorkspaceConfig(
