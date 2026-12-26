@@ -25,9 +25,10 @@ const _kBuscaPorTela = <InfraScreen, (List<String>, String)>{
 };
 
 /// Catálogo completo: as telas escritas à mão em [triforceScreens] mais uma entrada por tela de cada
-/// infra que ainda não tenha a sua.
+/// infra que ainda não tenha a sua. Telas de infra oculta ficam de fora.
 final List<TriforceScreenItem> _catalogo = () {
   final rotas = {for (final item in triforceScreens) item.route};
+  final ocultas = [for (final c in InfraWorkspaceConfig.all) if (c.oculta) '${c.basePath}/'];
   return [
     ...triforceScreens,
     for (final c in InfraWorkspaceConfig.generated)
@@ -42,7 +43,7 @@ final List<TriforceScreenItem> _catalogo = () {
             keywords: [c.key, c.screenLabel(s).toLowerCase(), s.label.toLowerCase(), s.seg, ...?_kBuscaPorTela[s]?.$1],
             description: _kBuscaPorTela[s]?.$2 ?? '${s.label} da infraestrutura ${c.label}',
           ),
-  ];
+  ].where((item) => !ocultas.any(item.route.startsWith)).toList();
 }();
 
 class TriforceScreenItem {

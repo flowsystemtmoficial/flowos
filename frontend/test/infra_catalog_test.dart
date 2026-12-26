@@ -81,7 +81,7 @@ void main() {
       }
     }
 
-    final folhas = [for (final s in triforceNavSecoes()) for (final n in s.nos) ...n.folhas()];
+    final folhas = [for (final s in triforceNavSecoes(incluirOcultas: true)) for (final n in s.nos) ...n.folhas()];
     final ids = folhas.map((n) => n.id).toList();
     expect(ids.toSet().length, ids.length, reason: 'ids de menu duplicados');
     for (final c in generated) {

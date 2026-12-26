@@ -6,7 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { mutate, API_URL } from "@/lib/imob-app/api";
-import { useAction, useImob, useProperties, useTenant } from "@/lib/imob-app/queries";
+import { useAction, useImob, useMyScreens, useProperties, useTenant } from "@/lib/imob-app/queries";
 import { siteUrl, type Tenant } from "@/lib/imob-app/types";
 import { cn } from "@/lib/utils";
 import { PREVIEW_DATA, PREVIEW_READY } from "../useImobPreview";
@@ -43,7 +43,9 @@ function Studio({ tenant, extras }: { tenant: Tenant; extras?: Extras }) {
   const url = siteUrl(tenant);
   const router = useRouter();
   const wanted = useSearchParams().get("aba");
-  const tabs = TABS.filter((t) => tenant.isManager || !t.manager);
+  // A tela "Blog e medição" (chave `blog`) cobre as duas abas.
+  const blogOn = useMyScreens().allowed("blog");
+  const tabs = TABS.filter((t) => (tenant.isManager || !t.manager) && (blogOn || (t.id !== "blog" && t.id !== "medicao")));
   const tab = tabs.find((t) => t.id === wanted)?.id ?? tabs[0].id;
   const [post, setPost] = useState("");
   // Na aba Blog a prévia mostra o blog; nas outras, a página inicial.
@@ -127,8 +129,12 @@ function Studio({ tenant, extras }: { tenant: Tenant; extras?: Extras }) {
                 </details>
                 <Btn className="w-full" loading={busy} onClick={publish}>Publicar alterações</Btn>
               </Card>
-              <div className={cn(tab !== "blog" && "hidden")}><Blog onView={setPost} /></div>
-              <div className={cn(tab !== "medicao" && "hidden")}><Tracking /></div>
+              {blogOn && (
+                <>
+                  <div className={cn(tab !== "blog" && "hidden")}><Blog onView={setPost} /></div>
+                  <div className={cn(tab !== "medicao" && "hidden")}><Tracking /></div>
+                </>
+              )}
             </>
           )}
           <div className={cn(tab !== "divulgar" && "hidden")}><Sharing tenant={tenant} /></div>

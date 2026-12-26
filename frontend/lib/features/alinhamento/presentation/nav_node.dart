@@ -596,13 +596,15 @@ NavNode _produtosDoMapa(
 /// Árvore completa de navegação do Triforce.
 ///
 /// [mostrarComece] / [mostrarCheckin] controlam itens condicionais da seção
-/// CENTRAL; [onCheckin] é a ação do Check-in Matinal.
+/// CENTRAL; [onCheckin] é a ação do Check-in Matinal. [incluirOcultas] traz também as infras com
+/// `oculta` (testes da árvore).
 List<NavSecao> triforceNavSecoes({
   bool mostrarComece = false,
   bool mostrarCheckin = false,
   VoidCallback? onCheckin,
   Map<String, List<InfraProductCategory>> produtos = const {},
   Map<String, String> nomesMarca = const {},
+  bool incluirOcultas = false,
 }) {
   const ciano = Color(0xFF00E5FF);
   const roxo = Color(0xFF8B5CF6);
@@ -1053,7 +1055,8 @@ List<NavSecao> triforceNavSecoes({
           badge: 'IA',
           filhos: [
             for (final c in InfraWorkspaceConfig.generated)
-              _infraNode(c, produtos[c.key] ?? const [], nomesMarca[c.brandEcosystem]),
+              if (incluirOcultas || !c.oculta)
+                _infraNode(c, produtos[c.key] ?? const [], nomesMarca[c.brandEcosystem]),
           ],
         ),
         NavNode(

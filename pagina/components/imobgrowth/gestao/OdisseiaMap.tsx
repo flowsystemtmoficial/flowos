@@ -4,10 +4,10 @@
 // Um clique abre ou fecha um ramo; dois cliques editam o nó.
 import { useRef, useState, type MouseEvent } from "react";
 import { obj, str, texts, type FieldDef, type Obj } from "@/lib/imob-gestao/mapping";
+import { MONTHS, weeksOfMonth } from "@/lib/imob-gestao/ciclos";
 import { YEARS } from "@/lib/imob-gestao/prompts/odisseia";
 import { FieldsModal } from "./mapping-parts";
 
-const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const C = { root: "#7C3AED", year: "#F5B942", quarter: "#E11D48", month: "#0EA5E9", week: "#10B981" };
 const W = 210, H = 44, GAP_X = 56, GAP_Y = 10;
 
@@ -60,7 +60,7 @@ export function OdisseiaMap({ years, onSave }: { years: Obj[]; onSave: (ano: num
         const months = [0, 1, 2].map((offset): Node => {
           const m = (q - 1) * 3 + offset + 1;
           // Quatro semanas por mês (a quarta é a revisão mensal); o terceiro mês tem a 13ª, de realinhamento.
-          const weeks = Array.from({ length: offset === 2 ? 5 : 4 }, (_, w) => (q - 1) * 13 + offset * 4 + w + 1);
+          const weeks = weeksOfMonth(m);
           const monthEdit: Edit = {
             title: `${MONTHS[m - 1]} de ${year}`, year, action: "salvarMesOdisseia", extra: { mes: m },
             fields: [["tema", "Tema"], ["marco", "Marco", "long"], ["revisao", "Revisão", "long"]],

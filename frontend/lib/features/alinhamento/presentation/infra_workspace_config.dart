@@ -216,6 +216,9 @@ class InfraWorkspaceConfig {
   /// Telas geradas (rotas + menu). Vazio = infra sem menu nem rotas gerados.
   final List<InfraScreen> screens;
 
+  /// Some do menu e da busca do Triforce; rotas, telas e dados continuam valendo.
+  final bool oculta;
+
   /// Palavras extras que ligam uma tarefa a esta infra (além do nome e da chave).
   final List<String> extraTaskKeywords;
 
@@ -232,6 +235,7 @@ class InfraWorkspaceConfig {
     required this.sector,
     this.icon = Icons.auto_awesome_rounded,
     this.screens = const [],
+    this.oculta = false,
     this.brandEcosystem,
     this.brandAppLabel,
     this.brandSubtitle = '',
@@ -256,6 +260,7 @@ class InfraWorkspaceConfig {
           sector: sector,
           icon: icon,
           screens: screens,
+          oculta: oculta,
           brandEcosystem: brandEcosystem,
           brandAppLabel: brandAppLabel,
           brandSubtitle: brandSubtitle,
@@ -300,6 +305,8 @@ class InfraWorkspaceConfig {
   static const imobgrowth = InfraWorkspaceConfig(
     key: 'imobgrowth',
     label: 'ImobGrowth',
+    // Hoje o produto é o Next.js (`pagina/`). Remova para voltar ao menu quando houver app.
+    oculta: true,
     iaName: 'Imob IA',
     accent: Color(0xFF0EA5E9),
     nicheHint: 'Ex.: Corretor de lançamentos',

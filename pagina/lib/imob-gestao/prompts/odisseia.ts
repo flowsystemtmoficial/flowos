@@ -4,7 +4,7 @@ import { obj, str, texts, type Obj } from "../mapping";
 
 export const YEARS = [2027, 2028, 2029, 2030, 2031];
 const TARGETS = [["objetivos", "Objetivos"], ["metas", "Metas"], ["projetos", "Projetos Alvo"]] as const;
-const LEVELS: Record<string, string> = {
+export const LEVELS: Record<string, string> = {
   "": "NÍVEL: INFRAESTRUTURA / BU — ImobGrowth (abaixo da Empresa, acima dos produtos).\nProdutos desta infra: App, Sites. O plano da infra precisa puxá-los.",
   app: "NÍVEL: PRODUTO — ImobGrowth · App (abaixo da infraestrutura ImobGrowth, que está abaixo da Empresa).",
   sites: "NÍVEL: PRODUTO — ImobGrowth · Sites (abaixo da infraestrutura ImobGrowth, que está abaixo da Empresa).",
@@ -32,10 +32,11 @@ export function odisseiaExport(years: Obj[]) {
   return anos;
 }
 
-export function odisseiaPrompt(produto: string, years: Obj[], dados: string) {
-  const exemplo = pretty({
+/** O formato que "Importar" aceita. */
+export function odisseiaExample(ano: number) {
+  return pretty({
     anos: [{
-      ano: YEARS[0],
+      ano,
       tema: "Palavra-chave do ano (até 80 caracteres)",
       direcao: "Direcionamento central do ano (até 240 caracteres)",
       trimestres: [1, 2, 3, 4].map((q) => ({
@@ -50,6 +51,10 @@ export function odisseiaPrompt(produto: string, years: Obj[], dados: string) {
       semanas: [{ semana: 1, alvo: "Alvo da semana" }],
     }],
   });
+}
+
+export function odisseiaPrompt(produto: string, years: Obj[], dados: string) {
+  const exemplo = odisseiaExample(YEARS[0]);
   const state = odisseiaExport(years).flatMap((a) => {
     const tris = a.trimestres as Obj[];
     const names = [1, 2, 3, 4].map((q) => str(tris.find((t) => t.trimestre === q)?.tema) || "-");

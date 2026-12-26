@@ -1,4 +1,4 @@
-import { BookOpen, Boxes, Brain, Briefcase, Building2, Cable, CalendarCheck, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, MapPin, Megaphone, MessagesSquare, Network, Package, Palette, PiggyBank, Receipt, ShieldCheck, Smartphone, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, Wallet, Workflow, type LucideIcon } from "lucide-react";
+import { BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Crosshair, LayoutGrid, RefreshCw, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, MapPin, Megaphone, MessagesSquare, Network, Package, Palette, PiggyBank, Receipt, ShieldCheck, Smartphone, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, Wallet, Workflow, type LucideIcon } from "lucide-react";
 import { DB_TABLES } from "@/lib/imob-gestao/database";
 
 /** `exact`: não fica marcado nas rotas filhas (quando elas têm item próprio). */
@@ -57,6 +57,17 @@ export const MENU: MenuItem[] = [
       { label: "Odisseia", href: "/gestao/odisseia", icon: MapIcon },
       { label: "Objetivos, metas e projetos", href: "/gestao/estrategia", icon: Flag },
       { label: "Mapa mental", href: "/gestao/mapa-mental", icon: Network },
+    ],
+  },
+  {
+    label: "Revisão de Ciclos",
+    zone: "crescer",
+    icon: RefreshCw,
+    children: [
+      { label: "Ano", href: "/gestao/revisao/ano", icon: CalendarRange },
+      { label: "Trimestre", href: "/gestao/revisao/trimestre", icon: LayoutGrid },
+      { label: "Mês", href: "/gestao/revisao/mes", icon: Calendar },
+      { label: "Semana", href: "/gestao/revisao/semana", icon: Crosshair },
     ],
   },
   {

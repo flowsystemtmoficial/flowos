@@ -3,12 +3,12 @@
 // Peças da "Sala de Guerra" (tela de Estratégia): norte do ano, escalada, trilha, mapa de batalha e foco do trimestre.
 import { ChevronRight, Flag, Pencil, Rocket, Target, TrendingUp, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { clockOf, MONTHS, phaseOf, type Phase } from "@/lib/imob-gestao/ciclos";
 import { str, texts, type Obj } from "@/lib/imob-gestao/mapping";
 import { cn } from "@/lib/utils";
 import { Btn } from "../app/ui";
 
 export const QUARTERS = [1, 2, 3, 4];
-const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
 const KINDS: Record<string, { icon: LucideIcon; text: string; badge: string; border: string }> = {
   objetivos: { icon: Target, text: "text-violet-500", badge: "bg-violet-500/15 text-violet-500", border: "border-t-violet-500" },
@@ -17,14 +17,7 @@ const KINDS: Record<string, { icon: LucideIcon; text: string; badge: string; bor
 };
 
 type Targets = [string, string][];
-type Phase = "passado" | "agora" | "futuro";
 const PHASE_LABEL: Record<Phase, string> = { passado: "Encerrado", agora: "Agora", futuro: "A seguir" };
-
-const phaseOf = (ano: number, q: number): Phase => {
-  const now = new Date();
-  if (now >= new Date(ano, q * 3, 1)) return "passado";
-  return now >= new Date(ano, (q - 1) * 3, 1) ? "agora" : "futuro";
-};
 
 const items = (temas: Obj, kind: string, q: number) => texts(temas[`${kind}_q${q}`]);
 
@@ -63,21 +56,6 @@ const EditButton = ({ label, onClick }: { label: string; onClick: () => void }) 
     <Pencil className="size-3.5" />
   </button>
 );
-
-/** Em que ponto do calendário o ano está. */
-function clockOf(ano: number) {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const start = new Date(ano, 0, 1).getTime(), end = new Date(ano + 1, 0, 1).getTime();
-  const days = (ms: number) => Math.round(ms / 86_400_000);
-  if (today < start) {
-    const left = days(start - today);
-    return { big: String(left), label: left === 1 ? "dia para começar" : "dias para começar", pct: 0 };
-  }
-  if (today >= end) return { big: String(ano), label: "ano encerrado", pct: 100 };
-  const day = days(today - start) + 1, total = days(end - start);
-  return { big: String(day), label: `dia de ${total}`, pct: Math.round((day / total) * 100) };
-}
 
 export function YearNorth({ ano, palavra, temas, targets, onEdit }: { ano: number; palavra: string; temas: Obj; targets: Targets; onEdit: () => void }) {
   const clock = clockOf(ano);

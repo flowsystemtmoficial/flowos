@@ -4,7 +4,7 @@ import 'package:flow_os/features/alinhamento/presentation/nav_node.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  final folhas = [for (final s in triforceNavSecoes()) for (final n in s.nos) ...n.folhas()];
+  final folhas = [for (final s in triforceNavSecoes(incluirOcultas: true)) for (final n in s.nos) ...n.folhas()];
   const imob = '/alinhamento/operacao/infra-ia/imobgrowth';
   const rest = '/alinhamento/operacao/infra-ia/growth-restaurante';
 
@@ -26,7 +26,7 @@ void main() {
   });
 
   test('FightGrowth: o FitFlow fica em Produtos, não em Plataformas', () {
-    final nos = triforceNavSecoes().expand((s) => s.nos);
+    final nos = triforceNavSecoes(incluirOcultas: true).expand((s) => s.nos);
     final infra = nos.firstWhere((n) => n.id == 'op-infra');
     final fight = infra.filhos.firstWhere((n) => n.id == 'fightgrowth');
     final apps = fight.filhos.firstWhere((n) => n.id == 'fightgrowth-aplicacoes');
@@ -42,7 +42,7 @@ void main() {
   });
 
   test('AutoGrowth: o AutoFlow fica em Produtos, não em Plataformas', () {
-    final nos = triforceNavSecoes().expand((s) => s.nos);
+    final nos = triforceNavSecoes(incluirOcultas: true).expand((s) => s.nos);
     final infra = nos.firstWhere((n) => n.id == 'op-infra');
     final auto = infra.filhos.firstWhere((n) => n.id == 'autogrowth');
     final apps = auto.filhos.firstWhere((n) => n.id == 'autogrowth-aplicacoes');

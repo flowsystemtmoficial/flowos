@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('ImobGrowth: Produtos > ImobGrowth App substitui Versões e Logs', () {
-    final nos = triforceNavSecoes().expand((s) => s.nos);
+    final nos = triforceNavSecoes(incluirOcultas: true).expand((s) => s.nos);
     final folhas = nos.expand((n) => n.folhas()).toList();
     final ids = folhas.map((f) => f.id).toSet();
     const base = '/alinhamento/operacao/infra-ia/imobgrowth';

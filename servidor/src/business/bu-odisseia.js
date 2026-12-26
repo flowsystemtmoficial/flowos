@@ -32,6 +32,27 @@ export const validarEscopo = ({ key, produto, ano }) => {
 export const TIPOS_ALVO = ['objetivos', 'metas', 'projetos'];
 const itensAlvo = v => (Array.isArray(v) ? v : []).map(i => texto(i, 160)).filter(Boolean).slice(0, 6);
 
+// Revisão de Ciclos: uma revisão por período, em `rev_ano`, `rev_q<t>`, `rev_m<m>` e `rev_s<s>`.
+const STATUS = ['feito', 'parcial', 'nao'];
+const CICLOS = {
+    ano: { chave: () => 'rev_ano', vereditos: [], notas: ['provou', 'abandonar', 'aposta'] },
+    trimestre: { chave: n => `rev_q${inteiro(n, 1, 4, 'Trimestre')}`, vereditos: ['manter', 'ajustar', 'cortar'], notas: ['aprendizado'] },
+    mes: { chave: n => `rev_m${inteiro(n, 1, 12, 'Mês')}`, vereditos: STATUS, notas: ['funcionou', 'travou', 'muda'] },
+    semana: { chave: n => `rev_s${inteiro(n, 1, 53, 'Semana')}`, vereditos: STATUS, notas: ['vitoria', 'trava', 'proximo'] },
+};
+
+/** Só o que o ciclo aceita entra: veredito, status por texto do alvo e notas. */
+const montarRevisao = (ciclo, revisao, agora = new Date()) => {
+    const r = revisao && typeof revisao === 'object' ? revisao : {};
+    const veredito = texto(r.veredito, 16);
+    if (veredito && !ciclo.vereditos.includes(veredito)) throw businessError('Veredito inválido.', 400);
+    const itens = lista(r.itens, 18, 'Itens')
+        .map(i => ({ tipo: String(i?.tipo || ''), texto: texto(i?.texto, 160), status: String(i?.status || '') }))
+        .filter(i => TIPOS_ALVO.includes(i.tipo) && i.texto && STATUS.includes(i.status));
+    const notas = Object.fromEntries(ciclo.notas.map(k => [k, texto(r.notas?.[k], 600)]).filter(([, v]) => v));
+    return { veredito, itens, notas, em: agora.toISOString() };
+};
+
 /** Traduz uma ação da Odisseia (mesmos nomes e argumentos da pessoal) em { palavra?, campos }. */
 export const montarAlteracao = (acao, args = {}) => {
     switch (acao) {
@@ -62,6 +83,11 @@ export const montarAlteracao = (acao, args = {}) => {
         case 'salvarSemanaOdisseia': {
             const s = inteiro(args.semana, 1, 53, 'Semana');
             return { campos: { [`sem_${s}_alvo`]: texto(args.alvo, 160) } };
+        }
+        case 'salvarRevisaoCiclo': {
+            const ciclo = Object.hasOwn(CICLOS, args.ciclo) ? CICLOS[args.ciclo] : null;
+            if (!ciclo) throw businessError('Ciclo de revisão inválido.', 400);
+            return { campos: { [ciclo.chave(args.numero)]: montarRevisao(ciclo, args.revisao) } };
         }
         case 'salvarMetaTrimestre': {
             const t = inteiro(args.trimestre, 1, 4, 'Trimestre');
@@ -135,7 +161,7 @@ export const createBuOdisseiaService = pool => {
         return { success: true };
     };
 
-    /** Importa o plano devolvido por uma IA: até 5 anos, um upsert por ano. `replace` troca o plano (mantém `meta_*`). */
+    /** Importa o plano devolvido por uma IA: até 5 anos, um upsert por ano. `replace` troca o plano (mantém `meta_*` e as revisões `rev_*`). */
     const importar = async (owner, args = {}) => {
         const { key, produto } = validarEscopo({ key: args.key, produto: args.produto });
         const anos = lista(args.anos, ODISSEIA_ANOS.length, 'Anos');
@@ -154,7 +180,7 @@ export const createBuOdisseiaService = pool => {
                  ON CONFLICT (owner_email,bu_key,produto,ano) DO UPDATE SET
                    palavra = CASE WHEN $7::boolean THEN EXCLUDED.palavra ELSE aln_bu_odisseia.palavra END,
                    dados = CASE WHEN $8::boolean
-                     THEN COALESCE((SELECT jsonb_object_agg(k, v) FROM jsonb_each(aln_bu_odisseia.dados) AS e(k, v) WHERE k LIKE 'meta\\_%'), '{}'::jsonb) || EXCLUDED.dados
+                     THEN COALESCE((SELECT jsonb_object_agg(k, v) FROM jsonb_each(aln_bu_odisseia.dados) AS e(k, v) WHERE k LIKE 'meta\\_%' OR k LIKE 'rev\\_%'), '{}'::jsonb) || EXCLUDED.dados
                      ELSE aln_bu_odisseia.dados || EXCLUDED.dados END,
                    updated_at = NOW()`,
                 [owner, key, produto, ano, palavra ?? null, JSON.stringify(campos), palavra !== undefined, replace]);

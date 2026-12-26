@@ -3,7 +3,7 @@
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAction } from "@/lib/imob-app/queries";
+import { useAction, useMyScreens } from "@/lib/imob-app/queries";
 import { Btn, Card, inputClass } from "./ui";
 
 const MAX_BYTES = 7 * 1024 * 1024;
@@ -48,6 +48,7 @@ export function FillWithAi({ onFields }: { onFields: (fields: Record<string, unk
 export function GeneratePost({ propertyId, coverUrl, manager }: { propertyId: string; coverUrl?: string; manager: boolean }) {
   const { busy, save } = useAction();
   const [caption, setCaption] = useState("");
+  const blogOn = useMyScreens().allowed("blog");
 
   async function blog() {
     const post = await save<{ title: string; excerpt: string; body: string }>("generatePost", { propertyId, channel: "blog" });
@@ -64,7 +65,7 @@ export function GeneratePost({ propertyId, coverUrl, manager }: { propertyId: st
           const out = await save<{ caption: string }>("generatePost", { propertyId, channel: "instagram" });
           if (out) setCaption(out.caption);
         }}>Legenda para Instagram</Btn>
-        {manager && <Btn variant="ghost" loading={busy} onClick={() => void blog()}>Artigo do blog</Btn>}
+        {manager && blogOn && <Btn variant="ghost" loading={busy} onClick={() => void blog()}>Artigo do blog</Btn>}
         {caption && <Btn variant="ghost" onClick={() => void navigator.clipboard.writeText(caption).then(() => toast.success("Legenda copiada"))}>Copiar</Btn>}
       </div>
     </Card>

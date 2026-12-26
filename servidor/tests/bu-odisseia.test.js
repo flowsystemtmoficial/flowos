@@ -86,3 +86,19 @@ test('salvar grava no escopo certo e só altera a palavra quando enviada', async
     assert.equal(calls.length, 2);
     assert.deepEqual((await svc.get('o@x', { key: 'imobgrowth', ano: 2027 })).temasTrimestres, {});
 });
+
+test('revisão de ciclo: chave por período, só valores aceitos', () => {
+    const { campos } = montarAlteracao('salvarRevisaoCiclo', {
+        ciclo: 'trimestre', numero: 2,
+        revisao: { veredito: 'ajustar', itens: [{ tipo: 'metas', texto: ' 8 clientes ', status: 'feito' }, { tipo: 'metas', texto: 'x', status: 'talvez' }], notas: { aprendizado: 'A', outra: 'B' } },
+    });
+    assert.deepEqual(campos.rev_q2.itens, [{ tipo: 'metas', texto: '8 clientes', status: 'feito' }]);
+    assert.deepEqual(campos.rev_q2.notas, { aprendizado: 'A' });
+    assert.equal(campos.rev_q2.veredito, 'ajustar');
+    assert.equal(typeof campos.rev_q2.em, 'string');
+    assert.ok(montarAlteracao('salvarRevisaoCiclo', { ciclo: 'ano' }).campos.rev_ano);
+    assert.ok(montarAlteracao('salvarRevisaoCiclo', { ciclo: 'semana', numero: 52, revisao: { veredito: 'feito' } }).campos.rev_s52);
+    assert.throws(() => montarAlteracao('salvarRevisaoCiclo', { ciclo: 'dia' }), /Ciclo/);
+    assert.throws(() => montarAlteracao('salvarRevisaoCiclo', { ciclo: 'mes', numero: 13 }), /Mês/);
+    assert.throws(() => montarAlteracao('salvarRevisaoCiclo', { ciclo: 'mes', numero: 1, revisao: { veredito: 'manter' } }), /Veredito/);
+});

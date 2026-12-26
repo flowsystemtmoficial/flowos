@@ -6,7 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
-import 'package:flow_os/features/imobgrowth/data/imob_ai.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
+import'package:flow_os/features/imobgrowth/data/imob_ai.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_content.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
 
@@ -98,7 +99,7 @@ class _PostSheetState extends ConsumerState<_PostSheet> {
             icon: const Icon(Icons.photo_camera_rounded, size: 18),
             label: const Text('Legenda para Instagram'),
           ),
-          OutlinedButton.icon(
+          if (ref.watch(screenGateProvider)('/imobgrowth/conteudo')) OutlinedButton.icon(
             onPressed: _busy ? null : _blog,
             icon: const Icon(Icons.article_rounded, size: 18),
             label: const Text('Artigo do blog (rascunho)'),
