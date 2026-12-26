@@ -138,7 +138,7 @@ export function importMarket(current: Obj, text: string, replace: boolean): Obj 
   const players = named(j.players, "nome");
   const journey = journeyOf(j.jornada);
   const ok = [j.resumo, j.tese_uma_linha].some(str) || stats.length || segments.length || players.length
-    || ["tam", "sam", "som"].some((k) => has(obj(sizes[k]))) || journey.some((s) => s.ia_entra.length)
+    || ["tam", "sam", "som"].some((k) => has(obj(sizes[k]))) || journey.some((s) => texts(s.ia_entra).length)
     || texts(j.tendencias).length || texts(j.regulacao).length || has(obj(j.teses)) || sources(j.fontes).length;
   checked(!!ok, null, EMPTY("do mapeamento"));
   const currentSizes = obj(current.tamanho);
@@ -474,7 +474,7 @@ export function importNicheMap(current: Obj, niche: NicheObj, text: string, repl
   const sections = NICHE_DATA_SECTIONS.filter((k) => k in j);
   const ok = sections.length || [j.resumo, j.tese_uma_linha].some(str) || pains.length || players.length || spends.length
     || has(obj(j.perfil)) || has(obj(j.abordagem)) || has(obj(j.teses)) || has(obj(j.justificativas)) || texts(j.tendencias).length
-    || sources(j.fontes).length || journey.some((s) => s.ia_entra.length || s.hoje);
+    || sources(j.fontes).length || journey.some((s) => texts(s.ia_entra).length || s.hoje);
   checked(!!ok, null, EMPTY("do mapeamento"));
 
   const profile = obj(j.perfil), approach = obj(j.abordagem), oldProfile = obj(current.perfil), oldApproach = obj(current.abordagem);

@@ -28,7 +28,7 @@ test('assistente só para plano que inclui a linha', async () => {
 
 test('link só para imóvel visível no site', () => {
   const property = { slug: 'casa', status: 'available', pending_approval: false };
-  assert.equal(propertyLink({ slug: 'ana', site_enabled: true }, property), 'https://sites.fgaos.com.br/imoveis/ana/casa');
+  assert.equal(propertyLink({ slug: 'ana', site_enabled: true }, property), 'https://imobgrowthos.com.br/imoveis/ana/casa');
   assert.equal(propertyLink({ slug: 'ana', site_enabled: true, custom_domain: 'ana.com' }, property), 'https://ana.com/casa');
   assert.equal(propertyLink({ slug: 'ana', site_enabled: false }, property), null);
   assert.equal(propertyLink({ slug: 'ana', site_enabled: true }, { ...property, status: 'sold' }), null);

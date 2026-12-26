@@ -13,9 +13,9 @@ import { Btn, Card, Empty, Field, Modal, Page, Pill, QueryState, Select, inputCl
 import { NicheCosts } from "./NicheEconomics";
 import { Kpi } from "./parts";
 
-const CATEGORIES = ["Infra / VPS", "IA / APIs", "Domínio / SSL", "Mensageria / WhatsApp", "Lojas / Taxas", "Marketing", "Outros"];
+export const CATEGORIES = ["Infra / VPS", "IA / APIs", "Domínio / SSL", "Mensageria / WhatsApp", "Lojas / Taxas", "Marketing", "Outros"];
 /** SaaS que podem dividir um custo. */
-const SAAS: Record<string, string> = {
+export const SAAS: Record<string, string> = {
   fitflow: "FitFlow", sentinela: "Sentinela GPS", agenda: "Agenda OS", grillflow: "GrillFlow", autoflow: "AutoFlow",
   conectaplay: "ConectaPlay", triforce: "Triforce", corretorlink: "CorretorLink", imobgrowth: "ImobGrowth",
   "growth-restaurante": "Growth Restaurante", fightgrowth: "FightGrowth", autogrowth: "AutoGrowth", bioflow: "BioFlow",

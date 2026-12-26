@@ -25,7 +25,7 @@ export function parsePlans(text: string, moduleIds: Set<string>, currentDiscount
   for (const m of rawPlans.slice(0, 6)) {
     const name = clip(cleanText(m.nome ?? m.name), 60);
     if (!name) continue;
-    const popular = !popularSeen && (m.mais_popular === true || m.popular === true);
+    const popular: boolean = !popularSeen && (m.mais_popular === true || m.popular === true);
     popularSeen ||= popular;
     plans.push({
       id: uniqueId(name, plans.map((p) => p.id), "plano"), name, audience: clip(cleanText(m.publico ?? m.audience), 160),

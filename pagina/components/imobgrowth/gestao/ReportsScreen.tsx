@@ -2,6 +2,7 @@
 
 // Relatório mensal e mercados vinculados da infraestrutura do ImobGrowth.
 import { useState } from "react";
+import { toast } from "sonner";
 import { mutate } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
 import { toNumber, useWorkspace, type InfraRow } from "@/lib/imob-gestao/business";
@@ -120,7 +121,7 @@ export function ReportsScreen() {
           {data && <BusinessDataModal infrastructureId={infra.id} name={infra.name} onClose={() => setData(false)} />}
           <Modal open={report} onClose={() => setReport(false)} title="Relatório mensal da infraestrutura" wide>
             <div className="space-y-3">
-              <Btn onClick={() => copy(reportText(infra), "Relatório copiado.")}>Copiar relatório</Btn>
+              <Btn onClick={() => void copy(reportText(infra), (m) => toast.success(m))}>Copiar relatório</Btn>
               <pre className="whitespace-pre-wrap text-sm">{reportText(infra)}</pre>
             </div>
           </Modal>

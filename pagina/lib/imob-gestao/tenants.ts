@@ -7,6 +7,11 @@ import { query } from "@/lib/imob-app/api";
 export const APP_URL = "https://imobgrowthos.com.br";
 export const CATALOG_BASE = "https://imobgrowthos.com.br/imoveis";
 
+/** A API manda datas em milissegundos (toConvex); texto só em valores antigos ou locais. */
+export type ApiDate = number | string | null;
+/** "AAAA-MM-DD" para campos de data; vazio sem data. */
+export const isoDate = (v?: ApiDate) => (v ? new Date(v).toISOString().slice(0, 10) : "");
+
 export type AdminTenant = {
   id: string; _id?: string; slug: string; name: string; loginEmail?: string | null; city?: string | null;
   whatsapp?: string | null; creci?: string | null; creciState?: string | null; about?: string | null;
@@ -14,8 +19,8 @@ export type AdminTenant = {
   primaryColor?: string | null; secondaryColor?: string | null; loginVideoUrl?: string | null; themeMode?: string | null;
   status?: string | null; propertyCount?: number; publishedCount?: number; recentPropertyCount?: number;
   planName?: string | null; planId?: string | null; monthlyFee?: number | string | null; setupFee?: number | string | null;
-  billingDay?: number | null; startedAt?: string | null; trialEndsAt?: string | null; paymentStatus?: string | null;
-  canceledAt?: string | null; billingNotes?: string | null; lastSeenAt?: string | null;
+  billingDay?: number | null; startedAt?: ApiDate; trialEndsAt?: ApiDate; paymentStatus?: string | null;
+  canceledAt?: ApiDate; billingNotes?: string | null; lastSeenAt?: ApiDate;
   leadsMonth?: number; whatsappClicksMonth?: number; leadsTotal?: number; onboardingDone?: string[] | null;
 };
 

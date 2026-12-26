@@ -1361,7 +1361,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
   const database = createImobDatabase({ db, requireAdmin });
   const crm = createImobCrm({ db, getImobTenant, toClient });
   const selections = createImobSelections({ db, getImobTenant, toClient, ensureSchema, tenantColumns: PUBLIC_TENANT_COLUMNS, onReaction });
-  const team = createImobTeam({ db, getImobTenant, toClient });
+  const team = createImobTeam({ db, getImobTenant, toClient, requireAdmin });
   const network = createImobNetwork({ db, getImobTenant, toClient });
   const deals = createImobDeals({ db, getImobTenant, toClient });
   const ai = createImobAi({

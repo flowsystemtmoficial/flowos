@@ -5,7 +5,8 @@ import { useAction, useImob, useTenant, useTickets } from "@/lib/imob-app/querie
 import { dateTime, whatsappUrl } from "@/lib/imob-app/types";
 import { Btn, Card, Page, Pill, QueryState, inputClass } from "./ui";
 
-const FAQ = [
+// Também são as respostas prontas do Suporte no /gestao.
+export const FAQ = [
   ["Como cadastro um imóvel?", "Aperte I ou use “Novo imóvel”. Arraste as fotos (a primeira é a capa), preencha os dados e clique em “Publicar”. Ele aparece no seu site na hora."],
   ["Como destaco um imóvel no site?", "Na lista de imóveis, clique na estrela do card."],
   ["Como mudo a ordem dos imóveis?", "Na lista, sem filtros, arraste o card ou use as setas. A ordem é a mesma do site."],

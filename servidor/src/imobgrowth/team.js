@@ -5,7 +5,7 @@ import { logLeadEvent } from './crm.js';
 import { closedKeys, entryStage, wonKeys } from './stages.js';
 import bcrypt from 'bcrypt';
 
-import { imobError } from './core.js';
+import { IMOB_ADMIN_ROLES, imobError } from './core.js';
 import { generateTempPassword } from '../temp_password.js';
 
 export const BROKER_ROLE = 'imobgrowth_corretor';
@@ -99,7 +99,7 @@ export async function planLimits(db, tenant) {
   };
 }
 
-export function createImobTeam({ db, getImobTenant, toClient }) {
+export function createImobTeam({ db, getImobTenant, toClient, requireAdmin }) {
   /** Gestores entram na tabela de membros para poderem participar da roleta e do ranking. */
   async function syncManagers(tenant) {
     await db.query(
@@ -127,7 +127,10 @@ export function createImobTeam({ db, getImobTenant, toClient }) {
     const { tenant } = ctx;
     await syncManagers(tenant);
     const res = await db.query(
-      `SELECT m.user_id, m.name, m.in_rotation, m.can_erp, u.email, u.role, u.active,
+      `SELECT m.user_id, m.name, m.in_rotation, m.can_erp, u.email, u.active,
+              CASE WHEN u.role IN ('${MANAGER_ROLE}', '${BROKER_ROLE}') THEN u.role
+                   ELSE COALESCE((SELECT a.role FROM user_app_access a WHERE a.user_id = u.id AND a.app = 'imobgrowth'), u.role)
+              END AS role,
               (SELECT COUNT(*)::int FROM ig_leads l WHERE l.tenant_id = m.tenant_id AND l.assigned_to = m.user_id
                   AND l.source <> 'whatsapp_click' AND l.created_at >= date_trunc('month', NOW())) AS leads_month,
               (SELECT COUNT(*)::int FROM ig_leads l WHERE l.tenant_id = m.tenant_id AND l.assigned_to = m.user_id
@@ -307,6 +310,80 @@ export function createImobTeam({ db, getImobTenant, toClient }) {
     return true;
   }
 
+  /**
+   * Suporte vincula, move ou desvincula (`tenantId` vazio) uma conta existente. Conta de outro produto
+   * ganha acesso extra: o cargo e o slug principais continuam os do produto dela.
+   */
+  async function adminLinkUser(req, args = {}) {
+    await requireAdmin(req);
+    const userId = String(args.userId ?? '').trim();
+    const email = String(args.email ?? '').trim().toLowerCase();
+    if (!userId && !email) throw imobError('Informe o e-mail da conta.');
+
+    const found = await db.query(
+      `SELECT id, email, username, role, app FROM auth_users WHERE ${userId ? 'id::text' : 'LOWER(email)'} = $1 LIMIT 1`,
+      [userId || email],
+    );
+    const user = found.rows[0];
+    if (!user) throw imobError('Não existe conta com este e-mail. O cadastro é feito pelo TRI.', 404);
+
+    // O vínculo usa a mesma linha de acesso extra que dá o admin: mexer nela tiraria o acesso.
+    const extras = (await db.query('SELECT app, role FROM user_app_access WHERE user_id = $1', [user.id])).rows;
+    if (IMOB_ADMIN_ROLES.has(user.role) || extras.some((e) => e.app === 'flowos' || IMOB_ADMIN_ROLES.has(e.role))) {
+      throw imobError('Conta de administrador não é vinculada a clientes.', 403);
+    }
+
+    let tenant = null;
+    if (args.tenantId) {
+      if (args.role !== MANAGER_ROLE && args.role !== BROKER_ROLE) throw imobError('Cargo inválido.');
+      tenant = (await db.query('SELECT * FROM ig_tenants WHERE id::text = $1 LIMIT 1', [String(args.tenantId)])).rows[0];
+      if (!tenant) throw imobError('Cliente não encontrado.', 404);
+    }
+
+    const primary = user.role === MANAGER_ROLE || user.role === BROKER_ROLE || user.app === 'imobgrowth';
+    const dropExtra = () => db.query("DELETE FROM user_app_access WHERE user_id = $1 AND app = 'imobgrowth'", [user.id]);
+
+    if (primary) {
+      await db.query('UPDATE auth_users SET role = $2, organization_slug = $3 WHERE id = $1', [
+        user.id, tenant ? args.role : user.role, tenant?.slug ?? null,
+      ]);
+      // Um acesso extra antigo não pode sobrar apontando para outro cliente.
+      await dropExtra();
+    } else if (tenant) {
+      await db.query(
+        `INSERT INTO user_app_access (user_id, app, role, organization_slug)
+         VALUES ($1, 'imobgrowth', $2, $3)
+         ON CONFLICT (user_id, app) DO UPDATE SET role = EXCLUDED.role, organization_slug = EXCLUDED.organization_slug`,
+        [user.id, args.role, tenant.slug],
+      );
+    } else {
+      await dropExtra();
+    }
+
+    const memberId = String(user.id);
+    const old = (await db.query(
+      'SELECT t.* FROM ig_members m JOIN ig_tenants t ON t.id = m.tenant_id WHERE m.user_id = $1',
+      [memberId],
+    )).rows[0];
+    // Quem sai de um cliente não pode ficar segurando atendimento de lá.
+    if (old && old.id !== tenant?.id) {
+      await db.query(
+        'UPDATE ig_leads SET assigned_to = NULL WHERE tenant_id = $1 AND assigned_to = $2 AND status <> ALL($3)',
+        [old.id, memberId, closedKeys(old)],
+      );
+      await db.query('UPDATE ig_tasks SET assigned_to = NULL WHERE tenant_id = $1 AND assigned_to = $2 AND done_at IS NULL', [
+        old.id, memberId,
+      ]);
+      await db.query('DELETE FROM ig_members WHERE user_id = $1', [memberId]);
+    }
+    if (tenant) {
+      await db.query('INSERT INTO ig_members (user_id, tenant_id, name) VALUES ($1, $2, $3) ON CONFLICT (user_id) DO NOTHING', [
+        memberId, tenant.id, user.username || user.email,
+      ]);
+    }
+    return { email: user.email };
+  }
+
   return {
     queries: { 'imob:getTeam': getTeam, 'imob:getQueue': getQueue },
     mutations: {
@@ -316,6 +393,7 @@ export function createImobTeam({ db, getImobTenant, toClient }) {
       'imob:setRotation': setRotation,
       'imob:setRotationSla': setRotationSla,
       'imob:assignLead': assignLead,
+      'imob:adminLinkUser': adminLinkUser,
     },
   };
 }

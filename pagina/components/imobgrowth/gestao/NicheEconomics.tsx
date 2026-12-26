@@ -7,7 +7,7 @@ import { costsTotal, saveNiche, toField, toNumber, type CostItem, type Market, t
 import { money } from "@/lib/imob-gestao/tenants";
 import { Btn, Card, Field, Modal, Select, inputClass } from "../app/ui";
 
-const CATEGORIES = ["Equipe", "Aluguel / estrutura", "Equipamentos", "Marketing", "Outros"];
+export const CATEGORIES = ["Equipe", "Aluguel / estrutura", "Equipamentos", "Marketing", "Outros"];
 
 export function account(n: Niche | undefined) {
   const a = n?.account ?? {};
@@ -53,7 +53,7 @@ export function NicheCosts({ market, niche }: { market: Market; niche: Niche }) 
 function CostsModal({ market, niche, onClose }: { market: Market; niche: Niche; onClose: () => void }) {
   const [items, setItems] = useState(() => (niche.costs ?? []).map((c, i) => ({ ...c, id: c.id ?? String(i), amount: toField(c.amount) })));
   const { busy, run } = useAction();
-  const patch = (id: string, change: Partial<CostItem>) => setItems((list) => list.map((c) => (c.id === id ? { ...c, ...change } : c)));
+  const patch = (id: string, change: Partial<(typeof items)[number]>) => setItems((list) => list.map((c) => (c.id === id ? { ...c, ...change } : c)));
   const save = async () => {
     const costs = items
       .filter((c) => c.name?.trim() || toNumber(c.amount))

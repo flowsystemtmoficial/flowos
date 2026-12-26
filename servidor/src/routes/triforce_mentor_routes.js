@@ -164,6 +164,8 @@ export const mentorStreamHandler = async (req, res) => {
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
+    // Sem isto o Nginx segura o texto e entrega tudo de uma vez.
+    res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
     const send = (payload) => {
         if (!res.writableEnded) res.write(`data: ${JSON.stringify(payload)}\n\n`);

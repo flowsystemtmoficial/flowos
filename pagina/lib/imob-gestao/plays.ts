@@ -1,6 +1,6 @@
 // "Jogadas": o que fazer por cada cliente, em ordem de prioridade. Cálculo puro sobre AdminTenant.
 import {
-  fee, isActive, isCanceled, isDemo, onboarding, paymentOf, signals, whatsappUrl, type AdminTenant,
+  fee, isActive, isCanceled, isDemo, isoDate, onboarding, paymentOf, signals, whatsappUrl, type AdminTenant,
 } from "./tenants";
 
 export type Play = {
@@ -32,7 +32,7 @@ export function plays(t: AdminTenant): Play[] {
   if (t.trialEndsAt) {
     // Datas sem hora: compara dia com dia, sem deslocar pelo fuso.
     const today = new Date().toLocaleDateString("en-CA");
-    const days = Math.round((Date.parse(t.trialEndsAt.slice(0, 10)) - Date.parse(today)) / DAY);
+    const days = Math.round((Date.parse(isoDate(t.trialEndsAt)) - Date.parse(today)) / DAY);
     if (days >= 0 && days <= 7) {
       add(1, "teste", URGENT, "Fechar antes do teste acabar", days === 0 ? "O teste acaba hoje" : `O teste acaba em ${days} d`, true);
     }

@@ -2,7 +2,7 @@
 import { useImob } from "@/lib/imob-app/queries";
 import { useAln } from "@/lib/imob-gestao/queries";
 import { dueOf, isImobTask, isOpen, ownProject, today } from "@/lib/imob-gestao/tasks";
-import { isActive, paymentOf, useTenants } from "@/lib/imob-gestao/tenants";
+import { isActive, paymentOf, useTenants, whatsappUrl } from "@/lib/imob-gestao/tenants";
 import { SOURCES, useOpenErrors, when } from "./product";
 
 type Ticket = { _id?: string; id?: string; subject?: string; status?: string; tenantName?: string | null };
@@ -11,10 +11,19 @@ type Task = {
   projectId?: string | null; projetoTitulo?: string | null; notaRapida?: string | null;
 };
 type Tasks = { tarefas?: Task[]; opcoes?: { projetos?: { _id: string; titulo?: string }[] } };
-type Notice = { key: string; title: string; detail: string; href: string };
+/** O que dá para fazer sem sair do sino: chamar no WhatsApp, resolver o erro ou concluir a tarefa. */
+export type Notice = { key: string; title: string; detail: string; href: string; whatsapp?: string | null; errorId?: string; taskId?: string };
 
 export type Tone = "red" | "amber";
 export type Badge = { count: number; tone: Tone };
+
+/** Seções que viram sinal vital e jogada, da mais urgente para a menos. */
+export const PRIORITY: { href: string; verb: string; signal?: [one: string, many: string] }[] = [
+  { href: "/gestao/clientes", verb: "Cobrar", signal: ["atraso", "atrasos"] },
+  { href: "/gestao/logs-erros", verb: "Corrigir", signal: ["erro", "erros"] },
+  { href: "/gestao/suporte", verb: "Responder", signal: ["chamado", "chamados"] },
+  { href: "/gestao/tarefas", verb: "Concluir" },
+];
 
 export function usePendencias() {
   const tickets = useImob<Ticket[]>("adminListTickets", { status: "all" }, { refetchInterval: 60_000 });
@@ -43,7 +52,7 @@ export function usePendencias() {
       tone: "red",
       failed: tenants.isError,
       items: (tenants.data ?? []).filter((t) => isActive(t) && paymentOf(t) === "atrasado").map((t) => ({
-        key: t.id, title: t.name, detail: "Mensalidade atrasada", href: `/gestao/clientes/${t.id}`,
+        key: t.id, title: t.name, detail: "Mensalidade atrasada", href: `/gestao/clientes/${t.id}`, whatsapp: whatsappUrl(t.whatsapp),
       })),
     },
     {
@@ -56,6 +65,7 @@ export function usePendencias() {
         title: t.titulo || "Tarefa",
         detail: t.atrasada || dueOf(t) < today() ? "Atrasada" : "Para hoje",
         href: "/gestao/tarefas",
+        taskId: t._id,
       })),
     },
     {
@@ -68,6 +78,7 @@ export function usePendencias() {
         title: e.message || "Erro",
         detail: `${SOURCES[e.sourceApp ?? ""] ?? e.sourceApp} · ${when(e.lastSeenAt)}`,
         href: "/gestao/logs-erros",
+        errorId: e._id,
       })),
     },
   ];
@@ -78,5 +89,10 @@ export function usePendencias() {
   );
   const loading = [tickets, tenants, tasks, errors].some((q) => q.isLoading);
 
-  return { sections, badges, loading };
+  /** Pendências em ordem de urgência; `section` é a rota da seção de origem. */
+  const plays = PRIORITY.flatMap(({ href, verb }) =>
+    (sections.find((s) => s.href === href)?.items ?? []).map((item) => ({ ...item, verb, section: href })),
+  );
+
+  return { sections, badges, plays, loading };
 }

@@ -115,6 +115,35 @@ export async function rest<T>(method: string, path: string, body?: object, flavo
   return data as T;
 }
 
+/** Resposta da Imob IA em tempo real (SSE). `onText` recebe o texto inteiro escrito até agora. */
+export async function mentorStream(args: object, onText: (text: string) => void, retry = true): Promise<void> {
+  const token = getSession()?.token;
+  const res = await fetch(`${API_URL}/api/mentor/stream`, { method: "POST", headers: headers(token), body: JSON.stringify(args) });
+  if (res.status === 401 && retry && token && (await refresh(token))) return mentorStream(args, onText, false);
+  if (!res.ok || !res.body) {
+    const data = await json(res);
+    throw new ApiError(String(data.error || "Servidor indisponível. Tente de novo."), res.status);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split("\n\n");
+    buffer = events.pop() ?? "";
+    for (const event of events) {
+      if (!event.startsWith("data: ")) continue;
+      const data = JSON.parse(event.slice(6)) as { type?: string; text?: string; error?: string };
+      if (data.type === "delta") onText(data.text ?? "");
+      else if (data.type === "error") throw new ApiError(data.error || "Não foi possível responder.", 503);
+      else if (data.type === "done") return;
+    }
+  }
+  throw new ApiError("A conexão caiu. Confira a conversa antes de enviar de novo.", 503);
+}
+
 /** O corretor abriu o WhatsApp do cliente: conta como primeira resposta. Falha não atrapalha a conversa. */
 export const registerContact = (id: string) => void mutate("imob:registerContact", { id }).catch(() => {});
 

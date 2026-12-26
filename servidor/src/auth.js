@@ -693,6 +693,25 @@ router.get('/users', requireAuth, async (req, res) => {
       for (const u of users) {
         u.extra_apps = extraByUser[u.id] || [];
       }
+
+      // Último uso real: `last_login_at` só muda no login com senha; a sessão é renovada enquanto a pessoa usa.
+      let seenByUser = new Map();
+      try {
+        const seenRes = await pool.query(
+          `SELECT user_id, MAX(last_used_at) AS last_used_at
+           FROM auth_sessions
+           WHERE user_id = ANY($1::text[])
+           GROUP BY user_id`,
+          [userIds.map(String)]
+        );
+        seenByUser = new Map(seenRes.rows.map((row) => [row.user_id, row.last_used_at]));
+      } catch (e) {
+        console.error('[Auth] Erro ao buscar último uso das sessões:', e.message);
+      }
+      for (const u of users) {
+        const dates = [u.last_login_at, seenByUser.get(String(u.id))].filter(Boolean);
+        u.last_seen_at = dates.length ? new Date(Math.max(...dates.map((d) => new Date(d).getTime()))) : null;
+      }
     }
 
     for (let u of users) {

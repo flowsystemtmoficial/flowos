@@ -14,3 +14,11 @@ test('resposta incompleta do modelo não se transforma em sucesso',async()=>{
  const provider=createMentorProvider({},()=>({models:{generateContent:async()=>({text:'{incompleto'})}}));
  await assert.rejects(provider.answer({question:'Oi',history:[],context:{records:[]}}),/incompleta/);
 });
+test('a fala do usuário vai por último, separada do prompt do papel',async()=>{
+ let payload;
+ const provider=createMentorProvider({},()=>({models:{generateContent:async args=>{payload=args;return {text:JSON.stringify({answer:'ok'})};}}}));
+ await provider.answer({question:'[PAPEL ATIVO: Imob IA (setor)]\nPROMPT DO PAPEL\n\nSOLICITAÇÃO:\n1',history:[{role:'assistant',body:'1 ou 2?'}],context:{records:[]}});
+ const text=payload.contents.at(-1).parts[0].text;
+ assert.match(text,/INSTRUÇÕES DO PAPEL ATIVO:\n\[PAPEL ATIVO: Imob IA \(setor\)\]\nPROMPT DO PAPEL\n\nMENSAGEM DO USUÁRIO:/);
+ assert.ok(text.endsWith('responde a ela: siga para o próximo passo sem repetir a pergunta.)\n1'));
+});

@@ -1,4 +1,5 @@
 import {searchPublicTopic} from './research.js';
+import {parseRole} from './role-scope.js';
 export const mentorPrompt=`Você é o 🔱 JARVIS, a consciência estratégica central e conselheiro-chefe integrado a todo o ecossistema FlowOS e Triforce do usuário (Alinhamento, Valores & ID, Bússola, Pilares da Vida, Planner de Metas, Zona de Ação, Dia, Hábitos, Tarefas, Planos de Ação, Financeiro, Segundo Cérebro, Biblioteca de Livros, Negócios / Infra IA, BioFlow, FitFlow, Sentinela GPS, BarberFlow/Agenda OS, GrillFlow, AutoFlow e CorretorLink).
 
 DIRETRIZES DE ATUAÇÃO:
@@ -108,6 +109,15 @@ const extractPartialJsonAnswer=(buf)=>{
  return out.replace(/[ \t]*\[[SW]\d+(?:\s*,\s*[SW]\d+)*\]/g,'');
 };
 
+// A fala do usuário vai por último e separada do prompt do papel: no fim de um bloco de vários KB,
+// uma resposta curta ("1", "sim") se perdia e o modelo repetia a pergunta.
+export const userTurn=(question,hasHistory=false)=>{
+ const {role,question:typed}=parseRole(question);
+ const instructions=role&&typed!==question?question.slice(0,question.length-typed.length).replace(/\s*SOLICITAÇÃO:\s*$/,''):'';
+ const reply=hasHistory?'\n(Se a sua última resposta no histórico fez uma pergunta ou listou opções, a mensagem abaixo responde a ela: siga para o próximo passo sem repetir a pergunta.)':'';
+ return `${instructions?`\n\nINSTRUÇÕES DO PAPEL ATIVO:\n${instructions}`:''}\n\nMENSAGEM DO USUÁRIO:${reply}\n${instructions?typed:question}`;
+};
+
 // `parsed` fica indefinido quando nem o trecho entre as chaves é um JSON válido.
 const readJson=text=>{
  const rawText=String(text||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
@@ -134,7 +144,7 @@ export const createMentorProvider=(env=process.env,clientFactory=null)=>({
   const mediaParts=(Array.isArray(attachments)?attachments:[]).map(a=>({inlineData:{mimeType:String(a.mimeType),data:String(a.data)}}));
   // No Gemini 2.5 os tokens de "thinking" contam dentro de maxOutputTokens: sem teto de raciocínio a resposta JSON era cortada.
   const genConfig=m=>({systemInstruction:instructions,responseMimeType:'application/json',temperature:0.35,maxOutputTokens:deepMode?24576:16384,...(/2\.5/.test(m)?{thinkingConfig:{thinkingBudget:deepMode?8192:(/pro/.test(m)?4096:1024)}}:{}),httpOptions:{timeout:researchTopic?45000:(deepMode?150000:90000)}});
-  const contents=[...history.map(row=>({role:row.role==='assistant'?'model':'user',parts:[{text:row.body}]})),{role:'user',parts:[{text:`CONTEXTO ATUAL DO TRIFORCE (dados):\n${JSON.stringify(context)}${webContext}\n\nMENSAGEM DO USUÁRIO:\n${question}`},...mediaParts]}];
+  const contents=[...history.map(row=>({role:row.role==='assistant'?'model':'user',parts:[{text:row.body}]})),{role:'user',parts:[{text:`CONTEXTO ATUAL DO TRIFORCE (dados):\n${JSON.stringify(context)}${webContext}${userTurn(question,history.length>0)}`},...mediaParts]}];
   let result,lastError;
   const transient=c=>[0,408,500,502,503,504].includes(c);
   modelLoop:for(const m of candidates){

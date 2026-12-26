@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { mutate } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
 import { toField, toNumber } from "@/lib/imob-gestao/business";
@@ -311,7 +312,7 @@ function AiModal({ f, onClose, onImport }: { f: Funnel; onClose: () => void; onI
   return (
     <Modal open onClose={onClose} title={`Melhorar "${f.nome}" com IA`} wide>
       <div className="space-y-3">
-        <Btn onClick={() => copy(aiPrompt(f), "Prompt copiado.")}>Copiar prompt</Btn>
+        <Btn onClick={() => void copy(aiPrompt(f), (m) => toast.success(m))}>Copiar prompt</Btn>
         <Field label="Cole aqui a resposta da IA">
           <textarea className={inputClass} rows={8} value={answer} onChange={(e) => { setAnswer(e.target.value); setError(""); }} />
         </Field>

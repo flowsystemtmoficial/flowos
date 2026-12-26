@@ -1,15 +1,19 @@
 "use client";
 
 // Conversa com a Imob IA: a mesma do mentor no app antigo, filtrada pelo papel da infra.
-// Usada na tela própria e no botão flutuante.
+// Aberta pelo botão flutuante (CopilotFab).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Paperclip, X } from "lucide-react";
-import { useState } from "react";
+import { ArrowUp, Brain, Globe, Loader2, Maximize2, Minimize2, MoreHorizontal, Paperclip, Plus, Radar as RadarIcon, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { action, mutate, query } from "@/lib/imob-app/api";
-import { IMOB_AI_PROMPT, STARTERS } from "@/lib/imob-gestao/copilot-prompt";
-import { list, obj, str, type Obj } from "@/lib/imob-gestao/mapping";
-import { Btn, Card, QueryState, inputClass } from "../app/ui";
+import { mentorStream, mutate, query } from "@/lib/imob-app/api";
+import { IMOB_AI_PROMPT } from "@/lib/imob-gestao/copilot-prompt";
+import { list, str, type Obj } from "@/lib/imob-gestao/mapping";
+import { cn } from "@/lib/utils";
+import { QueryState, inputClass } from "../app/ui";
+import { CostWizard } from "./copilot/CostWizard";
+import { AiMessage, Markdown, Orb, UserMessage } from "./copilot/Message";
+import { Radar } from "./copilot/Radar";
 
 export const AI_NAME = "Imob IA";
 const ROLE = "Infraestrutura de IA · setor imobiliário brasileiro";
@@ -19,6 +23,8 @@ const MIME: Record<string, string> = {
   mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", ogg: "audio/ogg",
 };
 const MB = 1024 * 1024;
+// Pedido curto para cadastrar um custo abre o cartão. Com número ou pergunta, a IA trata: o cartão começaria vazio.
+const COST_INTENT = /^(?!.*[\d?]).{0,200}\b(cadastr\w*|nov[oa]|adicion\w*|lan[cç]\w*|registr\w*|inclu\w*)\b.{0,30}\bcustos?\b/i;
 
 type Attachment = { name: string; mimeType: string; data: string; size: number };
 
@@ -46,36 +52,45 @@ const base64 = (file: File) =>
     reader.readAsDataURL(file);
   });
 
-function Research({ research }: { research: Obj }) {
-  if (!str(research.topic)) return null;
-  return (
-    <details className="mt-2 rounded-lg border border-border p-2 text-xs">
-      <summary className="cursor-pointer font-semibold">Pesquisa na web: {str(research.topic)}{research.status === "searched" ? "" : " (sem resultado)"}</summary>
-      <p className="mt-2 whitespace-pre-wrap break-words">{str(research.text)}</p>
-      <ul className="mt-2 space-y-1">
-        {list(research.sources).map((s) => (
-          <li key={str(s.id)}>
-            [{str(s.id)}]{" "}
-            {/^https?:\/\//i.test(str(s.url)) ? <a href={str(s.url)} target="_blank" rel="noopener noreferrer" className="underline">{str(s.title)}</a> : str(s.title)}
-          </li>
-        ))}
-      </ul>
-      {!!str(research.suggestions) && (
-        <iframe title="Sugestões de pesquisa do Google" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={str(research.suggestions)} className="mt-2 h-16 w-full border-0" />
-      )}
-    </details>
-  );
-}
+const iconBtn = "cursor-pointer rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-default disabled:opacity-40";
 
-/** `screen`: tela aberta, para a IA saber do que se trata o pedido. */
-export function CopilotChat({ screen = "" }: { screen?: string }) {
+type Props = {
+  /** Tela aberta ("Grupo › Item") e sua rota, para a IA saber do que se trata o pedido. */
+  screen: string;
+  path: string;
+  /** Texto vindo da busca. */
+  draft?: { id: number; text: string };
+  expanded: boolean;
+  onExpand: () => void;
+  onClose: () => void;
+};
+
+export function CopilotChat({ screen, path, draft, expanded, onExpand, onClose }: Props) {
   const client = useQueryClient();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(draft?.text ?? "");
+  const [seen, setSeen] = useState(draft?.id);
+  if (draft && draft.id !== seen) {
+    setSeen(draft.id);
+    setText(draft.text);
+  }
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!draft) return;
+    // Espera o modal da busca fechar; antes disso ele segura o foco.
+    const timer = window.setTimeout(() => input.current?.focus(), 250);
+    return () => window.clearTimeout(timer);
+  }, [draft]);
   const [sending, setSending] = useState("");
+  const [live, setLive] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
   const [topic, setTopic] = useState("");
   const [web, setWeb] = useState(false);
   const [deep, setDeep] = useState(false);
+  const [home, setHome] = useState(false);
+  const [menu, setMenu] = useState(false);
+  // Muda a cada abertura: um pedido novo recomeça o cartão do zero.
+  const [wizard, setWizard] = useState(0);
+  const [wizardOpen, setWizardOpen] = useState(false);
   const status = useQuery({
     queryKey: ["imobAiStatus"],
     queryFn: () => query<{ enabled?: boolean; researchEnabled?: boolean; research_daily?: number; researchDailyLimit?: number }>("ai:triforceMentorStatus"),
@@ -92,6 +107,24 @@ export function CopilotChat({ screen = "" }: { screen?: string }) {
   const enabled = status.data?.enabled === true;
   const canSearch = status.data?.researchEnabled !== false;
   const messages = mine(chat.data?.messages ?? []);
+  const showRadar = !!chat.data && !sending && (home || (!messages.length && !wizardOpen));
+
+  // Acompanha a resposta, a menos que o usuário tenha subido para reler.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scroller.current;
+    if (box && !showRadar) box.scrollTop = box.scrollHeight;
+  }, [messages.length, sending, wizard, wizardOpen, showRadar]);
+  useEffect(() => {
+    const box = scroller.current;
+    if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 160) box.scrollTop = box.scrollHeight;
+  }, [live]);
+
+  const openWizard = () => {
+    setHome(false);
+    setWizard((n) => n + 1);
+    setWizardOpen(true);
+  };
 
   const attach = async (file: File | undefined) => {
     if (!file) return;
@@ -108,24 +141,31 @@ export function CopilotChat({ screen = "" }: { screen?: string }) {
     }
   };
 
-  const ask = async (input: string) => {
-    const question = input.trim();
-    if (!question || sending || !enabled || !chat.data) return;
+  const ask = async (value: string) => {
+    const question = value.trim();
+    if (!question || sending) return;
+    if (!files.length && !web && COST_INTENT.test(question)) {
+      setText("");
+      return openWizard();
+    }
+    if (!enabled || !chat.data) return;
     if (question.length > 3000) return void toast.error("A pergunta tem mais de 3.000 caracteres.");
     if (web && !topic.trim()) return void toast.error("Informe um tema público para pesquisar.");
     const sent = files;
     setSending(sent.length ? `${question}\n📎 ${sent.map((f) => f.name).join(", ")}` : question);
+    setHome(false);
+    setWizardOpen(false);
     setText("");
     setFiles([]);
     try {
       const sessionId = chat.data.sessionId || str((await mutate<Obj>("ai:triforceMentorCreate", { title: `[${AI_NAME}] ${question}`, focus: "business" })).id);
       const where = screen ? `\nTELA ABERTA PELO USUÁRIO AGORA: ${screen}. Se o pedido não disser do que se trata, é sobre essa tela.` : "";
-      await action("ai:triforceMentorAsk", {
+      await mentorStream({
         sessionId, requestId: crypto.randomUUID(), focus: "business", infraKey: "imobgrowth", deepMode: deep,
         question: `[PAPEL ATIVO: ${AI_NAME} (${ROLE})]\n${IMOB_AI_PROMPT}${where}\n\nSOLICITAÇÃO:\n${question}`,
         ...(web ? { researchTopic: topic.trim() } : {}),
         ...(sent.length ? { attachments: sent.map(({ name, mimeType, data }) => ({ name, mimeType, data })) } : {}),
-      });
+      }, setLive);
     } catch (e) {
       toast.error((e as Error).message);
       setText(question);
@@ -134,9 +174,11 @@ export function CopilotChat({ screen = "" }: { screen?: string }) {
     // A IA pode ter gravado dados: atualiza tudo.
     await client.invalidateQueries();
     setSending("");
+    setLive("");
   };
 
   const clear = async () => {
+    setMenu(false);
     if (!window.confirm("Apagar a conversa inteira? Somem as mensagens de TODOS os papéis do mentor, não só da Imob IA. Os dados da infraestrutura continuam.")) return;
     try {
       await mutate("ai:triforceMentorDelete", { sessionId: chat.data?.sessionId || "supremo" });
@@ -146,57 +188,75 @@ export function CopilotChat({ screen = "" }: { screen?: string }) {
     await client.invalidateQueries({ queryKey: ["imobAiChat"] });
   };
 
-  const toggle = (on: boolean) => `cursor-pointer rounded-full border px-3 py-1 text-xs ${on ? "border-primary bg-primary/15 font-semibold" : "border-border text-muted-foreground"}`;
+  const tool = (on: boolean) => cn(iconBtn, "flex items-center gap-1 text-xs", on && "bg-primary/15 font-semibold text-primary");
 
   return (
     <>
-      <QueryState q={status} />
-      <QueryState q={chat} />
-      {status.data && !enabled && <p className="text-sm text-muted-foreground">A IA não está habilitada para esta conta.</p>}
-      {chat.data && !messages.length && !sending && (
-        <div className="flex flex-col items-start gap-2">
-          {STARTERS.map((s) => <Btn key={s} variant="ghost" disabled={!enabled} onClick={() => void ask(s)}>{s}</Btn>)}
+      <header className="flex items-center gap-2 border-b border-border bg-gradient-to-r from-primary/15 to-transparent px-3 py-2">
+        <Orb busy={!!sending} />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm leading-tight font-bold">{AI_NAME}</p>
+          <p className="truncate text-xs text-muted-foreground">{sending ? "Analisando…" : screen ? `Vendo: ${screen}` : "Copiloto da operação"}</p>
         </div>
-      )}
-      <div className="space-y-3">
-        {messages.map((m, i) => (
-          <Card key={str(m.id) || i} className={m.role === "user" ? "ml-8 bg-primary/10" : "mr-8"}>
-            <p className="whitespace-pre-wrap break-words text-sm">{m.role === "user" ? shown(str(m.body)) : str(m.body)}</p>
-            {m.role !== "user" && <Research research={obj(m.research)} />}
-            {list(m.sources).filter((s) => str(s.source).startsWith("action:")).map((s) => (
-              <p key={str(s.id)} className="mt-2 text-xs text-muted-foreground">✓ {str(s.label)}</p>
-            ))}
-            {i === messages.length - 1 && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {list(m.sources).filter((s) => s.source === "suggestion:prompt").map((s) => (
-                  <Btn key={str(s.id)} variant="ghost" disabled={!!sending} onClick={() => void ask(str(s.title))}>{str(s.label)}</Btn>
-                ))}
-              </div>
-            )}
-          </Card>
-        ))}
-        {sending && (
-          <>
-            <Card className="ml-8 bg-primary/10"><p className="whitespace-pre-wrap text-sm">{sending}</p></Card>
-            <Card className="mr-8"><p className="text-sm text-muted-foreground">Pensando…</p></Card>
-          </>
-        )}
-      </div>
-      <form className="sticky bottom-0 space-y-2 bg-background py-2" onSubmit={(e) => { e.preventDefault(); void ask(text); }}>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" aria-pressed={deep} className={toggle(deep)} onClick={() => setDeep(!deep)}>Modo profundo</button>
-          <button type="button" aria-pressed={web} disabled={!canSearch} className={toggle(web)} onClick={() => setWeb(!web)}>
-            Pesquisar na web ({status.data?.research_daily ?? 0}/{status.data?.researchDailyLimit ?? 5} hoje)
+        {!!messages.length && (
+          <button type="button" aria-label="Radar" title="Radar" aria-pressed={showRadar} className={cn(iconBtn, showRadar && "bg-primary/15 text-primary")} onClick={() => setHome(!home)}>
+            <RadarIcon className="size-4" />
           </button>
-          <label className={toggle(!!files.length)}>
-            <Paperclip className="mr-1 inline size-3" />Anexar
-            <input type="file" accept={ACCEPT} className="sr-only" disabled={!enabled || !!sending || files.length >= 3}
-              onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
-          </label>
-          {!!messages.length && (
-            <button type="button" className={`${toggle(false)} ml-auto`} disabled={!!sending} onClick={() => void clear()}>Limpar conversa</button>
+        )}
+        {!!messages.length && (
+          <div className="relative">
+            <button type="button" aria-label="Mais opções" aria-expanded={menu} className={iconBtn} onClick={() => setMenu(!menu)}>
+              <MoreHorizontal className="size-4" />
+            </button>
+            {menu && (
+              <button type="button" disabled={!!sending} onClick={() => void clear()}
+                className="absolute top-full right-0 z-10 mt-1 flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs whitespace-nowrap shadow-lg hover:bg-muted">
+                <Trash2 className="size-3.5" />Limpar conversa
+              </button>
+            )}
+          </div>
+        )}
+        <button type="button" aria-label={expanded ? "Reduzir" : "Expandir"} title={expanded ? "Reduzir" : "Expandir"} className={cn(iconBtn, "hidden sm:block")} onClick={onExpand}>
+          {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+        </button>
+        <button type="button" aria-label="Fechar" className={iconBtn} onClick={onClose}>
+          <X className="size-4" />
+        </button>
+      </header>
+
+      <div ref={scroller} className="flex-1 overflow-y-auto p-3">
+        <div className="grid gap-4">
+          <QueryState q={status} />
+          <QueryState q={chat} />
+          {status.data && !enabled && <p className="text-sm text-muted-foreground">A IA não está habilitada para esta conta.</p>}
+          {showRadar && <Radar path={path} screen={screen} disabled={!enabled} onAsk={(q) => void ask(q)} onNewCost={openWizard} />}
+          {!showRadar && messages.map((m, i) => (
+            m.role === "user"
+              ? <UserMessage key={str(m.id) || i} text={shown(str(m.body))} />
+              : <AiMessage key={str(m.id) || i} message={m} onSuggestion={i === messages.length - 1 && !sending && !wizardOpen ? (p) => void ask(p) : undefined} />
+          ))}
+          {sending && (
+            <>
+              <UserMessage text={sending} />
+              <div className="flex gap-2">
+                <Orb busy className="mt-0.5 size-6" />
+                <div className="min-w-0 flex-1">
+                  {live ? <Markdown text={live} /> : <p className="animate-pulse text-sm text-muted-foreground motion-reduce:animate-none">Cruzando os dados da infra…</p>}
+                </div>
+              </div>
+            </>
           )}
+          {/* Fica montado fora da vista para o cadastro não se perder ao olhar o radar. */}
+          {wizardOpen && <div hidden={showRadar}><CostWizard key={wizard} onClose={() => setWizardOpen(false)} /></div>}
         </div>
+      </div>
+
+      <form className="space-y-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); void ask(text); }}>
+        {path === "/gestao/financeiro" && !wizardOpen && !showRadar && (
+          <button type="button" className="flex cursor-pointer items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground" onClick={openWizard}>
+            <Plus className="size-3" />Novo custo
+          </button>
+        )}
         {web && <input className={inputClass} maxLength={400} placeholder="Tema público para pesquisar na web" aria-label="Tema da pesquisa" value={topic} onChange={(e) => setTopic(e.target.value)} />}
         {!!files.length && (
           <div className="flex flex-wrap gap-2 text-xs">
@@ -208,9 +268,35 @@ export function CopilotChat({ screen = "" }: { screen?: string }) {
             ))}
           </div>
         )}
-        <div className="flex gap-2">
-          <textarea className={inputClass} rows={2} placeholder={`Pergunte à ${AI_NAME}`} aria-label="Pergunta" value={text} onChange={(e) => setText(e.target.value)} />
-          <Btn type="submit" loading={!!sending} disabled={!enabled || !text.trim()}>Enviar</Btn>
+        <div className="rounded-2xl border border-border bg-card p-2 focus-within:border-primary">
+          <textarea ref={input} rows={2} placeholder={`Pergunte à ${AI_NAME}`} aria-label="Pergunta" value={text}
+            className="w-full resize-none bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter envia no computador; no celular ele quebra a linha.
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
+                e.preventDefault();
+                void ask(text);
+              }
+            }} />
+          <div className="flex items-center gap-1">
+            <button type="button" aria-pressed={deep} title="Modo profundo" className={tool(deep)} onClick={() => setDeep(!deep)}>
+              <Brain className="size-4" />{deep && "Profundo"}
+            </button>
+            <button type="button" aria-pressed={web} disabled={!canSearch} className={tool(web)} onClick={() => setWeb(!web)}
+              title={`Pesquisar na web (${status.data?.research_daily ?? 0}/${status.data?.researchDailyLimit ?? 5} hoje)`}>
+              <Globe className="size-4" />{web && `${status.data?.research_daily ?? 0}/${status.data?.researchDailyLimit ?? 5}`}
+            </button>
+            <label className={tool(!!files.length)} title="Anexar">
+              <Paperclip className="size-4" />
+              <input type="file" accept={ACCEPT} aria-label="Anexar" className="sr-only" disabled={!enabled || !!sending || files.length >= 3}
+                onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+            <button type="submit" aria-label="Enviar" disabled={!enabled || !text.trim() || !!sending}
+              className="ml-auto flex size-8 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground disabled:cursor-default disabled:opacity-40">
+              {sending ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
+            </button>
+          </div>
         </div>
       </form>
     </>

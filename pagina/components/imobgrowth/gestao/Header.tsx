@@ -1,26 +1,17 @@
 "use client";
 
 // Cabeçalho do painel: onde estou, sinais vitais do negócio e a próxima jogada.
-import { ArrowRight, ChevronLeft, ChevronRight, KeyRound, LogOut, Menu, Search, Settings, User, Zap } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Menu, Search, Zap } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { getSession, logout } from "@/lib/imob-app/api";
 import { fee, isPaying, money, useTenants } from "@/lib/imob-gestao/tenants";
 import { cn } from "@/lib/utils";
 import { Btn } from "../app/ui";
+import { AccountPanel } from "./AccountPanel";
 import { hasPath, SCREENS, ZONES } from "./menu";
 import { NotificationsBell } from "./NotificationsBell";
-import { usePendencias, type Tone } from "./usePendencias";
-
-/** Seções do usePendencias que viram sinal vital e jogada, da mais urgente para a menos. */
-const PRIORITY: { href: string; verb: string; signal?: [one: string, many: string] }[] = [
-  { href: "/gestao/clientes", verb: "Cobrar", signal: ["atraso", "atrasos"] },
-  { href: "/gestao/logs-erros", verb: "Corrigir", signal: ["erro", "erros"] },
-  { href: "/gestao/suporte", verb: "Responder", signal: ["chamado", "chamados"] },
-  { href: "/gestao/tarefas", verb: "Concluir" },
-];
+import { PRIORITY, usePendencias, type Tone } from "./usePendencias";
 
 const DOT: Record<Tone | "ok" | "off", string> = { red: "bg-red-500", amber: "bg-amber-400", ok: "bg-emerald-500", off: "bg-muted-foreground" };
 
@@ -34,15 +25,25 @@ function Signal({ href, dot, value, label }: { href: string; dot: keyof typeof D
   );
 }
 
+/** Altura do cabeçalho em `--gestao-header`, para as telas fixarem barras logo abaixo. */
+function publishHeight(el: HTMLElement | null) {
+  if (!el) return;
+  const root = document.documentElement.style;
+  const observer = new ResizeObserver(() => root.setProperty("--gestao-header", `${el.offsetHeight}px`));
+  observer.observe(el);
+  return () => {
+    observer.disconnect();
+    root.removeProperty("--gestao-header");
+  };
+}
+
 type Props = { onOpenMenu: () => void; onOpenSearch: () => void };
 
 export function Header({ onOpenMenu, onOpenSearch }: Props) {
-  const router = useRouter();
   const pathname = usePathname();
   const tenants = useTenants();
-  const { sections, loading } = usePendencias();
+  const { sections, plays: allPlays, loading } = usePendencias();
   const [index, setIndex] = useState(0);
-  const email = getSession()?.email ?? "";
 
   // A tela mais específica que casa com a rota.
   const screen = SCREENS.filter((s) => hasPath(s, pathname)).sort((a, b) => b.href.length - a.href.length)[0];
@@ -50,14 +51,18 @@ export function Header({ onOpenMenu, onOpenSearch }: Props) {
 
   const mrr = tenants.data?.filter(isPaying).reduce((total, t) => total + fee(t), 0);
 
-  const plays = PRIORITY.flatMap(({ href, verb }) => (sections.find((s) => s.href === href)?.items ?? []).map((item) => ({ ...item, verb })));
+  // A tela de Suporte já mostra os chamados na própria barra.
+  const hidden = (href: string) => href === "/gestao/suporte" && pathname.startsWith(href);
+  const priority = PRIORITY.filter(({ href }) => !hidden(href));
+
+  const plays = allPlays.filter((p) => !hidden(p.section));
   // A lista muda quando algo é resolvido: o índice nunca passa do fim.
   const current = plays.length ? index % plays.length : 0;
   const play = loading ? undefined : plays[current];
   const step = (by: number) => setIndex((current + by + plays.length) % plays.length);
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
+    <header ref={publishHeight} className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
       <div className={cn("flex items-center gap-2 bg-gradient-to-r to-transparent to-60% px-4 py-2", zone?.active ?? "from-primary/20")}>
         <Btn variant="ghost" className="lg:hidden" onClick={onOpenMenu} aria-label="Abrir menu"><Menu className="size-4" /></Btn>
 
@@ -72,7 +77,7 @@ export function Header({ onOpenMenu, onOpenSearch }: Props) {
 
         <div className="hidden items-center gap-2 lg:flex">
           <Signal href="/gestao/financeiro/visao-geral" dot={tenants.isError ? "off" : "ok"} value={tenants.isError ? "—" : mrr === undefined ? "…" : money(mrr)} label="MRR" />
-          {PRIORITY.map(({ href, signal }) => {
+          {priority.map(({ href, signal }) => {
             const section = sections.find((s) => s.href === href);
             if (!signal || !section) return null;
             const count = section.items.length;
@@ -92,24 +97,7 @@ export function Header({ onOpenMenu, onOpenSearch }: Props) {
 
         <Btn variant="ghost" className="shrink-0" onClick={onOpenSearch} aria-label="Buscar tela" title="Buscar tela (Ctrl K)"><Search className="size-4" /></Btn>
         <NotificationsBell />
-        <DropdownMenu>
-          <DropdownMenuTrigger aria-label="Abrir menu do perfil" className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-sm font-bold uppercase hover:bg-muted">
-            {email[0] ?? <User className="size-4" />}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuLabel className="truncate font-normal text-muted-foreground">{email}</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className="cursor-pointer gap-2" onSelect={() => router.push("/gestao/configuracoes")}>
-              <Settings className="size-4" /> Configurações
-            </DropdownMenuItem>
-            <DropdownMenuItem className="cursor-pointer gap-2" onSelect={() => router.push("/gestao/senha")}>
-              <KeyRound className="size-4" /> Alterar senha
-            </DropdownMenuItem>
-            <DropdownMenuItem className="cursor-pointer gap-2" onSelect={() => void logout()}>
-              <LogOut className="size-4" /> Sair
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AccountPanel zone={zone} play={play} onOpenSearch={onOpenSearch} />
       </div>
 
       {play && (

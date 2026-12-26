@@ -10,7 +10,7 @@ const ok = {
   photoUrls: ['/uploads/a.jpg', 'https://x.com/b.jpg'],
 };
 const tenant = { name: 'Assis Imóveis', whatsapp: '+55 (85) 99999-0000', logoUrl: null };
-const common = { tenant, propertyUrl: (p) => `https://sites.fgaos.com.br/imoveis/assis/${p.slug}`, assetUrl: (u) => (u.startsWith('/') ? `https://api.x.com${u}` : u), now: new Date('2026-12-15T10:00:00Z') };
+const common = { tenant, propertyUrl: (p) => `https://imobgrowthos.com.br/imoveis/assis/${p.slug}`, assetUrl: (u) => (u.startsWith('/') ? `https://api.x.com${u}` : u), now: new Date('2026-12-15T10:00:00Z') };
 
 test('feed: só imóveis prontos, XML escapado, fotos absolutas e venda x aluguel', () => {
   const rent = { ...ok, slug: 'ap', purpose: 'rent', propertyType: 'apartment', price: 1800 };

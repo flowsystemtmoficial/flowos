@@ -9,7 +9,7 @@ import { mutate, query, uploadImage } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
 import { plays, type Play } from "@/lib/imob-gestao/plays";
 import {
-  APP_URL, CATALOG_BASE, PAYMENT, PAYMENT_COLOR, fee, health, isActive, isDemo, isPilot, lastSeenLabel, money, onboarding, paymentOf,
+  APP_URL, CATALOG_BASE, PAYMENT, PAYMENT_COLOR, fee, health, isActive, isDemo, isoDate, isPilot, lastSeenLabel, money, onboarding, paymentOf,
   signals, siteUrl, useAdminTenant, whatsappUrl, type AdminTenant,
 } from "@/lib/imob-gestao/tenants";
 import { cn } from "@/lib/utils";
@@ -32,8 +32,8 @@ const toForm = (t: AdminTenant): Form => ({
   themeMode: t.themeMode === "light" ? "light" : "dark",
   planId: t.planId ?? (t.planName ? CUSTOM : ""), planName: t.planName ?? "",
   monthlyFee: String(Number(t.monthlyFee ?? 0) || ""), setupFee: String(Number(t.setupFee ?? 0) || ""),
-  billingDay: t.billingDay ? String(t.billingDay) : "", startedAt: (t.startedAt ?? "").slice(0, 10),
-  trialEndsAt: (t.trialEndsAt ?? "").slice(0, 10), paymentStatus: paymentOf(t), billingNotes: t.billingNotes ?? "",
+  billingDay: t.billingDay ? String(t.billingDay) : "", startedAt: isoDate(t.startedAt),
+  trialEndsAt: isoDate(t.trialEndsAt), paymentStatus: paymentOf(t), billingNotes: t.billingNotes ?? "",
 });
 
 /** "1.234,56" → "1234.56"; vazio vira "0". */
@@ -332,7 +332,7 @@ function Billing({ t, form, set, catalog, loading }: TabProps & { t: AdminTenant
       <Field label="Anotações internas (o cliente não vê)">
         <textarea className={inputClass} rows={3} value={form.billingNotes} onChange={(e) => set({ billingNotes: e.target.value })} />
       </Field>
-      {t.canceledAt && <p className="text-sm text-muted-foreground">Cancelado em {t.canceledAt.slice(0, 10)}</p>}
+      {t.canceledAt && <p className="text-sm text-muted-foreground">Cancelado em {isoDate(t.canceledAt)}</p>}
     </Card>
   );
 }
