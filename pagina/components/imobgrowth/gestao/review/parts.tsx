@@ -106,7 +106,7 @@ export function Notes({ fields, draft, onChange }: { fields: [string, string, st
 
 export function SaveBar({ changed, busy, savedAt, onSave }: { changed: boolean; busy: boolean; savedAt: string; onSave: () => void }) {
   return (
-    <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card/95 p-3 backdrop-blur">
+    <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-background p-3 pr-20 shadow-lg">
       <p className={cn("text-sm", changed ? "font-semibold text-amber-500" : "text-muted-foreground")}>
         {changed ? "Alterações não salvas" : savedAt ? `Revisado em ${new Date(savedAt).toLocaleDateString("pt-BR")}` : "Ainda sem revisão"}
       </p>

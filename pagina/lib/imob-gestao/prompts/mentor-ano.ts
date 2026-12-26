@@ -12,7 +12,7 @@ const notes = (values: Record<string, string>) =>
   Object.entries(values).map(([k, v]) => `${k}: ${str(v)}`).join(" | ");
 
 /** O que já foi revisado no ano. */
-function reviews(temas: Obj, ano: number) {
+export function reviews(temas: Obj, ano: number) {
   const lines: string[] = [];
   const letter = reviewOf(temas, "ano");
   if (notes(letter.notas)) lines.push(`Carta do ano — ${notes(letter.notas)}`);

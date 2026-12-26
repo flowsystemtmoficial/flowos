@@ -1,12 +1,16 @@
 "use client";
 
 // Prompt para uma IA externa, importação da resposta e exportação do que a tela mostra.
-import { useState } from "react";
+import { Check, ClipboardPaste, Copy, ExternalLink, Layers, Replace, Sparkles } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { extractAiJson } from "@/lib/imob-gestao/ai";
+import { cn } from "@/lib/utils";
 import { Btn, Modal, copy, inputClass } from "../app/ui";
 import { useSave } from "./mapping-parts";
 
-export function AiButton({ title, prompt, onImport, allowReplace, label = "Prompt IA e importação", hint }: {
+export function AiButton({ title, prompt, onImport, allowReplace, label = "Prompt IA e importação", hint, header }: {
   title: string;
   prompt: () => string;
   /** Lança erro quando a resposta não serve. Devolve a mensagem de sucesso. */
@@ -14,22 +18,57 @@ export function AiButton({ title, prompt, onImport, allowReplace, label = "Promp
   allowReplace?: boolean;
   label?: string;
   hint?: string;
+  /** Faixa extra no topo do modal (ex.: o mapa dos 5 anos da Odisseia). */
+  header?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Btn variant="ghost" onClick={() => setOpen(true)}>{label}</Btn>
-      {open && <AiModal title={title} prompt={prompt()} onImport={onImport} allowReplace={allowReplace} hint={hint} onClose={() => setOpen(false)} />}
+      {open && <AiModal title={title} prompt={prompt()} onImport={onImport} allowReplace={allowReplace} hint={hint} header={header} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function AiModal({ title, prompt, onImport, allowReplace, hint, onClose }: {
-  title: string; prompt: string; onImport?: (text: string, replace: boolean) => Promise<string>; allowReplace?: boolean; hint?: string; onClose: () => void;
+const AI_LINKS = [["Claude", "https://claude.ai/new"], ["ChatGPT", "https://chatgpt.com/"]] as const;
+
+const MODES = [
+  { replace: false, icon: Layers, title: "Completar lacunas", text: "Mantém o que já existe e preenche o que falta.", on: "border-primary bg-primary/10" },
+  { replace: true, icon: Replace, title: "Substituir o plano", text: "Troca o que está preenchido pela resposta.", on: "border-amber-500 bg-amber-500/10" },
+] as const;
+
+/** `current` é a etapa em andamento; as anteriores aparecem concluídas. */
+function Mission({ steps, current }: { steps: string[]; current: number }) {
+  return (
+    <ol className="flex items-center gap-2">
+      {steps.map((step, i) => (
+        <li key={step} className={cn("flex items-center gap-2", i > 0 && "flex-1")}>
+          {i > 0 && <span aria-hidden className={cn("h-px flex-1 transition-colors", i <= current ? "bg-primary" : "bg-border")} />}
+          <span aria-current={i === current ? "step" : undefined}
+            className={cn("flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-bold transition-colors",
+              i < current ? "border-primary bg-primary text-primary-foreground" : i === current ? "border-primary text-primary ring-4 ring-primary/20" : "border-border text-muted-foreground")}>
+            {i < current ? <Check className="size-4" /> : i + 1}
+          </span>
+          <span className={cn("text-xs font-semibold", i > current && "text-muted-foreground", i !== current && "hidden sm:inline")}>{step}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function AiModal({ title, prompt, onImport, allowReplace, hint, header, onClose }: {
+  title: string; prompt: string; onImport?: (text: string, replace: boolean) => Promise<string>; allowReplace?: boolean; hint?: string; header?: ReactNode; onClose: () => void;
 }) {
   const [text, setText] = useState("");
   const [replace, setReplace] = useState(false);
+  const [copied, setCopied] = useState(false);
   const { busy, save } = useSave();
+
+  // Só orienta: quem valida de verdade é o `onImport`.
+  let detected = false;
+  try {
+    detected = !!text.trim() && !!extractAiJson(text);
+  } catch {}
 
   const send = async () => {
     let message = "Importado.";
@@ -38,31 +77,105 @@ function AiModal({ title, prompt, onImport, allowReplace, hint, onClose }: {
     toast.success(message);
     onClose();
   };
+  const copyPrompt = () => void copy(prompt, (m) => (setCopied(true), toast.success(m)));
+  const paste = async () => {
+    try {
+      setText(await navigator.clipboard.readText());
+    } catch {
+      toast.error("O navegador bloqueou a área de transferência. Cole com Ctrl+V.");
+    }
+  };
+
+  const steps = onImport ? ["Briefing", "Estratégia", "Execução"] : ["Briefing", "Estratégia"];
+  const current = onImport && text.trim() ? 2 : copied ? 1 : 0;
 
   return (
-    <Modal open onClose={onClose} title={title} wide>
-      <div className="space-y-3">
-        {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
-        <textarea className={`${inputClass} font-mono text-xs`} rows={10} readOnly value={prompt} aria-label="Prompt" />
-        <Btn onClick={() => void copy(prompt, (m) => toast.success(m))}>Copiar prompt</Btn>
-        {onImport && (
-          <>
-            <textarea className={inputClass} rows={8} placeholder="Cole aqui a resposta da IA" aria-label="Resposta da IA" value={text} onChange={(e) => setText(e.target.value)} />
-            {allowReplace && (
-              <label className="flex cursor-pointer items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
-                Substituir o que já está preenchido (senão só completa)
-              </label>
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className={cn("max-h-[92vh] grid-cols-[minmax(0,1fr)] gap-0 overflow-y-auto p-0", onImport ? "sm:max-w-4xl" : "sm:max-w-2xl")} aria-describedby={undefined}>
+        <div className="relative overflow-hidden border-b border-border px-6 pb-5 pt-6">
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/25 via-primary/5 to-transparent" />
+          <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-primary/20 blur-3xl motion-safe:animate-pulse" />
+          <div className="relative flex items-center gap-3 pr-8">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/15 text-primary shadow-lg shadow-primary/20">
+              <Sparkles className="size-5" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-primary">Sala de comando</p>
+              <DialogTitle className="leading-snug">{title}</DialogTitle>
+            </div>
+          </div>
+          <div className="relative mt-5"><Mission steps={steps} current={current} /></div>
+        </div>
+
+        <div className="space-y-4 p-6">
+          {hint && <p className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">{hint}</p>}
+          {header}
+          <div className={cn("grid gap-4", onImport && "md:grid-cols-2")}>
+            <section className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="text-sm font-bold">1 · Briefing para a IA</h3>
+                <span className="text-xs text-muted-foreground">{prompt.length.toLocaleString("pt-BR")} caracteres</span>
+              </div>
+              <textarea className={cn(inputClass, "min-h-56 flex-1 resize-none font-mono text-xs leading-relaxed text-muted-foreground")} readOnly value={prompt} aria-label="Prompt" />
+              <Btn className="w-full py-2.5" onClick={copyPrompt}>
+                {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                {copied ? "Briefing copiado" : "Copiar briefing"}
+              </Btn>
+              <div className="flex gap-2">
+                {AI_LINKS.map(([name, url]) => (
+                  <a key={name} href={url} target="_blank" rel="noopener noreferrer"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted">
+                    Abrir {name}<ExternalLink className="size-3" />
+                  </a>
+                ))}
+              </div>
+            </section>
+
+            {onImport && (
+              <section className={cn("flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-3 transition-colors motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2", detected ? "border-emerald-500/60" : "border-border")}>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold">3 · Retorno da IA</h3>
+                  <button type="button" onClick={() => void paste()} className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10">
+                    <ClipboardPaste className="size-3.5" />Colar
+                  </button>
+                </div>
+                <textarea className={cn(inputClass, "min-h-56 flex-1 resize-none font-mono text-xs")} placeholder="Cole aqui a resposta da IA" aria-label="Resposta da IA" value={text} onChange={(e) => setText(e.target.value)} />
+                <p role="status" className={cn("flex items-center gap-2 text-xs", detected ? "font-semibold text-emerald-500" : text.trim() ? "text-amber-500" : "text-muted-foreground")}>
+                  <span aria-hidden className={cn("size-2 rounded-full bg-current", !text.trim() && "motion-safe:animate-pulse")} />
+                  {detected ? "Plano detectado, pronto para importar" : text.trim() ? "Ainda não achei um JSON válido na resposta" : "Aguardando a resposta da IA"}
+                </p>
+              </section>
             )}
-            <Btn loading={busy} disabled={!text.trim()} onClick={() => void send()}>Importar</Btn>
-          </>
-        )}
-      </div>
-    </Modal>
+          </div>
+
+          {onImport && allowReplace && (
+            <fieldset className="grid gap-2 sm:grid-cols-2">
+              <legend className="sr-only">Como importar</legend>
+              {MODES.map(({ icon: Icon, ...mode }) => (
+                <label key={mode.title} className={cn("flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring", replace === mode.replace ? mode.on : "border-border hover:bg-muted")}>
+                  <input type="radio" name="ai-import-mode" className="sr-only" checked={replace === mode.replace} onChange={() => setReplace(mode.replace)} />
+                  <Icon className={cn("mt-0.5 size-4 shrink-0", mode.replace && replace && "text-amber-500")} />
+                  <span>
+                    <span className="block text-sm font-semibold">{mode.title}</span>
+                    <span className="block text-xs text-muted-foreground">{mode.text}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+
+          {onImport && (
+            <Btn className="w-full py-3 shadow-lg shadow-primary/25" loading={busy} disabled={!text.trim()} onClick={() => void send()}>
+              {replace ? "Substituir pelo novo plano" : "Executar importação"}
+            </Btn>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function download(name: string, type: string, content: string) {
+export function download(name: string, type: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const a = document.createElement("a");
   a.href = url;

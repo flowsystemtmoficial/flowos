@@ -188,7 +188,7 @@ export function mechanismOfferPrompt(a: { infraName: string; focusNiche: string;
       name: "nome da oferta", description: "o que é a oferta em 1 a 2 frases", positioning: "posicionamento em 1 a 2 frases (até 1000 caracteres)",
       personality: "personalidade da oferta (até 1000 caracteres)", headline: "promessa central em 1 frase (até 255 caracteres)",
       expanded_promise: "a promessa expandida, em um parágrafo", pricing_model: "setup_mais_mensal (ou: recorrente_mensal, unico, por_performance, outro)",
-      price: 297, guarantee: "garantia em 1 frase (até 255 caracteres)", deliverables: ["o que o cliente recebe, um por item"], bonuses: ["bônus, um por item"],
+      price: 97, guarantee: "garantia em 1 frase (até 255 caracteres)", deliverables: ["o que o cliente recebe, um por item"], bonuses: ["bônus, um por item"],
       one_sentence_offer: {
         target: "para quem", problem: "qual problema", mechanism: `o próprio ${n}`, result: "com qual resultado", old_method: "sem depender de quê",
         value_equation: { problem_eliminated: "problema que deixa de existir", result_created: "resultado criado", financial_impact: "impacto financeiro em R$", why_now: "por que agora" },
@@ -203,7 +203,7 @@ export function mechanismOfferPrompt(a: { infraName: string; focusNiche: string;
           how_to_start: ["passo 1", "passo 2", "passo 3"], assumptions: ["premissa interna que ainda precisa ser validada"],
         },
       },
-      plans: [{ name: "Essencial", model: "DIY", headline: "para quem quer fazer sozinho", bullets: ["o que está incluído"], setup_price: 0, monthly_price: 97 }],
+      plans: [{ name: "Essencial", model: "DIY", headline: "para quem quer fazer sozinho", bullets: ["o que está incluído"], setup_price: 97, monthly_price: 67 }],
     },
     solucao: {
       what_to_sell: "o que vender",

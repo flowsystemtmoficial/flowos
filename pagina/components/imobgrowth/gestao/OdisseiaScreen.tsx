@@ -10,6 +10,7 @@ import { obj, str, texts, type FieldDef, type Obj } from "@/lib/imob-gestao/mapp
 import { cn } from "@/lib/utils";
 import { QueryState } from "../app/ui";
 import { AiButton, ExportButton } from "./AiTools";
+import { OdisseiaClear } from "./OdisseiaClear";
 import { useSave } from "./mapping-parts";
 import { OdisseiaMap } from "./OdisseiaMap";
 
@@ -55,6 +56,27 @@ export function OdisseiaScreen() {
   );
 }
 
+/** Os 5 anos num relance: tema e quantos trimestres já têm conteúdo. */
+function YearsMap({ anos }: { anos: Obj[] }) {
+  return (
+    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Situação dos 5 anos">
+      {YEARS.map((year) => {
+        const found = anos.find((a) => a.ano === year);
+        const filled = ((found?.trimestres ?? []) as Obj[]).map((t) => t.trimestre);
+        return (
+          <li key={year} className={cn("min-w-0 rounded-lg border p-2", found ? "border-primary/50 bg-primary/5" : "border-dashed border-border")}>
+            <p className="text-sm font-bold">{year}</p>
+            <p className="truncate text-xs text-muted-foreground" title={str(found?.tema)}>{str(found?.tema) || "sem tema"}</p>
+            <div className="mt-2 flex gap-1" role="img" aria-label={`${filled.length} de 4 trimestres preenchidos`}>
+              {[1, 2, 3, 4].map((q) => <span key={q} className={cn("h-1.5 flex-1 rounded-full", filled.includes(q) ? "bg-primary" : "bg-muted")} />)}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /** A barra (produto, prompt de IA, importação e exportação) e os 5 anos desenhados. */
 function Overview({ produto, onProduto }: { produto: string; onProduto: (v: string) => void }) {
   const { save } = useSave();
@@ -83,12 +105,13 @@ function Overview({ produto, onProduto }: { produto: string; onProduto: (v: stri
             {context.isLoading ? (
               <span className="text-sm text-muted-foreground">Reunindo os dados do sistema…</span>
             ) : (
-              <AiButton title={`Prompt IA · Odisseia ${title}`} allowReplace onImport={importPlan}
+              <AiButton title={`Prompt IA · Odisseia ${title}`} allowReplace onImport={importPlan} header={<YearsMap anos={anos} />}
                 hint={context.error ? "Não deu para carregar os dados do sistema. O prompt saiu sem eles." : undefined}
                 prompt={() => odisseiaPrompt(produto, years, context.data?.texto ?? "")} />
             )}
             <ExportButton title={`Odisseia · ${title}`} name={`odisseia_${title}`} json={{ anos }}
               body={anos.map((a) => `## ${a.ano}\n\n${toMarkdown({ ...a, ano: "" })}`).join("\n\n")} />
+            <OdisseiaClear produto={produto} title={title} anos={anos} />
           </div>
         )}
       </div>

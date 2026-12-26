@@ -207,8 +207,8 @@ String buildImobPlansPrompt({
       {
         'nome': 'nome do plano (no preço fixo, o nome do produto)',
         'publico': 'para quem é',
-        'mensalidade': 147,
-        'implantacao': 297,
+        'mensalidade': 67,
+        'implantacao': 97,
         'nota_implantacao': 'o que a implantação inclui',
         'mais_popular': false,
       },

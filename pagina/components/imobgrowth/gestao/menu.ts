@@ -55,6 +55,7 @@ export const MENU: MenuItem[] = [
     icon: Flag,
     children: [
       { label: "Odisseia", href: "/gestao/odisseia", icon: MapIcon },
+      { label: "Odisseia Completa", href: "/gestao/panorama", icon: Layers },
       { label: "Objetivos, metas e projetos", href: "/gestao/estrategia", icon: Flag },
       { label: "Mapa mental", href: "/gestao/mapa-mental", icon: Network },
     ],

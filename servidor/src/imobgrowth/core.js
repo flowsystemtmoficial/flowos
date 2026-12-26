@@ -489,19 +489,9 @@ export const DEFAULT_PLAN_CATALOG = Object.freeze({
   ],
   plans: [
     {
-      id: 'essencial', name: 'Essencial', audience: 'Corretor autônomo começando no digital',
-      monthlyPrice: 97, setupPrice: 0, setupNote: 'Consulte valor de implantação', popular: false,
-      items: { catalogo: true, 'cadastro-leads': true, app: true, 'qr-redes': true, suporte: true, dominio: false, 'white-label': false, implantacao: false },
-    },
-    {
-      id: 'profissional', name: 'Profissional', audience: 'Corretor ou imobiliária em crescimento',
-      monthlyPrice: 197, setupPrice: 0, setupNote: 'Consulte valor de implantação', popular: true,
-      items: { catalogo: true, 'cadastro-leads': true, app: true, 'qr-redes': true, suporte: true, dominio: true, 'white-label': false, implantacao: 'Pago à parte' },
-    },
-    {
-      id: 'imobiliaria', name: 'Imobiliária', audience: 'Operação completa com marca própria',
-      monthlyPrice: 397, setupPrice: 0, setupNote: 'Consulte valor de implantação', popular: false,
-      items: { catalogo: true, 'cadastro-leads': true, app: true, 'qr-redes': true, suporte: true, dominio: true, 'white-label': true, implantacao: 'Incluída no plano' },
+      id: 'imobgrowth', name: 'ImobGrowth', audience: 'Corretor autônomo',
+      monthlyPrice: 67, setupPrice: 97, setupNote: 'Ativação presencial em Itapipoca', popular: false,
+      items: { catalogo: true, 'cadastro-leads': true, app: true, 'qr-redes': true, suporte: true, dominio: false, 'white-label': false, implantacao: true },
     },
   ],
   addons: [

@@ -77,7 +77,7 @@ export function plansPrompt(a: {
 }) {
   const example: Obj = {
     tipo_de_cobranca: "preco_fixo (ou: planos)", justificativa: "por que cobrar assim agora, em 2 a 4 frases", desconto_anual_percent: 20,
-    planos: [{ nome: "nome do plano (no preço fixo, o nome do produto)", publico: "para quem é", mensalidade: 147, implantacao: 297, nota_implantacao: "o que a implantação inclui", mais_popular: false }],
+    planos: [{ nome: "nome do plano (no preço fixo, o nome do produto)", publico: "para quem é", mensalidade: 67, implantacao: 97, nota_implantacao: "o que a implantação inclui", mais_popular: false }],
     recursos: [{ nome: "Site com catálogo, busca e filtros", modulo_id: "id do módulo da lista (ou vazio)", planos: { "nome-do-plano": true } }],
     adicionais: [{ nome: "nome do adicional", descricao: "frase curta do que o cliente ganha", preco: 49, cobranca: "mensal (ou: unico, consulta)", icone: "globe (ou: palette, rocket, sparkles, shield, chart, users, phone)", modulo_id: "" }],
     conta_do_nicho: { oportunidades_mes: SECTOR.exampleOpportunities, melhora_conversao_percent: 10, margem_por_venda: SECTOR.exampleSaleMargin, implantacao: "o que é feito na implantação para este nicho", recorrencia: "o que é entregue todo mês para este nicho" },

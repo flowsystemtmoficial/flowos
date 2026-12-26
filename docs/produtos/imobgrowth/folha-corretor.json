@@ -17,7 +17,7 @@
         "plan_name": "Parceiro",
         "differentiator": "O CRM espera você preencher. A gente responde o lead e marca a visita.",
         "usage_limit": "1 corretor, 1 número de WhatsApp e até 100 imóveis",
-        "one_sale_math": "O primeiro ano custa R$ 4.061 (R$ 497 de entrada + 12 x R$ 297). Uma venda de R$ 350 mil a 6% dá R$ 21 mil de comissão bruta, antes de repasses e impostos.",
+        "one_sale_math": "O primeiro ano custa R$ 901 (R$ 97 de entrada + 12 x R$ 67). Uma venda de R$ 350 mil a 6% dá R$ 21 mil de comissão bruta, antes de repasses e impostos.",
         "how_to_start": [
           "Uma conversa de 30 minutos sobre como você atende hoje",
           "Configuramos com você o tom de voz, os horários e o portfólio",
@@ -26,7 +26,6 @@
         "assumptions": [
           "Quantos leads se perdem hoje por demora e falta de follow-up",
           "Custo de entrega de R$ 70 a R$ 90 por cliente/mês",
-          "Margem bruta de 70 a 75% no plano Parceiro",
           "CAC de R$ 300 a R$ 450",
           "Limite de conversas por mês que o preço suporta",
           "Comissão de referência de 6%"
