@@ -94,7 +94,7 @@ class ImobTeamScreen extends ConsumerWidget {
       backgroundColor: Colors.transparent,
       body: async.when(
         loading: () => const ImobListSkeleton(itemHeight: 110),
-        error: (e, _) => Center(child: Text('Erro ao carregar a equipe: $e', style: imobText(13, color: Colors.redAccent))),
+        error: (e, _) => ImobError(e, onRetry: () => ref.invalidate(imobTeamProvider)),
         data: (team) {
           final active = team.members.where((m) => m.active).length;
           return ImobCentered(

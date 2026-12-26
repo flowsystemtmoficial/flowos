@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_crm_widgets.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_image.dart';
 
 String _ago(DateTime? d) {
   if (d == null) return '';
@@ -151,12 +152,7 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
       backgroundColor: Colors.transparent,
       body: async.when(
         loading: () => const ImobListSkeleton(itemHeight: 170),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('Erro ao carregar atendimentos: $e', textAlign: TextAlign.center, style: imobText(13, color: Colors.redAccent)),
-          ),
-        ),
+        error: (e, _) => ImobError(e, onRetry: () => ref.invalidate(imobLeadsProvider)),
         data: (all) {
           final leads = all.where((l) => !l.isClick).toList();
           final now = DateTime.now();
@@ -271,6 +267,7 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
                         accent: accent,
                         onOpen: () => _open(l),
                         onReply: () => _reply(l),
+                        onCall: () => imobCall(ref, l.phone!, leadId: l.id),
                         onStatus: (s) => _setStatus(l, s),
                       ),
                   ],
@@ -321,8 +318,9 @@ class _LeadCard extends StatelessWidget {
   final Color accent;
   final VoidCallback onOpen;
   final VoidCallback onReply;
+  final VoidCallback onCall;
   final ValueChanged<String> onStatus;
-  const _LeadCard({required this.lead, required this.stages, required this.accent, required this.onOpen, required this.onReply, required this.onStatus});
+  const _LeadCard({required this.lead, required this.stages, required this.accent, required this.onOpen, required this.onReply, required this.onCall, required this.onStatus});
 
   @override
   Widget build(BuildContext context) {
@@ -385,11 +383,9 @@ class _LeadCard extends StatelessWidget {
                 width: 64,
                 height: 64,
                 child: lead.propertyCover != null
-                    ? Image.network(lead.propertyCover!,
-                        fit: BoxFit.cover,
+                    ? ImobImage(lead.propertyCover!,
                         cacheWidth: 160,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, _, _) => Icon(Icons.home_work_rounded, size: 22, color: accent))
+                        fallback: Icon(Icons.home_work_rounded, size: 22, color: accent))
                     : Icon(Icons.home_work_rounded, size: 22, color: accent),
               ),
               const SizedBox(width: 12),
@@ -437,7 +433,13 @@ class _LeadCard extends StatelessWidget {
             ),
           ),
           const Spacer(),
-          if ((lead.phone ?? '').isNotEmpty)
+          if ((lead.phone ?? '').isNotEmpty) ...[
+            IconButton.outlined(
+              tooltip: 'Ligar',
+              onPressed: onCall,
+              icon: const Icon(Icons.phone_rounded, size: 18),
+            ),
+            const SizedBox(width: 8),
             FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFF22C55E),
@@ -448,6 +450,7 @@ class _LeadCard extends StatelessWidget {
               icon: const Icon(Icons.chat_rounded, size: 16),
               label: Text('Responder', style: imobText(13, weight: FontWeight.w800, color: const Color(0xFF052E16))),
             ),
+          ],
         ]),
       ]),
     ),

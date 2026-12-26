@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { useAction, useImob, useMyScreens, useTasks } from "@/lib/imob-app/queries";
 import { PURPOSES, dateTime, type Task } from "@/lib/imob-app/types";
 import { cn } from "@/lib/utils";
+import { HomeProperties } from "./HomeProperties";
 import { TaskForm } from "./TaskForm";
 import { Card, Empty, Page, QueryState } from "./ui";
 
@@ -51,6 +52,16 @@ export default function HomeScreen() {
   const leads = screens.allowed("atendimentos");
   const properties = screens.allowed("imoveis");
   const left = agenda || properties;
+  // Sem agenda, o início é sobre a vitrine; atendimentos, se liberados, vêm abaixo.
+  if (!agenda && properties) {
+    return (
+      <Page>
+        <QueryState q={home} />
+        <HomeProperties health={d?.properties} />
+        {d && leads && <div className="grid items-start gap-4 lg:grid-cols-2"><Pipeline data={d} /></div>}
+      </Page>
+    );
+  }
   return (
     <Page title="Início">
       <QueryState q={home} />
@@ -64,18 +75,24 @@ export default function HomeScreen() {
         )}
         {d && leads && (
           <div className="space-y-4">
-            <Opportunities data={d.opportunities} />
-            <Block icon={FileText} title="Propostas" href="/painel/atendimentos" link="Ver atendimentos">
-              <Line color="#34A853" value={d.proposals.waiting} label="aguardando resposta" />
-              <Line color="#F59E0B" value={d.proposals.today} label={d.proposals.today === 1 ? "vence hoje" : "vencem hoje"} />
-              <Line color="#EF4444" value={d.proposals.expired} label={d.proposals.expired === 1 ? "vencida" : "vencidas"} />
-            </Block>
+            <Pipeline data={d} />
           </div>
         )}
       </div>
     </Page>
   );
 }
+
+const Pipeline = ({ data }: { data: Home }) => (
+  <>
+    <Opportunities data={data.opportunities} />
+    <Block icon={FileText} title="Propostas" href="/painel/atendimentos" link="Ver atendimentos">
+      <Line color="#34A853" value={data.proposals.waiting} label="aguardando resposta" />
+      <Line color="#F59E0B" value={data.proposals.today} label={data.proposals.today === 1 ? "vence hoje" : "vencem hoje"} />
+      <Line color="#EF4444" value={data.proposals.expired} label={data.proposals.expired === 1 ? "vencida" : "vencidas"} />
+    </Block>
+  </>
+);
 
 function Activities({ canOpenLead }: { canOpenLead: boolean }) {
   const tasks = useTasks();

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,7 +12,9 @@ import 'imob_shell.dart';
 import 'imob_top_bar.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_owner_sheet.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_ai.dart';
+import 'package:flow_os/features/imobgrowth/data/imob_photo.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_ai_sheets.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_image.dart';
 
 /// Cadastro/edição de imóvel. [propertyId] nulo = novo imóvel.
 class ImobPropertyEditorScreen extends ConsumerStatefulWidget {
@@ -59,9 +63,34 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
     super.initState();
     if (widget.initial != null) {
       _fill(widget.initial!);
-    } else if (!_isNew) {
-      _load();
+    } else {
+      _saved = _snapshot();
+      if (!_isNew) _load();
     }
+  }
+
+  /// Estado do formulário como carregado, para saber se há algo não salvo.
+  String _saved = '';
+
+  String _snapshot() => jsonEncode([
+        for (final c in [
+          _title, _price, _condo, _iptu, _area, _bedrooms, _suites, _bathrooms,
+          _parking, _neighborhood, _city, _state, _address, _zipCode, _description,
+        ])
+          c.text,
+        _purpose, _seasonUnit, _type, _status, _featured, _exclusive, _amenities.toList()..sort(), _photos,
+      ]);
+
+  bool _leaving = false;
+
+  Future<void> _leave() async {
+    if (_leaving) return;
+    _leaving = true;
+    final dirty = _uploading > 0 || (!_loading && _snapshot() != _saved);
+    final ok = !dirty || await imobConfirmDiscard(context);
+    _leaving = false;
+    if (!ok || !mounted) return;
+    context.canPop() ? context.pop() : context.go('/imobgrowth/imoveis');
   }
 
   @override
@@ -114,6 +143,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
       ..clear()
       ..addAll(p.amenities);
     _photos = [...p.photoUrls];
+    _saved = _snapshot();
     if (mounted) setState(() {});
   }
 
@@ -208,7 +238,8 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
             final mb = (bytes.length / 1024 / 1024).toStringAsFixed(1);
             throw Exception('tem $mb MB (o máximo é ${_maxPhotoBytes ~/ 1024 ~/ 1024} MB)');
           }
-          results[i] = await _uploadWithRetry(repo, bytes, f.name);
+          final photo = await imobPreparePhoto(bytes, f.name);
+          results[i] = await _uploadWithRetry(repo, photo.bytes, photo.name);
         } catch (e) {
           failed.add('${f.name}: ${'$e'.replaceFirst('Exception: ', '')}');
         } finally {
@@ -559,7 +590,13 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
   Widget build(BuildContext context) {
     final accent = imobAccent(ref);
     final price = _num(_price);
-    return ImobThemeScope(
+    // Voltar (botão do Android ou o X) confirma antes de jogar fora o que não foi salvo.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: ImobThemeScope(
       accent: accent,
       child: ImobWithTopBar(
         accent: accent,
@@ -633,7 +670,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                           trailing: ImobHeaderButton(
                             icon: Icons.close_rounded,
                             tooltip: 'Fechar',
-                            onPressed: () => context.canPop() ? context.pop() : context.go('/imobgrowth/imoveis'),
+                            onPressed: _leave,
                           ),
                         ),
                         Padding(
@@ -851,6 +888,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
         ),
       ),
       ),
+    ),
     );
   }
 }
@@ -889,7 +927,7 @@ class _PhotoTile extends StatelessWidget {
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(fit: StackFit.expand, children: [
-            Image.network(url, fit: BoxFit.cover, cacheWidth: 300, gaplessPlayback: true, errorBuilder: (_, _, _) => Container(color: context.imob.surfaceAlt)),
+            ImobImage(url, cacheWidth: 300, fallback: Container(color: context.imob.surfaceAlt)),
             if (isCover)
               Positioned(
                 left: 6,

@@ -1,6 +1,6 @@
 // Marca do cliente pelo domínio (só no servidor).
 import { headers } from "next/headers";
-import { IMOB_API_URL } from "@/lib/imobgrowth";
+import { fetchImobBrandLogo, IMOB_API_URL } from "@/lib/imobgrowth";
 
 export type Brand = {
   slug: string | null;
@@ -49,6 +49,11 @@ async function tenantForHost(): Promise<{ slug: string | null; base: "/app" | "/
 
 export async function getPanelBase() {
   return (await tenantForHost()).base;
+}
+
+/** Logo do app instalado: a do cliente ou, sem cliente, a da tela Posicionamento › Marca. */
+export async function getAppLogo(brand: Brand) {
+  return brand.slug ? brand.logoUrl : ((await fetchImobBrandLogo()) ?? "");
 }
 
 export async function getBrand(): Promise<Brand> {

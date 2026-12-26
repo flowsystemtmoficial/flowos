@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -117,7 +118,7 @@ class _ImobSupportScreenState extends ConsumerState<ImobSupportScreen> {
           CircleAvatar(
             radius: 30,
             backgroundColor: context.imob.surfaceAlt,
-            backgroundImage: hasPhoto ? NetworkImage(info.photoUrl!) : null,
+            backgroundImage: hasPhoto ? CachedNetworkImageProvider(info.photoUrl!) : null,
             child: hasPhoto ? null : Icon(Icons.support_agent_rounded, color: accent, size: 30),
           ),
           const SizedBox(width: 14),

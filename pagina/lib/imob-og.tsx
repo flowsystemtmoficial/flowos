@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { accentColor, fetchImobProperty, fetchImobSite, priceLabel, PURPOSE_LABEL, TYPE_LABEL } from "@/lib/imobgrowth";
 
 // satori (next/og) não lê WebP/AVIF/SVG: nesses casos cai no fallback sem imagem.
-const okImage = (url?: string | null) => !!url && !/\.(webp|avif|svg)(\?|$)/i.test(url);
+export const okImage = (url?: string | null) => !!url && !/\.(webp|avif|svg)(\?|$)/i.test(url);
 
 /** Ícone da aba / tela inicial: logo do corretor (ou inicial sobre a cor de destaque). */
 export async function imobIcon(slug: string, size: number) {

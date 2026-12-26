@@ -16,33 +16,32 @@ import { resolveRequestOrigin, resolvePublicAssetUrl } from '../fitflow/pwa_mani
 
 const emailLead = createLeadNotifier(sendEmail);
 
+/** `route` é a tela que o app abre ao tocar na notificação. */
+function sendPush({ tenant, assignee = null, title, body, route, label }) {
+  if (!admin.apps?.length) return;
+  admin
+    .messaging()
+    .send({ topic: assignee ? imobUserTopic(assignee) : imobTenantTopic(tenant.id), notification: { title, body }, data: { route } })
+    .catch((err) => console.error(`[ImobGrowth] push de ${label}:`, err.message));
+}
+
+const leadRoute = (leadId) => (leadId ? `/imobgrowth/leads/${leadId}` : '/imobgrowth/leads');
+
 /** Push (e e-mail, quando o formulário ainda não mandou) para lead novo. Falha nunca derruba o lead. */
-function onNewLead({ tenant, lead, propertyTitle, assignee = null, emailed = false }) {
+function onNewLead({ tenant, lead, leadId, propertyTitle, assignee = null, emailed = false }) {
   if (!emailed && tenant.email) {
     emailLead({ tenant, lead, propertyTitle }).catch((err) => console.error('[ImobGrowth] aviso de lead:', err.message));
   }
-  if (!admin.apps?.length) return;
-  admin
-    .messaging()
-    .send({ topic: assignee ? imobUserTopic(assignee) : imobTenantTopic(tenant.id), notification: { title: 'Novo lead', body: 'Chegou um contato. Responda agora.' } })
-    .catch((err) => console.error('[ImobGrowth] push de lead:', err.message));
+  sendPush({ tenant, assignee, title: 'Novo lead', body: 'Chegou um contato. Responda agora.', route: leadRoute(leadId), label: 'lead' });
 }
 
-function onNewMessage({ tenant, assignee = null }) {
-  if (!admin.apps?.length) return;
-  admin
-    .messaging()
-    .send({ topic: assignee ? imobUserTopic(assignee) : imobTenantTopic(tenant.id), notification: { title: 'Nova mensagem', body: 'Um cliente respondeu no WhatsApp.' } })
-    .catch((err) => console.error('[ImobGrowth] push de mensagem:', err.message));
+function onNewMessage({ tenant, leadId, assignee = null }) {
+  sendPush({ tenant, assignee, title: 'Nova mensagem', body: 'Um cliente respondeu no WhatsApp.', route: leadRoute(leadId), label: 'mensagem' });
 }
 
 /** Cliente respondeu na página de imóveis: avisa quem atende. */
-function onReaction({ tenant, assignee = null, detail }) {
-  if (!admin.apps?.length) return;
-  admin
-    .messaging()
-    .send({ topic: assignee ? imobUserTopic(assignee) : imobTenantTopic(tenant.id), notification: { title: 'Resposta na página de imóveis', body: detail } })
-    .catch((err) => console.error('[ImobGrowth] push de resposta:', err.message));
+function onReaction({ tenant, leadId, assignee = null, detail }) {
+  sendPush({ tenant, assignee, title: 'Resposta na página de imóveis', body: detail, route: leadRoute(leadId), label: 'resposta' });
 }
 
 /** Lead do site comercial (interessado no ImobGrowth): avisa o time de vendas. Sem IMOB_SALES_EMAIL não envia. */

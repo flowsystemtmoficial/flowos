@@ -82,7 +82,7 @@ class _ImobLeadDetailScreenState extends ConsumerState<ImobLeadDetailScreen> {
         ),
         body: async.when(
           loading: () => const ImobListSkeleton(itemHeight: 90),
-          error: (e, _) => Center(child: Text('Erro ao carregar o lead: $e', style: imobText(13, color: Colors.redAccent))),
+          error: (e, _) => ImobError(e, onRetry: () => ref.invalidate(imobLeadDetailProvider(widget.leadId))),
           data: (detail) {
             final l = detail.lead;
             if (!_notesLoaded) {
@@ -110,6 +110,12 @@ class _ImobLeadDetailScreenState extends ConsumerState<ImobLeadDetailScreen> {
                         onPressed: () => _whatsapp(l),
                         icon: const Icon(Icons.chat_rounded, size: 16),
                         label: const Text('WhatsApp'),
+                      ),
+                    if ((l.phone ?? '').isNotEmpty)
+                      OutlinedButton.icon(
+                        onPressed: () => imobCall(ref, l.phone!, leadId: l.id),
+                        icon: const Icon(Icons.phone_rounded, size: 16),
+                        label: const Text('Ligar'),
                       ),
                     OutlinedButton.icon(
                       onPressed: () => showImobTaskForm(context, leadId: l.id),

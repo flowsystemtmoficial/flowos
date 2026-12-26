@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import 'package:flow_os/features/imobgrowth/data/imob_shared_contact.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_clients_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_menu_screen.dart';
@@ -75,7 +76,11 @@ List<RouteBase> buildImobgrowthRoutes() => [
           GoRoute(
             path: '/imobgrowth/leads/novo',
             name: 'imobgrowth_lead_novo',
-            builder: (context, state) => const ImobNewLeadScreen(),
+            builder: (context, state) {
+              final shared = state.extra is ImobSharedContact ? state.extra as ImobSharedContact : null;
+              // A chave recria o formulário quando chega outro contato com a tela já aberta.
+              return ImobNewLeadScreen(key: ObjectKey(shared), shared: shared);
+            },
           ),
           GoRoute(
             path: '/imobgrowth/leads/:id',

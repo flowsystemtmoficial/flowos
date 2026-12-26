@@ -55,7 +55,7 @@ class _ImobClientsScreenState extends ConsumerState<ImobClientsScreen> {
       backgroundColor: Colors.transparent,
       body: async.when(
         loading: () => Center(child: CircularProgressIndicator(color: accent)),
-        error: (e, _) => Center(child: Text('Erro ao carregar clientes: $e', style: imobText(14))),
+        error: (e, _) => ImobError(e, onRetry: () => ref.invalidate(imobLeadsProvider)),
         data: (leads) {
           final clients = _clients(leads);
           return ImobCentered(

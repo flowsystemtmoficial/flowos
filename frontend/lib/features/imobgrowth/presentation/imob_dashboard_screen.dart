@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -40,11 +41,15 @@ class _ImobDashboardScreenState extends ConsumerState<ImobDashboardScreen> {
           borderRadius: BorderRadius.circular(context.imob.card(20)),
           border: Border.all(color: context.imob.border),
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(title, style: imobText(14, weight: FontWeight.w900)),
-          const SizedBox(height: 10),
-          ...children,
-        ]),
+        // Os ListTile pintam o toque no Material mais próximo: sem este, o fundo do cartão o esconde.
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(title, style: imobText(14, weight: FontWeight.w900)),
+            const SizedBox(height: 10),
+            ...children,
+          ]),
+        ),
       );
 
   Widget _row(String label, String value) => Padding(
@@ -305,7 +310,7 @@ class _ImobDashboardScreenState extends ConsumerState<ImobDashboardScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             if (logo.isNotEmpty) ...[
-              CircleAvatar(radius: 16, backgroundImage: NetworkImage(logo), backgroundColor: context.imob.surfaceAlt),
+              CircleAvatar(radius: 16, backgroundImage: CachedNetworkImageProvider(logo), backgroundColor: context.imob.surfaceAlt),
               const SizedBox(width: 10),
             ],
             Expanded(
@@ -377,7 +382,7 @@ class _ImobDashboardScreenState extends ConsumerState<ImobDashboardScreen> {
         ),
         ...ref.watch(imobDashboardProvider(_days)).when(
           loading: () => [const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))],
-          error: (e, _) => [Padding(padding: const EdgeInsets.all(24), child: Text('$e', style: imobText(13, color: Colors.redAccent)))],
+          error: (e, _) => [ImobError(e, onRetry: () => ref.invalidate(imobDashboardProvider(_days)))],
           data: (d) => [
             _card('Vendas', [
               _row('Negócios fechados com proposta', '${d.sales}'),

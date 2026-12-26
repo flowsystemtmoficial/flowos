@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:flow_os/features/imobgrowth/data/imob_shared_contact.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_crm_widgets.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
@@ -19,7 +20,9 @@ String _digits(String? v) => (v ?? '').replaceAll(RegExp(r'\D'), '');
 
 /// Cadastro de atendimento em página: dados do cliente e dados do atendimento.
 class ImobNewLeadScreen extends ConsumerStatefulWidget {
-  const ImobNewLeadScreen({super.key});
+  /// Dados recebidos pelo "Compartilhar" do Android.
+  final ImobSharedContact? shared;
+  const ImobNewLeadScreen({super.key, this.shared});
 
   @override
   ConsumerState<ImobNewLeadScreen> createState() => _ImobNewLeadState();
@@ -37,6 +40,18 @@ class _ImobNewLeadState extends ConsumerState<ImobNewLeadScreen> {
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    final shared = widget.shared;
+    if (shared == null) return;
+    _name.text = shared.name;
+    _phone.text = shared.phone;
+    _email.text = shared.email;
+    _message.text = shared.message;
+    _channel = 'outro';
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     _phone.dispose();
@@ -45,7 +60,17 @@ class _ImobNewLeadState extends ConsumerState<ImobNewLeadScreen> {
     super.dispose();
   }
 
-  void _back() => context.canPop() ? context.pop() : context.go('/imobgrowth/leads');
+  bool _leaving = false;
+
+  Future<void> _leave() async {
+    if (_leaving) return;
+    _leaving = true;
+    final dirty = _propertyId != null || [_name, _phone, _email, _message].any((c) => c.text.trim().isNotEmpty);
+    final ok = !dirty || await imobConfirmDiscard(context);
+    _leaving = false;
+    if (!ok || !mounted) return;
+    context.canPop() ? context.pop() : context.go('/imobgrowth/leads');
+  }
 
   Future<void> _save() async {
     if (_name.text.trim().isEmpty && _phone.text.trim().isEmpty) {
@@ -193,9 +218,14 @@ class _ImobNewLeadState extends ConsumerState<ImobNewLeadScreen> {
       FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Salvando…' : 'Salvar atendimento')),
     ]);
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: imobAppBar('Novo atendimento', leading: IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: _back)),
+      appBar: imobAppBar('Novo atendimento', leading: IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: _leave)),
       body: ImobCentered(
         maxWidth: 1040,
         child: ListView(
@@ -213,6 +243,7 @@ class _ImobNewLeadState extends ConsumerState<ImobNewLeadScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 }

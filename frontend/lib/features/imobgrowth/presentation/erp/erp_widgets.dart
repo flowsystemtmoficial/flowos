@@ -109,7 +109,19 @@ class ErpBadge extends StatelessWidget {
 /// Carregando, erro ou os widgets montados com o dado.
 List<Widget> erpAsync<T>(AsyncValue<T> value, List<Widget> Function(T data) data) => value.when(
       loading: () => const [Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))],
-      error: (e, _) => [ErpEmpty('$e'.replaceFirst('Exception: ', ''))],
+      error: (e, _) => [
+        Consumer(
+          builder: (context, ref, _) => ImobError(e, onRetry: () {
+            ref.invalidate(erpOptionsProvider);
+            ref.invalidate(erpContractsProvider);
+            ref.invalidate(erpContractProvider);
+            ref.invalidate(erpContractChargesProvider);
+            ref.invalidate(erpMonthChargesProvider);
+            ref.invalidate(erpPayoutsProvider);
+            ref.invalidate(erpQueryProvider);
+          }),
+        ),
+      ],
       data: data,
     );
 

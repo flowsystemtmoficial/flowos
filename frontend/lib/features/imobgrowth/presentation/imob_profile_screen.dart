@@ -1,9 +1,12 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
+import 'package:flow_os/core/config/app_config.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'imob_shell.dart';
 
@@ -118,14 +121,20 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(imobMyTenantProvider);
     final isActing = ref.watch(imobActingTenantSlugProvider) != null;
+    final allowed = ref.watch(screenGateProvider);
+    // Pelo Triforce o tema é o do painel: a tela de Configurações não teria efeito.
+    final hasSettings =
+        ref.watch(appConfigProvider).flavor == Flavor.imobgrowth && allowed('/imobgrowth/configuracoes');
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: async.when(
         loading: () => Center(child: CircularProgressIndicator(color: _color)),
-        error: (e, _) => Center(child: Text('$e', style: imobText(13, color: Colors.redAccent))),
+        error: (e, _) => ImobError(e, onRetry: () => ref.invalidate(imobMyTenantProvider)),
         data: (t) {
           // Corretor da equipe não edita a marca nem vê o plano.
-          if (!t.isManager) return _BrokerProfile(tenantName: t.name, color: _color, canLogout: !isActing);
+          if (!t.isManager) {
+            return _BrokerProfile(tenantName: t.name, color: _color, canLogout: !isActing, hasSettings: hasSettings);
+          }
           _fill(t);
           final hasLogo = _logoUrl != null && _logoUrl!.isNotEmpty;
           Widget section(String title, List<Widget> children) => Container(
@@ -175,7 +184,7 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                           child: CircleAvatar(
                             radius: 48,
                             backgroundColor: context.imob.surfaceAlt,
-                            backgroundImage: hasLogo ? NetworkImage(_logoUrl!) : null,
+                            backgroundImage: hasLogo ? CachedNetworkImageProvider(_logoUrl!) : null,
                             child: _uploading
                                 ? CircularProgressIndicator(color: _color)
                                 : (hasLogo ? null : Icon(Icons.add_a_photo_rounded, color: _color, size: 28)),
@@ -243,89 +252,32 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                     ]),
                   ),
                 ]),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: Material(
-                    color: context.imob.surface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(color: context.imob.border),
+                _links(context, _color, [
+                  if (allowed('/imobgrowth/conteudo'))
+                    (icon: Icons.article_rounded, title: 'Blog e medição', subtitle: 'Artigos, lançamentos, Analytics e Pixel', path: '/imobgrowth/conteudo'),
+                  if (allowed('/imobgrowth/whatsapp'))
+                    (icon: Icons.chat_rounded, title: 'WhatsApp', subtitle: 'Conecte o número e atenda dentro do lead', path: '/imobgrowth/whatsapp'),
+                  if (allowed('/imobgrowth/indicadores'))
+                    (icon: Icons.insights_rounded, title: 'Indicadores', subtitle: 'Conversão, origem dos leads, vendas e comissões', path: '/imobgrowth/indicadores'),
+                  if (allowed('/imobgrowth/equipe'))
+                    (icon: Icons.groups_rounded, title: 'Equipe', subtitle: 'Corretores, distribuição de leads e desempenho', path: '/imobgrowth/equipe'),
+                ]),
+                _links(context, _color, [
+                  if (allowed('/imobgrowth/plano'))
+                    (
+                      icon: Icons.workspace_premium_rounded,
+                      title: 'Meu plano',
+                      subtitle: (t.planName ?? '').isNotEmpty
+                          ? '${t.planName} · veja o que está incluso'
+                          : 'Veja seu plano e o que está incluso',
+                      path: '/imobgrowth/plano',
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(children: [
-                      ListTile(
-                        onTap: () => context.push('/imobgrowth/conteudo'),
-                        leading: Icon(Icons.article_rounded, color: _color),
-                        title: Text('Blog e medição', style: imobText(14, weight: FontWeight.w800)),
-                        subtitle: Text('Artigos, lançamentos, Analytics e Pixel', style: imobText(12, color: context.imob.textSec)),
-                        trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
-                      ),
-                      ListTile(
-                        onTap: () => context.push('/imobgrowth/whatsapp'),
-                        leading: Icon(Icons.chat_rounded, color: _color),
-                        title: Text('WhatsApp', style: imobText(14, weight: FontWeight.w800)),
-                        subtitle: Text('Conecte o número e atenda dentro do lead', style: imobText(12, color: context.imob.textSec)),
-                        trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
-                      ),
-                      ListTile(
-                        onTap: () => context.push('/imobgrowth/indicadores'),
-                        leading: Icon(Icons.insights_rounded, color: _color),
-                        title: Text('Indicadores', style: imobText(14, weight: FontWeight.w800)),
-                        subtitle: Text('Conversão, origem dos leads, vendas e comissões', style: imobText(12, color: context.imob.textSec)),
-                        trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
-                      ),
-                      ListTile(
-                      onTap: () => context.push('/imobgrowth/equipe'),
-                      leading: Icon(Icons.groups_rounded, color: _color),
-                      title: Text('Equipe', style: imobText(14, weight: FontWeight.w800)),
-                      subtitle: Text('Corretores, distribuição de leads e desempenho', style: imobText(12, color: context.imob.textSec)),
-                      trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
-                    ),
-                    ]),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: Material(
-                    color: context.imob.surface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(color: _color.withValues(alpha: 0.45)),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      onTap: () => context.push('/imobgrowth/plano'),
-                      leading: Icon(Icons.workspace_premium_rounded, color: _color),
-                      title: Text('Meu plano', style: imobText(14, weight: FontWeight.w800)),
-                      subtitle: Text(
-                        (t.planName ?? '').isNotEmpty
-                            ? '${t.planName} · veja o que está incluso'
-                            : 'Veja seu plano e o que está incluso',
-                        style: imobText(12, color: context.imob.textSec),
-                      ),
-                      trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  child: Material(
-                    color: context.imob.surface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(color: context.imob.border),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      onTap: () => context.push('/imobgrowth/suporte'),
-                      leading: Icon(Icons.support_agent_rounded, color: _color),
-                      title: Text('Suporte', style: imobText(14, weight: FontWeight.w800)),
-                      subtitle: Text('Fale com a gente, veja dúvidas frequentes e seus chamados',
-                          style: imobText(12, color: context.imob.textSec)),
-                      trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
-                    ),
-                  ),
-                ),
+                ], border: _color.withValues(alpha: 0.45)),
+                _links(context, _color, [
+                  if (hasSettings) _settingsLink,
+                  if (allowed('/imobgrowth/suporte'))
+                    (icon: Icons.support_agent_rounded, title: 'Suporte', subtitle: 'Fale com a gente, veja dúvidas frequentes e seus chamados', path: '/imobgrowth/suporte'),
+                ]),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                   child: FilledButton.icon(
@@ -359,35 +311,70 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
   }
 }
 
+typedef _Link = ({IconData icon, String title, String subtitle, String path});
+
+const _Link _settingsLink = (
+  icon: Icons.settings_rounded,
+  title: 'Configurações',
+  subtitle: 'Aparência e preferências do app',
+  path: '/imobgrowth/configuracoes',
+);
+
+/// Cartão de atalhos do Perfil; sem nenhum atalho liberado, não aparece.
+Widget _links(BuildContext context, Color color, List<_Link> links, {Color? border}) {
+  if (links.isEmpty) return const SizedBox.shrink();
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+    child: Material(
+      color: context.imob.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: border ?? context.imob.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        for (final l in links)
+          ListTile(
+            onTap: () => context.push(l.path),
+            leading: Icon(l.icon, color: color),
+            title: Text(l.title, style: imobText(14, weight: FontWeight.w800)),
+            subtitle: Text(l.subtitle, style: imobText(12, color: context.imob.textSec)),
+            trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
+          ),
+      ]),
+    ),
+  );
+}
+
 class _BrokerProfile extends ConsumerWidget {
   final String tenantName;
   final Color color;
   final bool canLogout;
-  const _BrokerProfile({required this.tenantName, required this.color, required this.canLogout});
+  final bool hasSettings;
+  const _BrokerProfile({required this.tenantName, required this.color, required this.canLogout, required this.hasSettings});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ImobCentered(
-        maxWidth: 680,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 130),
-          children: [
-            ImobHeader(eyebrow: tenantName, title: 'Perfil'),
-            Material(
-              type: MaterialType.transparency,
-              child: ListTile(
-                onTap: () => context.push('/imobgrowth/suporte'),
-                leading: Icon(Icons.support_agent_rounded, color: color),
-                title: Text('Suporte', style: imobText(14, weight: FontWeight.w800)),
-                trailing: Icon(Icons.chevron_right_rounded, color: context.imob.textSec),
-              ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final allowed = ref.watch(screenGateProvider);
+    return ImobCentered(
+      maxWidth: 680,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 130),
+        children: [
+          ImobHeader(eyebrow: tenantName, title: 'Perfil'),
+          _links(context, color, [
+            if (hasSettings) _settingsLink,
+            if (allowed('/imobgrowth/suporte'))
+              (icon: Icons.support_agent_rounded, title: 'Suporte', subtitle: 'Fale com a gente', path: '/imobgrowth/suporte'),
+          ]),
+          if (canLogout)
+            TextButton.icon(
+              onPressed: () => ref.read(authStateProvider.notifier).logout(),
+              icon: Icon(Icons.logout_rounded, color: context.imob.textSec),
+              label: Text('Sair', style: imobText(14, color: context.imob.textSec)),
             ),
-            if (canLogout)
-              TextButton.icon(
-                onPressed: () => ref.read(authStateProvider.notifier).logout(),
-                icon: Icon(Icons.logout_rounded, color: context.imob.textSec),
-                label: Text('Sair', style: imobText(14, color: context.imob.textSec)),
-              ),
-          ],
-        ),
-      );
+        ],
+      ),
+    );
+  }
 }

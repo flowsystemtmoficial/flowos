@@ -1,4 +1,9 @@
-export function GET() {
+import { pwaManifestIcons } from "@/lib/imob-app/pwaIcon";
+import { THEME_BACKGROUND } from "@/lib/imob-app/theme";
+import { fetchImobBrandLogo } from "@/lib/imobgrowth";
+
+export async function GET() {
+  const logo = await fetchImobBrandLogo();
   return Response.json(
     {
       name: "ImobGrowth Gestão",
@@ -6,9 +11,9 @@ export function GET() {
       start_url: "/gestao",
       scope: "/gestao",
       display: "standalone",
-      background_color: "#0b0d12",
-      theme_color: "#0EA5E9",
-      icons: [{ src: "/gestao/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+      background_color: THEME_BACKGROUND.dark,
+      theme_color: THEME_BACKGROUND.dark,
+      icons: pwaManifestIcons("/gestao", logo),
     },
     { headers: { "Content-Type": "application/manifest+json" } },
   );

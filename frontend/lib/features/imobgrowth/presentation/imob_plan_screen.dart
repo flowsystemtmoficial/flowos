@@ -48,13 +48,7 @@ class ImobPlanScreen extends ConsumerWidget {
       backgroundColor: Colors.transparent,
       body: async.when(
         loading: () => const ImobListSkeleton(count: 2, itemHeight: 200),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('Não foi possível carregar seu plano: $e',
-                textAlign: TextAlign.center, style: imobText(13, color: Colors.redAccent)),
-          ),
-        ),
+        error: (e, _) => ImobError(e, onRetry: () => ref.invalidate(imobMyPlanProvider)),
         data: (p) => RefreshIndicator(
           onRefresh: () async => ref.invalidate(imobMyPlanProvider),
           child: ImobCentered(

@@ -194,7 +194,7 @@ export function createImobWhatsapp({ db, getImobTenant, toClient, ensureSchema, 
       assist(known.id);
       if (Date.now() - (lastPush.get(known.id) ?? 0) < PUSH_EVERY_MS) return;
       lastPush.set(known.id, Date.now());
-      onNewMessage?.({ tenant, assignee: known.assigned_to });
+      onNewMessage?.({ tenant, leadId: known.id, assignee: known.assigned_to });
       return;
     }
     if (channel.public_info?.autoLead === false) return;
@@ -208,7 +208,7 @@ export function createImobWhatsapp({ db, getImobTenant, toClient, ensureSchema, 
     );
     if (!res.rows.length) return;
     const assignee = await assignByRotation(db, tenant.id, res.rows[0].id);
-    onNewLead?.({ tenant, lead, propertyTitle: null, assignee, emailed: true });
+    onNewLead?.({ tenant, lead, leadId: res.rows[0].id, propertyTitle: null, assignee, emailed: true });
     assist(res.rows[0].id);
   }
 

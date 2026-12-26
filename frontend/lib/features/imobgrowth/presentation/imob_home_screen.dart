@@ -3,18 +3,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
+import 'package:flow_os/core/screens/screen_access.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_crm_widgets.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_home_properties.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_notifications_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
-import 'package:flow_os/features/imobgrowth/presentation/imob_top_bar.dart';
 
-/// App do corretor › Início: saudação, resumo do dia e agenda de hoje.
+/// App do corretor › Início: saudação, resumo do dia e agenda de hoje (sem agenda, os imóveis).
 class ImobHomeScreen extends ConsumerWidget {
   const ImobHomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Sem agenda, o início é sobre imóveis e nem carrega tarefas e leads.
+    if (!ref.watch(screenGateProvider)('/imobgrowth/agenda')) return const ImobPropertiesHome();
     final accent = imobAccent(ref);
     final tasksAsync = ref.watch(imobTasksProvider);
     final leadsAsync = ref.watch(imobLeadsProvider);
@@ -22,15 +25,7 @@ class ImobHomeScreen extends ConsumerWidget {
 
     final error = (tasksAsync.hasValue ? null : tasksAsync.error) ?? (leadsAsync.hasValue ? null : leadsAsync.error);
     if (error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Erro ao carregar o início: $error', textAlign: TextAlign.center, style: imobText(13, color: Colors.redAccent)),
-            TextButton(onPressed: () => _refresh(ref), child: const Text('Tentar de novo')),
-          ]),
-        ),
-      );
+      return ImobError(error, onRetry: () => _refresh(ref));
     }
     if (!tasksAsync.hasValue || !leadsAsync.hasValue) return const ImobListSkeleton(itemHeight: 72);
 
@@ -66,7 +61,7 @@ class ImobHomeScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.only(bottom: 32),
             children: [
-              _HomeHeader(accent: accent),
+              ImobGreeting(accent: accent),
               // Os cartões ficam metade sobre o topo colorido.
               Stack(children: [
                 Positioned(top: 0, left: 0, right: 0, height: 48, child: ColoredBox(color: accent)),
@@ -155,74 +150,25 @@ class ImobHomeScreen extends ConsumerWidget {
   }
 }
 
-/// Topo colorido com a saudação. No celular leva também marca, sino e perfil, que no computador
-/// já estão na barra superior.
-class _HomeHeader extends ConsumerWidget {
+/// Faixa colorida com a saudação, continuando o topo do app.
+class ImobGreeting extends ConsumerWidget {
   final Color accent;
-  const _HomeHeader({required this.accent});
+  const ImobGreeting({super.key, required this.accent});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tenant = ref.watch(imobMyTenantProvider).valueOrNull;
     final user = ref.watch(currentUserProvider);
-    final notifications = imobNotificationCount(ref);
-    final brand = tenant?.appName?.isNotEmpty == true ? tenant!.appName! : (tenant?.name ?? '');
-    final logo = tenant?.logoUrl ?? '';
-    final photo = user?.photoUrl ?? '';
     final name = (user?.name?.isNotEmpty == true ? user!.name! : tenant?.ownerName ?? '').trim().split(' ').first;
     final hour = DateTime.now().hour;
     final hello = hour < 12 ? 'Bom dia' : (hour < 18 ? 'Boa tarde' : 'Boa noite');
-    final on = imobOn(accent);
-    final wide = MediaQuery.sizeOf(context).width >= kImobWideWidth;
 
-    return ColoredBox(
+    return Container(
       color: accent,
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (!wide) ...[
-              Row(children: [
-                if (logo.isNotEmpty) ...[
-                  CircleAvatar(radius: 16, backgroundColor: on, backgroundImage: NetworkImage(logo)),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: Text(brand,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(20, weight: FontWeight.w900, color: on)),
-                ),
-                IconButton(
-                  tooltip: 'Notificações',
-                  style: IconButton.styleFrom(backgroundColor: on.withValues(alpha: 0.16)),
-                  onPressed: () => context.go('/imobgrowth/notificacoes'),
-                  icon: Badge(
-                    isLabelVisible: notifications > 0,
-                    label: Text(notifications > 99 ? '99+' : '$notifications'),
-                    child: Icon(Icons.notifications_none_rounded, color: on),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => context.go('/imobgrowth/perfil'),
-                  child: CircleAvatar(
-                    radius: 20,
-                    backgroundColor: on,
-                    backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
-                    child: photo.isNotEmpty
-                        ? null
-                        : Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-                            style: imobText(15, weight: FontWeight.w800, color: accent)),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 18),
-            ],
-            Text(name.isEmpty ? hello : '$hello, $name', style: imobText(26, weight: FontWeight.w900, color: on)),
-          ]),
-        ),
-      ),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      child: Text(name.isEmpty ? hello : '$hello, $name',
+          style: imobText(26, weight: FontWeight.w900, color: imobOn(accent))),
     );
   }
 }

@@ -51,7 +51,7 @@ class ImobContentScreen extends ConsumerWidget {
             if (extras != null) _SiteExtrasCard(extras: extras),
             ...posts.when(
               loading: () => [const Center(child: CircularProgressIndicator())],
-              error: (e, _) => [Padding(padding: const EdgeInsets.all(16), child: Text(_error(e), style: imobText(13, color: Colors.redAccent)))],
+              error: (e, _) => [ImobError(e, onRetry: () => ref.invalidate(imobPostsProvider))],
               data: (list) => [
                 if (list.isEmpty)
                   Padding(

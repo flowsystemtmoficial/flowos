@@ -1,15 +1,20 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Providers } from "@/components/imobgrowth/app/Providers";
-import { getBrand } from "@/lib/imob-app/brand";
-import { themeCss } from "@/lib/imob-app/theme";
+import { getAppLogo, getBrand, getPanelBase } from "@/lib/imob-app/brand";
+import { THEME_BACKGROUND, themeCss } from "@/lib/imob-app/theme";
+
+export async function generateViewport(): Promise<Viewport> {
+  return { themeColor: THEME_BACKGROUND[(await getBrand()).themeMode] };
+}
 
 export async function generateMetadata(): Promise<Metadata> {
-  const brand = await getBrand();
+  const [brand, base] = await Promise.all([getBrand(), getPanelBase()]);
+  const logo = await getAppLogo(brand);
   return {
     title: brand.appName,
     manifest: "/painel/manifest.webmanifest",
     robots: { index: false, follow: false },
-    ...(brand.logoUrl && { icons: { icon: brand.logoUrl, apple: brand.logoUrl } }),
+    icons: { ...(logo && { icon: logo }), apple: `${base}/pwa-icon/192` },
   };
 }
 

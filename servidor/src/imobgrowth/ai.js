@@ -654,7 +654,7 @@ export function createImobAi({
           await db.query('UPDATE ig_leads SET status = $3, updated_at = NOW() WHERE id = $1 AND tenant_id = $2', [lead.id, tenantId, second]);
           await logLeadEvent(db, tenantId, lead.id, 'status', second);
         }
-        onNewMessage?.({ tenant, assignee: lead.assigned_to });
+        onNewMessage?.({ tenant, leadId: lead.id, assignee: lead.assigned_to });
       }
     });
   }

@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_ai.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'imob_shell.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_image.dart';
 
 /// "Meu site": link do catálogo digital, QR code e compartilhamento.
 class ImobSiteScreen extends ConsumerWidget {
@@ -27,7 +28,7 @@ class ImobSiteScreen extends ConsumerWidget {
       backgroundColor: Colors.transparent,
       body: tenantAsync.when(
         loading: () => Center(child: CircularProgressIndicator(color: accent)),
-        error: (e, _) => Center(child: Text('$e', style: imobText(13, color: Colors.redAccent))),
+        error: (e, _) => ImobError(e, onRetry: () => ref.invalidate(imobMyTenantProvider)),
         data: (t) {
           final url = ImobUrls.site(t);
           final published = props.where((p) => p.status != 'hidden').toList();
@@ -169,8 +170,7 @@ class ImobSiteScreen extends ConsumerWidget {
                           width: 54,
                           height: 54,
                           child: p.cover != null
-                              ? Image.network(p.cover!, fit: BoxFit.cover, cacheWidth: 160, gaplessPlayback: true,
-                                  errorBuilder: (_, _, _) => ColoredBox(color: context.imob.surfaceAlt))
+                              ? ImobImage(p.cover!, cacheWidth: 160, fallback: ColoredBox(color: context.imob.surfaceAlt))
                               : ColoredBox(color: context.imob.surfaceAlt, child: Icon(Icons.photo_outlined, color: context.imob.textSec)),
                         ),
                       ),

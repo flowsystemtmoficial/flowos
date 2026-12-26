@@ -52,7 +52,7 @@ class _ImobWhatsappState extends ConsumerState<ImobWhatsappScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: async.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Text('$e', style: imobText(13, color: Colors.redAccent)),
+                error: (e, _) => ImobError(e, onRetry: () => ref.invalidate(imobWaStatusProvider)),
                 data: (s) {
                   if (!s.available) return Text('O WhatsApp ainda não está disponível neste servidor.', style: imobText(13));
                   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

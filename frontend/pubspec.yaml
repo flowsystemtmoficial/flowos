@@ -51,6 +51,7 @@ dependencies:
   fl_chart: ^0.68.0
   share_plus: ^13.3.0
   image_picker: ^1.2.3
+  image: ^4.9.1
   file_picker: ^12.3.0
   shared_preferences: ^2.5.5
   google_maps_flutter: ^2.6.2
@@ -87,6 +88,7 @@ dependencies:
   timezone: ^0.11.2
   device_info_plus: ^13.3.0
   flutter_svg: ^2.5.1
+  cached_network_image: ^3.4.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

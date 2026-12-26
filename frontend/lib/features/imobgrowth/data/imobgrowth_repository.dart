@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flow_os/core/auth/auth_service.dart';
 import 'package:flow_os/core/network/convex_client.dart';
+import 'package:flow_os/features/imobgrowth/data/imob_offline.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 
 /// URLs públicas do ImobGrowth.
@@ -570,7 +572,7 @@ class ImobLeadEvent {
         'status' => 'Movido para ${stages.label(detail)}',
         'task_created' => 'Agendado: ${detail ?? ''}',
         'task_done' => 'Concluído: ${detail ?? ''}',
-        'contact' => 'Contato pelo WhatsApp',
+        'contact' => 'Contato com o cliente',
         _ => detail ?? '',
       };
 
@@ -1023,7 +1025,16 @@ class ImobCatalogTest {
 /// Acesso à API do ImobGrowth (Convex-emu). [tenantSlug] permite ao admin agir em nome de um cliente.
 class ImobGrowthRepository {
   final ConvexClient _client;
-  ImobGrowthRepository(this._client);
+  final String? Function()? _userEmail;
+  ImobGrowthRepository(this._client, {String? Function()? userEmail}) : _userEmail = userEmail;
+
+  /// Consulta que também vale sem sinal. No modo admin do Triforce nada é guardado.
+  Future<dynamic> _cached(String path, String? tenantSlug, [Map<String, dynamic> args = const {}]) {
+    Future<dynamic> live() => _client.query(path, _t(tenantSlug, args));
+    final email = _userEmail?.call();
+    if (email == null || tenantSlug != null) return live();
+    return ImobOffline.query('$email|$path|${jsonEncode(args)}', live);
+  }
 
   Map<String, dynamic> _t(String? tenantSlug, [Map<String, dynamic> args = const {}]) => {
         ...args,
@@ -1103,7 +1114,7 @@ class ImobGrowthRepository {
 
   // ── Tenant (app do corretor) ──
   Future<ImobTenant> getMyTenant({String? tenantSlug}) async {
-    final res = await _client.query('imob:getMyTenant', _t(tenantSlug));
+    final res = await _cached('imob:getMyTenant', tenantSlug);
     return ImobTenant.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
@@ -1157,12 +1168,12 @@ class ImobGrowthRepository {
       _client.mutation('imob:reorderProperties', _t(tenantSlug, {'ids': ids}));
 
   Future<List<ImobLead>> listLeads({String? tenantSlug}) async {
-    final res = await _client.query('imob:listLeads', _t(tenantSlug));
+    final res = await _cached('imob:listLeads', tenantSlug);
     return [for (final e in (res as List? ?? const [])) ImobLead.fromJson(Map<String, dynamic>.from(e as Map))];
   }
 
   Future<ImobStages> getStages({String? tenantSlug}) async {
-    final res = Map<String, dynamic>.from(await _client.query('imob:getStages', _t(tenantSlug)) as Map);
+    final res = Map<String, dynamic>.from(await _cached('imob:getStages', tenantSlug) as Map);
     return ImobStages([
       for (final e in (res['stages'] as List? ?? const [])) ImobStage.fromJson(Map<String, dynamic>.from(e as Map)),
     ]);
@@ -1176,7 +1187,7 @@ class ImobGrowthRepository {
       _client.mutation('imob:registerContact', _t(tenantSlug, {'id': id}));
 
   Future<ImobLeadDetail> getLead(String id, {String? tenantSlug}) async {
-    final res = await _client.query('imob:getLead', _t(tenantSlug, {'id': id}));
+    final res = await _cached('imob:getLead', tenantSlug, {'id': id});
     return ImobLeadDetail.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
@@ -1194,9 +1205,10 @@ class ImobGrowthRepository {
 
   /// Sem período, só as tarefas em aberto; com [from] e [to], tudo do período.
   Future<List<ImobTask>> listTasks({DateTime? from, DateTime? to, String? tenantSlug}) async {
-    final res = await _client.query(
+    final res = await _cached(
       'imob:listTasks',
-      _t(tenantSlug, {'from': ?from?.toUtc().toIso8601String(), 'to': ?to?.toUtc().toIso8601String()}),
+      tenantSlug,
+      {'from': ?from?.toUtc().toIso8601String(), 'to': ?to?.toUtc().toIso8601String()},
     );
     return [for (final e in (res as List? ?? const [])) ImobTask.fromJson(Map<String, dynamic>.from(e as Map))];
   }
@@ -1302,8 +1314,13 @@ class ImobGrowthRepository {
   }
 }
 
-final imobGrowthRepositoryProvider =
-    Provider<ImobGrowthRepository>((ref) => ImobGrowthRepository(ref.watch(convexClientProvider)));
+final imobGrowthRepositoryProvider = Provider<ImobGrowthRepository>((ref) {
+  // Saiu ou trocou de conta: apaga o que estava guardado no aparelho.
+  ref.listen(currentUserProvider, (previous, next) {
+    if (previous != null && previous.email != next?.email) ImobOffline.clear();
+  });
+  return ImobGrowthRepository(ref.watch(convexClientProvider), userEmail: () => ref.read(currentUserProvider)?.email);
+});
 
 /// Atualização automática: reexecuta o provider a cada [every] enquanto houver tela ouvindo.
 /// Durante o refresh o valor anterior continua na tela (sem piscar o loading).
@@ -1386,7 +1403,10 @@ final imobFunnelProvider = Provider.autoDispose<ImobStages>(
 );
 
 final imobLeadsProvider = FutureProvider.autoDispose<List<ImobLead>>((ref) {
-  _imobAutoRefresh(ref, every: const Duration(seconds: 10));
+  _imobAutoRefresh(ref, every: const Duration(seconds: 60));
+  // Ao voltar para o app, busca na hora em vez de esperar o próximo ciclo.
+  final resume = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(resume.dispose);
   final slug = ref.watch(imobActingTenantSlugProvider);
   return ref.watch(imobGrowthRepositoryProvider).listLeads(tenantSlug: slug);
 });

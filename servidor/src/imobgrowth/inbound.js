@@ -121,7 +121,7 @@ export function createImobInbound({ db, getImobTenant, toClient, ensureSchema, o
     );
     if (!res.rows.length) return { ok: true, duplicate: true };
     const assignee = await assignByRotation(db, tenant.id, res.rows[0].id);
-    onNewLead?.({ tenant, lead, propertyTitle: property?.title ?? null, assignee });
+    onNewLead?.({ tenant, lead, leadId: res.rows[0].id, propertyTitle: property?.title ?? null, assignee });
     onLeadCreated?.(tenant.id, res.rows[0].id);
     return { ok: true };
   }

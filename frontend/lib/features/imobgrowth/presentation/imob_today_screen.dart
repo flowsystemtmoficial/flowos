@@ -171,11 +171,7 @@ class _ImobTodayScreenState extends ConsumerState<ImobTodayScreen> {
                     ),
                   ),
                 if (week.hasError && !week.hasValue)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text('Erro ao carregar a agenda: ${week.error}',
-                        textAlign: TextAlign.center, style: imobText(13, color: Colors.redAccent)),
-                  )
+                  ImobError(week.error, onRetry: () => ref.invalidate(imobWeekTasksProvider))
                 else if (!week.hasValue)
                   const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
                 else if (tasks.isEmpty)
@@ -315,7 +311,14 @@ class _AgendaTile extends ConsumerWidget {
                       .copyWith(decoration: task.isDone ? TextDecoration.lineThrough : null)),
               subtitle: Text(detail,
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(13, color: context.imob.textSec)),
-              trailing: IconButton(
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if ((task.leadPhone ?? '').isNotEmpty)
+                  IconButton(
+                    tooltip: 'Ligar',
+                    icon: Icon(Icons.phone_rounded, color: accent),
+                    onPressed: () => imobCall(ref, task.leadPhone!, leadId: task.leadId),
+                  ),
+                IconButton(
                 tooltip: task.isDone ? 'Reabrir' : 'Concluir',
                 iconSize: 28,
                 icon: Icon(
@@ -328,7 +331,8 @@ class _AgendaTile extends ConsumerWidget {
                   (repo, slug) => repo.setTaskDone(task.id, done: !task.isDone, tenantSlug: slug),
                   leadId: task.leadId,
                 ),
-              ),
+                ),
+              ]),
             ),
           ),
         ),

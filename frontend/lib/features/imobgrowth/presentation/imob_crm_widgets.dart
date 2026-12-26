@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
@@ -26,12 +27,20 @@ Future<bool> imobCrmRun(
     if (leadId != null) ref.invalidate(imobLeadDetailProvider(leadId));
     return true;
   } catch (e) {
-    if (context.mounted) imobSnack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
+    if (context.mounted) imobSnack(context, imobErrorText(e), error: true);
     return false;
   }
 }
 
-/// Marca o atendimento como respondido ao abrir o WhatsApp; falha não atrapalha a conversa.
+/// Abre o discador com o número do cliente e conta como contato do atendimento.
+void imobCall(WidgetRef ref, String phone, {String? leadId}) {
+  final number = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+  if (number.isEmpty) return;
+  launchUrl(Uri(scheme: 'tel', path: number));
+  if (leadId != null) imobRegisterContact(ref, leadId);
+}
+
+/// Marca o atendimento como respondido ao abrir o WhatsApp ou ligar; falha não atrapalha a conversa.
 void imobRegisterContact(WidgetRef ref, String leadId) {
   // O container continua válido se a tela fechar antes da resposta.
   final container = ProviderScope.containerOf(ref.context, listen: false);

@@ -1,16 +1,47 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
-import 'package:flow_os/core/config/app_config.dart';
 import 'package:flow_os/core/screens/screen_access.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/erp/erp_widgets.dart';
-import 'package:flow_os/features/imobgrowth/presentation/imob_notifications_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
 
-typedef _Item = ({String label, IconData icon, String path});
+typedef ImobMenuItem = ({String label, IconData icon, String path});
+
+/// Itens do Menu do celular; a barra inferior puxa daqui quando sobra vaga.
+/// Notificações e perfil ficam no topo; plano, suporte e configurações, dentro do Perfil.
+Map<String, List<ImobMenuItem>> imobMenuSections({
+  required bool isManager,
+  required bool erpEnabled,
+  required bool canLogout,
+}) =>
+    {
+      'Geral': [
+        (label: 'Início', icon: Icons.dashboard_outlined, path: '/imobgrowth/inicio'),
+        (label: 'Indicadores', icon: Icons.insights_outlined, path: '/imobgrowth/indicadores'),
+      ],
+      'Atendimentos': [
+        (label: 'Atendimentos', icon: Icons.assignment_ind_outlined, path: '/imobgrowth/leads'),
+        (label: 'Agenda', icon: Icons.event_outlined, path: '/imobgrowth/agenda'),
+        (label: 'Clientes', icon: Icons.people_outline_rounded, path: '/imobgrowth/clientes'),
+        if (isManager) (label: 'Transferir leads', icon: Icons.swap_horiz_rounded, path: '/imobgrowth/transferir'),
+      ],
+      'Imóveis': [
+        (label: 'Imóveis', icon: Icons.home_outlined, path: '/imobgrowth/imoveis'),
+        (label: 'Comunidade', icon: Icons.hub_outlined, path: '/imobgrowth/comunidade'),
+      ],
+      if (erpEnabled) 'Gestão': [for (final t in erpTabs) (label: t.label, icon: t.icon, path: t.path)],
+      'Mais': [
+        (label: 'Meu site', icon: Icons.storefront_outlined, path: '/imobgrowth/site'),
+        (label: 'Blog e medição', icon: Icons.article_outlined, path: '/imobgrowth/conteudo'),
+        (label: 'WhatsApp', icon: Icons.forum_outlined, path: '/imobgrowth/whatsapp'),
+        if (isManager) (label: 'Equipe', icon: Icons.groups_outlined, path: '/imobgrowth/equipe'),
+        if (canLogout) (label: 'Sair', icon: Icons.logout_rounded, path: 'sair'),
+      ],
+    };
 
 /// Aba "Menu" do celular: tudo que não cabe na barra inferior.
 class ImobMenuScreen extends ConsumerStatefulWidget {
@@ -30,7 +61,6 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
     final user = ref.watch(currentUserProvider);
     final acting = ref.watch(imobActingTenantSlugProvider) != null;
     final isManager = tenant?.isManager ?? false;
-    final notifications = imobNotificationCount(ref);
     final allowed = ref.watch(screenGateProvider);
 
     final name = [user?.name, tenant?.ownerName, tenant?.name].firstWhere((v) => v != null && v.isNotEmpty, orElse: () => '')!;
@@ -38,39 +68,13 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
     final subtitle = [tenant?.name, if (creci.isNotEmpty) 'CRECI $creci'].where((v) => v != null && v.isNotEmpty).join(' · ');
     final photo = (user?.photoUrl?.isNotEmpty ?? false) ? user!.photoUrl! : (tenant?.logoUrl ?? '');
 
-    final sections = <String, List<_Item>>{
-      'Geral': [
-        (label: 'Início', icon: Icons.dashboard_outlined, path: '/imobgrowth/inicio'),
-        (label: 'Indicadores', icon: Icons.insights_outlined, path: '/imobgrowth/indicadores'),
-        (label: 'Notificações', icon: Icons.notifications_none_rounded, path: '/imobgrowth/notificacoes'),
-      ],
-      'Atendimentos': [
-        (label: 'Atendimentos', icon: Icons.assignment_ind_outlined, path: '/imobgrowth/leads'),
-        (label: 'Agenda', icon: Icons.event_outlined, path: '/imobgrowth/agenda'),
-        (label: 'Clientes', icon: Icons.people_outline_rounded, path: '/imobgrowth/clientes'),
-        if (isManager) (label: 'Transferir leads', icon: Icons.swap_horiz_rounded, path: '/imobgrowth/transferir'),
-      ],
-      'Imóveis': [
-        (label: 'Imóveis', icon: Icons.home_outlined, path: '/imobgrowth/imoveis'),
-        (label: 'Comunidade', icon: Icons.hub_outlined, path: '/imobgrowth/comunidade'),
-      ],
-      if (tenant?.erpEnabled ?? false)
-        'Gestão': [for (final t in erpTabs) (label: t.label, icon: t.icon, path: t.path)],
-      'Mais': [
-        (label: 'Meu site', icon: Icons.storefront_outlined, path: '/imobgrowth/site'),
-        (label: 'Blog e medição', icon: Icons.article_outlined, path: '/imobgrowth/conteudo'),
-        (label: 'WhatsApp', icon: Icons.forum_outlined, path: '/imobgrowth/whatsapp'),
-        (label: 'Suporte', icon: Icons.help_outline_rounded, path: '/imobgrowth/suporte'),
-        if (isManager) (label: 'Equipe', icon: Icons.groups_outlined, path: '/imobgrowth/equipe'),
-        (label: 'Meu plano', icon: Icons.workspace_premium_outlined, path: '/imobgrowth/plano'),
-        (label: 'Meu perfil', icon: Icons.person_outline_rounded, path: '/imobgrowth/perfil'),
-        if (ref.watch(appConfigProvider).flavor == Flavor.imobgrowth)
-          (label: 'Configurações', icon: Icons.settings_outlined, path: '/imobgrowth/configuracoes'),
-        if (!acting) (label: 'Sair', icon: Icons.logout_rounded, path: 'sair'),
-      ],
-    };
+    final sections = imobMenuSections(
+      isManager: isManager,
+      erpEnabled: tenant?.erpEnabled ?? false,
+      canLogout: !acting,
+    );
     final q = _query.trim().toLowerCase();
-    bool visible(_Item i) => allowed(i.path) && i.label.toLowerCase().contains(q);
+    bool visible(ImobMenuItem i) => allowed(i.path) && i.label.toLowerCase().contains(q);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -84,7 +88,7 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
                 CircleAvatar(
                   radius: 26,
                   backgroundColor: accent,
-                  backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+                  backgroundImage: photo.isNotEmpty ? CachedNetworkImageProvider(photo) : null,
                   child: photo.isNotEmpty
                       ? null
                       : Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(),
@@ -122,7 +126,7 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
                     if (visible(item))
                       SizedBox(
                         width: width,
-                        child: _tile(item, accent, item.path == '/imobgrowth/notificacoes' ? notifications : 0),
+                        child: _tile(item, accent),
                       ),
                 ]);
               }),
@@ -132,7 +136,7 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
     );
   }
 
-  Widget _tile(_Item item, Color accent, int badge) => Material(
+  Widget _tile(ImobMenuItem item, Color accent) => Material(
         color: context.imob.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(context.imob.card(16)),
@@ -144,11 +148,7 @@ class _ImobMenuScreenState extends ConsumerState<ImobMenuScreen> {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Icon(item.icon, size: 22, color: accent),
-                const Spacer(),
-                if (badge > 0) Badge(label: Text(badge > 99 ? '99+' : '$badge')),
-              ]),
+              Icon(item.icon, size: 22, color: accent),
               const SizedBox(height: 14),
               Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(14, weight: FontWeight.w700)),
             ]),

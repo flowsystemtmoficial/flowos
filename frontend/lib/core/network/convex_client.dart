@@ -83,7 +83,7 @@ class ConvexClient {
       headers['X-Org-Slug'] = _orgSlugHeader!;
     }
 
-    print('[ConvexClient] Enviando request para "$apiRoute" com token: ${requestToken != null ? (requestToken.length > 15 ? "${requestToken.substring(0, 10)}...${requestToken.substring(requestToken.length - 5)}" : requestToken) : "NULL"}');
+    if (kDebugMode) debugPrint('[ConvexClient] Enviando request para "$apiRoute"');
 
     final body = jsonEncode({
       'path': apiRoute,
@@ -151,7 +151,7 @@ class ConvexClient {
       if (!msg.contains('Erro HTTP:') && !msg.contains('Erro desconhecido')) {
         AppErrorReporter.instance.captureNetwork(e, stack, apiRoute: apiRoute);
       }
-      print('Falha na requisicao ao Convex [$apiRoute]: $e');
+      if (kDebugMode) debugPrint('Falha na requisicao ao Convex [$apiRoute]: $e');
       rethrow;
     }
   }

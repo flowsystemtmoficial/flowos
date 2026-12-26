@@ -1,4 +1,6 @@
-import { getBrand, getPanelBase } from "@/lib/imob-app/brand";
+import { getAppLogo, getBrand, getPanelBase } from "@/lib/imob-app/brand";
+import { pwaManifestIcons } from "@/lib/imob-app/pwaIcon";
+import { THEME_BACKGROUND } from "@/lib/imob-app/theme";
 
 export async function GET() {
   const [brand, base] = await Promise.all([getBrand(), getPanelBase()]);
@@ -9,9 +11,9 @@ export async function GET() {
       start_url: base,
       scope: base,
       display: "standalone",
-      background_color: brand.secondary,
-      theme_color: brand.primary,
-      icons: brand.logoUrl ? [{ src: brand.logoUrl, sizes: "512x512", purpose: "any" }] : [],
+      background_color: THEME_BACKGROUND[brand.themeMode],
+      theme_color: THEME_BACKGROUND[brand.themeMode],
+      icons: pwaManifestIcons(base, await getAppLogo(brand)),
     },
     { headers: { "Content-Type": "application/manifest+json" } },
   );

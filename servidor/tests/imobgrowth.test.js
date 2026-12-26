@@ -269,7 +269,7 @@ test('filtros de leads usam parâmetros posicionais ($2, $3)', async () => {
   const call = db.calls.filter((c) => /FROM ig_leads l/.test(c.sql)).at(-1);
   assert.match(call.sql, /l\.status = \$2/);
   assert.match(call.sql, /l\.source = \$3/);
-  assert.deepEqual(call.params, ['t-assis', 'novo', 'form']);
+  assert.deepEqual(call.params, ['t-assis', 'novo', 'form', ['fechado', 'perdido']]);
 });
 
 test('base de imóveis cruzada: só admin, filtros parametrizados e limite', async () => {

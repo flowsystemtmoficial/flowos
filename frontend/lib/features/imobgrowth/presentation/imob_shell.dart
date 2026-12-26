@@ -1,14 +1,22 @@
+import 'dart:convert';
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:flow_os/core/auth/auth_service.dart';
+import 'package:flow_os/features/imobgrowth/data/imob_offline.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_push.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_runtime_config.dart';
+import 'package:flow_os/features/imobgrowth/data/imob_share.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/core/screens/screen_access.dart';
 import 'package:flow_os/core/theme/design_tokens.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_menu_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_notifications_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_theme.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_top_bar.dart';
 
@@ -169,7 +177,12 @@ class ImobShell extends ConsumerWidget {
     // Admin gerenciando um cliente não deve receber a agenda dele.
     if (acting == null && tenant != null) {
       ImobPush.sync(tenantId: tenant.id, memberId: tenant.memberId, isManager: tenant.isManager);
+      ImobShare.listen();
     }
+
+    // Ficha e novo atendimento ocupam a tela toda no celular.
+    final fullScreen = location.startsWith('/imobgrowth/leads/');
+    final mobileHeader = !wide && !fullScreen;
 
     final content = Column(children: [
       if (acting != null)
@@ -198,7 +211,15 @@ class ImobShell extends ConsumerWidget {
           ),
         ),
       if (wide) ImobTopBar(accent: accent, location: location),
-      Expanded(child: wide ? MediaQuery.removePadding(context: context, removeTop: true, child: child) : child),
+      if (mobileHeader)
+        // Com a faixa de admin, o topo seguro já foi usado por ela.
+        acting != null
+            ? MediaQuery.removePadding(context: context, removeTop: true, child: ImobMobileHeader(accent: accent))
+            : ImobMobileHeader(accent: accent),
+      Expanded(
+        child: wide || mobileHeader ? MediaQuery.removePadding(context: context, removeTop: true, child: child) : child,
+      ),
+      _OfflineBar(safeBottom: wide || fullScreen),
     ]);
 
     return ImobThemeScope(
@@ -209,8 +230,7 @@ class ImobShell extends ConsumerWidget {
           accent: accent,
           child: content,
         ),
-        // Ficha e novo atendimento ocupam a tela toda no celular.
-        bottomNavigationBar: wide || location.startsWith('/imobgrowth/leads/')
+        bottomNavigationBar: wide || fullScreen
             ? null
             : _BottomNav(accent: accent, location: location),
       ),
@@ -218,27 +238,153 @@ class ImobShell extends ConsumerWidget {
   }
 }
 
-/// Barra inferior do celular: Início, Indicadores, Atendimentos, Imóveis e Menu.
+/// Aviso de que a agenda e os atendimentos na tela são os guardados no aparelho.
+class _OfflineBar extends StatelessWidget {
+  final bool safeBottom;
+  const _OfflineBar({required this.safeBottom});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<DateTime?>(
+        valueListenable: ImobOffline.since,
+        builder: (context, at, _) {
+          if (at == null) return const SizedBox.shrink();
+          String two(int n) => n.toString().padLeft(2, '0');
+          return Material(
+            color: const Color(0xFF7C2D12),
+            child: SafeArea(
+              top: false,
+              bottom: safeBottom,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(Icons.cloud_off_rounded, size: 16, color: Colors.white),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text('Sem conexão · dados de ${two(at.day)}/${two(at.month)} ${two(at.hour)}:${two(at.minute)}',
+                        style: imobText(12.5, weight: FontWeight.w700, color: Colors.white)),
+                  ),
+                ]),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+/// Topo do celular em todas as telas: marca, sino e perfil (no computador, ficam na barra superior).
+class ImobMobileHeader extends ConsumerWidget {
+  final Color accent;
+  const ImobMobileHeader({super.key, required this.accent});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tenant = ref.watch(imobMyTenantProvider).valueOrNull;
+    final user = ref.watch(currentUserProvider);
+    final notifications = imobNotificationCount(ref);
+    final allowed = ref.watch(screenGateProvider);
+    final brand = tenant?.appName?.isNotEmpty == true ? tenant!.appName! : (tenant?.name ?? '');
+    final logo = tenant?.logoUrl ?? '';
+    final photo = user?.photoUrl ?? '';
+    final name = (user?.name?.isNotEmpty == true ? user!.name! : tenant?.ownerName ?? '').trim();
+    final on = imobOn(accent);
+
+    return Material(
+      color: accent,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Row(children: [
+            Expanded(
+              child: InkWell(
+                onTap: () => context.go('/imobgrowth/inicio'),
+                child: Row(children: [
+                  if (logo.isNotEmpty) ...[
+                    CircleAvatar(radius: 16, backgroundColor: on, backgroundImage: CachedNetworkImageProvider(logo)),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Text(brand,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(20, weight: FontWeight.w900, color: on)),
+                  ),
+                ]),
+              ),
+            ),
+            if (allowed('/imobgrowth/notificacoes')) ...[
+              IconButton(
+                tooltip: 'Notificações',
+                style: IconButton.styleFrom(backgroundColor: on.withValues(alpha: 0.16)),
+                onPressed: () => context.go('/imobgrowth/notificacoes'),
+                icon: Badge(
+                  isLabelVisible: notifications > 0,
+                  label: Text(notifications > 99 ? '99+' : '$notifications'),
+                  child: Icon(Icons.notifications_none_rounded, color: on),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Tooltip(
+              message: 'Perfil',
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => context.go('/imobgrowth/perfil'),
+                child: CircleAvatar(
+                  radius: 20,
+                  backgroundColor: on,
+                  backgroundImage: photo.isNotEmpty ? CachedNetworkImageProvider(photo) : null,
+                  child: photo.isNotEmpty
+                      ? null
+                      : Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                          style: imobText(15, weight: FontWeight.w800, color: accent)),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Barra inferior do celular: Início, Indicadores, Atendimentos e Imóveis. As vagas que as telas
+/// desligadas deixam são preenchidas com itens do Menu, e o Menu some quando tudo cabe.
 class _BottomNav extends ConsumerWidget {
   final Color accent;
   final String location;
   const _BottomNav({required this.accent, required this.location});
+
+  static const _maxTabs = 5;
+  static const _menu = (path: '/imobgrowth/menu', icon: Icons.menu_rounded, label: 'Menu');
 
   static const _tabs = [
     (path: '/imobgrowth/inicio', icon: Icons.dashboard_outlined, label: 'Início'),
     (path: '/imobgrowth/indicadores', icon: Icons.insights_outlined, label: 'Indicadores'),
     (path: '/imobgrowth/leads', icon: Icons.assignment_ind_outlined, label: 'Atendimentos'),
     (path: '/imobgrowth/imoveis', icon: Icons.home_outlined, label: 'Imóveis'),
-    (path: '/imobgrowth/menu', icon: Icons.menu_rounded, label: 'Menu'),
   ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final allowed = ref.watch(screenGateProvider);
+    final tenant = ref.watch(imobMyTenantProvider).valueOrNull;
     final tabs = _tabs.where((t) => allowed(t.path)).toList();
-    // Tudo que não é uma das outras abas foi aberto pelo Menu.
+    final primary = {for (final t in _tabs) t.path};
+    final sections = imobMenuSections(
+      isManager: tenant?.isManager ?? false,
+      erpEnabled: tenant?.erpEnabled ?? false,
+      canLogout: false,
+    );
+    final extras = [
+      for (final items in sections.values)
+        for (final i in items)
+          if (!primary.contains(i.path) && allowed(i.path)) (path: i.path, icon: i.icon, label: i.label),
+    ];
+    final free = _maxTabs - tabs.length;
+    final hasMenu = extras.length > free;
+    tabs.addAll(hasMenu ? [...extras.take(free - 1), _menu] : extras);
+    // Tudo que não é uma das outras abas foi aberto pelo Menu; sem Menu, nada fica marcado.
     var index = tabs.indexWhere((t) => location.startsWith(t.path));
-    if (index < 0) index = tabs.length - 1;
+    if (index < 0 && hasMenu) index = tabs.length - 1;
     return Container(
       decoration: BoxDecoration(
         color: context.imob.surface,
@@ -374,6 +520,66 @@ class ImobCentered extends StatelessWidget {
   Widget build(BuildContext context) =>
       Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child));
 }
+
+/// Erro em linguagem de gente: sem "Exception:", código HTTP ou JSON na tela.
+String imobErrorText(Object? error) {
+  const generic = 'Algo deu errado. Tente de novo.';
+  if (error is! Exception) return generic;
+  final text = '$error'.replaceFirst('Exception: ', '');
+  if (RegExp('SocketException|ClientException|HandshakeException|TimeoutException|Failed to fetch').hasMatch(text)) {
+    return 'Sem conexão. Verifique a internet e tente de novo.';
+  }
+  final http = RegExp(r'^Erro HTTP: (\d+) - ([\s\S]*)$').firstMatch(text);
+  if (http == null) return text;
+  final status = int.parse(http.group(1)!);
+  if (status == 429) return 'Muitos pedidos seguidos. Aguarde um instante e tente de novo.';
+  if (status >= 500) return 'O servidor não respondeu. Tente de novo em instantes.';
+  try {
+    final body = jsonDecode(http.group(2)!) as Map;
+    final message = body['errorMessage'] ?? body['error'] ?? body['message'];
+    if (message is String && message.isNotEmpty) return message;
+  } catch (_) {}
+  return generic;
+}
+
+/// Falha ao carregar: a mensagem e o botão para tentar outra vez.
+class ImobError extends StatelessWidget {
+  final Object? error;
+  final VoidCallback onRetry;
+  const ImobError(this.error, {super.key, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(imobErrorText(error), textAlign: TextAlign.center, style: imobText(14, color: context.imob.textSec)),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Tentar de novo'),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Pergunta antes de sair de um formulário com dados não salvos.
+Future<bool> imobConfirmDiscard(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: context.imob.surface,
+        title: Text('Sair sem salvar?', style: imobText(16, weight: FontWeight.w800)),
+        content: Text('O que você preencheu será perdido.', style: imobText(14)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Continuar editando')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sair')),
+        ],
+      ),
+    ) ??
+    false;
 
 /// AppBar padrão das telas do app.
 PreferredSizeWidget imobAppBar(String title, {List<Widget>? actions, Widget? leading}) => AppBar(

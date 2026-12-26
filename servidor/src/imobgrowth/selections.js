@@ -208,7 +208,7 @@ export function createImobSelections({ db, getImobTenant, toClient, ensureSchema
     if (changed.rows.length && reaction) {
       const detail = `${SELECTION_REACTIONS[reaction]}: ${item.rows[0].title}`;
       await logLeadEvent(db, tenant.id, selection.lead_id, 'page_reaction', detail);
-      onReaction?.({ tenant, assignee: selection.assigned_to, detail });
+      onReaction?.({ tenant, leadId: selection.lead_id, assignee: selection.assigned_to, detail });
     }
     return { ok: true };
   }

@@ -8,6 +8,7 @@ import 'package:flow_os/features/imobgrowth/data/imob_network.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_network_screen.dart';
 import 'imob_shell.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_image.dart';
 
 /// Lista de imóveis do corretor, com filtros, destaque e reordenação.
 class ImobPropertiesScreen extends ConsumerStatefulWidget {
@@ -145,7 +146,7 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
       ),
       body: async.when(
         loading: () => const ImobListSkeleton(),
-        error: (e, _) => _ErrorView(message: '$e', onRetry: () => ref.invalidate(imobPropertiesProvider)),
+        error: (e, _) => ImobError(e, onRetry: () => ref.invalidate(imobPropertiesProvider)),
         data: (all) {
           final source = _order ?? all;
           final list = source.where((p) {
@@ -162,7 +163,6 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
 
           final header = _Header(
             accent: accent,
-            tenant: tenant,
             total: all.length,
             available: count('available'),
             reserved: count('reserved'),
@@ -358,7 +358,6 @@ class _Centered extends StatelessWidget {
 
 class _Header extends StatelessWidget {
   final Color accent;
-  final ImobTenant? tenant;
   final int total, available, reserved, closed;
   final String purpose, status;
   final bool showDragHint;
@@ -367,7 +366,6 @@ class _Header extends StatelessWidget {
 
   const _Header({
     required this.accent,
-    required this.tenant,
     required this.total,
     required this.available,
     required this.reserved,
@@ -382,10 +380,6 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hour = DateTime.now().hour;
-    final greet = hour < 12 ? 'Bom dia' : (hour < 18 ? 'Boa tarde' : 'Boa noite');
-    final name = (tenant?.ownerName?.trim().isNotEmpty == true ? tenant!.ownerName! : tenant?.name ?? '').split(' ').first;
-
     final stats = [
       (label: 'Disponíveis', value: available, icon: Icons.check_circle_rounded, color: const Color(0xFF10B981), key: 'available'),
       (label: 'Reservados', value: reserved, icon: Icons.bookmark_rounded, color: const Color(0xFFF59E0B), key: 'reserved'),
@@ -397,16 +391,6 @@ class _Header extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(name.isEmpty ? greet : '$greet, $name 👋', style: imobText(13, color: context.imob.textSec, weight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text('Seus imóveis', style: imobText(28, weight: FontWeight.w900).copyWith(letterSpacing: -0.8)),
-              ]),
-            ),
-          ]),
-          const SizedBox(height: 16),
           // Cartão hero com o total
           Container(
             padding: const EdgeInsets.all(18),
@@ -634,14 +618,7 @@ class _PropertyCard extends StatelessWidget {
   });
 
   Widget _cover(ImobProperty p) => p.cover != null
-      ? Image.network(
-          p.cover!,
-          fit: BoxFit.cover,
-          cacheWidth: 900,
-          filterQuality: FilterQuality.low,
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => const _NoPhoto(),
-        )
+      ? ImobImage(p.cover!, cacheWidth: 900, fallback: const _NoPhoto())
       : const _NoPhoto();
 
   @override
@@ -924,24 +901,5 @@ class _EmptyView extends StatelessWidget {
             label: const Text('Novo imóvel'),
           ),
         ]),
-      );
-}
-
-class _ErrorView extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-  const _ErrorView({required this.message, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(message.replaceFirst('Exception: ', ''),
-                textAlign: TextAlign.center, style: imobText(13, color: Colors.redAccent)),
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: onRetry, child: const Text('Tentar de novo')),
-          ]),
-        ),
       );
 }

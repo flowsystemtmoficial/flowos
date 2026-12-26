@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Toaster } from "sonner";
 import type { Brand } from "@/lib/imob-app/brand";
+import { THEME_BACKGROUND } from "@/lib/imob-app/theme";
 
 const BrandContext = createContext<Brand | null>(null);
 export const useBrand = () => useContext(BrandContext)!;
@@ -28,7 +29,10 @@ export function Providers({ brand, themeKey = THEME_KEY, children }: { brand: Br
   useEffect(() => {
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
-      document.documentElement.dataset.imobTheme = mode === "system" ? (dark.matches ? "dark" : "light") : mode;
+      const theme = mode === "system" ? (dark.matches ? "dark" : "light") : mode;
+      document.documentElement.dataset.imobTheme = theme;
+      // Barra de título do app instalado acompanha o tema.
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_BACKGROUND[theme === "light" ? "light" : "dark"]);
     };
     apply();
     dark.addEventListener("change", apply);

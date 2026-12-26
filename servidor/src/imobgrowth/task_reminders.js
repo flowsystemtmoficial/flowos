@@ -50,6 +50,7 @@ export async function runImobTaskReminders({ db, send, now = new Date() }) {
           title: 'Sua agenda de hoje',
           body: row.n === 1 ? 'Você tem 1 visita ou retorno pendente.' : `Você tem ${row.n} visitas e retornos pendentes.`,
         },
+        data: { route: '/imobgrowth/agenda' },
       });
       await db.query('UPDATE ig_tenants SET last_task_reminder_on = $2 WHERE id = $1', [row.id, day]);
       sent += 1;

@@ -5,6 +5,7 @@ import 'package:flow_os/features/imobgrowth/data/imob_network.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_clients_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_shell.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_image.dart';
 
 String _percent(double v) => v == v.roundToDouble() ? '${v.toInt()}%' : '${v.toStringAsFixed(1).replaceAll('.', ',')}%';
 
@@ -108,7 +109,7 @@ class _ImobNetworkScreenState extends ConsumerState<ImobNetworkScreen> {
 
   Widget _network(Color accent) => ref.watch(imobNetworkProvider).when(
         loading: () => Center(child: CircularProgressIndicator(color: accent)),
-        error: (e, _) => _message('Erro ao carregar a Comunidade: $e'),
+        error: (e, _) => ImobError(e, onRetry: () => ref.invalidate(imobNetworkProvider)),
         data: (all) {
           final cities = {for (final p in all) if (p.city.isNotEmpty) p.city}.toList()..sort();
           final q = _query.trim().toLowerCase();
@@ -172,11 +173,11 @@ class _ImobNetworkScreenState extends ConsumerState<ImobNetworkScreen> {
 
   Widget _photo(String? url, double height) => url == null
       ? Container(height: height, color: context.imob.surfaceAlt, child: Icon(Icons.home_outlined, color: context.imob.textSec))
-      : Image.network(url,
+      : ImobImage(url,
           height: height,
           width: double.infinity,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => Container(height: height, color: context.imob.surfaceAlt));
+          cacheWidth: 1000,
+          fallback: Container(height: height, color: context.imob.surfaceAlt));
 
   String _price(ImobNetworkProperty p) => '${imobBrl(p.price)}${imobPricePeriod(p.purpose, p.seasonUnit)}';
 
@@ -280,7 +281,7 @@ class _ImobNetworkScreenState extends ConsumerState<ImobNetworkScreen> {
     final isManager = ref.watch(imobMyTenantProvider).valueOrNull?.isManager ?? false;
     return sharesAsync.when(
       loading: () => Center(child: CircularProgressIndicator(color: accent)),
-      error: (e, _) => _message('Erro ao carregar: $e'),
+      error: (e, _) => ImobError(e, onRetry: () => ref.invalidate(imobMySharesProvider)),
       data: (shares) {
         final mine = properties.where((p) => shares.containsKey(p.id)).toList();
         if (mine.isEmpty) {

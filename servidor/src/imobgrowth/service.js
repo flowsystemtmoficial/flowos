@@ -40,7 +40,7 @@ import { IMOB_SELECTIONS_SQL, createImobSelections } from './selections.js';
 import { IMOB_HOME_SQL, createImobHome } from './home.js';
 import { createImobStats } from './stats.js';
 import { convertLeadToTenant } from './lead_conversion.js';
-import { IMOB_STAGES_SQL, activeStages, createImobStages, loadEntryStage } from './stages.js';
+import { IMOB_STAGES_SQL, activeStages, closedKeys, createImobStages, loadEntryStage } from './stages.js';
 import { listingIssues, listingWarnings } from './portal_feed.js';
 import { computeKpis } from './kpis.js';
 import { IMOB_BILLING_SQL, getOrCreatePix, nextCharge, ymd } from './billing.js';
@@ -919,6 +919,10 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       params.push(String(args.source));
       clauses.push(`l.source = $${params.length}`);
     }
+    // Limite separado por grupo: cliques no WhatsApp e atendimentos encerrados não empurram os abertos para fora.
+    params.push(closedKeys(tenant));
+    const bucket = `CASE WHEN l.source = 'whatsapp_click' THEN 'click'
+                         WHEN l.status = ANY($${params.length}) THEN 'closed' ELSE 'open' END`;
     const res = await db.query(
       `SELECT l.*, p.title AS property_title, p.slug AS property_slug, p.photo_urls->>0 AS property_cover,
               p.purpose AS property_purpose, m.name AS assigned_name,
@@ -930,8 +934,13 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
                         AND k.done_at IS NULL AND k.due_at >= NOW()) AS has_next_task
          FROM ig_leads l LEFT JOIN ig_properties p ON p.id = l.property_id AND p.tenant_id = l.tenant_id
          LEFT JOIN ig_members m ON m.user_id = l.assigned_to AND m.tenant_id = l.tenant_id
-        WHERE ${clauses.join(' AND ')}
-        ORDER BY l.created_at DESC LIMIT 300`,
+        WHERE l.id IN (
+          SELECT r.id FROM (
+            SELECT l.id, ${bucket} AS bucket,
+                   ROW_NUMBER() OVER (PARTITION BY ${bucket} ORDER BY l.created_at DESC) AS n
+              FROM ig_leads l WHERE ${clauses.join(' AND ')}
+          ) r WHERE r.n <= CASE WHEN r.bucket = 'open' THEN 2000 ELSE 300 END)
+        ORDER BY l.created_at DESC`,
       params,
     );
     return res.rows.map(toClient);
@@ -1133,7 +1142,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     await visits.markSession(tenant.id, body.sessionId, lead.source);
     if (lead.source === 'form') {
       const assignee = await assignByRotation(db, tenant.id, inserted.rows[0]?.id);
-      onNewLead?.({ tenant, lead, propertyTitle, assignee, emailed: true });
+      onNewLead?.({ tenant, lead, leadId: inserted.rows[0]?.id, propertyTitle, assignee, emailed: true });
       greetLead(tenant.id, inserted.rows[0]?.id);
     }
     // Só o formulário traz contato; clique no WhatsApp seria ruído. Falha de envio nunca derruba o lead.
