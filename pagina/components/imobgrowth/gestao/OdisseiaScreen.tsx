@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { mutate } from "@/lib/imob-app/api";
 import { toMarkdown } from "@/lib/imob-gestao/ai";
-import { odisseiaExport, odisseiaPrompt, parseOdisseia, YEARS } from "@/lib/imob-gestao/prompts/odisseia";
+import { odisseiaExport, odisseiaPrompt, parseOdisseia, YEARS, PRODUCT_NAMES } from "@/lib/imob-gestao/prompts/odisseia";
 import { useAln } from "@/lib/imob-gestao/queries";
 import { obj, str, texts, type FieldDef, type Obj } from "@/lib/imob-gestao/mapping";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,7 @@ import { OdisseiaClear } from "./OdisseiaClear";
 import { useSave } from "./mapping-parts";
 import { OdisseiaMap } from "./OdisseiaMap";
 
-export const SCOPES: [string, string][] = [["", "Geral"], ["app", "ImobGrowth App"], ["sites", "ImobGrowth Sites"]];
+export const SCOPES: [string, string][] = [["", "Geral"], ["app", "ImobGrowth App"], ["web", "ImobGrowth Web"], ["sites", "ImobGrowth Sites"]];
 export const TARGETS: [string, string][] = [["objetivos", "Objetivos"], ["metas", "Metas"], ["projetos", "Projetos Alvo"]];
 const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 export const defaultYear = () => Math.min(2031, Math.max(2027, new Date().getFullYear()));
@@ -42,6 +42,28 @@ export function useOdisseia(produto: string, ano: number) {
 
 export const saveOdisseia = (produto: string, ano: number, acao: string, data: Obj) =>
   mutate("alinhamento:saveBuOdisseia", { ...data, key: "imobgrowth", produto, ano, acao });
+
+/** Os cinco anos de um escopo. YEARS tem tamanho fixo: a ordem dos hooks não muda. */
+export function useScopeYears(produto: string) {
+  const y1 = useOdisseia(produto, YEARS[0]), y2 = useOdisseia(produto, YEARS[1]), y3 = useOdisseia(produto, YEARS[2]);
+  const y4 = useOdisseia(produto, YEARS[3]), y5 = useOdisseia(produto, YEARS[4]);
+  return [y1, y2, y3, y4, y5].map((y) => y.q);
+}
+
+/** Grava a resposta de um mentor escopo a escopo; em falha, diz o que já entrou. */
+export async function importScopes(scopes: { produto: string; label: string; anos: unknown[] }[]) {
+  const saved: string[] = [];
+  for (const { produto, label, anos } of scopes) {
+    try {
+      await mutate("alinhamento:importBuOdisseia", { key: "imobgrowth", produto, anos, replace: false });
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "erro desconhecido";
+      throw new Error(`${label} falhou: ${reason}${saved.length ? ` Já gravado: ${saved.join(", ")}.` : ""}`);
+    }
+    saved.push(label);
+  }
+  return `Atualizado: ${saved.join(", ")}.`;
+}
 
 export const targetFields: FieldDef[] = TARGETS.map(([k, l]) => [k, `${l} (até 6, um por linha)`, "lines"]);
 export const targetsOf = (temas: Obj, t: number) => Object.fromEntries(TARGETS.map(([k]) => [k, texts(temas[`${k}_q${t}`])]));
@@ -88,7 +110,7 @@ function Overview({ produto, onProduto }: { produto: string; onProduto: (v: stri
   const pending = queries.find((q) => !q.data);
   const years = pending ? [] : queries.map((q) => q.data!);
   const anos = pending ? [] : odisseiaExport(years);
-  const title = `ImobGrowth${produto ? ` · ${produto === "app" ? "App" : "Sites"}` : ""}`;
+  const title = produto ? `ImobGrowth · ${PRODUCT_NAMES[produto]}` : "ImobGrowth";
 
   const importPlan = async (text: string, replace: boolean) => {
     const parsed = parseOdisseia(text);

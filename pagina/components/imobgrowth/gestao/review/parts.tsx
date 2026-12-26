@@ -10,17 +10,23 @@ import { Btn, inputClass } from "../../app/ui";
 import { useSave } from "../mapping-parts";
 import { saveOdisseia } from "../OdisseiaScreen";
 
-/** O que toda tela recebe. `temas` é o ano da Odisseia; `palavra`, o tema dele. */
+/** Uma Odisseia no ano escolhido. `temas` é o ano dela; `palavra`, o tema. */
+export type Scope = { produto: string; label: string; temas: Obj; palavra: string };
+/** O que toda tela recebe. `scopes` vem na ordem Geral, App, Web, Sites. */
 export type ScreenProps = {
-  produto: string;
   ano: number;
-  temas: Obj;
-  palavra: string;
+  scopes: Scope[];
   /** Marca que há revisão não salva, para a troca de período avisar antes de descartar. */
   dirty: RefObject<boolean>;
   /** Abre outro ciclo no período dado. */
   open: (ciclo: Ciclo, numero?: number) => void;
 };
+
+export const SCOPE_COLORS = ["text-violet-500", "text-sky-500", "text-pink-500", "text-emerald-500"];
+
+export const ScopeName = ({ index, label }: { index: number; label: string }) => (
+  <p className={cn("text-[11px] font-bold uppercase tracking-wider", SCOPE_COLORS[index])}>{label}</p>
+);
 
 /** Compara como o servidor grava: sem espaços nas pontas, sem nota vazia e sem depender da ordem. */
 const signature = (r: Review) =>
@@ -30,36 +36,42 @@ const signature = (r: Review) =>
     Object.entries(r.notas).map(([k, v]) => [k, str(v)]).filter(([, v]) => v).sort(),
   ]);
 
-export function useReview({ produto, ano, temas, dirty }: ScreenProps, ciclo: Ciclo, numero = 0) {
-  const saved = reviewOf(temas, ciclo, numero);
-  const [draft, setDraft] = useState(saved);
+/** A revisão de um período nas quatro Odisseias: veredito e status por escopo; as notas, uma só, ficam no Geral. */
+export function useReviews({ ano, scopes, dirty }: ScreenProps, ciclo: Ciclo, numero = 0) {
+  const saved = scopes.map((s) => reviewOf(s.temas, ciclo, numero));
+  const [drafts, setDrafts] = useState(saved);
   const { busy, save } = useSave();
-  const changed = signature(draft) !== signature(saved);
+  const pending = drafts.map((d, i) => signature(d) !== signature(saved[i]));
+  const changed = pending.some(Boolean);
   useEffect(() => {
     dirty.current = changed;
     return () => {
       dirty.current = false;
     };
   }, [dirty, changed]);
+  const edit = (index: number, fn: (d: Review) => Review) => setDrafts((all) => all.map((d, i) => (i === index ? fn(d) : d)));
   return {
-    draft,
+    drafts,
     changed,
     busy,
-    savedAt: saved.em,
+    savedAt: saved.map((r) => r.em).sort().reverse()[0] ?? "",
     /** Clicar de novo no veredito marcado desfaz. */
-    verdict: (veredito: string) => setDraft((d) => ({ ...d, veredito: d.veredito === veredito ? "" : veredito })),
-    note: (key: string, value: string) => setDraft((d) => ({ ...d, notas: { ...d.notas, [key]: value } })),
-    mark: (tipo: string, texto: string, status: Status) =>
-      setDraft((d) => {
+    verdict: (index: number, veredito: string) => edit(index, (d) => ({ ...d, veredito: d.veredito === veredito ? "" : veredito })),
+    note: (key: string, value: string) => edit(0, (d) => ({ ...d, notas: { ...d.notas, [key]: value } })),
+    mark: (index: number, tipo: string, texto: string, status: Status) =>
+      edit(index, (d) => {
         const rest = d.itens.filter((i) => i.tipo !== tipo || i.texto !== texto);
         const same = d.itens.some((i) => i.tipo === tipo && i.texto === texto && i.status === status);
         return { ...d, itens: same ? rest : [...rest, { tipo, texto, status }] };
       }),
-    /** `keep` descarta status de alvos que saíram do mapa. */
-    submit: (keep?: { tipo: string; texto: string }[]) =>
-      save(() => {
-        const itens = keep ? draft.itens.filter((i) => keep.some((k) => k.tipo === i.tipo && k.texto === i.texto)) : draft.itens;
-        return saveOdisseia(produto, ano, "salvarRevisaoCiclo", { ciclo, numero, revisao: { ...draft, itens } });
+    /** Grava só os escopos alterados. `keep` descarta status de alvos que saíram do mapa. */
+    submit: (keep?: (index: number) => { tipo: string; texto: string }[]) =>
+      save(async () => {
+        for (const [index, draft] of drafts.entries()) {
+          if (!pending[index]) continue;
+          const itens = keep ? draft.itens.filter((i) => keep(index).some((k) => k.tipo === i.tipo && k.texto === i.texto)) : draft.itens;
+          await saveOdisseia(scopes[index].produto, ano, "salvarRevisaoCiclo", { ciclo, numero, revisao: { ...draft, itens } });
+        }
       }, "Revisão salva."),
   };
 }

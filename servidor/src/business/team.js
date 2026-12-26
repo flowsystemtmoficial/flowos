@@ -25,6 +25,7 @@ export const validarEquipe = (args = {}) => {
                 vinculo: um(m.vinculo, VINCULOS),
                 situacao: um(m.situacao, SITUACOES),
                 horasSemana: numero(m.horasSemana, 168),
+                disponibilidade: texto(m.disponibilidade, 300),
                 custoMensal: numero(m.custoMensal, 1e9),
                 lider: m.lider === true,
                 quando: texto(m.quando, 40),
@@ -46,6 +47,7 @@ export const resumirEquipe = dados => {
         m.vinculo,
         m.lider ? 'lidera' : null,
         m.horasSemana ? `${m.horasSemana}h/semana` : null,
+        m.disponibilidade ? `disponibilidade: ${m.disponibilidade}` : null,
         m.custoMensal ? `R$ ${m.custoMensal}/mês` : null,
         m.quando ? `entrada: ${m.quando}` : null,
         m.habilidades?.length ? `habilidades: ${m.habilidades.join('; ')}` : null,
@@ -60,6 +62,9 @@ export const resumirEquipe = dados => {
         bloco('Contratações planejadas', 'planejado'),
         `Orçamento mensal para contratar em 2027: ${dados.orcamentoContratacaoMensal ? `R$ ${dados.orcamentoContratacaoMensal}` : 'não informado'}`,
         dados.observacoes ? `Observações: ${dados.observacoes}` : null,
+        membros.some(m => m.situacao === 'atual' && m.disponibilidade)
+            ? 'O plano precisa caber nesse tempo: não planeje tarefas fora da disponibilidade informada.'
+            : null,
     ].filter(Boolean).join('\n');
 };
 

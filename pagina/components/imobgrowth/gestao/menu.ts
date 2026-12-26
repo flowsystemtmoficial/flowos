@@ -1,4 +1,4 @@
-import { BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Crosshair, LayoutGrid, RefreshCw, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, MapPin, Megaphone, MessagesSquare, Network, Package, Palette, PiggyBank, Receipt, ShieldCheck, Smartphone, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, Wallet, Workflow, type LucideIcon } from "lucide-react";
+import { BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Crosshair, LayoutGrid, RefreshCw, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, MapPin, Megaphone, MessagesSquare, Monitor, Network, Package, Palette, PiggyBank, Receipt, ShieldCheck, Smartphone, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, Wallet, Workflow, type LucideIcon } from "lucide-react";
 import { DB_TABLES } from "@/lib/imob-gestao/database";
 
 /** `exact`: não fica marcado nas rotas filhas (quando elas têm item próprio). */
@@ -101,6 +101,7 @@ export const MENU: MenuItem[] = [
     icon: Package,
     children: [
       { label: "ImobGrowth App", href: "/gestao/app", icon: Smartphone },
+      { label: "ImobGrowth Web", href: "/gestao/web", icon: Monitor },
       { label: "ImobGrowth Sites", href: "/gestao/sites", icon: Globe },
       { label: "Logs de erros", href: "/gestao/logs-erros", icon: TriangleAlert },
     ],

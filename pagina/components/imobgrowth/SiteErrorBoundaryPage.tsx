@@ -1,19 +1,21 @@
 "use client";
 
 import { useEffect } from "react";
-import { reportSiteError } from "@/lib/report-site-error";
+import { reportSiteError, type ErrorSource } from "@/lib/report-site-error";
 
 /** Conteúdo compartilhado dos error.tsx do ImobGrowth: reporta e oferece nova tentativa. */
 export function SiteErrorBoundaryPage({
   error,
   reset,
+  source,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
+  source?: ErrorSource;
 }) {
   useEffect(() => {
-    reportSiteError(error, { digest: error.digest }, "react");
-  }, [error]);
+    reportSiteError(error, { digest: error.digest }, "react", source);
+  }, [error, source]);
 
   return (
     <div style={{ padding: "4rem 1.5rem", textAlign: "center" }}>

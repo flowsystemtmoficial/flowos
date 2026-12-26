@@ -8,7 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const pages = [
     "", "/produtos", "/produtos/sites", "/produtos/app", "/planos",
     "/solucoes/corretor-autonomo", "/solucoes/imobiliaria", "/comparativo", "/comparativo/portais",
-    "/sobre", "/contato", "/blog",
+    "/sobre", "/contato", "/blog", "/download",
     ...FEATURES.map((f) => `/recursos/${f.slug}`),
     ...POSTS.map((p) => `/blog/${p.slug}`),
   ];

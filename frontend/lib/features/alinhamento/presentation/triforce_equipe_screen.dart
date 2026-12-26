@@ -15,6 +15,13 @@ final equipeProvider = FutureProvider.autoDispose<Map<String, dynamic>>((ref) as
   return Map<String, dynamic>.from(r as Map);
 });
 
+/// Disponibilidade dos sócios que trabalham hoje, para os prompts pessoais; vazio se não houver.
+String disponibilidadeDaEquipe(Map<String, dynamic>? dados) => [
+      for (final m in (dados?['membros'] as List? ?? const []))
+        if (m is Map && m['situacao'] == 'atual' && m['vinculo'] == 'socio' && '${m['disponibilidade'] ?? ''}'.isNotEmpty)
+          '${m['disponibilidade']}${_campo(m['horasSemana']).isEmpty ? '' : ' (${_campo(m['horasSemana'])}h/semana)'}',
+    ].join('; ');
+
 num _num(String v) => num.tryParse(v.trim().replaceAll('.', '').replaceAll(',', '.')) ?? 0;
 String _campo(Object? v) => v is num && v != 0 ? '$v'.replaceAll(RegExp(r'\.0$'), '').replaceAll('.', ',') : '';
 String _nomeArea(Object? key) =>
@@ -88,6 +95,7 @@ class TriforceEquipeScreen extends ConsumerWidget {
                     _vinculos[membros[i]['vinculo']] ?? '',
                     if (membros[i]['lider'] == true) 'Lidera',
                     if (_campo(membros[i]['horasSemana']).isNotEmpty) '${_campo(membros[i]['horasSemana'])}h/semana',
+                    if ('${membros[i]['disponibilidade'] ?? ''}'.isNotEmpty) '${membros[i]['disponibilidade']}',
                     if (_campo(membros[i]['custoMensal']).isNotEmpty) 'R\$ ${_campo(membros[i]['custoMensal'])}/mês',
                     if ('${membros[i]['quando'] ?? ''}'.isNotEmpty) 'Entrada: ${membros[i]['quando']}',
                     if ((membros[i]['habilidades'] as List? ?? const []).isNotEmpty) (membros[i]['habilidades'] as List).join(', '),
@@ -165,6 +173,7 @@ class _PessoaDialogState extends State<_PessoaDialog> {
   late final _nome = TextEditingController(text: '${_p['nome'] ?? ''}');
   late final _funcao = TextEditingController(text: '${_p['funcao'] ?? ''}');
   late final _horas = TextEditingController(text: _campo(_p['horasSemana']));
+  late final _disponibilidade = TextEditingController(text: '${_p['disponibilidade'] ?? ''}');
   late final _custo = TextEditingController(text: _campo(_p['custoMensal']));
   late final _quando = TextEditingController(text: '${_p['quando'] ?? ''}');
   late final _habilidades = TextEditingController(text: (_p['habilidades'] as List? ?? const []).join('\n'));
@@ -175,7 +184,7 @@ class _PessoaDialogState extends State<_PessoaDialog> {
 
   @override
   void dispose() {
-    for (final c in [_nome, _funcao, _horas, _custo, _quando, _habilidades]) {
+    for (final c in [_nome, _funcao, _horas, _disponibilidade, _custo, _quando, _habilidades]) {
       c.dispose();
     }
     super.dispose();
@@ -225,6 +234,20 @@ class _PessoaDialogState extends State<_PessoaDialog> {
               _escolha('Área', _area, {'': 'Empresa toda', for (final c in InfraWorkspaceConfig.generated) c.key: c.label}, (v) => _area = v),
               _escolha('Vínculo', _vinculo, _vinculos, (v) => _vinculo = v),
               _texto(_horas, 'Horas por semana', teclado: TextInputType.number),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TextField(
+                  controller: _disponibilidade,
+                  minLines: 1,
+                  maxLines: 3,
+                  maxLength: 300,
+                  style: alnText(14),
+                  decoration: const InputDecoration(
+                    labelText: 'Quando está disponível',
+                    hintText: 'Trabalho das 7h30 às 17h24; só noites e fins de semana',
+                  ),
+                ),
+              ),
               _texto(_custo, 'Custo por mês (R\$)', teclado: TextInputType.number),
               if (_situacao == 'planejado') _texto(_quando, 'Quando entra (ex.: mar/2027)'),
               SwitchListTile(
@@ -257,6 +280,7 @@ class _PessoaDialogState extends State<_PessoaDialog> {
                 'vinculo': _vinculo,
                 'situacao': _situacao,
                 'horasSemana': _num(_horas.text),
+                'disponibilidade': _disponibilidade.text.trim(),
                 'custoMensal': _num(_custo.text),
                 'lider': _lider,
                 'quando': _situacao == 'planejado' ? _quando.text.trim() : '',

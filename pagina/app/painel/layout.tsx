@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Providers } from "@/components/imobgrowth/app/Providers";
+import { SiteErrorListener } from "@/components/imobgrowth/SiteErrorListener";
 import { getAppLogo, getBrand, getPanelBase } from "@/lib/imob-app/brand";
 import { THEME_BACKGROUND, themeCss } from "@/lib/imob-app/theme";
 
@@ -23,6 +24,7 @@ export default async function PainelLayout({ children }: { children: React.React
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: themeCss(brand) }} />
+      <SiteErrorListener source="imobgrowth_web" />
       <Providers brand={brand}>{children}</Providers>
     </>
   );

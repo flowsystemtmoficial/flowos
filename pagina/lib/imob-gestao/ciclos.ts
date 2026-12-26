@@ -91,14 +91,16 @@ export function scoreOf(targets: { tipo: string; texto: string }[], itens: Revie
 }
 
 /** Semanas cumpridas em sequência até hoje; a atual ainda sem revisão não quebra a sequência. */
-export function streakOf(temas: Obj, ano: number) {
+export function streakBy(verdict: (semana: number) => string, ano: number) {
   if (!clockOf(ano).started) return 0;
   let s = currentWeek(ano);
-  if (!reviewOf(temas, "semana", s).veredito) s--;
+  if (!verdict(s)) s--;
   let streak = 0;
-  while (s >= 1 && reviewOf(temas, "semana", s).veredito === "feito") {
+  while (s >= 1 && verdict(s) === "feito") {
     streak++;
     s--;
   }
   return streak;
 }
+
+export const streakOf = (temas: Obj, ano: number) => streakBy((s) => reviewOf(temas, "semana", s).veredito, ano);

@@ -1,6 +1,6 @@
 "use client";
 
-// Peças comuns às centrais de Produto (ImobGrowth App e Sites).
+// Peças comuns às centrais de Produto (ImobGrowth App, Web e Sites).
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
@@ -8,7 +8,7 @@ import { query } from "@/lib/imob-app/api";
 import { cn } from "@/lib/utils";
 import { Card, Page } from "../app/ui";
 
-export const SOURCES: Record<string, string> = { imobgrowth: "ImobGrowth App", imobgrowth_site: "ImobGrowth Site" };
+export const SOURCES: Record<string, string> = { imobgrowth: "ImobGrowth App", imobgrowth_web: "ImobGrowth Web", imobgrowth_site: "ImobGrowth Sites" };
 
 export type ErrorLog = {
   _id: string; message?: string; stack?: string; breadcrumbs?: unknown; errorType?: string; status?: string;

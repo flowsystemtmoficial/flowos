@@ -141,6 +141,7 @@ const NAV: NavItem[] = [
   },
   { href: "/planos", label: "Planos" },
   { href: "/blog", label: "Blog" },
+  { href: "/download", label: "Download" },
 ];
 
 const BrandLogoContext = createContext<string | null>(null);
@@ -277,7 +278,7 @@ function DesktopNav() {
                 hoverOpened.current = false;
                 setActive((v) => (v === n.label ? null : n.label));
               }}
-              className={`flex items-center gap-1 rounded-full px-3.5 py-2 transition-colors ${
+              className={`flex items-center gap-1 rounded-full px-2 py-2 transition-colors xl:px-3.5 ${
                 active === n.label ? "bg-white/10 text-white" : "text-white/70 hover:text-white"
               }`}
             >
@@ -306,7 +307,7 @@ function DesktopNav() {
             </AnimatePresence>
           </div>
         ) : (
-          <a key={n.label} href={n.href} className="rounded-full px-3.5 py-2 text-white/70 transition-colors hover:text-white">
+          <a key={n.label} href={n.href} className="rounded-full px-2 py-2 text-white/70 transition-colors hover:text-white xl:px-3.5">
             {n.label}
           </a>
         ),
@@ -445,6 +446,7 @@ const FOOTER_COLUMNS = [
     title: "Mais",
     links: [
       { href: "/blog", label: "Blog" },
+      { href: "/download", label: "Download" },
       { href: DEMO_HREF, label: "Ver uma demonstração" },
       { href: IMOB_APP_URL, label: "Entrar" },
     ],

@@ -4,9 +4,11 @@ import { obj, str, texts, type Obj } from "../mapping";
 
 export const YEARS = [2027, 2028, 2029, 2030, 2031];
 const TARGETS = [["objetivos", "Objetivos"], ["metas", "Metas"], ["projetos", "Projetos Alvo"]] as const;
+export const PRODUCT_NAMES: Record<string, string> = { app: "App", web: "Web", sites: "Sites" };
 export const LEVELS: Record<string, string> = {
-  "": "NÍVEL: INFRAESTRUTURA / BU — ImobGrowth (abaixo da Empresa, acima dos produtos).\nProdutos desta infra: App, Sites. O plano da infra precisa puxá-los.",
-  app: "NÍVEL: PRODUTO — ImobGrowth · App (abaixo da infraestrutura ImobGrowth, que está abaixo da Empresa).",
+  "": "NÍVEL: INFRAESTRUTURA / BU — ImobGrowth (abaixo da Empresa, acima dos produtos).\nProdutos desta infra: App, Web, Sites. O plano da infra precisa puxá-los.",
+  app: "NÍVEL: PRODUTO — ImobGrowth · App, o APK Android (abaixo da infraestrutura ImobGrowth, que está abaixo da Empresa).",
+  web: "NÍVEL: PRODUTO — ImobGrowth · Web, o painel do corretor no navegador/PWA (abaixo da infraestrutura ImobGrowth, que está abaixo da Empresa).",
   sites: "NÍVEL: PRODUTO — ImobGrowth · Sites (abaixo da infraestrutura ImobGrowth, que está abaixo da Empresa).",
 };
 
@@ -63,7 +65,7 @@ export function odisseiaPrompt(produto: string, years: Obj[], dados: string) {
       ...tris.flatMap((t) => TARGETS.filter(([k]) => texts(t[k]).length).map(([k, label]) => `  - Q${t.trimestre} ${label}: ${texts(t[k]).join("; ")}`)),
     ];
   });
-  const titulo = produto ? `ImobGrowth · ${produto === "app" ? "App" : "Sites"}` : "ImobGrowth";
+  const titulo = produto ? `ImobGrowth · ${PRODUCT_NAMES[produto]}` : "ImobGrowth";
   return `Atue como meu Estrategista de Negócios e Arquiteto de Execução (Sistema Triforce · Plano Odisseia ${titulo}).
 Quero montar o mapa Odisseia de ${YEARS[0]} a ${YEARS[4]} (5 anos): do tema de cada ano até trimestres, meses e semanas.
 

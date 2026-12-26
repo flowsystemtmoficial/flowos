@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { IMOB_APK_URL, IMOB_APP_URL, whatsappLink } from "./config";
+import { IMOB_APP_URL, whatsappLink } from "./config";
 import { Chip, CtaButton, Footer, Header, Kicker } from "./shared";
 
 const WA_APP = "Olá! Quero o ImobGrowth App com a marca da minha imobiliária.";
@@ -192,7 +192,7 @@ function Hero() {
           <Reveal delay={0.18}>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <CtaButton href={whatsappLink(WA_APP)}>Quero o app com minha marca</CtaButton>
-              <CtaButton href={IMOB_APK_URL} variant="ghost">
+              <CtaButton href="/download" variant="ghost">
                 Baixar para Android
               </CtaButton>
               <CtaButton href="#sua-marca" variant="ghost">

@@ -1,8 +1,9 @@
-// Reporta erros do site ImobGrowth para o Triforce (Logs de Erros → origem "imobgrowth_site").
+// Reporta erros do ImobGrowth no Next para os Logs de Erros: sites ("imobgrowth_site") e painel ("imobgrowth_web").
 // Usa o mesmo endpoint dos apps Flutter: POST /api/mutation { path: 'app_errors:report' }.
 
 const API_BASE = "https://api.fgaos.com.br";
-const SOURCE_APP = "imobgrowth_site";
+const APP_NAMES = { imobgrowth_site: "ImobGrowth Site", imobgrowth_web: "ImobGrowth Web" };
+export type ErrorSource = keyof typeof APP_NAMES;
 const THROTTLE_MS = 60_000;
 const MAX_PER_MINUTE = 10;
 
@@ -24,6 +25,7 @@ export function reportSiteError(
   error: unknown,
   extra: Record<string, unknown> = {},
   errorType: "js" | "react" | "api" = "js",
+  source: ErrorSource = "imobgrowth_site",
 ): void {
   if (typeof window === "undefined") return;
   try {
@@ -45,7 +47,7 @@ export function reportSiteError(
     void fetch(`${API_BASE}/api/mutation`, {
       method: "POST",
       keepalive: true,
-      headers: { "Content-Type": "application/json", "X-App-Flavor": SOURCE_APP },
+      headers: { "Content-Type": "application/json", "X-App-Flavor": source },
       body: JSON.stringify({
         path: "app_errors:report",
         format: "json",
@@ -54,10 +56,10 @@ export function reportSiteError(
           errorType,
           message,
           stack,
-          sourceApp: SOURCE_APP,
+          sourceApp: source,
           currentRoute: window.location.pathname,
           platform: "web",
-          appName: "ImobGrowth Site",
+          appName: APP_NAMES[source],
           screenSize: `${window.innerWidth}x${window.innerHeight}`,
           extra: {
             url: window.location.href,

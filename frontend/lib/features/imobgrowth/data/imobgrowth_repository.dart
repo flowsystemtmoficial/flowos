@@ -1113,6 +1113,10 @@ class ImobGrowthRepository {
   }
 
   // ── Tenant (app do corretor) ──
+  Future<void> appHeartbeat(Map<String, dynamic> data) async {
+    await _client.mutation('imob:appHeartbeat', data);
+  }
+
   Future<ImobTenant> getMyTenant({String? tenantSlug}) async {
     final res = await _cached('imob:getMyTenant', tenantSlug);
     return ImobTenant.fromJson(Map<String, dynamic>.from(res as Map));

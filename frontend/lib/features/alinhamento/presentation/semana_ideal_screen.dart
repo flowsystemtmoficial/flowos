@@ -14,6 +14,8 @@ import 'imob_ai_io_dialogs.dart';
 import '../data/imob_screen_export.dart';
 import 'imob_export_button.dart';
 import 'piramide_screen.dart' show corScore;
+import 'triforce_equipe_screen.dart' show disponibilidadeDaEquipe;
+import 'package:flow_os/core/network/convex_client.dart';
 import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 const kCorBemEstar = Color(0xFF10B981);
@@ -127,7 +129,7 @@ ImobExportDoc? buildSemanaIdealExport(SemanaIdeal? s) {
 
 /// Monta o prompt para uma IA externa me entrevistar e devolver tudo pronto para preencher a tela:
 /// Vida Ideal, Dia Ideal e os 21 blocos da Semana Ideal (7 dias × manhã/tarde/noite).
-String _buildPromptSemanaIdeal(SemanaIdeal? s) {
+String _buildPromptSemanaIdeal(SemanaIdeal? s, String disponibilidade) {
   final pilares = s?.pilares ?? const <PilarRef>[];
   final sb = StringBuffer()
     ..writeln(
@@ -166,6 +168,14 @@ String _buildPromptSemanaIdeal(SemanaIdeal? s) {
         '${(sl.atividade ?? '').isEmpty ? '-' : sl.atividade} · ${sl.minutos ?? '-'} min',
       );
     }
+  }
+
+  if (disponibilidade.isNotEmpty) {
+    sb
+      ..writeln()
+      ..writeln('=== MEUS COMPROMISSOS FIXOS E DISPONIBILIDADE ===')
+      ..writeln(disponibilidade)
+      ..writeln('Não preencha blocos fora dessa disponibilidade.');
   }
 
   sb
@@ -287,12 +297,22 @@ class SemanaIdealScreen extends ConsumerWidget {
     invalidarSignificado(ref);
   }
 
-  Future<void> _gerarPromptIA(BuildContext context, WidgetRef ref) => showImobPrompt(
-        context,
-        title: 'Prompt IA · Dia, Semana e Vida Ideal',
-        prompt: _buildPromptSemanaIdeal(ref.read(semanaIdealProvider).valueOrNull),
-        onImport: () => _importar(context, ref),
-      );
+  Future<void> _gerarPromptIA(BuildContext context, WidgetRef ref) async {
+    var disponibilidade = '';
+    try {
+      final equipe = await ref.read(convexClientProvider).query('alinhamento:getEquipe', {});
+      disponibilidade = disponibilidadeDaEquipe(Map<String, dynamic>.from(equipe as Map));
+    } catch (_) {
+      // Sem a equipe, o prompt sai sem a disponibilidade.
+    }
+    if (!context.mounted) return;
+    await showImobPrompt(
+      context,
+      title: 'Prompt IA · Dia, Semana e Vida Ideal',
+      prompt: _buildPromptSemanaIdeal(ref.read(semanaIdealProvider).valueOrNull, disponibilidade),
+      onImport: () => _importar(context, ref),
+    );
+  }
 
   Future<void> _importar(BuildContext context, WidgetRef ref) async {
     final r = await showImobImport<SemanaIdealImport>(

@@ -13,7 +13,7 @@ export const STATUS = {
     pausado: 'pausado',
 };
 const PRECO_SITUACAO = { cobro: 'preço cobrado hoje', pretendo: 'preço que pretendo cobrar' };
-const NOMES = { app: 'App', pdv: 'PDV', sites: 'Sites' };
+const NOMES = { app: 'App', pdv: 'PDV', web: 'Web', sites: 'Sites' };
 
 const texto = (v, max) => String(v ?? '').trim().slice(0, max);
 

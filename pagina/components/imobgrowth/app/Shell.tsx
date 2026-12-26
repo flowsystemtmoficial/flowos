@@ -6,12 +6,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { getSession, logout, rawSession, subscribeSession } from "@/lib/imob-app/api";
-import { useLeads, useMyScreens, useProperties, useTenant } from "@/lib/imob-app/queries";
+import { sendHeartbeat } from "@/lib/imob-app/heartbeat";
+import { sendHeartbeat } from "@/lib/imob-app/heartbeat";
+import { Acting, useLeads, useMyScreens, useProperties, useTenant } from "@/lib/imob-app/queries";
 import { isClick, leadLabel, siteUrl, type Tenant } from "@/lib/imob-app/types";
 import { cn } from "@/lib/utils";
 import { CopilotPopup } from "./Copilot";
@@ -112,6 +114,18 @@ function Frame({ children }: { children: ReactNode }) {
       void logout();
     }
   }, [wrongTenant, brand.appName]);
+
+  const tenantSlug = wrongTenant ? undefined : tenant.data?.slug;
+  useEffect(() => {
+    if (tenantSlug) void sendHeartbeat(tenantSlug);
+  }, [tenantSlug, pathname]);
+
+  // Admin gerenciando um cliente não conta como uso dele.
+  const acting = useContext(Acting).slug;
+  const usingSlug = tenant.data?.slug;
+  useEffect(() => {
+    if (!acting && !wrongTenant && usingSlug) void sendHeartbeat(usingSlug);
+  }, [acting, wrongTenant, usingSlug]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

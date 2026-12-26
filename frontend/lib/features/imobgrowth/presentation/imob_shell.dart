@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
+import 'package:flow_os/features/imobgrowth/data/imob_app_heartbeat.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_offline.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_push.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_runtime_config.dart';
@@ -178,6 +179,7 @@ class ImobShell extends ConsumerWidget {
     if (acting == null && tenant != null) {
       ImobPush.sync(tenantId: tenant.id, memberId: tenant.memberId, isManager: tenant.isManager);
       ImobShare.listen();
+      ImobAppHeartbeat.send(ref.read(imobGrowthRepositoryProvider), tenantId: tenant.id);
     }
 
     // Ficha e novo atendimento ocupam a tela toda no celular.

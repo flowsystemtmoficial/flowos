@@ -93,7 +93,7 @@ export const AUTOGROWTH_SECTOR_STATS=[
 // `products`: produtos com Odisseia própria (igual a `odisseiaProducts` no app).
 // `formerNames`: nomes anteriores da infra, para as tarefas antigas continuarem ligadas a ela.
 export const SYSTEM_WORKSPACES={
-  [IMOBGROWTH_KEY]:{key:IMOBGROWTH_KEY,infraSeed:IMOBGROWTH_INFRA_SEED,marketName:IMOBGROWTH_MARKET_NAME,sectorStats:IMOBGROWTH_SECTOR_STATS,legacyInfraLike:'%imob%',products:['app','sites'],formerNames:[]},
+  [IMOBGROWTH_KEY]:{key:IMOBGROWTH_KEY,infraSeed:IMOBGROWTH_INFRA_SEED,marketName:IMOBGROWTH_MARKET_NAME,sectorStats:IMOBGROWTH_SECTOR_STATS,legacyInfraLike:'%imob%',products:['app','web','sites'],formerNames:[]},
   [GROWTH_RESTAURANTE_KEY]:{key:GROWTH_RESTAURANTE_KEY,infraSeed:GROWTH_RESTAURANTE_INFRA_SEED,marketName:GROWTH_RESTAURANTE_MARKET_NAME,sectorStats:GROWTH_RESTAURANTE_SECTOR_STATS,legacyInfraLike:'%growth restaurante%',products:['pdv','app'],formerNames:['growth restaurante']},
   [FIGHTGROWTH_KEY]:{key:FIGHTGROWTH_KEY,infraSeed:FIGHTGROWTH_INFRA_SEED,marketName:FIGHTGROWTH_MARKET_NAME,sectorStats:FIGHTGROWTH_SECTOR_STATS,legacyInfraLike:'%fight%growth%',products:['app'],formerNames:[]},
   [AUTOGROWTH_KEY]:{key:AUTOGROWTH_KEY,infraSeed:AUTOGROWTH_INFRA_SEED,marketName:AUTOGROWTH_MARKET_NAME,sectorStats:AUTOGROWTH_SECTOR_STATS,legacyInfraLike:'%auto%growth%',products:['app'],formerNames:[]},

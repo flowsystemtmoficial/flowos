@@ -13,7 +13,7 @@ test('imobgrowth: tudo na pagina (Next.js) e /app redireciona para /painel', () 
   assert.equal(imob[idx('/')].destination, 'https://sites-three-beta.vercel.app/imobgrowth');
   assert.equal(imob[idx('/produtos')].destination, 'https://sites-three-beta.vercel.app/imobgrowth/produtos');
   assert.equal(imob[idx('/produtos/sites')].destination, 'https://sites-three-beta.vercel.app/imobgrowth/produtos/sites');
-  for (const page of ['/produtos/app', '/planos', '/solucoes/imobiliaria', '/comparativo/portais', '/sobre', '/contato', '/comparativo', '/recursos/:slug', '/blog', '/blog/:slug']) {
+  for (const page of ['/produtos/app', '/planos', '/solucoes/imobiliaria', '/comparativo/portais', '/sobre', '/contato', '/comparativo', '/recursos/:slug', '/blog', '/blog/:slug', '/download']) {
     assert.equal(imob[idx(page)].destination, `https://sites-three-beta.vercel.app/imobgrowth${page}`);
   }
   assert.equal(imob[idx('/_next/:path*')].destination, 'https://sites-three-beta.vercel.app/_next/:path*');

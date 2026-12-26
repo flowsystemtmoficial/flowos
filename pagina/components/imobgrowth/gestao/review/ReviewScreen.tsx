@@ -8,7 +8,7 @@ import { clockOf, currentWeek, MONTHS, monthOfWeek, quarterOfMonth, type Ciclo }
 import { str, type Obj } from "@/lib/imob-gestao/mapping";
 import { YEARS } from "@/lib/imob-gestao/prompts/odisseia";
 import { Btn, Page, QueryState } from "../../app/ui";
-import { Chips, SCOPES, YearChips, defaultYear, useOdisseia } from "../OdisseiaScreen";
+import { SCOPES, YearChips, Chips, defaultYear, useOdisseia } from "../OdisseiaScreen";
 import { MonthReview } from "./MonthReview";
 import { QuarterReview } from "./QuarterReview";
 import { WeekReview } from "./WeekReview";
@@ -23,8 +23,8 @@ const TITLES: Record<Ciclo, [string, string]> = {
 const SCREENS = { ano: YearReview, trimestre: QuarterReview, mes: MonthReview, semana: WeekReview };
 
 /** Escolhas que sobrevivem à troca de tela (só mudam por clique). Período nulo = o de hoje. */
-const memory: { produto: string; ano: number | null; trimestre: number | null; mes: number | null; semana: number | null } = {
-  produto: "", ano: null, trimestre: null, mes: null, semana: null,
+const memory: { ano: number | null; trimestre: number | null; mes: number | null; semana: number | null } = {
+  ano: null, trimestre: null, mes: null, semana: null,
 };
 
 export function ReviewScreen({ ciclo }: { ciclo: Ciclo }) {
@@ -40,7 +40,11 @@ export function ReviewScreen({ ciclo }: { ciclo: Ciclo }) {
     semana: choice.semana ?? week,
   };
   const numero = period[ciclo];
-  const { q: query, temas, palavra } = useOdisseia(choice.produto, ano);
+  // SCOPES tem tamanho fixo: a ordem dos hooks não muda.
+  const geral = useOdisseia("", ano), app = useOdisseia("app", ano), web = useOdisseia("web", ano), sites = useOdisseia("sites", ano);
+  const loaded = [geral, app, web, sites];
+  const pending = loaded.find((l) => !l.q.data);
+  const scopes = loaded.map(({ temas, palavra }, i) => ({ produto: SCOPES[i][0], label: SCOPES[i][1], temas, palavra }));
 
   const discard = () => !dirty.current || window.confirm("Descartar a revisão não salva?");
   const change = (next: Partial<typeof memory>) => {
@@ -61,10 +65,7 @@ export function ReviewScreen({ ciclo }: { ciclo: Ciclo }) {
   const Screen = SCREENS[ciclo];
   return (
     <Page title={title} subtitle={question}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Chips options={SCOPES} value={choice.produto} onChange={(produto) => change({ produto })} />
-        <YearChips value={ano} onChange={(value) => change({ ano: value })} />
-      </div>
+      <YearChips value={ano} onChange={(value) => change({ ano: value })} />
       {ciclo === "trimestre" && (
         <Chips options={[1, 2, 3, 4].map((q) => [q, `${q}º tri`] as [number, string])} value={numero} onChange={(trimestre) => change({ trimestre })} />
       )}
@@ -84,20 +85,19 @@ export function ReviewScreen({ ciclo }: { ciclo: Ciclo }) {
           <strong>Pré-temporada.</strong> Faltam {clock.big} {clock.label}. Use este tempo para deixar o plano sem buracos.
         </p>
       )}
-      {query.data ? (
-        <>
-          <Why ciclo={ciclo} numero={numero} ano={ano} palavra={palavra} temas={temas} />
-          <Screen key={`${choice.produto}-${ano}-${numero}`} numero={numero} produto={choice.produto} ano={ano} temas={temas} palavra={palavra}
-            dirty={dirty} open={open} />
-        </>
+      {pending ? (
+        <QueryState q={pending.q} />
       ) : (
-        <QueryState q={query} />
+        <>
+          <Why ciclo={ciclo} numero={numero} ano={ano} palavra={geral.palavra} temas={geral.temas} />
+          <Screen key={`${ano}-${numero}`} numero={numero} ano={ano} scopes={scopes} dirty={dirty} open={open} />
+        </>
       )}
     </Page>
   );
 }
 
-/** A trilha do porquê: do tema do ano até o alvo do período. */
+/** A trilha do porquê na Odisseia Geral: do tema do ano até o alvo do período. */
 function Why({ ciclo, numero, ano, palavra, temas }: { ciclo: Ciclo; numero: number; ano: number; palavra: string; temas: Obj }) {
   const mes = ciclo === "semana" ? monthOfWeek(numero) : numero;
   const tri = ciclo === "trimestre" ? numero : quarterOfMonth(mes);

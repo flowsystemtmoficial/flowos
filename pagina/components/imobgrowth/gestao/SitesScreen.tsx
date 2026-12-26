@@ -5,7 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { API_URL, rest } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
-import { APP_URL, CATALOG_BASE } from "@/lib/imob-gestao/tenants";
+import { CATALOG_BASE } from "@/lib/imob-gestao/tenants";
 import { Btn, Card, Empty, QueryState, copy, inputClass } from "../app/ui";
 import { AppProfileCard } from "./AppProfileCard";
 import { Chips, Kpi } from "./parts";
@@ -31,6 +31,8 @@ const CHECKLIST: CheckGroup[] = [
     ["visitas", "Analytics de visitas", "Contar visitas por site para medir conversão real (hoje só há leads)."],
   ]],
 ];
+
+const SHOWCASE = `${API_URL}/api/imobgrowth/public/sites`;
 
 /** Sem domínio próprio, o site fica no catálogo. */
 const urlOf = (s: Site) => (s.host ? `https://${s.host}` : `${CATALOG_BASE}/${s.slug}`);
@@ -131,22 +133,15 @@ export function SitesScreen() {
         <ErrorList errors={errors} empty="Nenhum erro aberto nos sites. 🎉" />
       </Section>
 
-      <Section n="03" title="Site institucional & checklist" subtitle={`${list.done}/${list.total} itens feitos`}>
+      <Section n="03" title="Vitrine & checklist" subtitle={`${list.done}/${list.total} itens feitos`}>
         <Card className="space-y-2">
-          {([
-            ["Página inicial", APP_URL],
-            ["Planos", `${APP_URL}/planos`],
-            ["Produto · App", `${APP_URL}/produtos/app`],
-            ["Vitrine pública de sites (API)", `${API_URL}/api/imobgrowth/public/sites`],
-          ] as const).map(([label, url]) => (
-            <div key={url} className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="text-xs text-muted-foreground">{label}</div>
-                <a href={url} target="_blank" rel="noreferrer" className="block truncate text-sm text-primary">{url}</a>
-              </div>
-              <Btn variant="ghost" onClick={() => void copy(url, (m) => toast.success(m))}>Copiar</Btn>
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="text-xs text-muted-foreground">Vitrine pública de sites (API)</div>
+              <a href={SHOWCASE} target="_blank" rel="noreferrer" className="block truncate text-sm text-primary">{SHOWCASE}</a>
             </div>
-          ))}
+            <Btn variant="ghost" onClick={() => void copy(SHOWCASE, (m) => toast.success(m))}>Copiar</Btn>
+          </div>
         </Card>
         <Checklist list={list} />
       </Section>

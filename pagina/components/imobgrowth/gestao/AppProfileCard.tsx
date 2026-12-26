@@ -32,12 +32,14 @@ const price = (v: string) => {
   return t && !Number.isNaN(Number(t)) ? Number(t) : null;
 };
 
-export function AppProfileCard({ app }: { app: "app" | "sites" }) {
+const APP_NAMES = { app: "App", web: "Web", sites: "Sites" };
+
+export function AppProfileCard({ app }: { app: keyof typeof APP_NAMES }) {
   const q = useAln<Perfil>("getAppPerfil", { key: "imobgrowth", app });
   const [editing, setEditing] = useState(false);
   const paying = useTenants().data?.filter(isPaying);
   const d = q.data;
-  const name = `ImobGrowth ${app === "app" ? "App" : "Sites"}`;
+  const name = `ImobGrowth ${APP_NAMES[app]}`;
   const system = paying ? `Clientes pagantes do ImobGrowth: ${paying.length}. MRR: ${money(paying.reduce((s, t) => s + fee(t), 0))}.` : "";
   const status = STATUS[d?.status ?? ""];
   const origin = ORIGINS[d?.origem ?? ""] ?? "";

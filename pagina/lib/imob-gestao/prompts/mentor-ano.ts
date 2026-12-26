@@ -1,9 +1,8 @@
-// Mentor IA de um ciclo da Odisseia (ano, trimestre, mês ou semana): o plano, as revisões e os dados reais num prompt;
-// a resposta só altera o período do ciclo.
-import { clockOf, currentWeek, MONTHS, monthOfWeek, monthsOfQuarter, phaseOf, quarterOfMonth, reviewOf, scoreOf, statusOf, streakOf, targetsIn, weeksOfMonth, type Ciclo, type Status } from "../ciclos";
-import { obj, str, texts, type Obj } from "../mapping";
+// Apoio do mentor por ciclo (ano, trimestre, mês ou semana): revisões, buracos, foco, método e formato de um escopo.
+import { MONTHS, monthOfWeek, monthsOfQuarter, phaseOf, quarterOfMonth, reviewOf, scoreOf, statusOf, streakOf, targetsIn, weeksOfMonth, type Ciclo, type Status } from "../ciclos";
+import { str, texts, type Obj } from "../mapping";
 import { pretty } from "../ai";
-import { LEVELS, odisseiaExample, odisseiaExport, parseOdisseia, YEARS } from "./odisseia";
+import { odisseiaExample } from "./odisseia";
 
 const STATUS: Record<Status, string> = { feito: "FEITO", parcial: "PARCIAL", nao: "NÃO FEITO" };
 const statusLabel = (v: string) => STATUS[v as Status] ?? "sem veredito";
@@ -40,7 +39,7 @@ export function reviews(temas: Obj, ano: number) {
 }
 
 /** Buracos do plano, para o mentor não precisar descobrir. */
-function gaps(temas: Obj, quarter: number) {
+export function gaps(temas: Obj, quarter: number) {
   const lines: string[] = [];
   const noTheme = [1, 2, 3, 4].filter((q) => !str(temas[String(q)]));
   const noTargets = [1, 2, 3, 4].filter((q) => !targetsIn(temas, q).length);
@@ -65,7 +64,7 @@ export function periodName(ciclo: Ciclo, ano: number, numero: number) {
 }
 
 /** O período em foco, em destaque sobre o plano do ano. */
-function focusOf(temas: Obj, ciclo: Ciclo, ano: number, numero: number) {
+export function focusOf(temas: Obj, ciclo: Ciclo, ano: number, numero: number) {
   if (ciclo === "ano") return "";
   const value = (k: string) => str(temas[k]) || "-";
   const week = (s: number) => `Semana ${s}: ${value(`sem_${s}_alvo`)}`;
@@ -92,7 +91,7 @@ function focusOf(temas: Obj, ciclo: Ciclo, ano: number, numero: number) {
 }
 
 /** Como o mentor trabalha em cada ciclo (itens 1 a 3 e a regra de clientes). */
-function method(ciclo: Ciclo, ano: number, numero: number, nextAction: number) {
+export function method(ciclo: Ciclo, ano: number, numero: number, nextAction: number) {
   const name = periodName(ciclo, ano, numero);
   const ask = (n: number) => `Depois faça no máximo ${n} perguntas, UMA POR VEZ, esperando a resposta, cada uma já com a sua sugestão. Só pergunte o que não estiver nos dados e mudar o plano. Zero ou "sem dados" é informação: não invente números.`;
   return {
@@ -124,7 +123,7 @@ function method(ciclo: Ciclo, ano: number, numero: number, nextAction: number) {
 }
 
 /** O JSON que cada ciclo aceita e as regras dele. */
-function format(ciclo: Ciclo, ano: number, numero: number): [string, string[]] {
+export function format(ciclo: Ciclo, ano: number, numero: number): [string, string[]] {
   const filled = "Trimestre ou mês que você enviar vai COMPLETO (todos os campos, copiando os que não mudam): campo ausente apaga o que está salvo.";
   const targets = "Até 3 objetivos, 3 metas mensuráveis e 3 projetos por trimestre, com até 160 caracteres.";
   const week = (semana: number) => ({ semana, alvo: "Alvo da semana (até 160 caracteres)" });
@@ -150,77 +149,14 @@ function format(ciclo: Ciclo, ano: number, numero: number): [string, string[]] {
   ];
 }
 
-/** `years[i]` é a resposta de getBuOdisseia do ano `YEARS[i]`. */
-export function mentorPrompt(ciclo: Ciclo, numero: number, produto: string, ano: number, years: Obj[], dados: string) {
-  const index = YEARS.indexOf(ano);
-  const temas = obj(years[index]?.temasTrimestres);
-  const plan = odisseiaExport(years).find((a) => a.ano === ano);
-  const clock = clockOf(ano);
-  const week = currentWeek(ano);
-  const quarter = quarterOfMonth(monthOfWeek(week));
-  const moment = !clock.started
-    ? `O ano ainda não começou: faltam ${clock.big} ${clock.label}. Trate como preparação.`
-    : clock.pct === 100
-      ? "O ano já acabou. Faça o balanço e o que levar para o próximo."
-      : `O ano está em andamento (${clock.pct}% percorrido): semana ${week}, ${quarter}º trimestre, ${MONTHS[monthOfWeek(week) - 1]}.`;
-  const previous = index > 0 ? notes(reviewOf(obj(years[index - 1]?.temasTrimestres), "ano").notas) : "";
-  const arc = YEARS.map((y, i) => `• ${y}${y === ano ? " (este)" : ""}: ${str(years[i]?.palavra) || "sem tema"} — ${str(obj(years[i]?.temasTrimestres).dir_ano) || "sem direção"}`).join("\n");
-  const calendar = MONTHS.map((name, i) => {
-    const weeks = weeksOfMonth(i + 1);
-    return `${name} ${weeks[0]}–${weeks[weeks.length - 1]}`;
-  }).join("; ");
-
-  const [example, rules] = format(ciclo, ano, numero);
-  const steps = [
-    ...method(ciclo, ano, numero, clock.started ? week : 1),
-    "O primeiro cliente é o case: implantar, medir o antes e depois, colher depoimento e usar para vender aos próximos.",
-    "Não reescreva período que já acabou. Não mude o texto de alvo já revisado: o status fica preso ao texto exato.",
-    `Calendário do sistema (semanas por mês): ${calendar}.`,
-    "Só gere o JSON quando eu disser que está aprovado.",
-  ];
-
-  return `Seja o meu mentor de negócios para ${periodName(ciclo, ano, numero)} (Sistema Triforce · Odisseia). Fale comigo como um mentor experiente: direto, franco, com opinião própria, sem bajulação e sem frases genéricas. Se o plano for fraco ou fantasioso, diga e mostre por quê.
-
-=== CONTEXTO ===
-${LEVELS[produto]}
-Hoje é ${new Date().toLocaleDateString("pt-BR")}. ${moment}
-
-=== OS CINCO ANOS (para manter a coerência) ===
-${arc}
-${previous ? `\nCarta que escrevi ao fim de ${ano - 1} — ${previous}\n` : ""}
-=== PLANO ATUAL DE ${ano} ===
-${plan ? JSON.stringify(plan) : "Ainda não há nada preenchido."}
-
-=== BURACOS NO PLANO ===
-${gaps(temas, quarter)}
-${focusOf(temas, ciclo, ano, numero)}
-=== O QUE ACONTECEU (minhas revisões de ciclo) ===
-${reviews(temas, ano) || "Ainda não revisei nenhum ciclo deste ano."}
-${dados ? `\n=== DADOS REAIS DO SISTEMA ===\n${dados}\n` : ""}
-=== COMO QUERO A MENTORIA ===
-${steps.map((text, i) => `${i + 1}. ${text}`).join("\n")}
-
-=== FORMATO DA RESPOSTA FINAL (IMPORTANTE) ===
-Quando eu aprovar, responda SOMENTE com um objeto JSON válido (pode estar num bloco \`\`\`json), neste formato, para eu colar em "Importar" no app:
-${example}
-Regras:
-${rules.map((r) => `- ${r}`).join("\n")}
-`;
-}
-
-/** Recusa o que sai do período do ciclo, para o mentor da semana não reescrever o ano. */
-export function parseMentor(text: string, ciclo: Ciclo, ano: number, numero: number) {
-  const parsed = parseOdisseia(text);
-  const name = periodName(ciclo, ano, numero);
-  const outside = () => new Error(`Este mentor é de ${name}: o JSON traz algo fora desse período.`);
-  if (parsed.length !== 1 || parsed[0].ano !== ano) throw outside();
-  const item = parsed[0];
+/** Recusa o que sai do período do ciclo, para o mentor da semana não reescrever o ano. `item` é um ano de parseOdisseia. */
+export function checkPeriod(item: Obj, ciclo: Ciclo, ano: number, numero: number) {
+  const outside = () => new Error(`Este mentor é de ${periodName(ciclo, ano, numero)}: o JSON traz algo fora desse período.`);
+  if (item.ano !== ano) throw outside();
+  if (ciclo === "ano") return item;
   const quarters = item.trimestres as Obj[];
   const months = item.meses as Obj[];
-  // Semana sem alvo apagaria a salva.
-  const weeks = (item.semanas as Obj[]).filter((w) => str(w.alvo));
-  if (ciclo === "ano") return [{ ...item, semanas: weeks }];
-
+  const weeks = item.semanas as Obj[];
   const [allowedMonths, allowedWeeks] = ciclo === "trimestre"
     ? [monthsOfQuarter(numero), weeksOfQuarter(numero)]
     : ciclo === "mes" ? [[numero], weeksOfMonth(numero)] : [[], weeksOfWeek(numero)];
@@ -230,5 +166,5 @@ export function parseMentor(text: string, ciclo: Ciclo, ano: number, numero: num
     || months.some((m) => !allowedMonths.includes(m.mes as number))
     || weeks.some((w) => !allowedWeeks.includes(w.semana as number))) throw outside();
   if (!changed.some(Boolean) && !months.length && !weeks.length) throw new Error("Nada para importar neste período.");
-  return [{ ...item, semanas: weeks }];
+  return item;
 }

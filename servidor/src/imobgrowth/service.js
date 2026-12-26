@@ -38,6 +38,7 @@ import { IMOB_CRM_SQL, createImobCrm, logLeadEvent, markResponded } from './crm.
 import { createImobImport } from './import.js';
 import { IMOB_SELECTIONS_SQL, createImobSelections } from './selections.js';
 import { IMOB_HOME_SQL, createImobHome } from './home.js';
+import { IMOB_APP_CLIENTS_SQL, createImobAppClients } from './app_clients.js';
 import { createImobStats } from './stats.js';
 import { convertLeadToTenant } from './lead_conversion.js';
 import { IMOB_STAGES_SQL, activeStages, closedKeys, createImobStages, loadEntryStage } from './stages.js';
@@ -199,6 +200,7 @@ ${IMOB_STAGES_SQL}
 ${IMOB_HOME_SQL}
 ${IMOB_ERP_SQL}
 ${IMOB_VISITS_SQL}
+${IMOB_APP_CLIENTS_SQL}
 `;
 
 /** Métricas por cliente usadas no Triforce (mês corrente e últimos 30 dias). */
@@ -1384,6 +1386,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
   const visits = createImobVisits({ db, ensureSchema });
   const home = createImobHome({ db, getImobTenant });
   const stats = createImobStats({ db, getImobTenant });
+  const appClients = createImobAppClients({ db, getImobTenant, requireAdmin, toClient });
   const mcp = createImobMcp({ db, getImobTenant, ensureSchema });
   const whatsapp = createImobWhatsapp({ db, getImobTenant, toClient, ensureSchema, onNewLead, onNewMessage, onInbound: ai.onInbound });
   const inbound = createImobInbound({ db, getImobTenant, toClient, ensureSchema, onNewLead, onLeadCreated: greetLead });
@@ -1445,6 +1448,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       ...stages.queries,
       ...home.queries,
       ...stats.queries,
+      ...appClients.queries,
       ...mcp.queries,
       ...contracts.queries,
       ...charges.queries,
@@ -1495,6 +1499,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       ...content.mutations,
       ...stages.mutations,
       ...home.mutations,
+      ...appClients.mutations,
       ...mcp.mutations,
     },
     asaasWebhook: gateway.webhook,

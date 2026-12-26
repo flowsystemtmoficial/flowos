@@ -640,3 +640,17 @@ CREATE TABLE IF NOT EXISTS ig_selection_items (
   reacted_at TIMESTAMPTZ,
   PRIMARY KEY (selection_id, property_id)
 );
+
+-- Aparelhos que usam o app (painel: Adoção).
+CREATE TABLE IF NOT EXISTS ig_app_clients (
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  device_id VARCHAR(64) NOT NULL,
+  channel VARCHAR(20) NOT NULL DEFAULT 'web',
+  app_version VARCHAR(30),
+  version_code INTEGER,
+  os VARCHAR(40),
+  user_id VARCHAR(64),
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (tenant_id, device_id)
+);

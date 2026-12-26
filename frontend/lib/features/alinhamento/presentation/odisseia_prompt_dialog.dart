@@ -7,6 +7,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/identidade.dart';
 import '../data/projeto.dart';
 import 'alinhamento_theme.dart';
+import 'triforce_equipe_screen.dart' show disponibilidadeDaEquipe, equipeProvider;
 
 const _temasPadraoTrimestres = [
   'Trabalho duro',
@@ -27,6 +28,7 @@ String _buildAnnualPrompt({
   required List<Projeto> projetos,
   required String temaAno,
   required Map<String, dynamic> temasTrimestres,
+  String disponibilidade = '',
 }) {
   final pilarById = {for (final p in pilares) p.id: p.titulo};
   final metasAtivas = metas.where((m) => m.atingidaEm == null).toList();
@@ -46,7 +48,15 @@ String _buildAnnualPrompt({
     ..writeln(
       'Quero planejar o ano de $ano completo — do Tema Anual até os Trimestres, Objetivos, Metas, Projetos, Meses e Semanas — usando os meus dados reais abaixo.',
     )
-    ..writeln()
+    ..writeln();
+  if (disponibilidade.isNotEmpty) {
+    sb
+      ..writeln('=== MINHA DISPONIBILIDADE ===')
+      ..writeln(disponibilidade)
+      ..writeln('O plano precisa caber nesse tempo: não planeje tarefas fora dele.')
+      ..writeln();
+  }
+  sb
     ..writeln('=== 1. ESTADO ATUAL DO PLANO ODISSEIA ($ano) ===')
     ..writeln('• Tema do Ano atual: ${temaAno.isNotEmpty ? temaAno : "(ainda não definido)"}')
     ..writeln('• Direcionamento Central Sugerido: ${dirAno.isNotEmpty ? dirAno : "(ainda não definido)"}');
@@ -167,8 +177,13 @@ class _OdisseiaPromptDialog extends ConsumerWidget {
     final projetosAsync = ref.watch(projetosProvider);
     final anoAsync = ref.watch(anoProvider(ano));
 
-    final isLoading =
-        metasAsync.isLoading || projetosAsync.isLoading || anoAsync.isLoading;
+    // Sem a equipe (erro ou sem cadastro), o prompt sai sem a disponibilidade.
+    final equipeAsync = ref.watch(equipeProvider);
+
+    final isLoading = metasAsync.isLoading ||
+        projetosAsync.isLoading ||
+        anoAsync.isLoading ||
+        equipeAsync.isLoading;
 
     String? promptText;
     if (!isLoading) {
@@ -183,6 +198,7 @@ class _OdisseiaPromptDialog extends ConsumerWidget {
         projetos: projetosData?.projetos ?? const [],
         temaAno: anoReg?.s('palavra') ?? '',
         temasTrimestres: anoReg?.m('temasTrimestres') ?? const {},
+        disponibilidade: disponibilidadeDaEquipe(equipeAsync.valueOrNull),
       );
     }
 

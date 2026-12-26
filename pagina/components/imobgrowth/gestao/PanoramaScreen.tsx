@@ -1,10 +1,9 @@
 "use client";
 
-// Odisseia Completa: Geral, App e Sites lado a lado, com os alertas de coerência e um mentor para o conjunto.
+// Odisseia Completa: Geral, App, Web e Sites lado a lado, com os alertas de coerência e um mentor para o conjunto.
 import { TriangleAlert, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { mutate } from "@/lib/imob-app/api";
 import { obj, str, texts, type Obj } from "@/lib/imob-gestao/mapping";
 import { alertsOf, CLIENT_FLOOR, clientsIn, FULL_SCOPES, fullPrompt, parseFull, type Plans } from "@/lib/imob-gestao/prompts/mentor-geral";
 import { YEARS } from "@/lib/imob-gestao/prompts/odisseia";
@@ -12,56 +11,35 @@ import { useAln } from "@/lib/imob-gestao/queries";
 import { cn } from "@/lib/utils";
 import { Page, QueryState } from "../app/ui";
 import { AiButton } from "./AiTools";
-import { defaultYear, TARGETS, useOdisseia } from "./OdisseiaScreen";
+import { defaultYear, importScopes, TARGETS, useScopeYears } from "./OdisseiaScreen";
 import { QUARTERS } from "./strategy-parts";
 
-const COLORS = ["text-violet-500", "text-sky-500", "text-emerald-500"];
-
-/** Os cinco anos de um escopo. YEARS tem tamanho fixo: a ordem dos hooks não muda. */
-function useScope(produto: string) {
-  const y1 = useOdisseia(produto, YEARS[0]), y2 = useOdisseia(produto, YEARS[1]), y3 = useOdisseia(produto, YEARS[2]);
-  const y4 = useOdisseia(produto, YEARS[3]), y5 = useOdisseia(produto, YEARS[4]);
-  return [y1, y2, y3, y4, y5].map((y) => y.q);
-}
+const COLORS = ["text-violet-500", "text-sky-500", "text-pink-500", "text-emerald-500"];
 
 export function PanoramaScreen() {
   const [ano, setAno] = useState(defaultYear);
-  const geral = useScope(""), app = useScope("app"), sites = useScope("sites");
+  const geral = useScopeYears(""), app = useScopeYears("app"), web = useScopeYears("web"), sites = useScopeYears("sites");
   const context = useAln<{ texto?: string }>("getOdisseiaContexto", { key: "imobgrowth", keys: ["imobgrowth", "growth-restaurante", "fightgrowth", "autogrowth"] });
-  const queries = [...geral, ...app, ...sites];
+  const queries = [...geral, ...app, ...web, ...sites];
   const pending = queries.find((q) => !q.data);
   const title = "Odisseia Completa";
-  const subtitle = "Geral, App e Sites em uma visão só";
+  const subtitle = "Geral, App, Web e Sites em uma visão só";
   if (pending) return <Page title={title} subtitle={subtitle}><QueryState q={pending} /></Page>;
 
-  const plans: Plans = [geral, app, sites].map((scope) => scope.map((q) => q.data!));
+  const plans: Plans = [geral, app, web, sites].map((scope) => scope.map((q) => q.data!));
   const index = YEARS.indexOf(ano);
   const temas = plans.map((years) => obj(years[index].temasTrimestres));
   const alerts = alertsOf(plans, ano);
 
-  const importAll = async (text: string) => {
-    const saved: string[] = [];
-    for (const { produto, label, anos } of parseFull(text)) {
-      try {
-        await mutate("alinhamento:importBuOdisseia", { key: "imobgrowth", produto, anos, replace: false });
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : "erro desconhecido";
-        throw new Error(`${label} falhou: ${reason}${saved.length ? ` Já gravado: ${saved.join(", ")}.` : ""}`);
-      }
-      saved.push(label);
-    }
-    return `Atualizado: ${saved.join(", ")}.`;
-  };
-
   return (
     <Page title={title} subtitle={subtitle}
       actions={context.isLoading ? <span className="text-sm text-muted-foreground">Reunindo os dados do sistema…</span> : (
-        <AiButton label="Mentor IA (todas)" title="Mentor IA · todas as Odisseias" onImport={importAll}
+        <AiButton label="Mentor IA (todas)" title="Mentor IA · todas as Odisseias" onImport={(text) => importScopes(parseFull(text))}
           hint={context.error ? "Não deu para carregar os dados do sistema. O prompt saiu sem eles." : undefined}
           prompt={() => fullPrompt(plans, context.data?.texto ?? "")} />
       )}>
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-        <table className="w-full min-w-[640px] table-fixed text-left text-sm">
+        <table className="w-full min-w-[780px] table-fixed text-left text-sm">
           <thead>
             <tr className="text-[11px] uppercase tracking-wider text-muted-foreground">
               <th className="w-20 p-3">Ano</th>
@@ -103,7 +81,7 @@ export function PanoramaScreen() {
       {QUARTERS.map((q) => (
         <section key={q} className="space-y-2">
           <h2 className="text-sm font-bold">{q}º trimestre de {ano}</h2>
-          <div className="grid gap-3 lg:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             {temas.map((t, s) => <ScopeCard key={FULL_SCOPES[s].key} index={s} temas={t} q={q} />)}
           </div>
         </section>

@@ -37,11 +37,11 @@ export function ErrorLogsScreen() {
   const current = logs.find((l) => l._id === selected)?._id ?? logs[0]?._id;
 
   return (
-    <Page title="Logs de Erros · ImobGrowth" subtitle="Exceções, crashes e stack traces do app e do site ImobGrowth">
+    <Page title="Logs de Erros · ImobGrowth" subtitle="Exceções, crashes e stack traces do app, do web e dos sites ImobGrowth">
       <Chips options={{ open: "Abertos", resolved: "Resolvidos", ignored: "Ignorados", all: "Todos" }} value={status} onChange={setStatus} />
       <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
         <input className={inputClass} placeholder="Buscar nos erros" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Select options={{ all: "App + Site", ...SOURCES }} value={source} onChange={(e) => setSource(e.target.value)} />
+        <Select options={{ all: "Todos", ...SOURCES }} value={source} onChange={(e) => setSource(e.target.value)} />
         <Select options={TYPES} value={type} onChange={(e) => setType(e.target.value)} />
         <Select options={{ recent: "Mais recentes", count: "Mais ocorrências" }} value={sort} onChange={(e) => setSort(e.target.value)} />
       </div>
