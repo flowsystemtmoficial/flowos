@@ -49,6 +49,15 @@ export function CtaButton({ children, href, variant = "primary", className = "" 
   );
 }
 
+/** Selo do que ainda não está disponível para o cliente. */
+export function SoonBadge({ className = "" }: { className?: string }) {
+  return (
+    <span className={`inline-block whitespace-nowrap rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FBBF24] ${className}`}>
+      Em breve
+    </span>
+  );
+}
+
 export function Eyebrow({ children }: { children: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-2 rounded-full border border-[#0EA5E9]/30 bg-[#0EA5E9]/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#7DD3FC]">
@@ -60,7 +69,7 @@ export function Eyebrow({ children }: { children: ReactNode }) {
 
 /* ───────────────────────── Header ───────────────────────── */
 
-type MenuItem = { href: string; icon: LucideIcon; title: string; text: string };
+type MenuItem = { href: string; icon: LucideIcon; title: string; text: string; soon?: boolean };
 type MenuGroup = { label: string; items: MenuItem[] };
 type NavItem = {
   href: string;
@@ -75,6 +84,7 @@ function featureItems(group: Feature["group"]): MenuItem[] {
     icon: f.icon,
     title: f.label,
     text: f.menuText,
+    soon: f.soon,
   }));
 }
 
@@ -179,7 +189,10 @@ function MenuColumn({ group, onNavigate }: { group: MenuGroup; onNavigate: () =>
             <it.icon className="h-4 w-4" />
           </span>
           <span>
-            <span className="block text-sm font-semibold text-white">{it.title}</span>
+            <span className="block text-sm font-semibold text-white">
+              {it.title}
+              {it.soon && <SoonBadge className="ml-2" />}
+            </span>
             <span className="block text-xs text-white/50">{it.text}</span>
           </span>
         </a>
@@ -343,7 +356,10 @@ function MobileNav({ onNavigate }: { onNavigate: () => void }) {
                           <it.icon className="h-4 w-4" />
                         </span>
                         <span>
-                          <span className="block text-sm font-semibold text-white">{it.title}</span>
+                          <span className="block text-sm font-semibold text-white">
+                            {it.title}
+                            {it.soon && <SoonBadge className="ml-2" />}
+                          </span>
                           <span className="block text-xs text-white/50">{it.text}</span>
                         </span>
                       </a>

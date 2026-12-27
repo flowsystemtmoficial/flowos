@@ -4,7 +4,7 @@ import { IMOB_SITE_URL } from "@/components/imobgrowth/landing/config";
 
 const title = "Site próprio ou só portais? · ImobGrowth";
 const description =
-  "Compare anunciar apenas em portais com ter um site próprio que também envia os imóveis para eles.";
+  "Compare anunciar apenas em portais com ter um site próprio. O envio dos imóveis para os portais chega em breve.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(IMOB_SITE_URL),

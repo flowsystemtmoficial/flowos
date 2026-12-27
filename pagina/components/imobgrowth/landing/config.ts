@@ -13,6 +13,9 @@ export const IMOB_APK_URL = "https://api.fgaos.com.br/downloads/android/imobgrow
  */
 export const IMOB_WHATSAPP = (process.env.NEXT_PUBLIC_IMOB_WHATSAPP || "5588996625261").replace(/\D/g, "");
 
+/** Limite de imóveis do plano (igual ao catálogo publicado no Triforce). */
+export const IMOB_PROPERTY_LIMIT = 80;
+
 /** Link com este href abre o formulário de demonstração (ver `DemoForm`). */
 export const DEMO_HREF = "#demonstracao";
 

@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { IMOB_APP_URL, whatsappLink } from "./config";
+import { IMOB_APP_URL, IMOB_PROPERTY_LIMIT, whatsappLink } from "./config";
 import { Chip, CtaButton, Footer, Header, Kicker } from "./shared";
 
 const WA_APP = "Olá! Quero o ImobGrowth App com a marca da minha imobiliária.";
@@ -184,9 +184,9 @@ function Hero() {
           </Reveal>
           <Reveal delay={0.12}>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/65">
-              Um app com o nome, o logo e as cores da sua imobiliária. Cadastre imóveis com fotos do
-              celular, acompanhe leads e compartilhe seu site de qualquer lugar, até durante a visita. A versão
-              com a sua marca é um adicional, sob consulta.
+              Cadastre imóveis com fotos do celular, acompanhe leads e compartilhe seu site de qualquer
+              lugar, até durante a visita. O app ImobGrowth vem no plano. Com o nome, o logo e as cores da
+              sua imobiliária, é um adicional, sob consulta.
             </p>
           </Reveal>
           <Reveal delay={0.18}>
@@ -230,7 +230,7 @@ function Customizer() {
     <section id="sua-marca" className="scroll-mt-16 border-y border-white/10 bg-gradient-to-b from-[#0B1124] to-[#0B0B14]">
       <div className="mx-auto max-w-7xl px-5 py-24 md:py-32">
         <SectionTitle
-          kicker="White-label"
+          kicker="White-label · Adicional"
           title="Seu app,"
           sub="com a cara da sua imobiliária."
           text="Teste aqui: troque o nome, a cor e o tema e veja como o app fica para a sua equipe."
@@ -443,7 +443,7 @@ const FAQ = [
   },
   {
     q: "Quanto custa?",
-    a: "O app está incluído nos planos. A versão com o nome e a marca da sua imobiliária é um adicional, sob consulta.",
+    a: `O app está incluído no plano, que vale para até ${IMOB_PROPERTY_LIMIT} imóveis. A versão com o nome e a marca da sua imobiliária é um adicional, sob consulta.`,
   },
 ];
 
@@ -491,8 +491,8 @@ function FinalCta() {
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-[380px] w-[680px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#22C55E]/10 blur-[120px]" />
       <Reveal className="relative mx-auto max-w-3xl">
         <h2 className="text-4xl font-extrabold leading-tight tracking-tight text-white md:text-6xl">
-          Coloque sua marca{" "}
-          <span className="bg-gradient-to-r from-[#4ADE80] to-[#38BDF8] bg-clip-text text-transparent">no celular da equipe</span>.
+          Leve seus imóveis{" "}
+          <span className="bg-gradient-to-r from-[#4ADE80] to-[#38BDF8] bg-clip-text text-transparent">no celular</span>.
         </h2>
         <p className="mx-auto mt-5 max-w-xl text-lg text-white/60">
           Fale com um especialista e veja o app funcionando com os imóveis da sua imobiliária.

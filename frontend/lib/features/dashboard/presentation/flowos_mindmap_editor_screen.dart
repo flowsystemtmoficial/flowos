@@ -3474,6 +3474,13 @@ class _FlowOSMindMapEditorScreenState
               if (_groupSelection.isNotEmpty) _buildGroupSelectionBanner(),
               if (_studyNodeId != null) _studyControls(),
               if (_slides == null && !_isLoading && _errorMsg == null) _buildFlowchartLegendCard(),
+              if (_slides == null &&
+                  !_listMode &&
+                  !_isLoading &&
+                  _errorMsg == null &&
+                  _inlineId == null &&
+                  _lastVisible.contains(_selectedNodeId))
+                Positioned.fill(child: _buildSelectedNodeFloatingToolbar()),
               if (_slides != null) _presentationOverlay(),
             ],
           ),
@@ -3599,11 +3606,6 @@ class _FlowOSMindMapEditorScreenState
                   ...shown.where((n) => n['id'] == _selectedNodeId),
                 ])
                   _buildNode(node),
-                if (_slides == null &&
-                    _inlineId == null &&
-                    _selectedNodeId != null &&
-                    !hidden.contains(_selectedNodeId))
-                  _buildSelectedNodeFloatingToolbar(),
                 for (final node in shown)
                   if (node['id'] == _inlineId) _buildInlineEditor(node),
               ],
@@ -4324,26 +4326,33 @@ class _FlowOSMindMapEditorScreenState
     final nodeH = _nodeBoxHeight(node);
     final canvasX = _kCanvasCenter + x;
     final canvasY = _kCanvasCenter + y;
-
-    const toolbarW = 430.0;
-    // Acima do nó; abaixo dele quando falta espaço no topo do canvas.
-    final above = canvasY - nodeH / 2 > 110;
+    const toolbarH = 46.0;
 
     final isRoot = node['isRoot'] == true;
     final currentColor = _colorFromHex(node['color']?.toString());
     final isBold = node['bold'] == true;
     final currentScale = _nodeScale(node);
 
-    return Positioned(
-      left: canvasX - toolbarW / 2,
-      top: above ? canvasY - nodeH / 2 - 12 : canvasY + nodeH / 2 + 16,
-      width: toolbarW,
-      child: FractionalTranslation(
-      translation: Offset(0, above ? -1 : 0),
-      child: Center(
+    // Desenhada fora do canvas: não cresce com o zoom nem sai da área visível.
+    return AnimatedBuilder(
+      animation: _transformCtrl,
+      builder: (context, child) => CustomSingleChildLayout(
+        delegate: _NodeToolbarLayout(
+          nodeTop: MatrixUtils.transformPoint(
+            _transformCtrl.value,
+            Offset(canvasX, canvasY - nodeH / 2),
+          ),
+          nodeBottom: MatrixUtils.transformPoint(
+            _transformCtrl.value,
+            Offset(canvasX, canvasY + nodeH / 2),
+          ),
+        ),
+        child: child,
+      ),
       child: Material(
         color: Colors.transparent,
         child: Container(
+          height: toolbarH,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: const Color(0xFF13161F).withValues(alpha: 0.96),
@@ -4360,11 +4369,10 @@ class _FlowOSMindMapEditorScreenState
               ),
             ],
           ),
-          // Quebra em linhas: com rolagem horizontal os últimos botões saíam da tela.
-          child: Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 4,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
               // Cores Rápidas
               for (final c in _kPalette.take(5))
@@ -4557,9 +4565,8 @@ class _FlowOSMindMapEditorScreenState
                 ),
             ],
           ),
+          ),
         ),
-      ),
-      ),
       ),
     );
   }
@@ -5473,6 +5480,32 @@ Widget _dlgHeader(String title, IconData icon) => Padding(
     ],
   ),
 );
+
+/// Põe a barra acima do nó (abaixo, se faltar espaço), sempre dentro da área visível.
+class _NodeToolbarLayout extends SingleChildLayoutDelegate {
+  const _NodeToolbarLayout({required this.nodeTop, required this.nodeBottom});
+
+  final Offset nodeTop, nodeBottom;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen().deflate(const EdgeInsets.all(8));
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    var top = nodeTop.dy - childSize.height - 12;
+    if (top < 8) top = nodeBottom.dy + 12;
+    return Offset(
+      (nodeTop.dx - childSize.width / 2)
+          .clamp(8.0, math.max(8.0, size.width - childSize.width - 8)),
+      top.clamp(8.0, math.max(8.0, size.height - childSize.height - 8)),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_NodeToolbarLayout old) =>
+      old.nodeTop != nodeTop || old.nodeBottom != nodeBottom;
+}
 
 /// Tema do diálogo "Editar nó": botões arredondados e consistentes.
 ThemeData _nodeDialogTheme(BuildContext context) {

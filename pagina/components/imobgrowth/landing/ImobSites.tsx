@@ -45,8 +45,8 @@ import {
 import { Reveal } from "@/components/ui/reveal";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { BrowserMockup } from "./mockups";
-import { IMOB_APP_URL, IMOB_DEMO_SITE_URL, whatsappLink } from "./config";
-import { Chip, CtaButton, Footer, Header, Kicker } from "./shared";
+import { IMOB_APP_URL, IMOB_DEMO_SITE_URL, whatsappLink, IMOB_PROPERTY_LIMIT } from "./config";
+import { Chip, CtaButton, Footer, Header, Kicker, SoonBadge } from "./shared";
 
 const WA_SITES = "Olá! Quero um site ImobGrowth para minha imobiliária.";
 
@@ -177,7 +177,7 @@ function Badges() {
 const FLOW = [
   { icon: Building2, title: "Cadastre no painel", text: "Fotos, valores, características e endereço. Marque os destaques que aparecem primeiro." },
   { icon: Globe, title: "Publique no site", text: "O imóvel entra no catálogo automaticamente, com página e link próprios, sem precisar de desenvolvedor." },
-  { icon: Megaphone, title: "Atraia", text: "Divulgue o link no WhatsApp, nas redes e em anúncios. Nos portais, conforme o plano." },
+  { icon: Megaphone, title: "Atraia", text: "Divulgue o link no WhatsApp, nas redes e em anúncios. Nos portais, em breve." },
   { icon: Users, title: "Capte leads", text: "Formulário e cliques no WhatsApp chegam no painel já com o imóvel de interesse." },
   { icon: BarChart3, title: "Acompanhe", text: "Veja as visualizações, os imóveis mais vistos e de onde vêm os contatos." },
 ];
@@ -297,8 +297,9 @@ const CATALOG = [
   {
     icon: Megaphone,
     title: "Portais e anúncios",
-    text: "Um link de feed leva seus imóveis para ZAP, VivaReal e OLX, e os contatos voltam para o funil (conforme o plano).",
-    bullets: ["Feed que atualiza sozinho", "Leads de portais, Make ou Zapier no painel"],
+    soon: true,
+    text: "Um link de feed vai levar seus imóveis para ZAP, VivaReal e OLX, e os contatos vão voltar para o funil.",
+    bullets: ["Feed que atualiza sozinho", "Leads dos portais no painel"],
   },
 ];
 
@@ -321,6 +322,7 @@ function Catalog() {
                     <c.icon className="h-5 w-5" />
                   </span>
                   <h3 className="text-lg font-bold text-white">{c.title}</h3>
+                  {"soon" in c && <SoonBadge />}
                 </div>
                 <p className="mt-4 text-sm leading-relaxed text-white/60">{c.text}</p>
                 <ul className="mt-4 space-y-1.5">
@@ -546,7 +548,7 @@ function Seo() {
 
 const CHANNELS = [
   { icon: Globe, title: "Seu site", text: "Formulários e cliques no WhatsApp, com o imóvel de interesse." },
-  { icon: Building2, title: "Portais", text: "Feed para ZAP, VivaReal e OLX. Os leads do Grupo OLX entram no funil." },
+  { icon: Building2, title: "Portais", soon: true, text: "Feed para ZAP, VivaReal e OLX, com os leads do Grupo OLX no funil." },
   { icon: Megaphone, title: "Anúncios", text: "Links com utm mostram qual campanha trouxe a visita e o contato." },
   { icon: Plug, title: "Make e Zapier", text: "Ligue outras origens, como o Facebook Lead Ads, por essas ferramentas." },
 ];
@@ -566,14 +568,17 @@ function ChannelsAndCrm() {
           kicker="Canais e CRM"
           title="Todos os contatos"
           sub="no mesmo funil."
-          text="O site é uma das portas de entrada. Portais, anúncios e integrações chegam ao mesmo painel, conforme o plano."
+          text="O site é uma das portas de entrada. Anúncios e integrações chegam ao mesmo painel, conforme o plano, e os portais chegam em breve."
         />
         <div className="mt-14 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {CHANNELS.map((c, i) => (
             <Reveal key={c.title} delay={i * 0.05}>
               <div className="h-full rounded-2xl border border-white/10 bg-white/[0.03] p-6">
                 <c.icon className="h-5 w-5 text-[#38BDF8]" />
-                <p className="mt-4 text-sm font-bold text-white">{c.title}</p>
+                <p className="mt-4 text-sm font-bold text-white">
+                  {c.title}
+                  {"soon" in c && <SoonBadge className="ml-2" />}
+                </p>
                 <p className="mt-2 text-sm leading-relaxed text-white/55">{c.text}</p>
               </div>
             </Reveal>
@@ -751,7 +756,7 @@ const FAQ = [
   },
   {
     q: "O site integra com portais imobiliários?",
-    a: "Sim, conforme o plano. Um link de feed leva seus imóveis para ZAP, VivaReal e OLX, e os leads do Grupo OLX entram no funil. O contrato com o portal é feito à parte.",
+    a: "Em breve. Um link de feed vai levar seus imóveis para ZAP, VivaReal e OLX, e os leads do Grupo OLX vão entrar no funil. O contrato com o portal é feito à parte.",
   },
   {
     q: "Consigo ver o site antes de publicar as alterações?",
@@ -779,7 +784,7 @@ const FAQ = [
   },
   {
     q: "Quanto custa?",
-    a: "Depende do tamanho da sua operação. Fale com um especialista pelo WhatsApp para receber uma proposta.",
+    a: `O plano vale para até ${IMOB_PROPERTY_LIMIT} imóveis, e os valores estão na página de planos. Para uma carteira maior, fale com um especialista pelo WhatsApp.`,
   },
 ];
 

@@ -27,6 +27,8 @@ export type Feature = {
   blocks: [title: string, text: string][];
   /** Condição comercial: adicional, plano ou contrato à parte. */
   note?: string;
+  /** Ainda não disponível: ganha o selo "Em breve" e o texto fica no futuro. */
+  soon?: boolean;
 };
 
 export const FEATURES: Feature[] = [
@@ -35,18 +37,19 @@ export const FEATURES: Feature[] = [
     icon: Rss,
     group: "Atrair",
     label: "Portais",
+    soon: true,
     menuText: "ZAP, VivaReal e OLX sem recadastrar",
-    seoTitle: "Integração com portais imobiliários",
-    description: "Cadastre o imóvel uma vez e envie por feed para ZAP, VivaReal e OLX.",
+    seoTitle: "Integração com portais imobiliários (em breve)",
+    description: "Em breve: cadastre o imóvel uma vez e envie por feed para ZAP, VivaReal e OLX.",
     title: "Cadastre uma vez, anuncie nos portais.",
-    text: "O mesmo cadastro que alimenta o seu site vai para os portais por feed, sem digitar tudo de novo.",
+    text: "O mesmo cadastro que alimenta o seu site vai poder seguir para os portais por feed, sem digitar tudo de novo.",
     blocks: [
-      ["Um cadastro só", "Fotos, valores, características e endereço ficam num lugar e seguem para o site e para o feed."],
-      ["Feed para os principais portais", "O ImobGrowth gera o feed de imóveis para ZAP, VivaReal e OLX."],
-      ["Lead direto no funil", "Os contatos do Grupo OLX entram no funil, junto dos que chegam pelo site e pelo WhatsApp."],
-      ["Origem de cada contato", "Você vê de onde o cliente veio e compara o que cada canal traz."],
+      ["Um cadastro só", "Fotos, valores, características e endereço ficam num lugar e vão servir ao site e ao feed."],
+      ["Feed para os principais portais", "O ImobGrowth vai gerar o feed de imóveis para ZAP, VivaReal e OLX."],
+      ["Lead direto no funil", "Os contatos do Grupo OLX vão entrar no funil, junto dos que chegam pelo site e pelo WhatsApp."],
+      ["Origem de cada contato", "Você vai ver de onde o cliente veio e comparar o que cada canal traz."],
     ],
-    note: "O contrato com cada portal é feito à parte, e as regras de publicação são as do portal.",
+    note: "Em breve. O contrato com cada portal é feito à parte, e as regras de publicação são as do portal.",
   },
   {
     slug: "comunidade",
@@ -138,18 +141,19 @@ export const FEATURES: Feature[] = [
     icon: Bot,
     group: "IA e gestão",
     label: "Assistente no WhatsApp",
-    menuText: "Responde quem chama fora de hora",
-    seoTitle: "Assistente de IA no WhatsApp para imobiliária",
-    description: "O assistente virtual atende o contato novo, entende o que ele procura e passa o resumo ao corretor.",
-    title: "Chegou fora de hora? O cliente é atendido.",
-    text: "O assistente recebe o contato novo, pergunta o que ele procura usando os seus imóveis e passa para o corretor com um resumo.",
+    soon: true,
+    menuText: "Vai responder quem chama fora de hora",
+    seoTitle: "Assistente de IA no WhatsApp para imobiliária (em breve)",
+    description: "Em breve: o assistente virtual vai atender o contato novo, entender o que ele procura e passar o resumo ao corretor.",
+    title: "Chegou fora de hora? O cliente vai ser atendido.",
+    text: "O assistente vai receber o contato novo, perguntar o que ele procura usando os seus imóveis e passar para o corretor com um resumo.",
     blocks: [
-      ["Se apresenta como virtual", "O cliente sabe que está falando com um assistente."],
-      ["Usa a sua carteira", "As perguntas e as respostas partem dos imóveis que você cadastrou."],
-      ["Não negocia nem marca data", "Preço e visita ficam com o corretor."],
-      ["Sai quando você entra", "Assim que alguém da equipe responde, o assistente deixa a conversa."],
+      ["Vai se apresentar como virtual", "O cliente vai saber que está falando com um assistente."],
+      ["Vai usar a sua carteira", "As perguntas e as respostas vão partir dos imóveis que você cadastrou."],
+      ["Não vai negociar nem marcar data", "Preço e visita continuam com o corretor."],
+      ["Vai sair quando você entrar", "Assim que alguém da equipe responder, o assistente deixa a conversa."],
     ],
-    note: "Adicional contratado à parte, com limite mensal de uso e até 6 respostas por contato.",
+    note: "Em breve, como adicional.",
   },
   {
     slug: "claude-e-chatgpt",
@@ -185,7 +189,7 @@ export const FEATURES: Feature[] = [
       ["Reajustes e repasses", "Aplique o reajuste no contrato e gere o demonstrativo de repasse ao proprietário."],
       ["Financeiro", "Contas a pagar e receber, fluxo de caixa, DRE e conciliação bancária."],
     ],
-    note: "Disponível conforme o plano. O relatório fiscal serve para conferência do contador e não é o arquivo no leiaute da Receita.",
+    note: "Incluído no plano. O relatório fiscal serve para conferência do contador e não é o arquivo no leiaute da Receita.",
   },
 ];
 

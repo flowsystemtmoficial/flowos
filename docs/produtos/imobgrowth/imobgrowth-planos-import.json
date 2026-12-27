@@ -85,21 +85,21 @@
       "nome": "Resposta automática a quem chama no WhatsApp",
       "modulo_id": "",
       "planos": {
-        "imobgrowth": "Como adicional"
+        "imobgrowth": "Em breve, como adicional"
       }
     },
     {
       "nome": "Primeiras perguntas para saber quem está pronto para visitar",
       "modulo_id": "cd664593-81c5-4d7b-9256-0080135c1fd0",
       "planos": {
-        "imobgrowth": "Como adicional"
+        "imobgrowth": "Em breve, como adicional"
       }
     },
     {
       "nome": "Aviso e resumo da conversa para você assumir",
       "modulo_id": "d528de51-ebdd-4b35-8a1d-3ae41191e984",
       "planos": {
-        "imobgrowth": "Como adicional"
+        "imobgrowth": "Em breve, como adicional"
       }
     },
     {
@@ -127,9 +127,9 @@
   "adicionais": [
     {
       "nome": "Assistente no WhatsApp",
-      "descricao": "Responde quem chama enquanto você está em visita e te passa a conversa resumida.",
-      "preco": 30,
-      "cobranca": "mensal",
+      "descricao": "Em breve. Vai responder quem chama enquanto você está em visita e te passar a conversa resumida.",
+      "preco": 0,
+      "cobranca": "consulta",
       "icone": "sparkles",
       "modulo_id": ""
     },

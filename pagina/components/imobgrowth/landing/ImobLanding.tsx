@@ -3,7 +3,7 @@
 import { MessageCircle, BarChart3, Check, Globe, Zap } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { DEMO_HREF, IMOB_APP_URL, whatsappLink } from "./config";
+import { DEMO_HREF, IMOB_APP_URL, IMOB_PROPERTY_LIMIT, whatsappLink } from "./config";
 import { Agents, AskYourData, FeatureTabs, Integrations, PriceTeaser, WhatsAppAssistant } from "./HomeSections";
 import { BrowserMockup } from "./mockups";
 import { brl } from "./plans";
@@ -37,8 +37,9 @@ function Hero() {
           </Reveal>
           <Reveal delay={0.12}>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/65">
-              Cadastre uma vez e tenha site com a sua marca, anúncios nos portais e leads num funil
-              só. Domínio próprio e assistente de IA no WhatsApp são adicionais. Tudo do celular.
+              Cadastre uma vez e tenha site com a sua marca e leads num funil só, tudo do celular.
+              Portais e assistente no WhatsApp em breve. App com a sua marca e domínio próprio são
+              adicionais.
             </p>
           </Reveal>
           <Reveal delay={0.18}>
@@ -169,15 +170,15 @@ const faq = (fromPrice?: number) => [
     a:
       fromPrice === undefined
         ? "Fale com a gente para saber os valores, a implantação e o que está incluído."
-        : `Os planos começam em ${brl(fromPrice)} por mês. A página de planos mostra a implantação, o que está incluído e os adicionais.`,
+        : `Os planos começam em ${brl(fromPrice)} por mês, para até ${IMOB_PROPERTY_LIMIT} imóveis. A página de planos mostra a implantação, o que está incluído e os adicionais.`,
   },
   {
     q: "O ImobGrowth substitui os portais?",
-    a: "Não. Ele envia seus imóveis para ZAP, VivaReal e OLX e recebe os leads do Grupo OLX no funil. O contrato com o portal é feito à parte.",
+    a: "Não. O envio dos imóveis para ZAP, VivaReal e OLX e a entrada dos leads do Grupo OLX no funil chegam em breve. O contrato com o portal é feito à parte.",
   },
   {
-    q: "Como funciona o assistente de IA no WhatsApp?",
-    a: "Ele responde o contato novo, pergunta o que a pessoa procura e passa o resumo ao corretor. Para quando alguém da equipe responde. É um adicional, com limite mensal de uso.",
+    q: "Como vai funcionar o assistente de IA no WhatsApp?",
+    a: "Ele chega em breve, como adicional. Vai responder o contato novo, perguntar o que a pessoa procura, passar o resumo ao corretor e parar quando alguém da equipe responder.",
   },
   {
     q: "Posso perguntar sobre meus dados pelo ChatGPT ou Claude?",

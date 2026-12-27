@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { BrowserMockup } from "./mockups";
-import { IMOB_APP_URL, whatsappLink } from "./config";
+import { IMOB_APP_URL, whatsappLink, IMOB_PROPERTY_LIMIT } from "./config";
 import { Chip, CtaButton, Footer, Header, Kicker, MoreLink } from "./shared";
 
 /* ───────────────────────── Hero ───────────────────────── */
@@ -100,7 +100,7 @@ const PLATFORM = [
     icon: Building2,
     name: "Carteira de imóveis",
     sub: "Venda e aluguel",
-    text: "Casas, apartamentos, terrenos e salas com fotos, valores, condomínio, IPTU, metragem e destaques.",
+    text: `Casas, apartamentos, terrenos e salas com fotos, valores, condomínio, IPTU, metragem e destaques. O plano vale para até ${IMOB_PROPERTY_LIMIT} imóveis.`,
     chips: ["Fotos ilimitadas", "Destaques", "Status do imóvel"],
     tint: "from-[#E0F2FE] to-[#F0F9FF]",
     accent: "#0284C7",

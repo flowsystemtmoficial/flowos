@@ -8,7 +8,7 @@ import { findFeature } from "./features";
 import { SectionTitle } from "./HomeSections";
 import { brl } from "./plans";
 import { formatPostDate, POSTS, type Post } from "./posts";
-import { CtaButton, Eyebrow, Footer, Header } from "./shared";
+import { CtaButton, Eyebrow, Footer, Header, SoonBadge } from "./shared";
 
 /* ───────────────────────── Moldura ───────────────────────── */
 
@@ -36,10 +36,11 @@ function PageShell({ children }: { children: ReactNode }) {
   );
 }
 
-function PageHero({ eyebrow, title, text }: { eyebrow: string; title: string; text: string }) {
+function PageHero({ eyebrow, title, text, soon }: { eyebrow: string; title: string; text: string; soon?: boolean }) {
   return (
     <section className="mx-auto max-w-4xl px-5 pb-16 pt-32 text-center md:pt-44">
       <Eyebrow>{eyebrow}</Eyebrow>
+      {soon && <SoonBadge className="ml-2" />}
       <h1 className="mt-6 text-4xl font-extrabold leading-[1.05] tracking-tight md:text-6xl">{title}</h1>
       <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-white/65">{text}</p>
     </section>
@@ -57,7 +58,7 @@ const SOLUTIONS = {
       ["Fotos espalhadas no celular", "Cada imóvel fica cadastrado uma vez, com fotos, preço e status."],
       ["Cliente pede opções e você monta na mão", "Envie o link do catálogo ou a sugestão de imóveis que combinam com o pedido."],
       ["Retorno que ficou para depois", "Visitas e retornos entram na agenda, com o histórico de cada contato."],
-      ["Mensagem chega durante a visita", "O assistente de IA, contratado como adicional, faz o primeiro atendimento."],
+      ["Mensagem chega durante a visita", "Em breve, o assistente de IA, como adicional, vai fazer o primeiro atendimento."],
     ],
   },
   imobiliaria: {
@@ -99,7 +100,7 @@ export function ImobFeature({ slug }: { slug: string }) {
   if (!f) return null;
   return (
     <PageShell>
-      <PageHero eyebrow={f.label} title={f.title} text={f.text} />
+      <PageHero eyebrow={f.label} title={f.title} text={f.text} soon={f.soon} />
       <section className="mx-auto grid max-w-5xl gap-5 px-5 md:grid-cols-2">
         {f.blocks.map(([title, text], i) => (
           <Reveal key={title} delay={(i % 2) * 0.07}>
@@ -124,7 +125,7 @@ const COMPARISON: [string, string | boolean, string | boolean][] = [
   ["Endereço e marca seus", false, true],
   ["Imóveis de concorrentes ao lado", "Sim", "Não no seu site"],
   ["Contatos de várias origens num funil só", false, true],
-  ["Cadastro reaproveitado", "Um por portal", "Um só, enviado por feed"],
+  ["Cadastro reaproveitado", "Um por portal", "Um só, com envio por feed em breve"],
   ["Custo", "Plano de cada portal", "ImobGrowth, mais os portais que você contratar"],
 ];
 
@@ -139,8 +140,9 @@ export function ImobPortalsComparison() {
     <PageShell>
       <PageHero
         eyebrow="Comparativo"
+        soon
         title="Site próprio ou só portais?"
-        text="Não precisa escolher um. O portal traz alcance; o site próprio guarda a sua marca e os seus contatos."
+        text="Não precisa escolher um. O portal traz alcance; o site próprio guarda a sua marca e os seus contatos. O envio para os portais chega em breve."
       />
       <section className="mx-auto max-w-4xl overflow-x-auto px-5">
         <table className="w-full min-w-[560px] border-collapse text-sm">
@@ -162,8 +164,8 @@ export function ImobPortalsComparison() {
           </tbody>
         </table>
         <p className="mt-6 text-sm text-white/45">
-          O feed atende ZAP, VivaReal e OLX. O contrato com cada portal é feito à parte, e as regras de publicação são
-          as do portal.
+          O feed vai atender ZAP, VivaReal e OLX. O contrato com cada portal é feito à parte, e as regras de publicação
+          são as do portal.
         </p>
       </section>
     </PageShell>
@@ -266,6 +268,7 @@ export function ImobContact() {
  */
 const CHECKED_AT = "24/12/2026";
 const PAID = "Pago à parte";
+const SOON = "Em breve";
 const UNKNOWN = "Não informado";
 const VENDORS = ["ImobGrowth", "Jetimob", "Kenlo", "Tecimob", "Loft"];
 
@@ -273,11 +276,11 @@ const CRM_ROWS: [string, ...(string | boolean)[]][] = [
   ["Site para a imobiliária", true, true, true, true, true],
   ["CRM com funil", true, true, true, true, true],
   ["Distribuição de leads", true, "Do plano Growth em diante", PAID, true, true],
-  ["Portais", "ZAP, VivaReal e OLX", "Mais de 100", "62", true, "Mais de 100"],
+  ["Portais", SOON, "Mais de 100", "62", true, "Mais de 100"],
   ["App no celular", "Android; iPhone pelo navegador", "Android e iOS", true, "Android e iPhone", "Android e iOS"],
-  ["Gestão de locação", PAID, PAID, PAID, UNKNOWN, PAID],
-  ["Financeiro", PAID, PAID, PAID, "Básico", UNKNOWN],
-  ["IA no WhatsApp", PAID, PAID, PAID, UNKNOWN, true],
+  ["Gestão de locação", true, PAID, PAID, UNKNOWN, PAID],
+  ["Financeiro", true, PAID, PAID, "Básico", UNKNOWN],
+  ["IA no WhatsApp", SOON, PAID, PAID, UNKNOWN, true],
   ["Claude e ChatGPT", true, "Planos superiores", UNKNOWN, UNKNOWN, UNKNOWN],
 ];
 

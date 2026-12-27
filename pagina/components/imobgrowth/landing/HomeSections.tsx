@@ -4,10 +4,10 @@ import { useState, type ReactNode } from "react";
 import { BellRing, Check, FileText, MessageCircle, Sparkles, Target } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DEMO_HREF, IMOB_DEMO_SITE_URL } from "./config";
+import { DEMO_HREF, IMOB_DEMO_SITE_URL, IMOB_PROPERTY_LIMIT } from "./config";
 import { BrowserMockup, LeadsMockup, PhoneMockup } from "./mockups";
 import { brl } from "./plans";
-import { CtaButton, Eyebrow } from "./shared";
+import { CtaButton, Eyebrow, SoonBadge } from "./shared";
 
 export function SectionTitle({ eyebrow, title, text }: { eyebrow: string; title: string; text?: string }) {
   return (
@@ -77,24 +77,25 @@ export function WhatsAppAssistant() {
     <section id="assistente" className="scroll-mt-24 mx-auto grid max-w-7xl items-center gap-14 px-5 py-24 md:py-32 lg:grid-cols-2">
       <Reveal>
         <Eyebrow>Assistente no WhatsApp</Eyebrow>
+        <SoonBadge className="ml-2" />
         <h2 className="mt-5 text-4xl font-extrabold leading-tight tracking-tight text-white md:text-5xl">
-          Chegou fora de hora? <span className="text-[#4ADE80]">O cliente é atendido.</span>
+          Chegou fora de hora? <span className="text-[#4ADE80]">O cliente vai ser atendido.</span>
         </h2>
         <p className="mt-5 text-lg leading-relaxed text-white/60">
-          O assistente recebe o contato novo, pergunta o que ele procura usando os seus imóveis e passa para o corretor
-          com um resumo.
+          O assistente vai receber o contato novo, perguntar o que ele procura usando os seus imóveis e passar para o
+          corretor com um resumo.
         </p>
         <div className="mt-6">
           <CheckList
             items={[
-              "Se apresenta como assistente virtual",
-              "Não negocia preço nem marca data: isso é com o corretor",
-              "Sai da conversa assim que alguém da equipe responde",
+              "Vai se apresentar como assistente virtual",
+              "Não vai negociar preço nem marcar data: isso é com o corretor",
+              "Vai sair da conversa assim que alguém da equipe responder",
             ]}
           />
         </div>
         <p className="mt-6 text-sm text-white/45">
-          Adicional contratado à parte, com limite mensal de uso e até 6 respostas por contato.
+          Em breve, como adicional.
         </p>
         <div className="mt-8">
           <CtaButton href={DEMO_HREF}>Ver uma demonstração</CtaButton>
@@ -167,9 +168,9 @@ const QUESTIONS: { id: string; label: string; question: string; columns: string[
     rows: [
       ["Site", "120", "12", "10%"],
       ["WhatsApp", "88", "9", "10%"],
-      ["Portais", "96", "3", "3%"],
+      ["Indicação", "96", "3", "3%"],
     ],
-    answer: "O site e o WhatsApp trazem a maior parte das vendas. Os portais geram volume, mas fecham menos.",
+    answer: "O site e o WhatsApp trazem a maior parte das vendas. A indicação gera volume, mas fecha menos.",
   },
   {
     id: "funil",
@@ -281,8 +282,9 @@ const AGENTS = [
   {
     icon: MessageCircle,
     name: "Atendimento no WhatsApp",
-    text: "Responde o contato novo, entende o que ele procura e entrega o resumo para o corretor.",
+    text: "Vai responder o contato novo, entender o que ele procura e entregar o resumo para o corretor.",
     color: "bg-[#16A34A]",
+    soon: true,
   },
   {
     icon: FileText,
@@ -310,7 +312,10 @@ export function Agents() {
                 <span className={`grid h-12 w-12 place-items-center rounded-2xl ${a.color} text-white`}>
                   <a.icon className="h-6 w-6" />
                 </span>
-                <h3 className="mt-6 text-xl font-bold text-white">{a.name}</h3>
+                <h3 className="mt-6 text-xl font-bold text-white">
+                  {a.name}
+                  {a.soon && <SoonBadge className="ml-2 align-middle" />}
+                </h3>
                 <p className="mt-2 leading-relaxed text-white/60">{a.text}</p>
               </div>
             </Reveal>
@@ -339,7 +344,7 @@ function ListCard({ title, rows }: { title: string; rows: [string, string][] }) 
   );
 }
 
-const TABS: { id: string; label: string; title: string; bullets: string[]; visual: ReactNode }[] = [
+const TABS: { id: string; label: string; title: string; bullets: string[]; visual: ReactNode; soon?: boolean }[] = [
   {
     id: "site",
     label: "Site",
@@ -351,7 +356,7 @@ const TABS: { id: string; label: string; title: string; bullets: string[]; visua
     id: "leads",
     label: "Leads",
     title: "Cada interessado com nome, imóvel e etapa.",
-    bullets: ["Contatos do site, do WhatsApp e dos portais no mesmo funil", "Visitas e retornos na agenda", "Histórico de cada atendimento"],
+    bullets: ["Contatos do site e do WhatsApp no mesmo funil", "Visitas e retornos na agenda", "Histórico de cada atendimento"],
     visual: <LeadsMockup />,
   },
   {
@@ -364,16 +369,17 @@ const TABS: { id: string; label: string; title: string; bullets: string[]; visua
   {
     id: "portais",
     label: "Portais",
+    soon: true,
     title: "Cadastre uma vez, anuncie nos portais.",
-    bullets: ["Feed de imóveis para ZAP, VivaReal e OLX", "Leads do Grupo OLX caem direto no funil", "O contrato com o portal é feito à parte"],
+    bullets: ["Feed de imóveis para ZAP, VivaReal e OLX", "Leads do Grupo OLX direto no funil", "O contrato com o portal é feito à parte"],
     visual: (
       <ListCard
-        title="Anunciar em portais"
+        title="Anunciar em portais (em breve)"
         rows={[
-          ["ZAP", "Recebe o seu feed"],
-          ["VivaReal", "Recebe o seu feed"],
-          ["OLX", "Recebe o seu feed"],
-          ["Lead do portal", "Entra no funil"],
+          ["ZAP", "Vai receber o seu feed"],
+          ["VivaReal", "Vai receber o seu feed"],
+          ["OLX", "Vai receber o seu feed"],
+          ["Lead do portal", "Vai entrar no funil"],
         ]}
       />
     ),
@@ -410,6 +416,7 @@ export function FeatureTabs() {
               className="flex-none rounded-full border border-white/15 px-5 py-2.5 text-sm font-semibold text-white/60 data-[state=active]:border-[#0EA5E9] data-[state=active]:bg-[#0EA5E9] data-[state=active]:text-white dark:text-white/60 dark:data-[state=active]:bg-[#0EA5E9] dark:data-[state=active]:text-white"
             >
               {t.label}
+              {t.soon && <SoonBadge className="ml-2" />}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -417,6 +424,7 @@ export function FeatureTabs() {
           <TabsContent key={t.id} value={t.id} className="mt-14">
             <div className="grid items-center gap-14 lg:grid-cols-2">
               <div>
+                {t.soon && <SoonBadge className="mb-3" />}
                 <h3 className="text-3xl font-extrabold leading-tight tracking-tight text-white md:text-4xl">{t.title}</h3>
                 <div className="mt-6">
                   <CheckList items={t.bullets} />
@@ -440,7 +448,7 @@ export function FeatureTabs() {
 
 /* ───────────────────────── Integrações e preço ───────────────────────── */
 
-const INTEGRATIONS = ["ZAP", "VivaReal", "OLX", "WhatsApp", "Google Analytics", "Meta Pixel", "Make", "Zapier"];
+const INTEGRATIONS = ["WhatsApp", "Google Analytics", "Meta Pixel", "Make", "Zapier"];
 
 export function Integrations() {
   return (
@@ -454,6 +462,10 @@ export function Integrations() {
             </li>
           ))}
         </ul>
+        <p className="mt-5 text-sm text-white/45">
+          <SoonBadge className="mr-2" />
+          ZAP, VivaReal e OLX
+        </p>
       </div>
     </section>
   );
@@ -474,7 +486,10 @@ export function PriceTeaser({ fromPrice }: { fromPrice?: number }) {
             </>
           )}
         </h2>
-        <p className="mx-auto mt-4 max-w-xl text-lg text-white/60">Veja o que vem no plano e quais são os adicionais.</p>
+        <p className="mx-auto mt-4 max-w-xl text-lg text-white/60">
+          Plano com até {IMOB_PROPERTY_LIMIT} imóveis. Veja o que vem nele e quais são os adicionais. Carteira maior? Fale
+          com a gente.
+        </p>
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
           <CtaButton href="/planos">Ver planos</CtaButton>
           <CtaButton href={DEMO_HREF} variant="ghost">

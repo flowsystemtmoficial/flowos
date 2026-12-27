@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { AnimatePresence, motion } from "framer-motion";
 import { MessageCircle, RotateCcw, X } from "lucide-react";
 import { sendImobSalesLead } from "@/lib/imobgrowth";
-import { IMOB_WHATSAPP, whatsappLink } from "./config";
+import { IMOB_PROPERTY_LIMIT, IMOB_WHATSAPP, whatsappLink } from "./config";
 import { BrandMark } from "./shared";
 
 const ASSISTANT = "Assistente ImobGrowth";
@@ -29,7 +29,7 @@ const TOPICS: Topic[] = [
   {
     id: "planos",
     label: "Planos e preços",
-    reply: "Temos planos para quem está começando e para imobiliárias. Dá para ver os valores e o que vem em cada um.",
+    reply: `O plano vale para até ${IMOB_PROPERTY_LIMIT} imóveis. Dá para ver os valores e o que está incluído. Carteira maior, fale com a gente.`,
     link: { href: "/planos", label: "Ver os planos" },
   },
   { id: "outro", label: "Outro assunto", reply: "Sem problema, um especialista te ajuda." },
