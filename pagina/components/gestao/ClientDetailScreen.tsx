@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { mutate, query, uploadImage } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
 import { plays, type Play } from "@/lib/gestao/plays";
+import { P } from "@/lib/gestao/product";
 import {
   APP_URL, CATALOG_BASE, PAYMENT, PAYMENT_COLOR, fee, health, isActive, isDemo, isoDate, isPilot, lastSeenLabel, money, onboarding, paymentOf,
   signals, siteUrl, useAdminTenant, whatsappUrl, type AdminTenant,
