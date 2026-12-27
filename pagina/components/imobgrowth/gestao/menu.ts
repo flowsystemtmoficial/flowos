@@ -1,4 +1,4 @@
-import { BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Crosshair, LayoutGrid, RefreshCw, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, MapPin, Megaphone, MessagesSquare, Monitor, Network, Package, Palette, PiggyBank, Receipt, ShieldCheck, Smartphone, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, Wallet, Workflow, type LucideIcon } from "lucide-react";
+import { BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Crosshair, LayoutGrid, RefreshCw, Rocket, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, MapPin, Megaphone, MessagesSquare, Monitor, Network, Package, Palette, PiggyBank, Receipt, ShieldCheck, Smartphone, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, Wallet, Workflow, type LucideIcon } from "lucide-react";
 import { DB_TABLES } from "@/lib/imob-gestao/database";
 
 /** `exact`: não fica marcado nas rotas filhas (quando elas têm item próprio). */
@@ -23,6 +23,7 @@ export const MENU: MenuItem[] = [
       { label: "Clientes", href: "/gestao/clientes", icon: Building2 },
       { label: "Usuários", href: "/gestao/usuarios", icon: Users },
       { label: "Suporte", href: "/gestao/suporte", icon: LifeBuoy },
+      { label: "Tarefas", href: "/gestao/tarefas", icon: ListChecks },
     ],
   },
   {
@@ -32,7 +33,6 @@ export const MENU: MenuItem[] = [
     children: [
       { label: "Funil de vendas", href: "/gestao/funil-de-vendas", icon: Filter },
       { label: "Relatórios", href: "/gestao/relatorios", icon: FileText },
-      { label: "Tarefas", href: "/gestao/tarefas", icon: ListChecks },
       { label: "Extração Maps", href: "/gestao/extracao-maps", icon: MapPin },
       { label: "Funil de prospecção", href: "/gestao/prospeccao", icon: Users },
     ],
@@ -69,6 +69,7 @@ export const MENU: MenuItem[] = [
       { label: "Trimestre", href: "/gestao/revisao/trimestre", icon: LayoutGrid },
       { label: "Mês", href: "/gestao/revisao/mes", icon: Calendar },
       { label: "Semana", href: "/gestao/revisao/semana", icon: Crosshair },
+      { label: "Projetos", href: "/gestao/revisao/projetos", icon: Rocket },
     ],
   },
   {

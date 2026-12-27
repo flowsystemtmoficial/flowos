@@ -23,7 +23,7 @@ const TITLES: Record<Ciclo, [string, string]> = {
 const SCREENS = { ano: YearReview, trimestre: QuarterReview, mes: MonthReview, semana: WeekReview };
 
 /** Escolhas que sobrevivem à troca de tela (só mudam por clique). Período nulo = o de hoje. */
-const memory: { ano: number | null; trimestre: number | null; mes: number | null; semana: number | null } = {
+export const memory: { ano: number | null; trimestre: number | null; mes: number | null; semana: number | null } = {
   ano: null, trimestre: null, mes: null, semana: null,
 };
 
