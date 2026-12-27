@@ -11,6 +11,7 @@ import { httpError, requireOwner, optionalDate, todayStr } from './alinhamento_r
 import { addDaysStr, sequenciaDias } from './alinhamento_identidade_routes.js';
 import { refeicoesDoDia, refeicoesPorDia } from './alinhamento_cardapio_routes.js';
 import { corridasPorDia } from './alinhamento_corridas_routes.js';
+import { fotosGratidao } from './alinhamento_gratidao_routes.js';
 
 function comCorridas(row, c) {
   if (!row || !c) return row;
@@ -335,6 +336,7 @@ export const alinhamentoDiasQueries = {
         WHERE g.owner_email = $1 ORDER BY marcado DESC, g.created_at`,
       [owner, dia]
     );
+    const fotosGrat = await fotosGratidao(req, owner).catch(() => ({}));
 
     // Maus Hábitos / Anti-Hábitos (resistido no dia e streak de dias limpos)
     const mausHabitosRows = await q(
@@ -377,7 +379,7 @@ export const alinhamentoDiasQueries = {
       focoSemana: focoSemana[0]?.foco_semana || null,
       focoSemanaSugerido: focoSemana[0]?.foco_semana || null,
       conquistas: conquistas.map(toConvex),
-      gratidoes: gratidoes.map(toConvex),
+      gratidoes: gratidoes.map((g) => ({ ...toConvex(g), fotos: (fotosGrat[g.id] || []).map((f) => f.url) })),
       mausHabitosDia,
       metas: m,
       hoje: todayStr(),

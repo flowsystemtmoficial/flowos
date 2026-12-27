@@ -266,6 +266,11 @@ class AlinhamentoRepository {
 
   Future<void> excluirGratidao(String id) => _client.mutation('alinhamento:excluirGratidao', {'id': id});
 
+  Future<void> adicionarFotoGratidao(String gratidaoId, String storageId) =>
+      _client.mutation('alinhamento:adicionarFotoGratidao', {'gratidaoId': gratidaoId, 'storageId': storageId});
+
+  Future<void> excluirFotoGratidao(String id) => _client.mutation('alinhamento:excluirFotoGratidao', {'id': id});
+
   Future<void> marcarGratidaoDia(String gratidaoId, {String? dia, required bool marcado, String? nota}) =>
       _client.mutation('alinhamento:marcarGratidaoDia', {
         'gratidaoId': gratidaoId,

@@ -37,7 +37,7 @@ const signature = (r: Review) =>
   ]);
 
 /** A revisão de um período nas quatro Odisseias: veredito e status por escopo; as notas, uma só, ficam no Geral. */
-export function useReviews({ ano, scopes, dirty }: ScreenProps, ciclo: Ciclo, numero = 0) {
+export function useReviews({ ano, scopes, dirty }: Pick<ScreenProps, "ano" | "scopes" | "dirty">, ciclo: Ciclo, numero = 0) {
   const saved = scopes.map((s) => reviewOf(s.temas, ciclo, numero));
   const [drafts, setDrafts] = useState(saved);
   const { busy, save } = useSave();

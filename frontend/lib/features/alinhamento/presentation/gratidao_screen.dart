@@ -7,9 +7,8 @@ import '../data/gratidao.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
+import 'widgets/gratidao_epico.dart';
 import 'package:flow_os/core/widgets/flow_error_view.dart';
-
-const kCorGratidao = Color(0xFFF472B6);
 
 String _api(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 String _data(DateTime? d) =>
@@ -105,7 +104,7 @@ Future<void> editarGratidao(BuildContext context, WidgetRef ref, {required Grati
 /// Tela do dia: marcar pelo que você foi grato hoje (conexão Dias ↔ Gratidão).
 class GratidaoDiaChips extends ConsumerWidget {
   final String dia;
-  final List<({String id, String titulo, String? icone, bool marcado})> gratidoes;
+  final List<({String id, String titulo, String? icone, bool marcado, List<String> fotos})> gratidoes;
   const GratidaoDiaChips({super.key, required this.dia, required this.gratidoes});
 
   @override
@@ -135,14 +134,6 @@ class GratidaoDiaChips extends ConsumerWidget {
       ],
     );
   }
-}
-
-Color _corStatus(String s) {
-  if (s.contains('🔥')) return const Color(0xFFFB923C);
-  if (s.contains('🟢')) return const Color(0xFF34D399);
-  if (s.contains('🟡')) return const Color(0xFFFBBF24);
-  if (s.contains('🔴')) return const Color(0xFFF87171);
-  return kAlnTextSec;
 }
 
 Widget _stat(String label, String valor, {IconData? icone, Color? cor, bool grande = false}) => Container(
@@ -206,7 +197,7 @@ class StatsGratidaoGrade extends StatelessWidget {
             grande: true,
           ),
           _stat('Última vez', ultima, icone: Icons.history_rounded, grande: true),
-          _stat('Status', s.status, icone: Icons.bolt_rounded, cor: _corStatus(s.status), grande: true),
+          _stat('Status', s.status, icone: Icons.bolt_rounded, cor: corStatusGratidao(s.status), grande: true),
         ], minimo: 4),
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -233,184 +224,26 @@ class StatsGratidaoGrade extends StatelessWidget {
   }
 }
 
-class _Hero extends StatelessWidget {
-  final int marcadas;
-  final int total;
-  final VoidCallback onTri;
-  const _Hero({required this.marcadas, required this.total, required this.onTri});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = total == 0 ? 0.0 : (marcadas / total).clamp(0.0, 1.0);
-    final completo = total > 0 && marcadas >= total;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [kCorGratidao.withValues(alpha: 0.28), kAlnPrimary.withValues(alpha: 0.20)],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kCorGratidao.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 64,
-            height: 64,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox.expand(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: p),
-                    duration: const Duration(milliseconds: 500),
-                    builder: (_, v, _) => CircularProgressIndicator(
-                      value: v,
-                      strokeWidth: 5,
-                      backgroundColor: Colors.white12,
-                      color: kCorGratidao,
-                    ),
-                  ),
-                ),
-                Text(completo ? '🎉' : '🙏', style: const TextStyle(fontSize: 26)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Hoje sou grato por', style: alnText(17, weight: FontWeight.w900)),
-                const SizedBox(height: 2),
-                Text(
-                  total == 0
-                      ? 'Conte ao Tri pelo que você é grato.'
-                      : completo
-                      ? 'Todas marcadas hoje. Que dia bonito!'
-                      : '$marcadas de $total marcadas hoje',
-                  style: alnText(12.5, color: kAlnTextSec),
-                ),
-                const SizedBox(height: 10),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: kCorGratidao,
-                    foregroundColor: Colors.black,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  onPressed: onTri,
-                  icon: const Icon(Icons.auto_awesome_rounded, size: 16),
-                  label: const Text('Contar ao Tri'),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CartaoGratidao extends StatelessWidget {
-  final Gratidao g;
-  final bool marcada;
-  final ValueChanged<bool> onMarcar;
-  final VoidCallback onAbrir;
-  const _CartaoGratidao({required this.g, required this.marcada, required this.onMarcar, required this.onAbrir});
-
-  @override
-  Widget build(BuildContext context) {
-    final cor = _corStatus(g.stats.status);
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      decoration: BoxDecoration(
-        color: marcada ? kCorGratidao.withValues(alpha: 0.10) : kAlnSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: marcada ? kCorGratidao : kAlnBorder),
-        boxShadow: marcada ? [BoxShadow(color: kCorGratidao.withValues(alpha: 0.18), blurRadius: 14)] : null,
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onAbrir,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 12, 12, 12),
-          child: Row(
-            children: [
-              InkResponse(
-                onTap: () => onMarcar(!marcada),
-                radius: 26,
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: marcada ? kCorGratidao : Colors.transparent,
-                      border: Border.all(color: marcada ? kCorGratidao : kAlnTextSec, width: 2),
-                    ),
-                    child: marcada ? const Icon(Icons.check_rounded, size: 18, color: Colors.black) : null,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: kAlnSurfaceAlt, borderRadius: BorderRadius.circular(12)),
-                child: Text(g.icone ?? '🙏', style: const TextStyle(fontSize: 20)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(g.titulo, style: alnText(14.5, weight: FontWeight.w800)),
-                    const SizedBox(height: 5),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: cor.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(g.stats.status, style: alnText(11, color: cor, weight: FontWeight.w700)),
-                        ),
-                        Text(
-                          '${g.stats.total}× · ${_n(g.stats.frequenciaSemanal)}×/sem',
-                          style: alnText(11.5, color: kAlnTextSec),
-                        ),
-                        if (g.categoria != null && g.categoria!.isNotEmpty)
-                          Text('#${g.categoria}', style: alnText(11.5, color: kAlnPrimary)),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right_rounded, color: kAlnTextSec),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Diário de Gratidão.
+/// Diário de Gratidão: o Céu da Gratidão 🌌.
 class GratidaoScreen extends ConsumerWidget {
   const GratidaoScreen({super.key});
 
+  Future<void> _marcar(BuildContext context, WidgetRef ref, Gratidao g, bool marcado) async {
+    try {
+      await ref.read(alinhamentoRepositoryProvider).marcarGratidaoDia(g.id, dia: _api(DateTime.now()), marcado: marcado);
+    } catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+    if (context.mounted) invalidarGratidao(ref);
+  }
+
+  Future<void> _abrir(BuildContext context, WidgetRef ref, Gratidao g) async {
+    await context.push('/alinhamento/gratidao/${g.id}');
+    if (context.mounted) invalidarGratidao(ref);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hojeApi = _api(DateTime.now());
     return AlnScaffold(
       backgroundColor: kAlnBackground,
       bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.bemEstar),
@@ -426,12 +259,11 @@ class GratidaoScreen extends ConsumerWidget {
             loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
             error: (e, _) => FlowErrorView(error: e, onRetry: () => ref.invalidate(gratidaoProvider)),
             data: (d) {
-              final itens = [...d.itens]
-                ..sort((a, b) {
-                  final ma = d.hoje.contains(a.id) ? 1 : 0;
-                  final mb = d.hoje.contains(b.id) ? 1 : 0;
-                  return ma - mb;
-                });
+              // Pendentes primeiro.
+              final itens = [
+                ...d.itens.where((g) => !d.hoje.contains(g.id)),
+                ...d.itens.where((g) => d.hoje.contains(g.id)),
+              ];
               return RefreshIndicator(
                 color: kAlnPrimary,
                 onRefresh: () async => invalidarGratidao(ref),
@@ -439,54 +271,52 @@ class GratidaoScreen extends ConsumerWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                     children: [
-                      _Hero(
-                        marcadas: d.hoje.length,
-                        total: d.itens.length,
-                        onTri: () => novaGratidaoComTri(context, ref, dia: hojeApi),
+                      CeuGratidao(
+                        itens: d.itens,
+                        hoje: d.hoje,
+                        sequencia: sequenciaGratidao(d.dias).atual,
+                        onMarcar: (g, v) => _marcar(context, ref, g, v),
+                        onAbrir: (g) => _abrir(context, ref, g),
+                        onTri: () => novaGratidaoComTri(context, ref, dia: _api(DateTime.now())),
                       ),
+                      FaixaReacender(
+                        itens: d.itens,
+                        hoje: d.hoje,
+                        onAcender: (g) => _marcar(context, ref, g, true),
+                        onAbrir: (g) => _abrir(context, ref, g),
+                      ),
+                      if (itens.isNotEmpty) ...[
+                        const SizedBox(height: 20),
+                        Text('⭐ Minhas estrelas', style: alnText(15, weight: FontWeight.w800)),
+                        const SizedBox(height: 10),
+                        LayoutBuilder(
+                          builder: (context, c) {
+                            final largura = c.maxWidth >= 720 ? (c.maxWidth - 10) / 2 : c.maxWidth;
+                            return Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: [
+                                for (final g in itens)
+                                  SizedBox(
+                                    key: ValueKey(g.id),
+                                    width: largura,
+                                    child: EstrelaCard(
+                                      g: g,
+                                      marcada: d.hoje.contains(g.id),
+                                      onMarcar: (v) => _marcar(context, ref, g, v),
+                                      onAbrir: () => _abrir(context, ref, g),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                      if (d.dias.isNotEmpty) ...[const SizedBox(height: 20), RastroDeLuz(dias: d.dias)],
                       const SizedBox(height: 20),
-                      Text('📖 O diário', style: alnText(15, weight: FontWeight.w800)),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Cada gratidão se conecta aos Dias e mostra com que frequência está presente na sua vida.',
-                        style: alnText(12, color: kAlnTextSec),
-                      ),
+                      Text('📖 O diário em números', style: alnText(15, weight: FontWeight.w800)),
                       const SizedBox(height: 10),
                       StatsGratidaoGrade(s: d.geral),
-                      const SizedBox(height: 12),
-                      Text('✅ Minhas gratidões', style: alnText(15, weight: FontWeight.w800)),
-                      const SizedBox(height: 10),
-                      if (itens.isEmpty)
-                        Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: kAlnSurface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: kAlnBorder),
-                          ),
-                          child: Text(
-                            'Nenhuma gratidão ainda. Toque em "Contar ao Tri" e comece com 3.',
-                            style: alnText(13.5, color: kCorGratidao),
-                          ),
-                        ),
-                      for (final g in itens)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _CartaoGratidao(
-                            g: g,
-                            marcada: d.hoje.contains(g.id),
-                            onMarcar: (v) async {
-                              await ref
-                                  .read(alinhamentoRepositoryProvider)
-                                  .marcarGratidaoDia(g.id, dia: hojeApi, marcado: v);
-                              invalidarGratidao(ref);
-                            },
-                            onAbrir: () async {
-                              await context.push('/alinhamento/gratidao/${g.id}');
-                              invalidarGratidao(ref);
-                            },
-                          ),
-                        ),
                     ],
                   ),
                 ),
@@ -554,6 +384,8 @@ class GratidaoDetalheScreen extends ConsumerWidget {
                 'Primeira vez: ${_data(d.item.stats.primeiraVez)} · última vez: ${_data(d.item.stats.ultimaVez)}',
                 style: alnText(12, color: kAlnTextSec),
               ),
+              const SizedBox(height: 20),
+              AlbumGratidao(g: d.item, onMudou: () => invalidarGratidao(ref)),
               const SizedBox(height: 20),
               Text('📅 Dias (conexão)', style: alnText(15, weight: FontWeight.w800)),
               const SizedBox(height: 8),

@@ -766,6 +766,15 @@ export const schemaReady = (async () => {
         PRIMARY KEY (gratidao_id, dia)
       );
       CREATE INDEX IF NOT EXISTS idx_aln_gratidao_dias_owner ON aln_gratidao_dias(owner_email, dia);
+      -- Álbum de fotos de cada gratidão (arquivo em /uploads).
+      CREATE TABLE IF NOT EXISTS aln_gratidao_fotos (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        gratidao_id UUID NOT NULL REFERENCES aln_gratidao(id) ON DELETE CASCADE,
+        owner_email VARCHAR(255) NOT NULL,
+        storage_id VARCHAR(255) NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aln_gratidao_fotos_gratidao ON aln_gratidao_fotos(gratidao_id);
 
       -- Itens & Cardápio: alimentos (tabela nutricional por porção, lista de compras) e refeições/receitas.
       CREATE TABLE IF NOT EXISTS aln_alimentos (

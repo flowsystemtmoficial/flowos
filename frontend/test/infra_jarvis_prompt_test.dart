@@ -12,9 +12,10 @@ void main() {
     expect(prompt, contains('não verificado'));
   });
 
-  test('prompt + cabeçalho + 3.000 caracteres do usuário cabem no limite do servidor (9.000)', () {
-    // O app prefixa "[PAPEL ATIVO: ...]" + prompt + "SOLICITAÇÃO:" à pergunta; o servidor recusa acima de 9.000.
+  test('prompt + cabeçalho + 3.000 caracteres do usuário cabem no limite do servidor (12.000)', () {
+    // O app prefixa "[PAPEL ATIVO: ...]" + prompt + "SOLICITAÇÃO:" à pergunta; o servidor recusa acima de 12.000
+    // (MAX_QUESTION_CHARS em servidor/src/mentor/service.js).
     const headerAndLabels = 200;
-    expect(prompt.length + headerAndLabels + 3000, lessThan(9000));
+    expect(prompt.length + headerAndLabels + 3000, lessThan(12000));
   });
 }

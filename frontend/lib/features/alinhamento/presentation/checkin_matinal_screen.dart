@@ -6,8 +6,9 @@ import '../data/acao.dart';
 import '../data/alinhamento_repository.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
-import 'gratidao_screen.dart' show GratidaoDiaChips;
+import 'gratidao_screen.dart' show invalidarGratidao, novaGratidaoComTri;
 import 'widgets/declaracao_ritual.dart';
+import 'widgets/gratidao_epico.dart' show GratidaoDiaCartoes;
 import 'package:flow_os/core/widgets/flow_error_view.dart';
 
 // Check-in Matinal ☀️ — página dedicada (antes era um diálogo).
@@ -719,14 +720,8 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen>
                                         const LinearProgressIndicator(
                                           color: kAlnPrimary,
                                         ),
-                                    error: (_, _) => GratidaoDiaChips(
-                                      dia: hoje,
-                                      gratidoes: const [],
-                                    ),
-                                    data: (d) => GratidaoDiaChips(
-                                      dia: hoje,
-                                      gratidoes: d.gratidoes,
-                                    ),
+                                    error: (_, _) => GratidaoDiaCartoes(dia: hoje, gratidoes: const [], onMudou: () => invalidarGratidao(ref), onNova: () => novaGratidaoComTri(context, ref, dia: hoje)),
+                                    data: (d) => GratidaoDiaCartoes(dia: hoje, gratidoes: d.gratidoes, onMudou: () => invalidarGratidao(ref), onNova: () => novaGratidaoComTri(context, ref, dia: hoje)),
                                   ),
                                   const SizedBox(height: 12),
                                   _campo(

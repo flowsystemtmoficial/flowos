@@ -119,7 +119,7 @@ class DiaCiclo {
   final List<({String id, String titulo, String tipo, DateTime? data})> conquistas;
 
   /// Diário de Gratidão: as gratidões e quais estão conectadas a este dia.
-  final List<({String id, String titulo, String? icone, bool marcado})> gratidoes;
+  final List<({String id, String titulo, String? icone, bool marcado, List<String> fotos})> gratidoes;
 
   /// Refeições & Receitas (conexão): o que comi neste dia e o que isso soma.
   final List<({String id, String nome, String? icone, bool saudavel, double? kcal, bool marcado})> refeicoesDia;
@@ -243,6 +243,7 @@ class DiaCiclo {
           titulo: (g['titulo'] as String?) ?? '',
           icone: g['icone'] as String?,
           marcado: g['marcado'] == true,
+          fotos: [for (final f in (g['fotos'] as List?) ?? const []) f.toString()],
         ),
     ],
     conquistas: [

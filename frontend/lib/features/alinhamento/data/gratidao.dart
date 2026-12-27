@@ -65,7 +65,10 @@ class Gratidao {
   final String? icone;
   final String? categoria;
   final StatsGratidao stats;
-  const Gratidao(this.id, this.titulo, this.icone, this.categoria, this.stats);
+
+  /// Álbum, na ordem em que as fotos foram adicionadas.
+  final List<({String id, String url})> fotos;
+  const Gratidao(this.id, this.titulo, this.icone, this.categoria, this.stats, [this.fotos = const []]);
 
   factory Gratidao.fromJson(Map<String, dynamic> j) => Gratidao(
     j['_id'] as String,
@@ -73,6 +76,7 @@ class Gratidao {
     j['icone'] as String?,
     j['categoria'] as String?,
     StatsGratidao.fromJson(j),
+    [for (final f in _lista(j['fotos'])) (id: f['_id'] as String, url: f['url'] as String)],
   );
 }
 
@@ -80,12 +84,16 @@ class DiarioGratidao {
   final List<Gratidao> itens;
   final Set<String> hoje;
   final StatsGratidao geral;
-  const DiarioGratidao(this.itens, this.hoje, this.geral);
+
+  /// Dias em que você agradeceu por algo (vazio se a API ainda não envia).
+  final Set<DateTime> dias;
+  const DiarioGratidao(this.itens, this.hoje, this.geral, [this.dias = const {}]);
 
   factory DiarioGratidao.fromJson(Map<String, dynamic> j) => DiarioGratidao(
     _lista(j['itens']).map(Gratidao.fromJson).toList(),
     {for (final h in (j['hoje'] as List?) ?? const []) h.toString()},
     StatsGratidao.fromJson(_map(j['geral'])),
+    {for (final d in (j['dias'] as List?) ?? const []) ?_date(d)},
   );
 }
 

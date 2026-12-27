@@ -4326,11 +4326,8 @@ class _FlowOSMindMapEditorScreenState
     final canvasY = _kCanvasCenter + y;
 
     const toolbarW = 430.0;
-    const toolbarH = 46.0;
-    final toolbarLeft = canvasX - toolbarW / 2;
-    final toolbarTop = (canvasY - nodeH / 2 - 58) > 20
-        ? (canvasY - nodeH / 2 - 58)
-        : (canvasY + nodeH / 2 + 16);
+    // Acima do nó; abaixo dele quando falta espaço no topo do canvas.
+    final above = canvasY - nodeH / 2 > 110;
 
     final isRoot = node['isRoot'] == true;
     final currentColor = _colorFromHex(node['color']?.toString());
@@ -4338,12 +4335,15 @@ class _FlowOSMindMapEditorScreenState
     final currentScale = _nodeScale(node);
 
     return Positioned(
-      left: toolbarLeft,
-      top: toolbarTop,
+      left: canvasX - toolbarW / 2,
+      top: above ? canvasY - nodeH / 2 - 12 : canvasY + nodeH / 2 + 16,
+      width: toolbarW,
+      child: FractionalTranslation(
+      translation: Offset(0, above ? -1 : 0),
+      child: Center(
       child: Material(
         color: Colors.transparent,
         child: Container(
-          height: toolbarH,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: const Color(0xFF13161F).withValues(alpha: 0.96),
@@ -4360,10 +4360,11 @@ class _FlowOSMindMapEditorScreenState
               ),
             ],
           ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+          // Quebra em linhas: com rolagem horizontal os últimos botões saíam da tela.
+          child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 4,
               children: [
               // Cores Rápidas
               for (final c in _kPalette.take(5))
@@ -4556,8 +4557,9 @@ class _FlowOSMindMapEditorScreenState
                 ),
             ],
           ),
-          ),
         ),
+      ),
+      ),
       ),
     );
   }

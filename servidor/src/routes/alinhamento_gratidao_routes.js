@@ -5,12 +5,13 @@
 //   última vez, total e status (presente → esquecida).
 // ============================================================
 import { alinhamentoPool } from '../db_alinhamento.js';
-import { todayStr, httpError, requireOwner, optionalDate } from './alinhamento_routes.js';
+import { todayStr, httpError, requireOwner, optionalDate, fileUrl } from './alinhamento_routes.js';
 
 const q = (sql, params) => alinhamentoPool.query(sql, params).then((r) => r.rows);
 const texto = (v) => String(v ?? '').trim() || null;
 const DIA_MS = 86400000;
 const r1 = (n) => Math.round(n * 10) / 10;
+const MAX_FOTOS = 30;
 
 // Semana ISO (segunda-feira) de um dia YYYY-MM-DD.
 function semanaDe(dia) {
@@ -61,7 +62,15 @@ export function statsGratidao(dias, today = todayStr()) {
   };
 }
 
-async function listar(owner, id = null) {
+// Fotos por gratidão: { gratidaoId: [{ _id, url }] }, na ordem em que foram adicionadas.
+export async function fotosGratidao(req, owner) {
+  const rows = await q('SELECT id, gratidao_id, storage_id FROM aln_gratidao_fotos WHERE owner_email = $1 ORDER BY created_at, id', [owner]);
+  const mapa = {};
+  for (const f of rows) (mapa[f.gratidao_id] ||= []).push({ _id: f.id, url: fileUrl(req, f.storage_id) });
+  return mapa;
+}
+
+async function listar(req, owner, id = null) {
   const itens = await q(
     `SELECT id, titulo, icone, categoria, created_at FROM aln_gratidao WHERE owner_email = $1 ${id ? 'AND id = $2' : ''}
       ORDER BY created_at`,
@@ -73,11 +82,13 @@ async function listar(owner, id = null) {
     [owner, itens.map((i) => i.id)]
   );
   const today = todayStr();
+  const fotos = await fotosGratidao(req, owner);
   return itens.map((i) => ({
     _id: i.id,
     titulo: i.titulo,
     icone: i.icone,
     categoria: i.categoria,
+    fotos: fotos[i.id] || [],
     ...statsGratidao(dias.filter((d) => d.gratidao_id === i.id).map((d) => d.dia), today),
   }));
 }
@@ -86,7 +97,7 @@ export const alinhamentoGratidaoQueries = {
   'alinhamento:listGratidao': async (req) => {
     const owner = await requireOwner(req);
     const today = todayStr();
-    const itens = await listar(owner);
+    const itens = await listar(req, owner);
     const todos = await q('SELECT DISTINCT dia::text AS dia FROM aln_gratidao_dias WHERE owner_email = $1', [owner]);
     const hoje = await q('SELECT gratidao_id FROM aln_gratidao_dias WHERE owner_email = $1 AND dia = $2::date', [owner, today]);
     const ordem = (s) => (s.diasDesde == null ? 9999 : s.diasDesde);
@@ -95,12 +106,14 @@ export const alinhamentoGratidaoQueries = {
       hoje: hoje.map((h) => h.gratidao_id),
       // O diário como um todo (dias em que você agradeceu por algo).
       geral: statsGratidao(todos.map((d) => d.dia), today),
+      // Todas as datas com gratidão (mapa "Rastro de luz" e sequência no app).
+      dias: todos.map((d) => d.dia),
     };
   },
 
   'alinhamento:getGratidao': async (req, args) => {
     const owner = await requireOwner(req);
-    const item = (await listar(owner, args.id))[0];
+    const item = (await listar(req, owner, args.id))[0];
     if (!item) throw httpError('Gratidão não encontrada.', 404);
     const dias = await q(
       `SELECT dia::text AS dia, nota FROM aln_gratidao_dias WHERE owner_email = $1 AND gratidao_id = $2 ORDER BY dia DESC`,
@@ -141,6 +154,31 @@ export const alinhamentoGratidaoMutations = {
   'alinhamento:excluirGratidao': async (req, args) => {
     const owner = await requireOwner(req);
     await q('DELETE FROM aln_gratidao WHERE id = $1 AND owner_email = $2', [args.id, owner]);
+    return { success: true };
+  },
+
+  // { gratidaoId, storageId } — storageId devolvido por /api/convex_upload.
+  'alinhamento:adicionarFotoGratidao': async (req, args) => {
+    const owner = await requireOwner(req);
+    const storageId = texto(args.storageId);
+    if (!storageId || storageId.length > 255 || !/^[\w.-]+$/.test(storageId) || storageId.includes('..')) {
+      throw httpError('Envie uma imagem.');
+    }
+    const g = await q('SELECT id FROM aln_gratidao WHERE id = $1 AND owner_email = $2', [args.gratidaoId, owner]);
+    if (!g[0]) throw httpError('Gratidão não encontrada.', 404);
+    const n = await q('SELECT COUNT(*)::int AS n FROM aln_gratidao_fotos WHERE gratidao_id = $1', [g[0].id]);
+    if (n[0].n >= MAX_FOTOS) throw httpError(`Cada gratidão guarda até ${MAX_FOTOS} fotos.`);
+    const r = await q('INSERT INTO aln_gratidao_fotos (gratidao_id, owner_email, storage_id) VALUES ($1, $2, $3) RETURNING id', [
+      g[0].id,
+      owner,
+      storageId,
+    ]);
+    return { id: r[0].id };
+  },
+
+  'alinhamento:excluirFotoGratidao': async (req, args) => {
+    const owner = await requireOwner(req);
+    await q('DELETE FROM aln_gratidao_fotos WHERE id = $1 AND owner_email = $2', [args.id, owner]);
     return { success: true };
   },
 
