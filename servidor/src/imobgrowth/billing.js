@@ -79,12 +79,15 @@ const todayYmd = (now = new Date()) => ymd(now);
 /**
  * Devolve a fatura PIX em aberto do corretor, criando fatura e PIX quando necessário.
  * [createPix] = ({ amount, description, email, name, invoiceId }) → { paymentId, qrCode, qrCodeBase64, mpAccountUsed }.
+ * Com [getPayment], confere antes no Mercado Pago as faturas pendentes (reserva para webhook perdido).
  */
-export async function getOrCreatePix({ db, tenant, createPix, now = new Date() }) {
+export async function getOrCreatePix({ db, tenant, createPix, getPayment = null, now = new Date() }) {
   if (!createPix) throw imobError('Cobrança por PIX indisponível no momento.', 503);
   const amount = Number(tenant.monthly_fee || 0);
   if (!(amount > 0)) throw imobError('Seu plano ainda não tem valor definido. Fale com o suporte.', 409);
   if (!tenant.email) throw imobError('Cadastre um e-mail no perfil para gerar o PIX.', 409);
+
+  if (getPayment) await reconcilePending({ db, tenantId: tenant.id, getPayment });
 
   const last = await db.query(
     `SELECT reference_month FROM ig_invoices WHERE tenant_id = $1 AND status = 'paid'
@@ -130,6 +133,21 @@ export async function getOrCreatePix({ db, tenant, createPix, now = new Date() }
     [inv.id, pix.paymentId, pix.qrCode, pix.qrCodeBase64, pix.mpAccountUsed ?? null],
   );
   return { payable: true, invoice: saved.rows[0] };
+}
+
+/** Baixa as faturas pendentes já pagas. Falha na consulta só vai para o log. */
+async function reconcilePending({ db, tenantId, getPayment }) {
+  const res = await db.query(
+    `SELECT payment_id FROM ig_invoices WHERE tenant_id = $1 AND status = 'pending' AND payment_id IS NOT NULL`,
+    [tenantId],
+  );
+  for (const { payment_id: paymentId } of res.rows) {
+    try {
+      await settleImobPayment({ db, paymentId, getPayment });
+    } catch (err) {
+      console.error(`[ImobGrowth] conferência do pagamento ${paymentId}:`, err.message);
+    }
+  }
 }
 
 /**

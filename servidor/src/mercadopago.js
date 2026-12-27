@@ -67,6 +67,8 @@ export const createPixPayment = async (amount, description, clientEmail, clientN
       description: description,
       payment_method_id: 'pix',
       external_reference: invoiceId,
+      // Avisa a baixa mesmo se a conta não tiver webhook cadastrado no painel.
+      notification_url: 'https://api.fgaos.com.br/webhook/mercadopago',
       payer: {
         email: clientEmail,
         first_name: firstName,

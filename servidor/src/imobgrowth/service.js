@@ -250,7 +250,7 @@ function isUniqueViolation(err, hint) {
  * @param {(req) => Promise<string|null>} deps.getEmail  e-mail do JWT
  * @param {(row) => object} [deps.toClient]   conversão para o app (padrão: toPublic)
  */
-export function createImobService({ db, getEmail, toClient = toPublic, notify = null, createPix = null, onNewLead = null, onNewMessage = null, onReaction = null, onSalesLead = null, onSigned = null }) {
+export function createImobService({ db, getEmail, toClient = toPublic, notify = null, createPix = null, getPayment = null, onNewLead = null, onNewMessage = null, onReaction = null, onSalesLead = null, onSigned = null }) {
   let schemaReady = false;
   async function ensureSchema() {
     if (schemaReady) return;
@@ -780,7 +780,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     const ctx = await getImobTenant(req, args);
     requireManager(ctx);
     const { tenant } = ctx;
-    const r = await getOrCreatePix({ db, tenant, createPix });
+    const r = await getOrCreatePix({ db, tenant, createPix, getPayment });
     if (!r.payable) return toClient({ payable: false, due_date: r.dueDate, reference_month: r.referenceMonth });
     const i = r.invoice;
     return toClient({

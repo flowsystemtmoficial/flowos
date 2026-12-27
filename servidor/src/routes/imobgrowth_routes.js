@@ -10,7 +10,7 @@ import { inboundHooks } from '../communications/webhook.js';
 import { createLeadNotifier } from '../imobgrowth/lead_notification.js';
 import { imobTenantTopic, imobUserTopic } from '../imobgrowth/task_reminders.js';
 import { sendEmail } from '../email.js';
-import { createPixPayment } from '../mercadopago.js';
+import { createPixPayment, getPaymentDetails } from '../mercadopago.js';
 import { buildVrSyncXml } from '../imobgrowth/portal_feed.js';
 import { resolveRequestOrigin, resolvePublicAssetUrl } from '../fitflow/pwa_manifest.js';
 
@@ -67,6 +67,7 @@ const imob = createImobService({
   onSalesLead,
   onSigned,
   createPix: ({ amount, description, email, name, invoiceId }) => createPixPayment(amount, description, email, name, invoiceId),
+  getPayment: getPaymentDetails,
 });
 
 imob.ensureSchema().catch((err) => {

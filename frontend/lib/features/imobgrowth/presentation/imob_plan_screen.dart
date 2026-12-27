@@ -450,7 +450,11 @@ class _PixCardState extends ConsumerState<_PixCard> {
     try {
       final slug = ref.read(imobActingTenantSlugProvider);
       final c = await ref.read(imobGrowthRepositoryProvider).createMyPix(tenantSlug: slug);
-      if (mounted) setState(() => _charge = c);
+      if (mounted) {
+        setState(() => _charge = c);
+        // Nada a pagar pode significar que a baixa acabou de acontecer: atualiza o status do plano.
+        if (!c.payable) ref.invalidate(imobMyPlanProvider);
+      }
     } catch (e) {
       if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
     } finally {
@@ -514,6 +518,15 @@ class _PixCardState extends ConsumerState<_PixCard> {
             ),
           const SizedBox(height: 8),
           Text('Depois de pagar, seu plano é atualizado sozinho em instantes.', style: imobText(12, color: context.imob.textSec)),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: context.imob.text),
+            onPressed: _busy ? null : _generate,
+            icon: _busy
+                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: accent))
+                : const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Já paguei'),
+          ),
         ],
         if (_error != null) ...[
           const SizedBox(height: 10),
