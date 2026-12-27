@@ -1,6 +1,6 @@
-import { ProspectingScreen } from "@/components/imobgrowth/gestao/ProspectingScreen";
+import { ProspectingScreen } from "@/components/gestao/ProspectingScreen";
 
-export const metadata = { title: "Leads · ImobGrowth" };
+export const metadata = { title: "Leads" };
 
 export default function Page() {
   return <ProspectingScreen />;

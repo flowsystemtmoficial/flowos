@@ -1,4 +1,4 @@
-import { Shell } from "@/components/imobgrowth/gestao/Shell";
+import { Shell } from "@/components/gestao/Shell";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return <Shell>{children}</Shell>;

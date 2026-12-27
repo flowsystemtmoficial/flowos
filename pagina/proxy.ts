@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+// ── Painel /gestao: um código, vários produtos (lib/gestao/product.ts) ──
+const MANIFEST_PATH = "/gestao/manifest.webmanifest";
+
+/** Produto diferente do padrão pedido por domínio (local: chefgrowth.localhost) ou pela Vercel, na query. */
+function gestaoProduct(request: NextRequest, host: string): string | null {
+  const asked = request.nextUrl.searchParams.get("__produto") === "chefgrowth" || host.toLowerCase().startsWith("chefgrowth.");
+  return asked ? "chefgrowth" : null;
+}
+
 const OPEM_PREFIX = "/on-itapipoca";
 const OPEM_HOSTS = new Set(["openitapipoca.com.br", "www.openitapipoca.com.br"]);
 const SITES_STATUS_URL =
@@ -124,6 +133,17 @@ export async function proxy(request: NextRequest) {
     .trim()
     .split(":")[0];
 
+  if (isUnder(pathname, "/gestao")) {
+    const product = gestaoProduct(request, requestHost);
+    if (product) {
+      const headers = new Headers(request.headers);
+      headers.set("x-gestao-produto", product);
+      return NextResponse.next({ request: { headers } });
+    }
+    // Só entrou no matcher pelo ChefGrowth: nos demais domínios segue como arquivo, sem reescrita.
+    if (pathname === MANIFEST_PATH) return NextResponse.next();
+  }
+
   // Arquivos de SEO só mudam no ImobGrowth e em domínio próprio de corretor; nos demais hosts seguem como estão.
   const isSeoFile = pathname === "/sitemap.xml" || pathname === "/robots.txt";
   const isImobSite = IMOB_SITE_HOSTS.has(requestHost.toLowerCase());
@@ -226,6 +246,7 @@ export const config = {
   matcher: [
     "/sitemap.xml",
     "/robots.txt",
+    "/gestao/manifest.webmanifest",
     "/(.*\\.(?:php|asp|aspx|htm|html))",
     "/((?!api|_next/static|_next/image|assets|downloads|images|alunos|favicon.ico|robots.txt|sitemap.xml|.*\\..*).*)",
   ],

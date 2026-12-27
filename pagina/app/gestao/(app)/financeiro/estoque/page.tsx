@@ -1,6 +1,6 @@
-import { StockScreen } from "@/components/imobgrowth/gestao/InventoryScreens";
+import { StockScreen } from "@/components/gestao/InventoryScreens";
 
-export const metadata = { title: "Estoque · ImobGrowth" };
+export const metadata = { title: "Estoque" };
 
 export default function Page() {
   return <StockScreen />;

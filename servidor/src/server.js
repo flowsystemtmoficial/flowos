@@ -74,6 +74,7 @@ import { fitflowPool } from './db_fitflow.js';
 import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
 import { buildGrillManifest } from './grill/web_slug.js';
+import { grillCatalog } from './routes/grill_routes.js';
 import { JWT_SECRET } from './jwt_secrets.js';
 import helmet from 'helmet';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
@@ -459,6 +460,17 @@ app.get('/api/fitflow/whitelabel/config', async (req, res) => {
   } catch (err) {
     console.error('[Whitelabel API] Erro ao buscar configuração:', err.message);
     res.status(500).json({ error: 'Erro interno ao processar a configuração.' });
+  }
+});
+
+// Planos publicados no painel do ChefGrowth, lidos pelo site /planos. null = nada publicado.
+app.get('/api/grillflow/public/plans', async (_req, res) => {
+  try {
+    res.set('Cache-Control', 'public, max-age=30, s-maxage=30');
+    res.json({ catalog: await grillCatalog.publicPlans() });
+  } catch (err) {
+    console.error('[GrillFlow] planos públicos:', err.message);
+    res.status(500).json({ error: 'Não foi possível carregar os planos.' });
   }
 });
 

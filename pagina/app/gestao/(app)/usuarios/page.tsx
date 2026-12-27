@@ -1,6 +1,6 @@
-import { UsersScreen } from "@/components/imobgrowth/gestao/UsersScreen";
+import { UsersScreen } from "@/components/gestao/UsersScreen";
 
-export const metadata = { title: "Usuários · ImobGrowth" };
+export const metadata = { title: "Usuários" };
 
 export default function Page() {
   return <UsersScreen />;

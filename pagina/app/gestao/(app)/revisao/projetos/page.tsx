@@ -1,6 +1,6 @@
-import { ProjectsScreen } from "@/components/imobgrowth/gestao/review/ProjectsScreen";
+import { ProjectsScreen } from "@/components/gestao/review/ProjectsScreen";
 
-export const metadata = { title: "Projetos Alvo · ImobGrowth" };
+export const metadata = { title: "Projetos Alvo" };
 
 export default function Page() {
   return <ProjectsScreen />;

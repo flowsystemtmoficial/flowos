@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'flow_navigation_shell.dart';
 import 'models/navigation_models.dart';
 import '../config/app_config.dart';
+import 'package:flow_os/core/auth/auth_provider.dart';
+import 'package:flow_os/core/network/convex_client.dart';
+import 'package:flow_os/features/grillflow/data/grill_app_heartbeat.dart';
 import '../widgets/flow_logo.dart';
 
 import '../../../core/theme/flow_background.dart';
@@ -22,6 +25,12 @@ class GrillflowShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appConfig = ref.watch(appConfigProvider);
     final primaryColor = appConfig.primaryColor;
+
+    final userContext = ref.watch(userContextProvider).valueOrNull;
+    final orgSlug = (userContext?['organization'] as Map?)?['slug'] as String?;
+    if (orgSlug != null) {
+      GrillAppHeartbeat.send(ref.read(convexClientProvider), orgSlug: orgSlug);
+    }
 
     return FlowBackground(
       child: FlowNavigationShell(

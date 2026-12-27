@@ -19,6 +19,7 @@ export const validarEquipe = (args = {}) => {
         membros: membros.map(m => {
             const funcao = texto(m?.funcao, 120);
             if (!funcao) throw businessError('Informe a função de cada pessoa.', 400);
+            const percentualMrr = numero(m.percentualMrr, 100);
             return {
                 nome: texto(m.nome, 120),
                 funcao,
@@ -28,7 +29,11 @@ export const validarEquipe = (args = {}) => {
                 situacao: um(m.situacao, SITUACOES),
                 horasSemana: numero(m.horasSemana, 168),
                 disponibilidade: texto(m.disponibilidade, 300),
-                custoMensal: numero(m.custoMensal, 1e9),
+                // Com percentual do MRR o custo em reais é calculado na tela, nunca gravado.
+                custoMensal: percentualMrr ? 0 : numero(m.custoMensal, 1e9),
+                percentualMrr,
+                // Conta do sistema (auth_users) vinculada à pessoa; 0 = sem vínculo.
+                userId: Math.trunc(numero(m.userId, 2147483647)),
                 lider: m.lider === true,
                 quando: texto(m.quando, 40),
                 habilidades: (Array.isArray(m.habilidades) ? m.habilidades : []).map(h => texto(h, 120)).filter(Boolean).slice(0, 20),
@@ -51,7 +56,7 @@ export const resumirEquipe = dados => {
         m.lider ? 'lidera' : null,
         m.horasSemana ? `${m.horasSemana}h/semana` : null,
         m.disponibilidade ? `disponibilidade: ${m.disponibilidade}` : null,
-        m.custoMensal ? `R$ ${m.custoMensal}/mês` : null,
+        m.percentualMrr ? `${m.percentualMrr}% do MRR do ImobGrowth` : m.custoMensal ? `R$ ${m.custoMensal}/mês` : null,
         m.quando ? `entrada: ${m.quando}` : null,
         m.habilidades?.length ? `habilidades: ${m.habilidades.join('; ')}` : null,
         m.frentes?.length ? `frentes: ${m.frentes.join('; ')}` : null,

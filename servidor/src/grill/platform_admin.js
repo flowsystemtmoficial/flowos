@@ -1,4 +1,5 @@
-import { GRILL_PLAN_ENUM, GRILL_PLAN_AMOUNT } from '../grill_plans.js';
+import { GRILL_PLAN_ENUM, GRILL_PLAN_AMOUNT, grillPlanKeyFromEnum } from '../grill_plans.js';
+import { currentGrillPrices } from './plan_prices.js';
 import { buildGrillOperation } from '../mentor/grill-operation.js';
 
 // Gerenciar restaurante (Growth Restaurante › Triforce › Clientes): leitura e edição de um cliente GrillFlow
@@ -22,6 +23,7 @@ const ORG_COLUMNS = [
   'payment_override VARCHAR(20)',
   'whatsapp VARCHAR(40)',
   'city VARCHAR(120)',
+  'onboarding_done TEXT[]',
 ];
 
 let schemaReady = null;
@@ -127,7 +129,8 @@ const buildUpdate = (table, fields, whereSql, whereParams, touch) => {
 };
 
 async function loadRestaurant({ grillPool, pool, slug }) {
-  const [op, orgRes, ownerRes] = await Promise.all([
+  const [prices, op, orgRes, ownerRes] = await Promise.all([
+    currentGrillPrices(grillPool).catch(() => GRILL_PLAN_AMOUNT),
     buildGrillOperation({ grillflow: grillPool, guardian: pool }),
     grillPool.query('SELECT * FROM organizations WHERE slug = $1 LIMIT 1', [slug]),
     pool.query(
@@ -155,7 +158,7 @@ async function loadRestaurant({ grillPool, pool, slug }) {
     loginEmail: owner?.email || null,
     planEnum: owner?.grill_os_plan || GRILL_PLAN_ENUM.basic,
     acessoAte: owner?.paid_until || null,
-    tablePrice: GRILL_PLAN_AMOUNT[Object.entries(GRILL_PLAN_ENUM).find(([, v]) => v === (owner?.grill_os_plan || GRILL_PLAN_ENUM.basic))?.[0]] ?? 0,
+    tablePrice: prices[grillPlanKeyFromEnum(owner?.grill_os_plan || GRILL_PLAN_ENUM.basic)] ?? 0,
     billing: {
       monthlyFee: num(org.billing_monthly_fee),
       setupFee: num(org.billing_setup_fee),
@@ -163,13 +166,20 @@ async function loadRestaurant({ grillPool, pool, slug }) {
       notes: org.billing_notes || '',
       paymentOverride: org.payment_override || null,
     },
-    planOptions: Object.entries(GRILL_PLAN_ENUM).map(([key, value]) => ({ key, value, price: GRILL_PLAN_AMOUNT[key] })),
+    planOptions: Object.entries(GRILL_PLAN_ENUM).map(([key, value]) => ({ key, value, price: prices[key] })),
   };
 }
 
 export function createGrillAdminHandlers({ grillPool, pool, requireAdmin }) {
   return {
     queries: {
+      'grill:adminGetOnboarding': async (req, args = {}) => {
+        await requireAdmin(req);
+        await ensureGrillAdminSchema(grillPool);
+        const res = await grillPool.query('SELECT onboarding_done FROM organizations WHERE slug = $1 LIMIT 1', [text(args.slug, 255)]);
+        if (!res.rows[0]) throw new Error('Restaurante não encontrado.');
+        return res.rows[0].onboarding_done || [];
+      },
       'grill:adminGetRestaurant': async (req, args = {}) => {
         await requireAdmin(req);
         const slug = text(args.slug, 255);
@@ -179,6 +189,21 @@ export function createGrillAdminHandlers({ grillPool, pool, requireAdmin }) {
       },
     },
     mutations: {
+      'grill:adminSetOnboardingStep': async (req, args = {}) => {
+        await requireAdmin(req);
+        const step = text(args.step, 200);
+        if (!step) throw new Error('Etapa obrigatória.');
+        await ensureGrillAdminSchema(grillPool);
+        const res = await grillPool.query(
+          `UPDATE organizations SET onboarding_done = CASE
+                WHEN $3 THEN ARRAY(SELECT DISTINCT unnest(array_append(COALESCE(onboarding_done, '{}'), $2::text)))
+                ELSE array_remove(COALESCE(onboarding_done, '{}'), $2::text) END
+            WHERE slug = $1 RETURNING onboarding_done`,
+          [text(args.slug, 255), step, args.done === true],
+        );
+        if (!res.rows[0]) throw new Error('Restaurante não encontrado.');
+        return res.rows[0].onboarding_done || [];
+      },
       'grill:adminUpdateRestaurant': async (req, args = {}) => {
         await requireAdmin(req);
         const slug = text(args.slug, 255);

@@ -1,6 +1,6 @@
-import { MappingScreen } from "@/components/imobgrowth/gestao/MappingScreen";
+import { MappingScreen } from "@/components/gestao/MappingScreen";
 
-export const metadata = { title: "Mapeamento · ImobGrowth" };
+export const metadata = { title: "Mapeamento" };
 
 export default function Page() {
   return <MappingScreen />;

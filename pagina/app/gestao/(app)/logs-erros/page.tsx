@@ -1,6 +1,6 @@
-import { ErrorLogsScreen } from "@/components/imobgrowth/gestao/ErrorLogsScreen";
+import { ErrorLogsScreen } from "@/components/gestao/ErrorLogsScreen";
 
-export const metadata = { title: "Logs de erros · ImobGrowth" };
+export const metadata = { title: "Logs de erros" };
 
 export default function Page() {
   return <ErrorLogsScreen />;

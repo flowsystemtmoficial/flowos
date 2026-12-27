@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
-import { ReviewScreen } from "@/components/imobgrowth/gestao/review/ReviewScreen";
-import type { Ciclo } from "@/lib/imob-gestao/ciclos";
+import { ReviewScreen } from "@/components/gestao/review/ReviewScreen";
+import type { Ciclo } from "@/lib/gestao/ciclos";
 
-export const metadata = { title: "Revisão de Ciclos · ImobGrowth" };
+export const metadata = { title: "Revisão de Ciclos" };
 
 const CICLOS: string[] = ["ano", "trimestre", "mes", "semana"];
 

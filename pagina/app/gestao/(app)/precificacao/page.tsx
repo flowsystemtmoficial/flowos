@@ -1,6 +1,6 @@
-import { PricingScreen } from "@/components/imobgrowth/gestao/PricingScreen";
+import { PricingScreen } from "@/components/gestao/PricingScreen";
 
-export const metadata = { title: "Precificação · ImobGrowth" };
+export const metadata = { title: "Precificação" };
 
 export default function Page() {
   return <PricingScreen />;

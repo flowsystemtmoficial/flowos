@@ -1,6 +1,6 @@
-import { AppScreen } from "@/components/imobgrowth/gestao/AppScreen";
+import { AppScreen } from "@/components/gestao/AppScreen";
 
-export const metadata = { title: "App · ImobGrowth" };
+export const metadata = { title: "App" };
 
 export default function Page() {
   return <AppScreen />;

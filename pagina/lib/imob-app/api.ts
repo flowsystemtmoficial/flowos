@@ -2,6 +2,8 @@
 
 // Mesmo contrato do app Flutter (core/network/convex_client.dart): POST /api/query|mutation com Bearer.
 
+import { P } from "@/lib/gestao/product";
+
 export const API_URL = process.env.NEXT_PUBLIC_FLOWOS_API_URL || "https://api.fgaos.com.br";
 const KEY = "imob_session";
 
@@ -41,7 +43,8 @@ export class ApiError extends Error {
 
 const headers = (token?: string): Record<string, string> => ({
   "Content-Type": "application/json",
-  "X-App-Flavor": "imobgrowth",
+  // O painel do ChefGrowth usa este mesmo cliente; nos outros domínios `P` é o ImobGrowth.
+  "X-App-Flavor": P.flavor,
   ...(token ? { Authorization: `Bearer ${token}` } : {}),
 });
 
@@ -178,7 +181,7 @@ export async function checkEmail(email: string): Promise<boolean | null> {
     const res = await fetch(`${API_URL}/auth/check-email`, {
       method: "POST",
       headers: headers(),
-      body: JSON.stringify({ email, app: "imobgrowth" }),
+      body: JSON.stringify({ email, app: P.flavor }),
     });
     return res.ok ? (await json(res)).exists === true : null;
   } catch {

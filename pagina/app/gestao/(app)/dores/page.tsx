@@ -1,6 +1,6 @@
-import { PainsScreen } from "@/components/imobgrowth/gestao/PainsPersonasScreens";
+import { PainsScreen } from "@/components/gestao/PainsPersonasScreens";
 
-export const metadata = { title: "Dores · ImobGrowth" };
+export const metadata = { title: "Dores" };
 
 export default function Page() {
   return <PainsScreen />;

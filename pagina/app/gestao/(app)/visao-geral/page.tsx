@@ -1,1 +1,1 @@
-export { default } from "@/components/imobgrowth/gestao/OverviewScreen";
+export { default } from "@/components/gestao/OverviewScreen";

@@ -1,6 +1,6 @@
-import { PersonasScreen } from "@/components/imobgrowth/gestao/PainsPersonasScreens";
+import { PersonasScreen } from "@/components/gestao/PainsPersonasScreens";
 
-export const metadata = { title: "Personas · ImobGrowth" };
+export const metadata = { title: "Personas" };
 
 export default function Page() {
   return <PersonasScreen />;

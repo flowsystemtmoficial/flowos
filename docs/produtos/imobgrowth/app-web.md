@@ -50,7 +50,7 @@ Publicar na ordem `servidor/`, `pagina/`, APK.
 
 ## Painel interno (gestão)
 
-Porte em fases do painel do Triforce › ImobGrowth para Next.js: `pagina/app/gestao/`, `pagina/components/imobgrowth/gestao/`, `pagina/lib/imob-gestao/`. Usa os handlers `alinhamento:*` e `imob:*` existentes.
+Porte em fases do painel do Triforce › ImobGrowth para Next.js: `pagina/app/gestao/`, `pagina/components/gestao/`, `pagina/lib/gestao/`. Usa os handlers `alinhamento:*` e `imob:*` existentes. O mesmo código atende o ChefGrowth (`chefgrowth.fgaos.com.br/gestao`; local: `chefgrowth.localhost:3000/gestao`): o que muda por produto está em `pagina/lib/gestao/product.ts`.
 
 Endereço: `imobgrowthos.com.br/gestao` (encaminhamento em `pagina/proxy.ts`).
 
@@ -62,4 +62,4 @@ As fases 16 e 17 portaram: prompts e importações por IA das camadas, das conex
 
 O tema (Claro, Escuro ou Automático) fica no menu de perfil › Configurações e vale só para a gestão, neste navegador. A Imob IA abre apenas pelo botão flutuante.
 
-Continua só no Triforce (Flutter): o Design System das aplicações (tela Marca). A tela Recursos › Site não foi portada porque só existe nas infraestruturas com app GrillFlow. A resposta do copiloto aparece inteira no fim, sem o texto chegando aos poucos, e os anexos somados vão até 7 MB. O prompt do copiloto está copiado em `pagina/lib/imob-gestao/copilot-prompt.ts` e precisa acompanhar o do Flutter, assim como os prompts em `pagina/lib/imob-gestao/prompts/`.
+Continua só no Triforce (Flutter): o Design System das aplicações (tela Marca). A tela Recursos › Site não foi portada porque só existe nas infraestruturas com app GrillFlow. A resposta do copiloto aparece inteira no fim, sem o texto chegando aos poucos, e os anexos somados vão até 7 MB. O prompt do copiloto está copiado em `pagina/lib/gestao/copilot-prompt.ts` e precisa acompanhar o do Flutter, assim como os prompts em `pagina/lib/gestao/prompts/`.

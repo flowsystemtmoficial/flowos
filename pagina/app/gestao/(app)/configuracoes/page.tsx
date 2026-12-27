@@ -1,6 +1,6 @@
-import { SettingsScreen } from "@/components/imobgrowth/gestao/SettingsScreen";
+import { SettingsScreen } from "@/components/gestao/SettingsScreen";
 
-export const metadata = { title: "Configurações · ImobGrowth" };
+export const metadata = { title: "Configurações" };
 
 export default function Page() {
   return <SettingsScreen />;

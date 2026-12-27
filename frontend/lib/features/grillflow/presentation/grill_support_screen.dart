@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/widgets/flow_header.dart';
 import 'grill_theme.dart';
 import 'widgets/grill_page_scaffold.dart';
+import 'widgets/grill_support_tickets.dart';
 
 class _FaqItem {
   final String question;
@@ -156,6 +157,10 @@ class _GrillSupportScreenState extends ConsumerState<GrillSupportScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _buildHero(primary, secondary),
+                  const SizedBox(height: 32),
+                  _sectionLabel('SEUS CHAMADOS'),
+                  const SizedBox(height: 12),
+                  const GrillSupportTickets(),
                   const SizedBox(height: 32),
                   _sectionLabel('NOSSOS ATENDENTES'),
                   const SizedBox(height: 12),

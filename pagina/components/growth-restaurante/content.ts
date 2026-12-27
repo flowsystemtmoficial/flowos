@@ -1,3 +1,5 @@
+import { withPublishedPlans } from "./catalog";
+
 /**
  * Conteúdo do site Growth Restaurante. Espelha `frontend/lib/features/alinhamento/data/infra_site_io.dart`
  * (editor no Triforce). O servidor devolve o conteúdo publicado; esta cópia é o fallback para o site
@@ -799,7 +801,12 @@ export function mergeContent(raw: unknown): SiteContent {
   };
 }
 
+/** Conteúdo do site com os planos e o preço publicados em Precificação. */
 export async function loadContent(preview: boolean): Promise<SiteContent> {
+  return withPublishedPlans(await loadEditedContent(preview));
+}
+
+async function loadEditedContent(preview: boolean): Promise<SiteContent> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 2500);
   try {

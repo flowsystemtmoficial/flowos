@@ -24,6 +24,7 @@ String disponibilidadeDaEquipe(Map<String, dynamic>? dados) => [
 
 num _num(String v) => num.tryParse(v.trim().replaceAll('.', '').replaceAll(',', '.')) ?? 0;
 String _campo(Object? v) => v is num && v != 0 ? '$v'.replaceAll(RegExp(r'\.0$'), '').replaceAll('.', ',') : '';
+num _percentual(Map<String, dynamic>? m) => (m?['percentualMrr'] as num?) ?? 0;
 String _nomeArea(Object? key) =>
     InfraWorkspaceConfig.generated.where((c) => c.key == key).firstOrNull?.label ?? 'Empresa toda';
 
@@ -96,6 +97,7 @@ class TriforceEquipeScreen extends ConsumerWidget {
                     if (membros[i]['lider'] == true) 'Lidera',
                     if (_campo(membros[i]['horasSemana']).isNotEmpty) '${_campo(membros[i]['horasSemana'])}h/semana',
                     if ('${membros[i]['disponibilidade'] ?? ''}'.isNotEmpty) '${membros[i]['disponibilidade']}',
+                    if (_percentual(membros[i]) > 0) '${_campo(_percentual(membros[i]))}% do MRR do ImobGrowth',
                     if (_campo(membros[i]['custoMensal']).isNotEmpty) 'R\$ ${_campo(membros[i]['custoMensal'])}/mês',
                     if ('${membros[i]['quando'] ?? ''}'.isNotEmpty) 'Entrada: ${membros[i]['quando']}',
                     if ((membros[i]['habilidades'] as List? ?? const []).isNotEmpty) (membros[i]['habilidades'] as List).join(', '),
@@ -174,7 +176,8 @@ class _PessoaDialogState extends State<_PessoaDialog> {
   late final _funcao = TextEditingController(text: '${_p['funcao'] ?? ''}');
   late final _horas = TextEditingController(text: _campo(_p['horasSemana']));
   late final _disponibilidade = TextEditingController(text: '${_p['disponibilidade'] ?? ''}');
-  late final _custo = TextEditingController(text: _campo(_p['custoMensal']));
+  late final _custo = TextEditingController(
+      text: _percentual(_p) > 0 ? '${_campo(_percentual(_p))}%' : _campo(_p['custoMensal']));
   late final _quando = TextEditingController(text: '${_p['quando'] ?? ''}');
   late final _habilidades = TextEditingController(text: (_p['habilidades'] as List? ?? const []).join('\n'));
   late String _area = InfraWorkspaceConfig.generated.any((c) => c.key == _p['area']) ? '${_p['area']}' : '';
@@ -248,7 +251,7 @@ class _PessoaDialogState extends State<_PessoaDialog> {
                   ),
                 ),
               ),
-              _texto(_custo, 'Custo por mês (R\$)', teclado: TextInputType.number),
+              _texto(_custo, 'Custo por mês (R\$ ou %)'),
               if (_situacao == 'planejado') _texto(_quando, 'Quando entra (ex.: mar/2027)'),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -273,6 +276,8 @@ class _PessoaDialogState extends State<_PessoaDialog> {
             Navigator.pop(
               context,
               _Resultado({
+                // Mantém o que só a gestão do ImobGrowth edita (ex.: usuário vinculado).
+                ...?widget.pessoa,
                 'nome': _nome.text.trim(),
                 'habilidades': [for (final l in _habilidades.text.split('\n')) if (l.trim().isNotEmpty) l.trim()].take(20).toList(),
                 'funcao': _funcao.text.trim(),
@@ -281,7 +286,8 @@ class _PessoaDialogState extends State<_PessoaDialog> {
                 'situacao': _situacao,
                 'horasSemana': _num(_horas.text),
                 'disponibilidade': _disponibilidade.text.trim(),
-                'custoMensal': _num(_custo.text),
+                'custoMensal': _custo.text.contains('%') ? 0 : _num(_custo.text),
+                'percentualMrr': _custo.text.contains('%') ? _num(_custo.text.replaceAll('%', '')).clamp(0, 100) : 0,
                 'lider': _lider,
                 'quando': _situacao == 'planejado' ? _quando.text.trim() : '',
                 // Marcadas na gestão do ImobGrowth; aqui só são preservadas.

@@ -1,6 +1,6 @@
-import { FinanceOverviewScreen } from "@/components/imobgrowth/gestao/FinanceOverviewScreen";
+import { FinanceOverviewScreen } from "@/components/gestao/FinanceOverviewScreen";
 
-export const metadata = { title: "Financeiro · ImobGrowth" };
+export const metadata = { title: "Financeiro" };
 
 export default function Page() {
   return <FinanceOverviewScreen />;

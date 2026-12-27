@@ -1,6 +1,6 @@
-import { OfferScreen } from "@/components/imobgrowth/gestao/OfferScreen";
+import { OfferScreen } from "@/components/gestao/OfferScreen";
 
-export const metadata = { title: "Oferta · ImobGrowth" };
+export const metadata = { title: "Oferta" };
 
 export default function Page() {
   return <OfferScreen />;

@@ -1,6 +1,6 @@
-import { BrandScreen } from "@/components/imobgrowth/gestao/PositioningScreens";
+import { BrandScreen } from "@/components/gestao/PositioningScreens";
 
-export const metadata = { title: "Marca · ImobGrowth" };
+export const metadata = { title: "Marca" };
 
 export default function Page() {
   return <BrandScreen />;

@@ -5,7 +5,8 @@ import { pool } from '../db.js';
 import { toConvex, getGrillUserFromRequest, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
 import { createPixPayment } from '../mercadopago.js';
 import { syncPlatformAccessFromGtInvoice } from '../billing_helpers.js';
-import { GRILL_PLAN_AMOUNT, GRILL_PLAN_ENUM } from '../grill_plans.js';
+import { GRILL_PLAN_ENUM } from '../grill_plans.js';
+import { currentGrillPrices } from '../grill/plan_prices.js';
 import { buildGrillOperation } from '../mentor/grill-operation.js';
 import jwt from 'jsonwebtoken';
 import {
@@ -21,6 +22,12 @@ import {
 } from '../grill/menu_options.js';
 import { createGrillAdminHandlers, ensureGrillAdminSchema } from '../grill/platform_admin.js';
 import { recordHeartbeat, recordErrors, buildPdvOverview } from './grill_pdv_telemetry.js';
+import { createGrillPanelSchema } from '../grill/panel_schema.js';
+import { createGrillTicketHandlers } from '../grill/support_tickets.js';
+import { createGrillCatalog } from '../grill/plan_catalog.js';
+import { createGrillDatabase } from '../grill/database.js';
+import { createGrillAppClients } from '../grill/app_clients.js';
+import { createGrillSitesOverview } from '../grill/sites_overview.js';
 import {
   isGrillOrgAdmin,
   normalizePermissions,
@@ -277,6 +284,18 @@ ensureGrillAdminSchema(grillPool).catch(err => {
 
 const grillAdmin = createGrillAdminHandlers({ grillPool, pool, requireAdmin: requireGrillPlatformAdmin });
 
+// Painel de gestão do ChefGrowth: chamados, precificação e banco de dados.
+const grillPanelReady = createGrillPanelSchema({ grillPool, pool });
+grillPanelReady().catch(err => {
+  console.error('[GrillFlow Server] Erro ao garantir tabelas do painel:', err.message);
+});
+const panelDeps = { grillPool, pool, requireAdmin: requireGrillPlatformAdmin, ready: grillPanelReady };
+const grillTickets = createGrillTicketHandlers({ ...panelDeps, getUser: getGrillUserFromRequest });
+export const grillCatalog = createGrillCatalog(panelDeps);
+const grillDb = createGrillDatabase(panelDeps);
+const grillSites = createGrillSitesOverview(panelDeps);
+const grillAppClients = createGrillAppClients({ ...panelDeps, getUser: getGrillUserFromRequest });
+
 function optionGroupRowToDto(r) {
   return {
     id: r.id,
@@ -338,6 +357,14 @@ function ensureMenuCategoriesTable() {
 
 export const grillQueries = {
   ...grillAdmin.queries,
+  ...grillTickets.queries,
+  ...grillCatalog.queries,
+  ...grillAppClients.queries,
+  ...grillSites.queries,
+  'grill_billing:getPrices': async () => currentGrillPrices(grillPool),
+  'grill:adminDbTables': grillDb.adminDbTables,
+  'grill:adminDbRows': grillDb.adminDbRows,
+  'grill:adminDbDeletePreview': grillDb.adminDbDeletePreview,
   'grill:getUserContext': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser) {
@@ -1048,6 +1075,11 @@ export const grillQueries = {
 };
 
 export const grillMutations = {
+  ...grillTickets.mutations,
+  ...grillCatalog.mutations,
+  ...grillAppClients.mutations,
+  'grill:adminDbSave': grillDb.adminDbSave,
+  'grill:adminDbDelete': grillDb.adminDbDelete,
   ...grillAdmin.mutations,
   // Telemetria do PDV desktop: versão instalada (heartbeat) e erros/avisos do AppLog. Org vem do JWT.
   'grill:pdvHeartbeat': async (req, args = {}) => {
@@ -1818,7 +1850,7 @@ export const grillMutations = {
         return toConvex(invoice);
       }
       const amount = parseFloat(invoice.amount);
-      const planName = amount > 70 ? 'Plano Premium' : 'Plano Básico';
+      const planName = invoice.notes?.startsWith('grillflow:premium') ? 'Plano Premium' : 'Plano Básico';
       const description = `${planName} - GrillFlow`;
       const paymentData = await createPixPayment(amount, description, email, displayName);
       const updateRes = await pool.query(
@@ -1829,15 +1861,16 @@ export const grillMutations = {
       return toConvex(updateRes.rows[0]);
     }
 
-    const amount = GRILL_PLAN_AMOUNT[plan];
+    const amount = (await currentGrillPrices(grillPool))[plan];
     if (!amount) throw new Error(`Plano inválido: ${plan}`);
     const planName = plan === 'premium' ? 'Plano Premium' : 'Plano Básico';
     const description = `${planName} - GrillFlow`;
 
     const existingRes = await pool.query(
       `SELECT * FROM gt_invoices WHERE client_id = $1 AND status = 'pending'
-       AND notes = $2 AND created_at > NOW() - INTERVAL '30 minutes' LIMIT 1`,
-      [clientId, `grillflow:${plan}`]
+       AND notes = $2 AND ABS(amount - $3::numeric) < 0.005 AND created_at > NOW() - INTERVAL '30 minutes'
+       ORDER BY created_at DESC LIMIT 1`,
+      [clientId, `grillflow:${plan}`, amount]
     );
     if (existingRes.rows.length > 0) {
       const existingInvoice = existingRes.rows[0];

@@ -1,4 +1,5 @@
 import { GRILL_PLAN_AMOUNT, grillPlanKeyFromEnum } from '../grill_plans.js';
+import { currentGrillPrices } from '../grill/plan_prices.js';
 
 // Operação real do GrillFlow vista como o "app" do Growth Restaurante: cada organização é um restaurante
 // cliente, com plano, situação de pagamento e uso (vendas). Sem dados pessoais dos clientes finais.
@@ -21,9 +22,9 @@ export const classifyPayment = ({ jaPagou, paidUntil }, now = Date.now()) => {
 };
 
 /** Valor mensal do plano do restaurante (0 se o plano não for reconhecido). */
-export const monthlyFeeFor = planEnum => {
+export const monthlyFeeFor = (planEnum, prices = GRILL_PLAN_AMOUNT) => {
     const key = grillPlanKeyFromEnum(planEnum) || 'basic';
-    return GRILL_PLAN_AMOUNT[key] || 0;
+    return prices[key] || 0;
 };
 
 /**
@@ -52,6 +53,8 @@ const loadOrgs = async grillflow => {
 };
 
 export const buildGrillOperation = async ({ grillflow, guardian }) => {
+    // Painel, não cobrança: sem conseguir ler o publicado, mostra a tabela fixa.
+    const prices = await currentGrillPrices(grillflow).catch(() => GRILL_PLAN_AMOUNT);
     const [orgs, sales, menu, customers, receivables, owners, devices] = await Promise.all([
         loadOrgs(grillflow),
         qSafe(grillflow, `SELECT organization_slug AS slug,COUNT(*)::int AS vendas_30d,COALESCE(SUM(total),0)::float8 AS receita_30d,
@@ -77,7 +80,7 @@ export const buildGrillOperation = async ({ grillflow, guardian }) => {
         const s = salesBy.get(o.slug);
         const { pagamento, mensalidade } = applyBillingOverrides({
             pagamento: classifyPayment({ jaPagou: !!owner?.ja_pagou, paidUntil: owner?.paid_until }),
-            mensalidade: monthlyFeeFor(owner?.grill_os_plan),
+            mensalidade: monthlyFeeFor(owner?.grill_os_plan, prices),
         }, o);
         const vendas30d = s?.vendas_30d || 0;
         const receita30d = round2(s?.receita_30d);
@@ -116,6 +119,6 @@ export const buildGrillOperation = async ({ grillflow, guardian }) => {
             semVender30d: restaurantes.filter(r => r.vendas30d === 0).length,
         },
         restaurantes,
-        observacao: 'MRR = soma da mensalidade dos restaurantes com plano pago em dia (teste e expirados ficam de fora). Valores de plano vêm de grill_plans.js.',
+        observacao: 'MRR = soma da mensalidade dos restaurantes com plano pago em dia (teste e expirados ficam de fora). Valores de plano vêm da Precificação publicada.',
     };
 };

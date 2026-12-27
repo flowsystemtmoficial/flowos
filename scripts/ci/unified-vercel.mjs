@@ -43,6 +43,9 @@ export const UNIFIED_SUBDOMAINS = [
       target: 'https://sites-three-beta.vercel.app',
       path: '/growth-restaurante',
       appPath: '/app',
+      // Painel interno (o mesmo do ImobGrowth). A query diz à `pagina/` qual produto carregar.
+      nextPaths: ['/gestao', '/gestao/:path*'],
+      nextQuery: '__produto=chefgrowth',
       pages: ['/sistemas/churrascaria', '/solucoes/app-do-garcom', '/solucoes/app-de-gestao', '/planos', '/recursos', '/suporte'],
     },
   },
@@ -89,12 +92,12 @@ export function buildUnifiedVercelConfig() {
   for (const item of UNIFIED_SUBDOMAINS) {
     const has = [{ type: 'host', value: item.host }];
     if (item.landing) {
-      const { target, path: landingPath, appPath, pages = [], nextPaths = [], redirects: moved = [] } = item.landing;
+      const { target, path: landingPath, appPath, pages = [], nextPaths = [], nextQuery, redirects: moved = [] } = item.landing;
       redirects.push(...moved.map(([source, destination]) => ({ source, has, destination, permanent: false })));
       rewrites.push(
         { source: '/', has, destination: `${target}${landingPath}` },
         ...pages.map(page => ({ source: page, has, destination: `${target}${landingPath}${page}` })),
-        ...nextPaths.map(source => ({ source, has, destination: `${target}${source}` })),
+        ...nextPaths.map(source => ({ source, has, destination: `${target}${source}${nextQuery ? `?${nextQuery}` : ''}` })),
         { source: '/_next/:path*', has, destination: `${target}/_next/:path*` },
       );
       if (appPath) {

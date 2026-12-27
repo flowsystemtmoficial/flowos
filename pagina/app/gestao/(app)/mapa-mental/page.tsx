@@ -1,6 +1,6 @@
-import { MindMapScreen } from "@/components/imobgrowth/gestao/MindMapScreen";
+import { MindMapScreen } from "@/components/gestao/MindMapScreen";
 
-export const metadata = { title: "Mapa mental · ImobGrowth" };
+export const metadata = { title: "Mapa mental" };
 
 export default function Page() {
   return <MindMapScreen />;

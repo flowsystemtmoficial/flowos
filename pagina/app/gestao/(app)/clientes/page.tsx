@@ -1,7 +1,9 @@
-import { ClientsScreen } from "@/components/imobgrowth/gestao/ClientsScreen";
+import { ClientsScreen } from "@/components/gestao/ClientsScreen";
+import { RestaurantsScreen } from "@/components/gestao/restaurants/RestaurantsScreen";
+import { serverProduct } from "@/lib/gestao/server-product";
 
-export const metadata = { title: "Clientes · ImobGrowth" };
+export const metadata = { title: "Clientes" };
 
-export default function Page() {
-  return <ClientsScreen />;
+export default async function Page() {
+  return (await serverProduct()).id === "chefgrowth" ? <RestaurantsScreen /> : <ClientsScreen />;
 }

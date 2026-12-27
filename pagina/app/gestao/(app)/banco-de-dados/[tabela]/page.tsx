@@ -1,6 +1,6 @@
-import { DatabaseScreen } from "@/components/imobgrowth/gestao/DatabaseScreen";
+import { DatabaseScreen } from "@/components/gestao/DatabaseScreen";
 
-export const metadata = { title: "Banco de dados · ImobGrowth" };
+export const metadata = { title: "Banco de dados" };
 
 export default async function Page({ params }: { params: Promise<{ tabela: string }> }) {
   const { tabela } = await params;

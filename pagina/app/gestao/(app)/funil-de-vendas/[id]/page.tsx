@@ -1,4 +1,4 @@
-import { FunnelDetailScreen } from "@/components/imobgrowth/gestao/FunnelDetailScreen";
+import { FunnelDetailScreen } from "@/components/gestao/FunnelDetailScreen";
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

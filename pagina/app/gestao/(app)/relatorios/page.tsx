@@ -1,6 +1,6 @@
-import { ReportsScreen } from "@/components/imobgrowth/gestao/ReportsScreen";
+import { ReportsScreen } from "@/components/gestao/ReportsScreen";
 
-export const metadata = { title: "Relatórios · ImobGrowth" };
+export const metadata = { title: "Relatórios" };
 
 export default function Page() {
   return <ReportsScreen />;

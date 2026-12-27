@@ -1,6 +1,6 @@
-import { TasksScreen } from "@/components/imobgrowth/gestao/TasksScreen";
+import { TasksScreen } from "@/components/gestao/TasksScreen";
 
-export const metadata = { title: "Tarefas · ImobGrowth" };
+export const metadata = { title: "Tarefas" };
 
 export default function Page() {
   return <TasksScreen />;

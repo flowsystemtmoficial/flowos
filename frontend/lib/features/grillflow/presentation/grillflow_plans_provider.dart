@@ -121,10 +121,12 @@ final grillInvoicesProvider =
 });
 
 class GrillOsPricingNotifier extends StateNotifier<Map<String, double>> {
-  GrillOsPricingNotifier()
+  GrillOsPricingNotifier(this._convex)
       : super({'basic': kGrillDefaultBasicPrice, 'premium': kGrillDefaultPremiumPrice}) {
     _loadPrices();
   }
+
+  final ConvexClient _convex;
 
   static const kBasicPriceKey = 'grill_os_price_basic';
   static const kPremiumPriceKey = 'grill_os_price_premium';
@@ -135,11 +137,20 @@ class GrillOsPricingNotifier extends StateNotifier<Map<String, double>> {
       final basicPrice = prefs.getDouble(kBasicPriceKey) ?? kGrillDefaultBasicPrice;
       final premiumPrice = prefs.getDouble(kPremiumPriceKey) ?? kGrillDefaultPremiumPrice;
       state = {'basic': basicPrice, 'premium': premiumPrice};
+
+      // Preço publicado no painel; o último fica salvo para uso sem rede.
+      final remote = await _convex.query('grill_billing:getPrices', {});
+      final basic = (remote?['basic'] as num?)?.toDouble();
+      final premium = (remote?['premium'] as num?)?.toDouble();
+      if (!mounted || basic == null || premium == null) return;
+      state = {'basic': basic, 'premium': premium};
+      await prefs.setDouble(kBasicPriceKey, basic);
+      await prefs.setDouble(kPremiumPriceKey, premium);
     } catch (_) {}
   }
 }
 
 final grillOsPricingProvider =
     StateNotifierProvider<GrillOsPricingNotifier, Map<String, double>>((ref) {
-  return GrillOsPricingNotifier();
+  return GrillOsPricingNotifier(ref.watch(convexClientProvider));
 });
