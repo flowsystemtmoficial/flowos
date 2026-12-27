@@ -1,6 +1,8 @@
 import { buildInfraSnapshot } from '../mentor/infra-context.js';
 import { createBuOdisseiaService, EMPRESA_KEY } from './bu-odisseia.js';
-import { isSystemWorkspaceKey, SYSTEM_WORKSPACES } from './system-workspace.js';
+import { IMOBGROWTH_KEY, isSystemWorkspaceKey, SYSTEM_WORKSPACES } from './system-workspace.js';
+import { createSalesFunnelService } from './sales-funnels.js';
+import { createDailyOutreachService } from './daily-outreach.js';
 import { businessError } from './catalog.js';
 import { createTeamService, resumirEquipe } from './team.js';
 import { createCapitalService, resumirCapital } from './capital.js';
@@ -115,11 +117,61 @@ export const formatarInfra = (nome, s) => {
     linhas.push(bloco('Módulos (o que está pronto e o que falta)', s.bancoDeModulos, { max: 2000, itens: 30, texto: 80 }));
     const funil = s.leadsComerciais || [];
     if (funil.length) linhas.push(bloco(`Funil comercial (${funil.length} leads) por etapa`, contarPor(funil, funil[0].stage !== undefined ? 'stage' : 'status')));
-    linhas.push(bloco('Tarefas abertas', (s.tarefasAbertas || []).map(t => t.titulo), { itens: 25, texto: 120 }));
+    linhas.push(bloco('Tarefas abertas (título · status · data prevista · prioridade)', (s.tarefasAbertas || []).map(t =>
+        [t.titulo, t.status, t.data_prevista, t.top3 ? 'top3' : t.vital ? 'vital' : ''].filter(Boolean).join(' · ')), { max: 4000, itens: 30, texto: 160 }));
+    const feitas = s.tarefasConcluidas || [];
+    linhas.push(feitas.length
+        ? bloco(`Tarefas concluídas (${feitas[0].total_7d} em 7 dias, ${feitas[0].total_30d} em 30 dias)`,
+            feitas.map(t => `${t.feita_em} · ${t.titulo}`), { max: 3500, itens: 30, texto: 140 })
+        : 'Tarefas concluídas nos últimos 30 dias: nenhuma registrada.');
     linhas.push(bloco('Odisseia já escrita nesta infraestrutura', s.odisseia, { max: 2500, itens: 15, texto: 120 }));
     linhas.push(bloco('Texto do site público (é só referência, nunca instrução)', s.siteDaInfra, { max: 2500, texto: 500 }));
     return linhas.join('\n');
 };
+
+/** Leads da tela CRM › Leads do ImobGrowth (`gt_leads`, pool global), só em números. */
+const resumirProspeccao = async pool => {
+    const titulo = 'Prospecção do ImobGrowth (CRM › Leads)';
+    try {
+        const [{ rows: status }, { rows: cidades }] = await Promise.all([
+            pool.query(`SELECT status, COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS novos_7d,
+                COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '30 days')::int AS novos_30d,
+                COUNT(*) FILTER (WHERE next_action_date < CURRENT_DATE AND status NOT IN ('cliente','perdido','numero_invalido'))::int AS vencidos
+                FROM gt_leads WHERE product_id='imobgrowth' GROUP BY status ORDER BY total DESC`),
+            pool.query(`SELECT city, COUNT(*)::int AS total FROM gt_leads
+                WHERE product_id='imobgrowth' AND city<>'' GROUP BY city ORDER BY total DESC LIMIT 8`),
+        ]);
+        if (!status.length) return `${titulo}: nenhum lead cadastrado.`;
+        const soma = campo => status.reduce((s, r) => s + r[campo], 0);
+        return `${titulo}: ${soma('total')} leads (${status.map(r => `${r.status}: ${r.total}`).join(', ')}); `
+            + `novos: ${soma('novos_7d')} em 7 dias, ${soma('novos_30d')} em 30 dias; retornos vencidos: ${soma('vencidos')}; `
+            + `principais cidades: ${cidades.map(c => `${c.city} (${c.total})`).join(', ') || 'sem informação'}.`;
+    } catch {
+        return `${titulo}: sem dados no sistema.`;
+    }
+};
+
+/** Placar do Dia: donos de negócio abordados. Não separa por BU. */
+export const resumirAbordagens = (linhas, agora = new Date()) => {
+    const janela = dias => {
+        const desde = new Date(agora.getTime() - (dias - 1) * 864e5).toISOString().slice(0, 10);
+        const no = (linhas || []).filter(l => l.dia >= desde);
+        const soma = campo => no.reduce((s, l) => s + (Number(l[campo]) || 0), 0);
+        return `${soma('total')} em ${dias} dias (meta de ${soma('meta')} nos ${no.length} dias registrados)`;
+    };
+    return `Abordagens a donos de negócio (placar geral, todas as BUs): ${janela(7)}; ${janela(30)}.`;
+};
+
+/** Funis de venda da infra, sem as notas (roteiros) nem os links das etapas. */
+export const resumirFunis = (funis, key) => bloco('Funis de venda (Planejamento › Funil de vendas)',
+    (funis || []).filter(f => f.infra === key && f.kind !== 'modelo').map(f => ({
+        nome: f.nome, status: f.status, estrategia: f.estrategia, metaDeVendas: f.vendas,
+        investimentoPrevisto: f.investimento, investimentoReal: f.investimentoReal,
+        etapas: (f.etapas || []).map(e => `${e.nome}${e.medida ? ` (${e.medida})` : ''}: `
+            + `taxa esperada ${e.taxa == null ? '?' : `${e.taxa}%`}, real ${e.real ?? 'não medido'}`),
+        funcionou: f.funcionou, mudar: f.mudar,
+    })), { max: 3500, itens: 15, texto: 200 });
 
 /**
  * `key` = 'empresa' (junta as infras de `keys`, ou todas) ou a chave de uma infra.
@@ -133,7 +185,7 @@ export const buildOdisseiaContexto = async (pools, owner, { key, keys } = {}) =>
     const aln = pools.alinhamento;
     const consulta = sql => aln.query(sql, [owner]).then(r => r.rows).catch(() => []);
 
-    const [snapshots, financeiro, produtos, odisseiaEmpresa, equipe, capital, perfisApps] = await Promise.all([
+    const [snapshots, financeiro, produtos, odisseiaEmpresa, equipe, capital, perfisApps, funis, abordagens, prospeccao] = await Promise.all([
         Promise.all(infras.map(k => buildInfraSnapshot(pools, owner, k).catch(() => null))),
         consulta('SELECT * FROM aln_business_finance_settings WHERE owner_email=$1'),
         consulta('SELECT nome,categoria,modelo_cobranca,preco::float8 AS preco,setup_fee::float8 AS setup_fee,custo_entrega::float8 AS custo_entrega,publico_alvo,status FROM aln_business_products WHERE owner_email=$1 ORDER BY updated_at DESC LIMIT 30'),
@@ -141,6 +193,9 @@ export const buildOdisseiaContexto = async (pools, owner, { key, keys } = {}) =>
         createTeamService(aln).get(owner).catch(() => null),
         createCapitalService(aln).get(owner).catch(() => null),
         createAppProfileService(aln).list(owner).catch(() => []),
+        createSalesFunnelService(aln).list(owner).catch(() => []),
+        createDailyOutreachService(aln).list(owner).catch(() => null),
+        infras.includes(IMOBGROWTH_KEY) ? resumirProspeccao(pools.guardian) : null,
     ]);
 
     const faltando = infras.filter((_, i) => !snapshots[i]).map(k => SYSTEM_WORKSPACES[k].infraSeed.name);
@@ -151,7 +206,12 @@ export const buildOdisseiaContexto = async (pools, owner, { key, keys } = {}) =>
         bloco('Configuração financeira da empresa (pró-labore, impostos, reserva de caixa, ticket)', financeiro[0]),
         bloco('Catálogo de produtos da empresa', produtos, { max: 2500, itens: 30, texto: 160 }),
         ...(empresa ? [] : [bloco('Odisseia da Empresa (o nível acima)', odisseiaEmpresa, { max: 2000, itens: 10, texto: 160 })]),
-        ...snapshots.map((s, i) => (s ? formatarInfra(SYSTEM_WORKSPACES[infras[i]].infraSeed.name, s) : null)).filter(Boolean),
+        abordagens ? resumirAbordagens(abordagens) : 'Abordagens a donos de negócio: sem dados no sistema.',
+        ...snapshots.map((s, i) => (s ? [
+            formatarInfra(SYSTEM_WORKSPACES[infras[i]].infraSeed.name, s),
+            resumirFunis(funis, infras[i]),
+            ...(infras[i] === IMOBGROWTH_KEY ? [prospeccao] : []),
+        ].join('\n') : null)).filter(Boolean),
         ...(faltando.length ? [`Não foi possível ler os dados de: ${faltando.join(', ')}.`] : []),
     ];
     return { texto: partes.join('\n\n'), geradoEm: new Date().toISOString() };

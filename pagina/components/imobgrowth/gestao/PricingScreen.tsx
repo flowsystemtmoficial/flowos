@@ -1,19 +1,27 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { MotionConfig } from "motion/react";
 import { useState } from "react";
 import { mutate, query } from "@/lib/imob-app/api";
-import { currentNiche, costsTotal, nichesOf, toNumber, useWorkspace, type InfraRow, type Niche } from "@/lib/imob-gestao/business";
-import { mainPlan, normalize, type Catalog, type CatalogState, type Plan } from "@/lib/imob-gestao/plans";
+import { currentNiche, costsTotal, nichesOf, toNumber, useWorkspace, type InfraRow, type Market, type ModuleRow, type Niche } from "@/lib/imob-gestao/business";
+import { mainPlan, normalize, type Catalog, type CatalogState } from "@/lib/imob-gestao/plans";
 import { toMarkdown } from "@/lib/imob-gestao/ai";
 import { putNiche, allNiches } from "@/lib/imob-gestao/mapping";
 import { parsePlans, plansPrompt } from "@/lib/imob-gestao/prompts/plans";
 import { fee, isPaying, money, useTenants } from "@/lib/imob-gestao/tenants";
 import { AiButton, ExportButton } from "./AiTools";
-import { Btn, Card, Page, QueryState } from "../app/ui";
-import { account, NicheAccount, NicheCosts } from "./NicheEconomics";
-import { Kpi } from "./parts";
-import { PlanEditor } from "./PlanEditor";
+import { Page, QueryState } from "../app/ui";
+import { account } from "./NicheEconomics";
+import { Chips } from "./parts";
+import { Arena } from "./pricing/Arena";
+import { Cash } from "./pricing/Cash";
+import { ClientCase } from "./pricing/ClientCase";
+import { kindOf, rivals } from "./pricing/model";
+import { Offer } from "./pricing/Offer";
+import { PublishBar } from "./pricing/PublishBar";
+import { Signals } from "./pricing/Signals";
+import { useDraft } from "./pricing/useDraft";
 
 /** Copia o preço publicado para a infraestrutura (Odisseia, Ofertas e prompts leem dali). */
 async function syncCommercial(infra: InfraRow, catalog: Catalog, rationale?: string) {
@@ -50,51 +58,73 @@ function ltvEstimate(n: Niche | undefined) {
   return lo && hi ? (lo + hi) / 2 : lo || hi ? Math.max(lo, hi) : num("ltv_estimado");
 }
 
+const TABS = { oferta: "Oferta", valor: "Vale a pena", caixa: "Meu caixa" };
+
 export function PricingScreen() {
   const ws = useWorkspace();
   const catalog = useQuery({ queryKey: ["adminGetPlanCatalog:state"], queryFn: () => query<CatalogState>("imob:adminGetPlanCatalog") });
-  const niches = nichesOf(ws.data?.market);
-  const focus = niches.find((n) => n.status === "foco");
-  const current = currentNiche(niches);
+  const [tab, setTab] = useState("oferta");
   const infra = ws.data?.infra;
-  const live = catalog.data?.published ? normalize(catalog.data.published) : null;
-  const plan = mainPlan(live);
-  const accountGain = account(focus).gain;
-  const estimate = accountGain > 0 ? 0 : ltvEstimate(focus);
-  const c = infra?.commercial ?? {};
-  // A justificativa só aparece se ainda fala do preço que está no ar.
-  const reason = plan && toNumber(c.setup) === plan.setupPrice && toNumber(c.monthly) === plan.monthlyPrice ? String(c.growth_goal ?? "") : "";
 
   return (
-    <Page title="ImobGrowth · Precificação" subtitle="O que você publica aqui é o que aparece em /planos."
-      actions={infra && catalog.data && <PricingTools infra={infra} catalog={catalog.data} />}>
-      <QueryState q={ws.data ? catalog : ws} />
-      {ws.data && !infra && <p className="text-sm text-muted-foreground">Infraestrutura do ImobGrowth não encontrada.</p>}
-      {catalog.data && infra && (
+    <MotionConfig reducedMotion="user">
+      <Page title="ImobGrowth · Precificação" subtitle="O que você publica aqui é o que aparece em /planos."
+        actions={infra && catalog.data && <PricingTools infra={infra} catalog={catalog.data} />}>
+        <QueryState q={ws.data ? catalog : ws} />
+        {ws.data && !infra && <p className="text-sm text-muted-foreground">Infraestrutura do ImobGrowth não encontrada.</p>}
+        {/* A chave remonta o rascunho quando algo é publicado fora daqui. */}
+        {catalog.data && infra && (
+          <WarRoom key={catalog.data.publishedAt ?? "draft"} state={catalog.data} infra={infra} market={ws.data!.market}
+            modules={ws.data!.modules} tab={tab} onTab={setTab} />
+        )}
+      </Page>
+    </MotionConfig>
+  );
+}
+
+function WarRoom({ state, infra, market, modules, tab, onTab }: {
+  state: CatalogState; infra: InfraRow; market: Market | null | undefined; modules: ModuleRow[]; tab: string; onTab: (v: string) => void;
+}) {
+  const d = useDraft(state, (next) => syncCommercial(infra, next));
+  const [planId, setPlanId] = useState("");
+  const plan = d.draft.plans.find((p) => p.id === planId) ?? mainPlan(d.draft);
+  const niche = currentNiche(nichesOf(market));
+  const accountGain = account(niche).gain;
+  const estimate = accountGain > 0 ? 0 : ltvEstimate(niche);
+  const gain = accountGain || estimate;
+  const cost = costsTotal(niche, true);
+  const once = costsTotal(niche, false);
+  const others = rivals(market?.details ?? {});
+  const c = infra.commercial ?? {};
+  const live = d.published?.plans.find((p) => p.id === plan?.id);
+  // A justificativa só aparece enquanto ainda fala do preço testado.
+  const reason = plan && toNumber(c.setup) === plan.setupPrice && toNumber(c.monthly) === plan.monthlyPrice ? String(c.growth_goal ?? "").trim() : "";
+
+  const soon = plan ? d.draft.rows.filter((r) => kindOf(plan.items[r.id]) === "soon").length : 0;
+  const broken = d.draft.rows
+    .filter((r) => r.moduleId && d.draft.plans.some((p) => kindOf(p.items[r.id]) === "ready"))
+    .filter((r) => { const m = modules.find((x) => x.id === r.moduleId); return !m || m.status === "inativo"; })
+    .map((r) => r.label);
+
+  return (
+    <>
+      <PublishBar d={d} />
+
+      {plan && (
         <>
-          <h2 className="text-lg font-bold"><span className="text-primary">1</span> Preço</h2>
-          {reason.trim() && <Card className="text-sm">{reason}</Card>}
-          {/* A chave remonta o editor quando algo é publicado fora daqui. */}
-          <PlanEditor key={catalog.data.publishedAt ?? "draft"} state={catalog.data} modules={ws.data!.modules}
-            onPublished={(next) => syncCommercial(infra, next)} />
-
-          {plan && (
-            <Simulation plan={plan} gain={accountGain || estimate} estimated={estimate > 0} niche={focus?.name ?? ""}
-              costs={costsTotal(focus, true)} />
-          )}
-
-          <h2 className="pt-3 text-lg font-bold"><span className="text-primary">4</span> A conta e os custos por nicho</h2>
-          {current && ws.data!.market ? (
-            <div className="grid items-start gap-3 lg:grid-cols-2">
-              <NicheAccount market={ws.data!.market} niche={current} />
-              <NicheCosts market={ws.data!.market} niche={current} />
-            </div>
-          ) : (
-            <Card className="text-sm text-muted-foreground">Nenhum nicho ainda. Crie em Nichos para calcular a conta e os custos.</Card>
-          )}
+          <Arena plan={plan} live={live} niche={niche?.name ?? ""} reason={reason} gain={gain} estimated={estimate > 0} cost={cost} rivals={others}
+            plans={Object.fromEntries(d.draft.plans.map((p) => [p.id, p.name]))} onPlan={setPlanId}
+            onPrice={(monthlyPrice) => d.setDraft((old) => ({ ...old, plans: old.plans.map((p) => (p.id === plan.id ? { ...p, monthlyPrice } : p)) }))} />
+          <Signals plan={plan} gain={gain} cost={cost} once={once} rivals={others} soon={soon} broken={broken} onOffer={() => onTab("oferta")} />
         </>
       )}
-    </Page>
+
+      <div className="border-b border-border pb-3"><Chips options={TABS} value={tab} onChange={onTab} /></div>
+
+      {tab === "oferta" && <Offer d={d} modules={modules} planId={plan?.id ?? ""} onPlan={setPlanId} />}
+      {tab === "valor" && <ClientCase plan={plan} gain={gain} estimated={estimate > 0} market={market} niche={niche} />}
+      {tab === "caixa" && <Cash plan={plan} cost={cost} once={once} />}
+    </>
   );
 }
 
@@ -156,81 +186,5 @@ function PricingTools({ infra, catalog }: { infra: InfraRow; catalog: CatalogSta
         }} />
       <ExportButton title="ImobGrowth · Precificação" name="imobgrowth_precificacao" body={c.pricing_model ? toMarkdown(data) : ""} json={data} />
     </div>
-  );
-}
-
-function Bar({ label, value, max }: { label: string; value: number; max: number }) {
-  return (
-    <div>
-      <div className="flex justify-between text-sm">
-        <span className="text-muted-foreground">{label}</span>
-        <b>{money(value)}</b>
-      </div>
-      <div className="h-2 overflow-hidden rounded bg-muted">
-        <div className="h-full bg-primary" style={{ width: `${max > 0 ? Math.min(100, (value / max) * 100) : 0}%` }} />
-      </div>
-    </div>
-  );
-}
-
-function Simulation({ plan, gain, estimated, niche, costs }: { plan: Plan; gain: number; estimated: boolean; niche: string; costs: number }) {
-  const [clients, setClients] = useState(10);
-  const { setupPrice: setup, monthlyPrice: pay } = plan;
-  const year1 = setup + pay * 12;
-  const roi = year1 > 0 ? (gain * 12) / year1 : 0;
-  const margin = gain - pay;
-  const payback = setup <= 0 ? 0 : margin > 0 ? Math.ceil(setup / margin) : Infinity;
-  const [verdict, color] =
-    roi >= 5 ? ["Óbvio: o retorno vende sozinho", "#34D399"]
-    : roi >= 3 ? ["Forte: fácil de justificar", "#34D399"]
-    : roi >= 1.5 ? ["Aceitável: precisa de prova de resultado", "#FBBF24"]
-    : ["Difícil: o cliente quase não ganha", "#F87171"];
-  const entry = setup * clients;
-  const mrr = pay * clients;
-  const totals = [1, 3, 6, 12].map((m) => [m, entry + mrr * m] as const);
-  const profit = mrr - costs * clients;
-
-  return (
-    <>
-      <h2 className="pt-3 text-lg font-bold"><span className="text-primary">2</span> Vale a pena para o cliente?</h2>
-      {gain <= 0 ? (
-        <Card className="text-sm text-muted-foreground">Ainda não há a conta do nicho em foco (quanto a infra gera para o cliente). Preencha no capítulo 4.</Card>
-      ) : (
-        <div className="grid items-start gap-3 lg:grid-cols-2">
-          <Card className="space-y-3">
-            <div className="text-xs font-bold uppercase text-muted-foreground">Por mês{niche ? ` · ${niche}` : ""}</div>
-            <Bar label="Ganho do corretor" value={gain} max={Math.max(gain, pay)} />
-            <Bar label="Ele paga" value={pay} max={Math.max(gain, pay)} />
-            <p className="text-sm font-bold" style={{ color }}>{verdict}</p>
-            {estimated && <p className="text-xs text-muted-foreground">Estimativa do nicho: 1 venda a mais por mês pelo LTV médio. Preencha &quot;A conta&quot; para refinar.</p>}
-          </Card>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Kpi label="Retorno no 1º ano" value={`${roi.toFixed(1).replace(".", ",")}x`} hint="ganho ÷ o que paga" color={color} />
-            <Kpi label="Setup se paga em" value={payback === Infinity ? "—" : payback === 0 ? "já no 1º mês" : `${payback} ${payback === 1 ? "mês" : "meses"}`} hint={setup > 0 ? "ganho − mensalidade" : "não há setup"} />
-            <Kpi label="Sobra para ele/mês" value={money(Math.max(0, margin))} hint="ganho depois de pagar você" />
-          </div>
-        </div>
-      )}
-
-      <h2 className="pt-3 text-lg font-bold"><span className="text-primary">3</span> E para você?</h2>
-      <Card className="space-y-4">
-        <div className="flex items-center justify-between text-sm">
-          <b>Se você tiver</b>
-          <span className="text-xl font-extrabold text-primary">{clients} {clients === 1 ? "cliente" : "clientes"}</span>
-        </div>
-        <input type="range" min={1} max={50} className="w-full" aria-label="Quantidade de clientes" value={clients} onChange={(e) => setClients(Number(e.target.value))} />
-        <div className="grid gap-3 sm:grid-cols-4">
-          <Kpi label="Entra de setup" value={money(entry)} hint="uma vez" />
-          <Kpi label="Recorrência" value={`${money(mrr)}/mês`} hint="MRR da carteira" />
-          <Kpi label="1º ano" value={money(entry + mrr * 12)} hint="setup + 12 meses" />
-          {costs > 0 && <Kpi label="Sobra por mês" value={money(profit)} hint={`MRR − ${money(costs)} por cliente × ${clients}`} color={profit >= 0 ? "#34D399" : "#F87171"} />}
-        </div>
-        <div className="space-y-2">
-          <div className="text-xs font-bold uppercase text-muted-foreground">Quanto já entrou no caixa</div>
-          {totals.map(([m, v]) => <Bar key={m} label={`Mês ${m}`} value={v} max={totals[totals.length - 1][1]} />)}
-        </div>
-        {pay > 0 && <p className="text-sm">Para chegar a R$ 10 mil/mês de recorrência, são {Math.ceil(10000 / pay)} clientes neste preço.</p>}
-      </Card>
-    </>
   );
 }

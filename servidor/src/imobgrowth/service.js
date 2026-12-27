@@ -209,6 +209,17 @@ ${IMOB_TERMS_SQL}
 ${IMOB_AGREEMENTS_SQL}
 `;
 
+/** Contatos que chegaram sozinhos nos últimos 30 dias e entram no tempo de resposta (fora clique, digitado e importado). */
+const PILOT_CONTACTS_SQL = `FROM ig_leads l WHERE l.tenant_id = t.id AND l.response_tracked
+          AND l.source NOT IN ('whatsapp_click', 'importado', 'manual') AND l.created_at >= NOW() - INTERVAL '30 days'`;
+
+/** Uso do app pelo piloto. Só na ficha do cliente, para não pesar a lista. */
+const PILOT_STATS_SQL = `
+        (SELECT COUNT(*)::int FROM ig_properties p WHERE p.tenant_id = t.id AND p.created_at >= NOW() - INTERVAL '30 days') AS pilot_new_properties,
+        (SELECT COUNT(*)::int ${PILOT_CONTACTS_SQL}) AS pilot_contacts,
+        (SELECT COUNT(l.first_response_at)::int ${PILOT_CONTACTS_SQL}) AS pilot_answered,
+        (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (l.first_response_at - l.created_at)) / 60) ${PILOT_CONTACTS_SQL}) AS pilot_response_minutes,`;
+
 /** Métricas por cliente usadas no Triforce (mês corrente e últimos 30 dias). */
 const TENANT_STATS_SQL = `
         (SELECT COUNT(*)::int FROM ig_properties p WHERE p.tenant_id = t.id) AS property_count,
@@ -387,7 +398,7 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
     await requireAdmin(req);
     if (!args?.id) throw imobError('id é obrigatório.');
     const res = await db.query(
-      `SELECT t.*,${TENANT_STATS_SQL}
+      `SELECT t.*,${TENANT_STATS_SQL}${PILOT_STATS_SQL}
         (${managerLoginSql('email', 't.slug')}) AS login_email
        FROM ig_tenants t WHERE t.id = $1`,
       [args.id],

@@ -1,4 +1,4 @@
-import { BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Crosshair, LayoutGrid, RefreshCw, Rocket, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, MapPin, Megaphone, MessagesSquare, Monitor, Network, Package, Palette, PiggyBank, Receipt, ShieldCheck, Smartphone, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, Wallet, Workflow, type LucideIcon } from "lucide-react";
+import { BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Contact, Crosshair, LayoutGrid, RefreshCw, Rocket, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, Megaphone, MessagesSquare, Monitor, Network, Package, Palette, PiggyBank, Receipt, ShieldCheck, Smartphone, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, UsersRound, Wallet, Workflow, type LucideIcon } from "lucide-react";
 import { DB_TABLES } from "@/lib/imob-gestao/database";
 
 /** `exact`: não fica marcado nas rotas filhas (quando elas têm item próprio). */
@@ -20,10 +20,18 @@ export const MENU: MenuItem[] = [
     zone: "operar",
     icon: Briefcase,
     children: [
-      { label: "Clientes", href: "/gestao/clientes", icon: Building2 },
-      { label: "Usuários", href: "/gestao/usuarios", icon: Users },
       { label: "Suporte", href: "/gestao/suporte", icon: LifeBuoy },
       { label: "Tarefas", href: "/gestao/tarefas", icon: ListChecks },
+    ],
+  },
+  {
+    label: "CRM",
+    zone: "operar",
+    icon: Contact,
+    children: [
+      { label: "Leads", href: "/gestao/prospeccao", icon: Users },
+      { label: "Clientes", href: "/gestao/clientes", icon: Building2 },
+      { label: "Usuários", href: "/gestao/usuarios", icon: Users },
     ],
   },
   {
@@ -33,8 +41,6 @@ export const MENU: MenuItem[] = [
     children: [
       { label: "Funil de vendas", href: "/gestao/funil-de-vendas", icon: Filter },
       { label: "Relatórios", href: "/gestao/relatorios", icon: FileText },
-      { label: "Extração Maps", href: "/gestao/extracao-maps", icon: MapPin },
-      { label: "Funil de prospecção", href: "/gestao/prospeccao", icon: Users },
     ],
   },
   {
@@ -96,6 +102,7 @@ export const MENU: MenuItem[] = [
       { label: "Oferta", href: "/gestao/oferta", icon: Gem },
     ],
   },
+  { label: "Equipe", href: "/gestao/equipe", zone: "crescer", icon: UsersRound },
   {
     label: "Produtos",
     zone: "construir",

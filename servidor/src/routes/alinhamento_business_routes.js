@@ -16,6 +16,7 @@ import {createLeadService} from '../business/lead-service.js';
 import {createContentService} from '../business/content-service.js';
 import {buildBuMetrics,buildBuOverview} from '../business/bu-metrics.js';
 import {createBuTargetsService} from '../business/bu-targets.js';
+import {recordAndListHistory} from '../business/bu-history.js';
 import {createBuOdisseiaService} from '../business/bu-odisseia.js';
 import {buildOdisseiaContexto} from '../business/odisseia-contexto.js';
 import {createTeamService} from '../business/team.js';
@@ -115,6 +116,8 @@ const ready = () => {
     .then(()=>readFile(new URL('../../scripts/migrations/business_sales_funnels.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>readFile(new URL('../../scripts/migrations/business_daily_outreach.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_mrr_snapshots.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>alinhamentoPool.query(`
       CREATE TABLE IF NOT EXISTS aln_business_products (
@@ -265,7 +268,10 @@ export const alinhamentoBusinessQueries = {
     const owner=await requireOwner(req);await ready();
     const key=String(args.key||'');
     await systemWorkspace.ensureWorkspace(owner,key); // valida a chave e garante a infra
-    return buildBuMetrics(buPools(),owner,key);
+    const metrics=await buildBuMetrics(buPools(),owner,key);
+    // O histórico é complemento: se falhar, a tela abre sem ele.
+    const historico=await recordAndListHistory(alinhamentoPool,owner,key,metrics).catch(()=>[]);
+    return {...metrics,historico};
   },
   'alinhamento:getBuOdisseia':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buOdisseia.get(owner,args);},
   'alinhamento:getOdisseiaContexto':async(req,args={})=>{const owner=await requireOwner(req);await ready();return buildOdisseiaContexto(buPools(),owner,args);},

@@ -159,7 +159,7 @@ export const STRATEGIES: Record<string, Strategy> = {
     ["Fechamento", "clientes", { taxa: 25, dias: 14, venda: true }, ["Tratar objeções", "Assinar e iniciar"]],
   ]),
   presencial: strategy("Prospecção presencial", "Catálogo pronto em 20 minutos: abordagem no WhatsApp e demonstração no fim de semana.", "#F97316", [
-    ["Lista", "corretores com WhatsApp", { dias: -14 }, ["Buscar em Extração Maps", "Completar com Instagram e plantões de loteamento", "Se faltar gente, incluir imobiliárias pequenas e cidades vizinhas"]],
+    ["Lista", "corretores com WhatsApp", { dias: -14 }, ["Varrer território em CRM › Leads", "Completar com Instagram e plantões de loteamento", "Se faltar gente, incluir imobiliárias pequenas e cidades vizinhas"]],
     ["Abordagem", "mensagens enviadas", {
       taxa: 100, dias: -7,
       notas: "Oi, [nome], sou o Gabriel, aqui de Itapipoca. Vi que você trabalha com [lotes/casas]. Monto um catálogo com seu nome e Creci, com seus imóveis num link só. Posso te mostrar no sábado, 20 minutos?",
@@ -172,7 +172,7 @@ export const STRATEGIES: Record<string, Strategy> = {
       taxa: 40,
       notas: "Não prometer assistente de WhatsApp nem portais. 5 visitas sem teste: o problema é a oferta, anotar a objeção nas palavras do corretor.",
     }, ["Sábado: 2 ou 3 visitas", "Levar um catálogo de exemplo", "Anotar as objeções"]],
-    ["Teste de 7 dias", "catálogos no ar", { taxa: 70 }, ["Converter em cliente no Funil de prospecção", "Cadastrar 5 imóveis junto", "Marca e Creci no catálogo"]],
+    ["Teste de 7 dias", "catálogos no ar", { taxa: 70 }, ["Converter em cliente em CRM > Leads", "Cadastrar 5 imóveis junto", "Marca e Creci no catálogo"]],
     ["Pagamento", "pagaram implantação e 1º mês", {
       taxa: 50, dias: 7, venda: true,
       notas: "Seu catálogo está no ar com [n] imóveis. Para continuar são R$ 97 uma vez e R$ 67 por mês. Te mando o Pix?",

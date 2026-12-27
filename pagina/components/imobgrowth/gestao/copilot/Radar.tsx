@@ -31,9 +31,9 @@ const MOVES: [prefix: string, moves: Move[]][] = [
 /** Títulos vêm de clientes e de logs: uma linha curta, para não virar instrução no meio do pedido. */
 const clean = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80);
 
-type Props = { path: string; screen: string; disabled: boolean; onAsk: (question: string) => void; onNewCost: () => void };
+type Props = { path: string; screen: string; disabled: boolean; onAsk: (question: string) => void; create?: { label: string; open: () => void } };
 
-export function Radar({ path, screen, disabled, onAsk, onNewCost }: Props) {
+export function Radar({ path, screen, disabled, onAsk, create }: Props) {
   const { sections, loading } = usePendencias();
   const pending = sections.filter((s) => s.items.length > 0);
   const failed = sections.some((s) => s.failed);
@@ -60,10 +60,10 @@ export function Radar({ path, screen, disabled, onAsk, onNewCost }: Props) {
       </section>
       <section className="space-y-2">
         <h2 className="text-xs font-bold tracking-wider text-muted-foreground uppercase">{screen ? `Jogadas em ${screen}` : "Jogadas"}</h2>
-        <div className="grid gap-2">
-          {path === "/gestao/financeiro" && (
-            <button type="button" className={cn(card, "flex items-center gap-2 border-primary/50 text-sm font-semibold")} onClick={onNewCost}>
-              <Plus className="size-4 text-primary" />Novo custo
+        <div className="grid grid-cols-1 gap-2">
+          {create && (
+            <button type="button" className={cn(card, "flex items-center gap-2 border-primary/50 text-sm font-semibold")} onClick={create.open}>
+              <Plus className="size-4 text-primary" />{create.label}
             </button>
           )}
           {moves.map(([label, question]) => (

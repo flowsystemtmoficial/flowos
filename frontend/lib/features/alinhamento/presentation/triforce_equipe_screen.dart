@@ -284,6 +284,8 @@ class _PessoaDialogState extends State<_PessoaDialog> {
                 'custoMensal': _num(_custo.text),
                 'lider': _lider,
                 'quando': _situacao == 'planejado' ? _quando.text.trim() : '',
+                // Marcadas na gestão do ImobGrowth; aqui só são preservadas.
+                'frentes': widget.pessoa?['frentes'] ?? const [],
               }),
             );
           },

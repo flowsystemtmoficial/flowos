@@ -462,6 +462,68 @@ export const platformCostsMutations = {
     }
   },
 
+  'platform_inventory:updateInvestment': async (req, args) => {
+    await requireAdmin(req);
+    const { investmentId, tipo, nome, fornecedor, linkProduto, quantidade, valorTotal, dataCompra, observacoes } = args || {};
+    const cleanNome = String(nome || '').trim();
+    if (!investmentId) throw new Error('ID do lançamento é obrigatório');
+    if (!cleanNome) throw new Error('Descrição da compra é obrigatória');
+    const qty = Math.max(0.01, Number(quantidade) || 1);
+    const total = Math.max(0, Number(valorTotal) || 0);
+    const unitCost = Number((total / qty).toFixed(2));
+    const cleanDate = dataCompra && /^\d{4}-\d{2}-\d{2}$/.test(String(dataCompra)) ? String(dataCompra) : null;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query('SELECT * FROM fga_platform_investments WHERE id = $1 FOR UPDATE', [investmentId]);
+      if (!found.rows.length) throw new Error('Lançamento não encontrado');
+      const old = found.rows[0];
+      if (old.tipo === 'baixa') throw new Error('Baixa de estoque não pode ser editada. Exclua e lance de novo.');
+      // Lançamento ligado a insumo não troca de tipo: o saldo do estoque depende dele.
+      const cleanTipo = !old.inventory_item_id && ['compra', 'investimento'].includes(tipo) ? tipo : old.tipo;
+
+      const res = await client.query(
+        `UPDATE fga_platform_investments
+         SET tipo = $2, nome = $3, fornecedor = $4, link_produto = $5, quantidade = $6,
+             valor_total = $7, custo_unitario = $8, data_compra = COALESCE($9, data_compra), observacoes = $10
+         WHERE id = $1 RETURNING *`,
+        [
+          investmentId, cleanTipo, cleanNome,
+          fornecedor ? String(fornecedor).trim() : null,
+          linkProduto ? String(linkProduto).trim() : null,
+          qty, total, unitCost, cleanDate,
+          observacoes ? String(observacoes).trim() : null,
+        ]
+      );
+
+      if (old.tipo === 'compra' && old.inventory_item_id) {
+        // Saldo acompanha a diferença; o custo do insumo só muda se esta for a compra mais recente dele.
+        await client.query(
+          `UPDATE fga_platform_inventory_items
+           SET quantidade_atual = GREATEST(0, quantidade_atual + $2),
+               custo_unitario = CASE
+                 WHEN $3 > 0 AND $4 = (
+                   SELECT id FROM fga_platform_investments
+                   WHERE inventory_item_id = $1 AND tipo = 'compra'
+                   ORDER BY data_compra DESC, created_at DESC LIMIT 1
+                 ) THEN $3 ELSE custo_unitario END,
+               updated_at = NOW()
+           WHERE id = $1`,
+          [old.inventory_item_id, qty - Number(old.quantidade), unitCost, investmentId]
+        );
+      }
+
+      await client.query('COMMIT');
+      return toConvex(res.rows[0]);
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  },
+
   'platform_inventory:deleteInvestment': async (req, args) => {
     await requireAdmin(req);
     const { investmentId, revertStock } = args || {};

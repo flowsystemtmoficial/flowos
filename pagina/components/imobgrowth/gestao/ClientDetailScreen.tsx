@@ -178,6 +178,30 @@ function Checklist({ items }: { items: [string, boolean][] }) {
   );
 }
 
+/** O que o piloto fez sozinho no app nos últimos 30 dias. */
+function PilotUsage({ t }: { t: AdminTenant }) {
+  // API antiga não manda os campos: melhor não mostrar nada que mostrar zero.
+  if (t.pilotContacts === undefined) return null;
+  const properties = t.pilotNewProperties ?? 0;
+  const contacts = t.pilotContacts;
+  const answered = t.pilotAnswered ?? 0;
+  const minutes = t.pilotResponseMinutes;
+  const time = minutes == null ? "—" : minutes < 60 ? `${Math.round(minutes)} min` : `${(minutes / 60).toFixed(1).replace(".", ",")} h`;
+  return (
+    <Card className="space-y-3 lg:col-span-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-bold">Piloto: uso nos últimos 30 dias</h2>
+        <p className="text-xs text-muted-foreground">{lastSeenLabel(t)}</p>
+      </div>
+      <Checklist items={[
+        [`Imóveis cadastrados: ${properties}`, properties > 0],
+        [`Contatos do site respondidos: ${answered} de ${contacts}`, answered > 0],
+        [`Tempo mediano até a primeira resposta: ${time}`, minutes != null],
+      ]} />
+    </Card>
+  );
+}
+
 function Overview({ t, goTo }: { t: AdminTenant; goTo: (tab: string) => void }) {
   const links: [string, string][] = [["Site-catálogo", siteUrl(t)]];
   if (t.customDomain) links.push(["Link alternativo", `${CATALOG_BASE}/${t.slug}`]);
@@ -209,6 +233,8 @@ function Overview({ t, goTo }: { t: AdminTenant; goTo: (tab: string) => void }) 
           </ol>
         )}
       </Card>
+
+      {isPilot(t) && <PilotUsage t={t} />}
 
       <Card className="space-y-3 lg:col-span-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

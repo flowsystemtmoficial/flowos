@@ -12,6 +12,7 @@ import { list, str, type Obj } from "@/lib/imob-gestao/mapping";
 import { cn } from "@/lib/utils";
 import { QueryState, inputClass } from "../app/ui";
 import { CostWizard } from "./copilot/CostWizard";
+import { PurchaseWizard } from "./copilot/PurchaseWizard";
 import { AiMessage, Markdown, Orb, UserMessage } from "./copilot/Message";
 import { Radar } from "./copilot/Radar";
 
@@ -90,7 +91,7 @@ export function CopilotChat({ screen, path, draft, expanded, onExpand, onClose }
   const [menu, setMenu] = useState(false);
   // Muda a cada abertura: um pedido novo recomeça o cartão do zero.
   const [wizard, setWizard] = useState(0);
-  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState<"" | "custo" | "compra">("");
   const status = useQuery({
     queryKey: ["imobAiStatus"],
     queryFn: () => query<{ enabled?: boolean; researchEnabled?: boolean; research_daily?: number; researchDailyLimit?: number }>("ai:triforceMentorStatus"),
@@ -120,10 +121,14 @@ export function CopilotChat({ screen, path, draft, expanded, onExpand, onClose }
     if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 160) box.scrollTop = box.scrollHeight;
   }, [live]);
 
-  const openWizard = () => {
+  // Atalho de cadastro da tela aberta.
+  const create = path === "/gestao/financeiro" ? "custo" : path === "/gestao/financeiro/investimentos" ? "compra" : "";
+  const createLabel = create === "compra" ? "Nova compra" : "Novo custo";
+
+  const openWizard = (kind: "custo" | "compra") => {
     setHome(false);
     setWizard((n) => n + 1);
-    setWizardOpen(true);
+    setWizardOpen(kind);
   };
 
   const attach = async (file: File | undefined) => {
@@ -146,7 +151,7 @@ export function CopilotChat({ screen, path, draft, expanded, onExpand, onClose }
     if (!question || sending) return;
     if (!files.length && !web && COST_INTENT.test(question)) {
       setText("");
-      return openWizard();
+      return openWizard("custo");
     }
     if (!enabled || !chat.data) return;
     if (question.length > 3000) return void toast.error("A pergunta tem mais de 3.000 caracteres.");
@@ -154,7 +159,7 @@ export function CopilotChat({ screen, path, draft, expanded, onExpand, onClose }
     const sent = files;
     setSending(sent.length ? `${question}\n📎 ${sent.map((f) => f.name).join(", ")}` : question);
     setHome(false);
-    setWizardOpen(false);
+    setWizardOpen("");
     setText("");
     setFiles([]);
     try {
@@ -224,12 +229,12 @@ export function CopilotChat({ screen, path, draft, expanded, onExpand, onClose }
         </button>
       </header>
 
-      <div ref={scroller} className="flex-1 overflow-y-auto p-3">
-        <div className="grid gap-4">
+      <div ref={scroller} className="no-scrollbar flex-1 overflow-x-hidden overflow-y-auto p-3">
+        <div className="grid grid-cols-1 gap-4">
           <QueryState q={status} />
           <QueryState q={chat} />
           {status.data && !enabled && <p className="text-sm text-muted-foreground">A IA não está habilitada para esta conta.</p>}
-          {showRadar && <Radar path={path} screen={screen} disabled={!enabled} onAsk={(q) => void ask(q)} onNewCost={openWizard} />}
+          {showRadar && <Radar path={path} screen={screen} disabled={!enabled} onAsk={(q) => void ask(q)} create={create ? { label: createLabel, open: () => openWizard(create) } : undefined} />}
           {!showRadar && messages.map((m, i) => (
             m.role === "user"
               ? <UserMessage key={str(m.id) || i} text={shown(str(m.body))} />
@@ -247,14 +252,16 @@ export function CopilotChat({ screen, path, draft, expanded, onExpand, onClose }
             </>
           )}
           {/* Fica montado fora da vista para o cadastro não se perder ao olhar o radar. */}
-          {wizardOpen && <div hidden={showRadar}><CostWizard key={wizard} onClose={() => setWizardOpen(false)} /></div>}
+          {wizardOpen && <div hidden={showRadar}>{wizardOpen === "compra"
+            ? <PurchaseWizard key={wizard} onClose={() => setWizardOpen("")} />
+            : <CostWizard key={wizard} onClose={() => setWizardOpen("")} />}</div>}
         </div>
       </div>
 
       <form className="space-y-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); void ask(text); }}>
-        {path === "/gestao/financeiro" && !wizardOpen && !showRadar && (
-          <button type="button" className="flex cursor-pointer items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground" onClick={openWizard}>
-            <Plus className="size-3" />Novo custo
+        {create && !wizardOpen && !showRadar && (
+          <button type="button" className="flex cursor-pointer items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground" onClick={() => openWizard(create)}>
+            <Plus className="size-3" />{createLabel}
           </button>
         )}
         {web && <input className={inputClass} maxLength={400} placeholder="Tema público para pesquisar na web" aria-label="Tema da pesquisa" value={topic} onChange={(e) => setTopic(e.target.value)} />}
@@ -270,7 +277,7 @@ export function CopilotChat({ screen, path, draft, expanded, onExpand, onClose }
         )}
         <div className="rounded-2xl border border-border bg-card p-2 focus-within:border-primary">
           <textarea ref={input} rows={2} placeholder={`Pergunte à ${AI_NAME}`} aria-label="Pergunta" value={text}
-            className="w-full resize-none bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
+            className="no-scrollbar w-full resize-none bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               // Enter envia no computador; no celular ele quebra a linha.

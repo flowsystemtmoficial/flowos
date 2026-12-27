@@ -1,5 +1,5 @@
 import { isSystemWorkspaceKey, SYSTEM_WORKSPACES } from './system-workspace.js';
-import { APP_KPIS, APP_OPERATION, infraTaskPatterns } from '../mentor/infra-context.js';
+import { APP_KPIS, APP_OPERATION, INFRA_TASK_MATCH, infraTaskPatterns } from '../mentor/infra-context.js';
 import { listarClientes, kpisDeClientes, lerCorrecoes } from './infra-clients.js';
 
 // Métricas padrão de uma BU (infraestrutura de IA): mesmo contrato para ImobGrowth e Growth Restaurante.
@@ -94,6 +94,15 @@ export const marginOf = (mrr, custoMensal) => {
     return { margemMensal: margem, margemPct: mrr > 0 ? round2((margem / mrr) * 100) : null };
 };
 
+/** Mensalidade média dos pagantes; sem pagante, a dos pilotos com valor. null = sem preço de referência. */
+export const averageTicket = clientes => {
+    for (const tipo of ['pagante', 'piloto']) {
+        const valores = (clientes || []).filter(c => c.tipo === tipo && c.mensalidade > 0).map(c => c.mensalidade);
+        if (valores.length) return round2(valores.reduce((s, v) => s + v, 0) / valores.length);
+    }
+    return null;
+};
+
 const loadTasks = async (aln, owner, key, infraId) => {
     const sql = vinculo => `SELECT COUNT(*)::int AS abertas,
         COUNT(*) FILTER (WHERE data_prevista < CURRENT_DATE)::int AS atrasadas
@@ -101,11 +110,11 @@ const loadTasks = async (aln, owner, key, infraId) => {
     const patterns = infraTaskPatterns(key);
     if (infraId) {
         try {
-            const r = await aln.query(sql('t.infrastructure_id=$3::uuid OR (t.infrastructure_id IS NULL AND to_jsonb(t)::text ILIKE ANY($2::text[]))'), [owner, patterns, infraId]);
+            const r = await aln.query(sql(`t.infrastructure_id=$3::uuid OR (t.infrastructure_id IS NULL AND ${INFRA_TASK_MATCH})`), [owner, patterns, infraId]);
             return r.rows[0] || {};
         } catch { /* coluna ainda não existe: cai no texto */ }
     }
-    return (await qSafe(aln, sql('to_jsonb(t)::text ILIKE ANY($2::text[])'), [owner, patterns]))[0] || {};
+    return (await qSafe(aln, sql(INFRA_TASK_MATCH), [owner, patterns]))[0] || {};
 };
 
 /**
@@ -150,6 +159,7 @@ export const buildBuMetrics = async (pools, owner, key, now = new Date(), { oper
         geradoEm: now.toISOString(),
         temOperacao: !!operacao,
         kpis,
+        ticketMedio: averageTicket(clientes),
         dre: buildDre(ledger, now),
         observacao: 'MRR vem do app da BU; custo mensal, dos custos ativos em Financeiro › Custos (anual ÷ 12, único fora). DRE = caixa realizado do ledger da infraestrutura.',
     };

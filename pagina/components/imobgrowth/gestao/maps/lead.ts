@@ -1,4 +1,4 @@
-// Regras do Radar de Território: celular, prioridade e mensagem de abordagem.
+// Regras dos alvos do Google Maps: celular, prioridade e mensagem de abordagem.
 import { STRATEGIES } from "@/lib/imob-gestao/funnel";
 
 /** Resultado de `gt_leads:searchPlaces`. */
@@ -45,3 +45,21 @@ export const DEFAULT_MESSAGE = STRATEGIES.presencial.etapas().find((e) => e.nome
 
 export const fillMessage = (template: string, p: Place, product: string) =>
   template.replace(/\[nome\]/gi, p.name ?? "").replace(/\[lotes\/casas\]/gi, product);
+
+/** Meta de abordagens por dia. */
+export const DAILY_TARGET = 20;
+
+// Abordados do dia, usado em CRM > Leads.
+const APPROACHED_KEY = "ig-maps-abordados";
+const day = () => new Date().toLocaleDateString("sv-SE");
+
+export function loadApproached(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(APPROACHED_KEY) ?? "null") as { day: string; keys: string[] } | null;
+    return saved?.day === day() ? saved.keys : [];
+  } catch {
+    return [];
+  }
+}
+
+export const saveApproached = (keys: string[]) => localStorage.setItem(APPROACHED_KEY, JSON.stringify({ day: day(), keys }));

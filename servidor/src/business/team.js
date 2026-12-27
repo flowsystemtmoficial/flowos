@@ -5,6 +5,8 @@ import { businessError } from './catalog.js';
 // quanto dá para contratar em 2027. Um documento por dono em `aln_business_team`.
 export const VINCULOS = ['socio', 'clt', 'pj', 'freelancer', 'estagio'];
 export const SITUACOES = ['atual', 'planejado'];
+// As mesmas chaves de `FRONTS` em pagina/components/imobgrowth/gestao/team/model.ts.
+export const FRENTES = ['produto', 'marketing', 'vendas', 'atendimento', 'gestao'];
 
 const texto = (v, max) => String(v ?? '').trim().slice(0, max);
 const numero = (v, max) => Math.min(max, Math.max(0, Math.round((Number(v) || 0) * 100) / 100));
@@ -30,6 +32,7 @@ export const validarEquipe = (args = {}) => {
                 lider: m.lider === true,
                 quando: texto(m.quando, 40),
                 habilidades: (Array.isArray(m.habilidades) ? m.habilidades : []).map(h => texto(h, 120)).filter(Boolean).slice(0, 20),
+                frentes: FRENTES.filter(f => Array.isArray(m.frentes) && m.frentes.includes(f)),
             };
         }),
         orcamentoContratacaoMensal: numero(args.orcamentoContratacaoMensal, 1e9),
@@ -51,7 +54,11 @@ export const resumirEquipe = dados => {
         m.custoMensal ? `R$ ${m.custoMensal}/mês` : null,
         m.quando ? `entrada: ${m.quando}` : null,
         m.habilidades?.length ? `habilidades: ${m.habilidades.join('; ')}` : null,
+        m.frentes?.length ? `frentes: ${m.frentes.join('; ')}` : null,
     ].filter(Boolean).join(', ');
+    // Só aponta buraco depois que alguém foi marcado; antes disso tudo pareceria descoberto.
+    const marcadas = membros.some(m => m.frentes?.length);
+    const semNinguem = FRENTES.filter(f => !membros.some(m => m.situacao === 'atual' && m.frentes?.includes(f)));
     const bloco = (titulo, situacao) => {
         const lista = membros.filter(m => m.situacao === situacao);
         return `${titulo} (${lista.length}): ${lista.map(linha).join(' | ') || 'ninguém'}`;
@@ -60,6 +67,7 @@ export const resumirEquipe = dados => {
         'EQUIPE DA EMPRESA',
         bloco('Trabalham hoje', 'atual'),
         bloco('Contratações planejadas', 'planejado'),
+        marcadas && semNinguem.length ? `Frentes sem ninguém hoje: ${semNinguem.join(', ')}` : null,
         `Orçamento mensal para contratar em 2027: ${dados.orcamentoContratacaoMensal ? `R$ ${dados.orcamentoContratacaoMensal}` : 'não informado'}`,
         dados.observacoes ? `Observações: ${dados.observacoes}` : null,
         membros.some(m => m.situacao === 'atual' && m.disponibilidade)

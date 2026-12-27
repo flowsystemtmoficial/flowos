@@ -22,6 +22,8 @@ export type AdminTenant = {
   billingDay?: number | null; startedAt?: ApiDate; trialEndsAt?: ApiDate; paymentStatus?: string | null;
   canceledAt?: ApiDate; billingNotes?: string | null; lastSeenAt?: ApiDate;
   leadsMonth?: number; whatsappClicksMonth?: number; leadsTotal?: number; onboardingDone?: string[] | null;
+  // Uso do piloto nos últimos 30 dias: só vem na ficha (adminGetTenant).
+  pilotNewProperties?: number; pilotContacts?: number; pilotAnswered?: number; pilotResponseMinutes?: number | null;
 };
 
 const withId = (t: AdminTenant): AdminTenant => ({ ...t, id: String(t._id ?? t.id) });

@@ -177,7 +177,7 @@ export function CostWizard({ onClose }: { onClose: () => void }) {
 
       {step === "extras" && (
         <div className="space-y-2">
-          <div className="flex max-h-32 flex-wrap gap-2 overflow-y-auto">
+          <div className="no-scrollbar flex max-h-32 flex-wrap gap-2 overflow-y-auto">
             {Object.entries(SAAS).filter(([slug]) => slug !== INFRA_KEY).map(([slug, label]) => {
               const on = d.platforms.includes(slug);
               return (
@@ -205,7 +205,7 @@ export function CostWizard({ onClose }: { onClose: () => void }) {
 
       {step === "resumo" && (
         <div className="space-y-2">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
             {[
               ["Tipo", kind === "operacao" ? "Operação" : `Por cliente · ${niche?.name ?? "-"}`],
               ["Nome", name],

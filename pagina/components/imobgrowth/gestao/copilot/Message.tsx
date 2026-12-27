@@ -33,6 +33,8 @@ const PROSE = cn(
   "[&_blockquote]:border-l-2 [&_blockquote]:border-primary [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground",
   "[&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2 [&_th]:py-1 [&_th]:text-left",
   "[&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1",
+  // O painel é estreito: tabela e código quebram a linha em vez de rolar para o lado.
+  "[&_th]:[overflow-wrap:anywhere] [&_td]:[overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap",
 );
 
 export function Markdown({ text }: { text: string }) {
@@ -44,7 +46,7 @@ export function Markdown({ text }: { text: string }) {
         disallowedElements={["img"]}
         components={{
           a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
-          table: ({ children }) => <div className="overflow-x-auto"><table className="w-full text-xs">{children}</table></div>,
+          table: ({ children }) => <table className="w-full text-xs">{children}</table>,
         }}
       >
         {text}

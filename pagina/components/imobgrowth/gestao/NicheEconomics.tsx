@@ -50,7 +50,7 @@ export function NicheCosts({ market, niche }: { market: Market; niche: Niche }) 
   );
 }
 
-function CostsModal({ market, niche, onClose }: { market: Market; niche: Niche; onClose: () => void }) {
+export function CostsModal({ market, niche, onClose }: { market: Market; niche: Niche; onClose: () => void }) {
   const [items, setItems] = useState(() => (niche.costs ?? []).map((c, i) => ({ ...c, id: c.id ?? String(i), amount: toField(c.amount) })));
   const { busy, run } = useAction();
   const patch = (id: string, change: Partial<(typeof items)[number]>) => setItems((list) => list.map((c) => (c.id === id ? { ...c, ...change } : c)));

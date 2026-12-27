@@ -27,6 +27,9 @@ export type BuMetrics = {
     tarefasAtrasadas: number;
   };
   metas: BuTarget[];
+  /** Opcionais: uma API ainda não atualizada não os manda. */
+  ticketMedio?: number | null;
+  historico?: { mes: string; mrr: number; custo: number; clientes: number }[];
   dre: { mes: string; receita: number; custo: number; resultado: number }[];
   observacao: string;
 };

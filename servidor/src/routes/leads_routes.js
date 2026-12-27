@@ -2,7 +2,6 @@ import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest } from './convex_emu_core.js';
 
 const LEAD_STATUSES = ['novo', 'contatado', 'interessado', 'demo', 'cliente', 'perdido', 'numero_invalido'];
-const DEFAULT_MAPS_KEY = 'AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA';
 
 const PLACES_FIELD_MASK = [
   'places.id',
@@ -18,6 +17,8 @@ const PLACES_FIELD_MASK = [
 ].join(',');
 
 async function getGoogleMapsKey() {
+  // Chave só do servidor: a de ecosystem_configs é entregue aos apps.
+  if (process.env.GOOGLE_PLACES_API_KEY) return process.env.GOOGLE_PLACES_API_KEY;
   try {
     const result = await pool.query(
       `SELECT google_maps_key FROM ecosystem_configs
@@ -28,9 +29,9 @@ async function getGoogleMapsKey() {
       return result.rows[0].google_maps_key;
     }
   } catch (_) {
-    // fallback below
+    // sem tabela ou sem banco: cai no erro abaixo
   }
-  return DEFAULT_MAPS_KEY;
+  throw new Error('Busca no Google Maps sem chave configurada (GOOGLE_PLACES_API_KEY).');
 }
 
 function normalizeWhatsApp(phone) {
@@ -264,7 +265,7 @@ export const leadsQueries = {
 export const leadsMutations = {
   'gt_leads:importBatch': async (req, args) => {
     const leads = args.leads || [];
-    const createdBy = getUserEmailFromRequest(req) || args.createdBy || null;
+    const createdBy = (await getUserEmailFromRequest(req)) || args.createdBy || null;
     let imported = 0;
     let skipped = 0;
     const saved = [];
@@ -369,7 +370,7 @@ export const leadsMutations = {
   },
 
   'gt_leads:create': async (req, args) => {
-    const createdBy = getUserEmailFromRequest(req) || args.createdBy || null;
+    const createdBy = (await getUserEmailFromRequest(req)) || args.createdBy || null;
     const status = LEAD_STATUSES.includes(args.status) ? args.status : 'novo';
 
     const result = await pool.query(

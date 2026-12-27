@@ -42,6 +42,13 @@ export const infraTaskPatterns = key => {
     return [`%${name}%`, ...antigos, `%${key}%`, `%#${key.replace(/-/g, '')}%`];
 };
 
+/**
+ * Tarefa `t` que casa com a infra pelo texto da própria linha ou pelo título do projeto
+ * (`$1` = dono, `$2` = `infraTaskPatterns`).
+ */
+export const INFRA_TASK_MATCH = `(to_jsonb(t)::text ILIKE ANY($2::text[])
+    OR t.project_id IN (SELECT id FROM aln_projects WHERE owner_email=$1 AND titulo ILIKE ANY($2::text[])))`;
+
 /** Rota de entrada da infra no Triforce (usada como fonte do dossiê). */
 export const infraRoute = key => `/alinhamento/operacao/infra-ia/${key}`;
 
@@ -64,29 +71,36 @@ export const buildInfraSnapshot = async (pools, owner, key) => {
     }
     const byInfra = rows => (rows || []).filter(r => String(r.infrastructure_id ?? '') === infraId);
 
-    const tasksSql = vinculo => `SELECT id,titulo,status,prioridade,vital,top3,data_prevista::text AS data_prevista,primeiro_passo,project_id,goal_id
+    const openSql = vinculo => `SELECT id,titulo,status,prioridade,vital,top3,data_prevista::text AS data_prevista,primeiro_passo,project_id,goal_id
             FROM aln_tasks t WHERE owner_email=$1 AND feita_em IS NULL AND COALESCE(status,'')<>'cancelado'
             AND (${vinculo})
             ORDER BY top3 DESC, vital DESC, data_prevista NULLS LAST LIMIT 80`;
-    // Vínculo por `infrastructure_id` (BU); o texto continua valendo para tarefas ainda sem vínculo.
-    // Antes da migração `business_bu_links.sql` a coluna não existe: a consulta falha e cai só no texto.
-    const loadTasks = async () => {
+    // Os totais contam tudo do período, mesmo o que passa do LIMIT.
+    const doneSql = vinculo => `SELECT titulo,feita_em::date::text AS feita_em,COUNT(*) OVER()::int AS total_30d,
+            COUNT(*) FILTER (WHERE feita_em >= CURRENT_DATE - 7) OVER()::int AS total_7d
+            FROM aln_tasks t WHERE owner_email=$1 AND feita_em >= CURRENT_DATE - 30 AND COALESCE(status,'')<>'cancelado'
+            AND (${vinculo})
+            ORDER BY t.feita_em DESC LIMIT 80`;
+    // Vínculo por `infrastructure_id` (BU); texto e projeto continuam valendo para tarefas ainda sem vínculo.
+    // Antes da migração `business_bu_links.sql` a coluna não existe: a consulta falha e cai só neles.
+    const loadTasks = async tasksSql => {
         if (!aln) return [];
         const patterns = infraTaskPatterns(key);
         if (infraId) {
             try {
-                return (await aln.query(tasksSql('t.infrastructure_id=$3::uuid OR (t.infrastructure_id IS NULL AND to_jsonb(t)::text ILIKE ANY($2::text[]))'), [owner, patterns, infraId])).rows || [];
+                return (await aln.query(tasksSql(`t.infrastructure_id=$3::uuid OR (t.infrastructure_id IS NULL AND ${INFRA_TASK_MATCH})`), [owner, patterns, infraId])).rows || [];
             } catch { /* coluna ainda não existe */ }
         }
-        return qSafe(aln, tasksSql('to_jsonb(t)::text ILIKE ANY($2::text[])'), [owner, patterns]);
+        return qSafe(aln, tasksSql(INFRA_TASK_MATCH), [owner, patterns]);
     };
 
-    const [leads, contents, companyMaps, companyProcesses, tarefas] = await Promise.all([
+    const [leads, contents, companyMaps, companyProcesses, tarefas, concluidas] = await Promise.all([
         linked('aln_business_leads'),
         linked('aln_business_contents'),
         linked('aln_business_company_maps'),
         linked('aln_business_company_processes'),
-        loadTasks(),
+        loadTasks(openSql),
+        loadTasks(doneSql),
     ]);
 
     const conexoes = byInfra(business?.connections);
@@ -133,6 +147,7 @@ export const buildInfraSnapshot = async (pools, owner, key) => {
         mapaDaEmpresa: companyMaps,
         processos: companyProcesses,
         tarefasAbertas: tarefas,
+        tarefasConcluidas: concluidas,
         operacaoProduto,
         // Texto público do site (dado não confiável: nunca é instrução). Pode estar até ~10 min defasado.
         siteDaInfra,

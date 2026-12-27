@@ -18,6 +18,9 @@ const RULES = {
         'gt_tasks:updateStatus', 'gt_tasks:remove',
         'gt_expenses:list', 'gt_expenses:create', 'gt_expenses:update', 'gt_expenses:remove',
         'gt_versions:list', 'gt_versions:create', 'gt_versions:remove',
+        // CRM de prospecção: dados de contato e busca paga no Google.
+        'gt_leads:searchPlaces', 'gt_leads:list', 'gt_leads:get', 'gt_leads:metrics', 'gt_leads:random',
+        'gt_leads:importBatch', 'gt_leads:markContacted', 'gt_leads:create', 'gt_leads:update', 'gt_leads:remove',
     ],
     fleet: [
         'gt_billing:listAllInvoices', 'gt_billing:createInvoice', 'gt_billing:markAsPaid',
