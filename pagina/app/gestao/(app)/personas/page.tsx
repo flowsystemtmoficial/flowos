@@ -1,4 +1,4 @@
-import { PersonasScreen } from "@/components/gestao/PainsPersonasScreens";
+import { PersonasScreen } from "@/components/gestao/personas/PersonaRoom";
 
 export const metadata = { title: "Personas" };
 

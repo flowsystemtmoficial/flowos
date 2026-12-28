@@ -5,7 +5,7 @@ import { fetchImobBrandLogo } from "@/lib/imobgrowth";
 
 export async function GET() {
   const product = await serverProduct();
-  const logo = product.id === "imobgrowth" ? await fetchImobBrandLogo() : null;
+  const logo = await fetchImobBrandLogo(product.ecosystem);
   return Response.json(
     {
       name: `${product.name} Gestão`,

@@ -147,6 +147,7 @@ Escreva os MANUAIS da infraestrutura abaixo: roteiro de vendas, plano de onboard
 ${infraContext(a)}${line("Nicho em foco", a.focusNiche)}${line("Persona (cliente ideal)", a.persona)}${line("Tom de voz da marca", flat(a.voice))}${line("Mensagem-mestra", flat(a.master))}${line("Palavras que a marca evita", flat(a.avoid))}${saved ? `\nMANUAIS ATUAIS (melhore e complete, mantendo o que já funciona)\n${saved}\n` : ""}
 DIRETRIZES
 - Cada manual é uma lista: um item por texto do array, curto e acionável (o que fazer ou dizer), em ordem de execução. De 5 a 12 itens por manual.
+- Todo item segue o formato "Título: instrução". A tela depende dos títulos: no roteiro, as objeções são 'Objeção "a fala do cliente": resposta' e o limite é "Não prometer: ..."; no onboarding, "Antes do dia 1: ..." e "Dia N (dia da semana): ..."; no suporte, cada falha é "Quando X: ...". Falas prontas vão entre aspas.
 - Roteiro de vendas: pergunta de abertura, diagnóstico, conta do ganho, objeções comuns, próximo passo e o que não prometer.
 - Plano de onboarding: a primeira semana, dia a dia, o que o ${SECTOR.customer} precisa enviar e o que o painel mostra.
 - Manual de suporte: como atender, prazo de resposta, o que fazer quando cada coisa falha e quando escalar.

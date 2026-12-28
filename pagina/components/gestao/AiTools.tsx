@@ -197,13 +197,13 @@ function print(title: string, markdown: string) {
 }
 
 /** `body` vazio = não há o que exportar. */
-export function ExportButton({ title, name, body, json }: { title: string; name: string; body: string; json?: unknown }) {
+export function ExportButton({ title, name, body, json, label = "Exportar" }: { title: string; name: string; body: string; json?: unknown; label?: string }) {
   const [open, setOpen] = useState(false);
   const markdown = `# ${title}\n\n${body.trim()}\n`;
   const file = `${name.toLowerCase().replace(/[^a-z0-9à-ú]+/g, "_").replace(/^_+|_+$/g, "") || "exportacao"}_${new Date().toLocaleDateString("sv-SE")}`;
   return (
     <>
-      <Btn variant="ghost" disabled={!body.trim()} onClick={() => setOpen(true)}>Exportar</Btn>
+      <Btn variant="ghost" disabled={!body.trim()} onClick={() => setOpen(true)}>{label}</Btn>
       <Modal open={open} onClose={() => setOpen(false)} title={`Exportar · ${title}`}>
         <div className="flex flex-col gap-2">
           <Btn variant="ghost" onClick={() => void copy(markdown, (m) => toast.success(m))}>Copiar texto</Btn>

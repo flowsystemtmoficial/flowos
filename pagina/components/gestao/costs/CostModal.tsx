@@ -5,9 +5,9 @@ import { mutate } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
 import { toField, toNumber } from "@/lib/gestao/business";
 import { money } from "@/lib/gestao/tenants";
-import { cn } from "@/lib/utils";
 import { Btn, Field, Modal, Select, inputClass } from "@/components/imobgrowth/app/ui";
-import { CATEGORIES, SAAS, idOf, platformsOf, type Cost } from "./model";
+import { CATEGORIES, idOf, platformsOf, type Cost } from "./model";
+import { SaasChips } from "./SaasChips";
 import { P } from "@/lib/gestao/product";
 
 export type Domain = { _id?: string; id?: string; domain?: string; annualCost?: number };
@@ -79,18 +79,7 @@ export function CostModal({ cost, domains, onClose }: { cost: Cost; domains: Dom
         <Field label="Observações (opcional)"><textarea className={inputClass} rows={2} value={f.observacoes} onChange={(e) => set({ observacoes: e.target.value })} /></Field>
         <div>
           <div className="mb-1 text-xs font-medium text-muted-foreground">SaaS que dividem este custo ({platforms.length})</div>
-          <div className="flex flex-wrap gap-2">
-            {Object.entries(SAAS).map(([slug, label]) => {
-              const on = platforms.includes(slug);
-              return (
-                <button key={slug} type="button" aria-pressed={on}
-                  onClick={() => setPlatforms(on ? (platforms.length > 1 ? platforms.filter((p) => p !== slug) : platforms) : [...platforms, slug])}
-                  className={cn("cursor-pointer rounded-full border px-3 py-1 text-xs", on ? "border-primary bg-primary/15 font-semibold" : "border-border text-muted-foreground")}>
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+          <SaasChips value={platforms} onChange={setPlatforms} />
           {platforms.length > 1 && <p className="mt-1 text-xs text-primary">Rateio automático entre {platforms.length} SaaS (valor ÷ {platforms.length} para cada um).</p>}
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-sm">

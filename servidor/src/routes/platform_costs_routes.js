@@ -64,6 +64,7 @@ export async function ensurePlatformCostsTable() {
   await pool.query(
     'CREATE INDEX IF NOT EXISTS fga_platform_investments_platform_idx ON fga_platform_investments(platform, data_compra DESC)'
   );
+  await pool.query("ALTER TABLE fga_platform_investments ADD COLUMN IF NOT EXISTS platforms TEXT[] NOT NULL DEFAULT '{}'");
 }
 
 function normalizePlatforms(platform, platforms) {
@@ -109,7 +110,7 @@ export const platformCostsQueries = {
         `SELECT inv.*, it.nome AS item_nome
          FROM fga_platform_investments inv
          LEFT JOIN fga_platform_inventory_items it ON it.id = inv.inventory_item_id
-         WHERE LOWER(inv.platform) = $1
+         WHERE LOWER(inv.platform) = $1 OR $1 = ANY(inv.platforms)
          ORDER BY inv.data_compra DESC, inv.created_at DESC
          LIMIT 200`,
         [platform]
@@ -122,7 +123,8 @@ export const platformCostsQueries = {
     let totalInvestido = 0;
     for (const inv of invRes.rows) {
       if (inv.tipo === 'compra' || inv.tipo === 'investimento') {
-        totalInvestido += Number(inv.valor_total) || 0;
+        // Compra dividida entre infras: cada uma conta a sua parte.
+        totalInvestido += (Number(inv.valor_total) || 0) / (inv.platforms?.length || 1);
       }
     }
 
@@ -310,6 +312,7 @@ export const platformCostsMutations = {
       valorTotal,
       dataCompra,
       observacoes,
+      platforms,
     } = args || {};
 
     const cleanPlatform = String(platform || '').trim().toLowerCase();
@@ -371,10 +374,11 @@ export const platformCostsMutations = {
 
       const invRes = await client.query(
         `INSERT INTO fga_platform_investments
-          (platform, inventory_item_id, tipo, nome, fornecedor, link_produto, quantidade, valor_total, custo_unitario, data_compra, observacoes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          (platform, inventory_item_id, tipo, nome, fornecedor, link_produto, quantidade, valor_total, custo_unitario, data_compra, observacoes, platforms)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING *`,
-        [cleanPlatform, resolvedItemId, cleanTipo, cleanNome, cleanForn, cleanLink, qty, total, unitCost, cleanDate, cleanObs]
+        [cleanPlatform, resolvedItemId, cleanTipo, cleanNome, cleanForn, cleanLink, qty, total, unitCost, cleanDate, cleanObs,
+          normalizePlatforms(cleanPlatform, platforms)]
       );
 
       await client.query('COMMIT');
@@ -464,7 +468,7 @@ export const platformCostsMutations = {
 
   'platform_inventory:updateInvestment': async (req, args) => {
     await requireAdmin(req);
-    const { investmentId, tipo, nome, fornecedor, linkProduto, quantidade, valorTotal, dataCompra, observacoes } = args || {};
+    const { investmentId, tipo, nome, fornecedor, linkProduto, quantidade, valorTotal, dataCompra, observacoes, platforms } = args || {};
     const cleanNome = String(nome || '').trim();
     if (!investmentId) throw new Error('ID do lançamento é obrigatório');
     if (!cleanNome) throw new Error('Descrição da compra é obrigatória');
@@ -483,10 +487,20 @@ export const platformCostsMutations = {
       // Lançamento ligado a insumo não troca de tipo: o saldo do estoque depende dele.
       const cleanTipo = !old.inventory_item_id && ['compra', 'investimento'].includes(tipo) ? tipo : old.tipo;
 
+      // Sem `platforms` (app Flutter) o rateio fica como está. A infra do insumo nunca sai.
+      let primary = old.platform;
+      let shared = old.platforms;
+      const chosen = normalizePlatforms('', platforms);
+      if (chosen.length) {
+        if (!old.inventory_item_id && !chosen.includes(primary)) primary = chosen[0];
+        shared = normalizePlatforms(primary, chosen);
+      }
+
       const res = await client.query(
         `UPDATE fga_platform_investments
          SET tipo = $2, nome = $3, fornecedor = $4, link_produto = $5, quantidade = $6,
-             valor_total = $7, custo_unitario = $8, data_compra = COALESCE($9, data_compra), observacoes = $10
+             valor_total = $7, custo_unitario = $8, data_compra = COALESCE($9, data_compra), observacoes = $10,
+             platform = $11, platforms = $12
          WHERE id = $1 RETURNING *`,
         [
           investmentId, cleanTipo, cleanNome,
@@ -494,6 +508,7 @@ export const platformCostsMutations = {
           linkProduto ? String(linkProduto).trim() : null,
           qty, total, unitCost, cleanDate,
           observacoes ? String(observacoes).trim() : null,
+          primary, shared,
         ]
       );
 

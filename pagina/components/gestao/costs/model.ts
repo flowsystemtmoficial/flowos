@@ -64,6 +64,18 @@ export type Unit = { price: number; setup: number; variable: number; once: numbe
 
 export const contribution = (u: Unit) => u.price - u.variable;
 
+/** Menor mensalidade inteira que deixa `margin` (0 a 1) de sobra sobre o custo mensal do cliente. */
+export const priceForMargin = (variable: number, margin: number) => Math.ceil(variable / (1 - margin) - 1e-9);
+
+/** Quando a parte da ativação que o setup não cobre volta pela sobra mensal. */
+export function payback(once: number, setup: number, left: number) {
+  const pending = once - setup;
+  if (pending <= 0) return "no ato, pelo setup";
+  if (left <= 0) return "nunca, com a sobra atual";
+  const months = Math.ceil(pending / left);
+  return `em ${months} ${months === 1 ? "mês" : "meses"}`;
+}
+
 /** Clientes que pagam o custo fixo; null quando nenhum número de clientes paga. */
 export function breakEven(fixed: number, u: Unit) {
   const left = contribution(u);

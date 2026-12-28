@@ -544,15 +544,15 @@ export async function fetchImobPlans(): Promise<PlanCatalog | null> {
 }
 
 /**
- * Logo salva no Triforce (ImobGrowth › Posicionamento › Marca).
+ * Logo salva em Posicionamento › Marca do produto (`ecosystem_configs`).
  * Revalida a cada 60s; null se a API falhar ou não houver logo (o site usa o ícone padrão).
  */
-export async function fetchImobBrandLogo(): Promise<string | null> {
+export async function fetchImobBrandLogo(ecosystem = "imobgrowth"): Promise<string | null> {
   try {
     const res = await fetch(`${IMOB_API_URL}/api/query`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path: "system:getConfigByEcosystem", args: { ecosystem: "imobgrowth" } }),
+      body: JSON.stringify({ path: "system:getConfigByEcosystem", args: { ecosystem } }),
       next: { revalidate: 60 },
     });
     if (!res.ok) return null;

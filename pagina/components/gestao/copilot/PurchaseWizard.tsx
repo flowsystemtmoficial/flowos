@@ -11,6 +11,8 @@ import { INFRA_KEY } from "@/lib/gestao/queries";
 import { money } from "@/lib/gestao/tenants";
 import { cn } from "@/lib/utils";
 import { Btn, Field, inputClass } from "@/components/imobgrowth/app/ui";
+import { SAAS } from "../costs/model";
+import { SaasChips } from "../costs/SaasChips";
 
 const STEPS = ["tipo", "nome", "valor", "extras", "resumo"] as const;
 const QUESTION: Record<(typeof STEPS)[number], string> = {
@@ -28,7 +30,7 @@ const TYPES = {
 
 // Data local (AAAA-MM-DD): à noite o toISOString já seria o dia seguinte.
 const today = () => new Date().toLocaleDateString("en-CA");
-const empty = () => ({ type: "investimento" as keyof typeof TYPES, name: "", total: "", quantity: "1", date: today(), supplier: "", link: "", notes: "" });
+const empty = () => ({ type: "investimento" as keyof typeof TYPES, name: "", total: "", quantity: "1", date: today(), supplier: "", link: "", notes: "", platforms: [INFRA_KEY] });
 
 const chip = "cursor-pointer rounded-full border border-border px-3 py-1.5 text-xs transition hover:border-primary/60 hover:bg-primary/10";
 
@@ -48,7 +50,7 @@ export function PurchaseWizard({ onClose }: { onClose: () => void }) {
   const save = async () => {
     const ok = await run(async () => {
       await mutate("platform_inventory:registerPurchase", {
-        platform: INFRA_KEY, tipo: d.type, nome: name, valorTotal: total, quantidade: quantity, dataCompra: d.date,
+        platform: INFRA_KEY, platforms: d.platforms, tipo: d.type, nome: name, valorTotal: total, quantidade: quantity, dataCompra: d.date,
         fornecedor: d.supplier.trim() || null, linkProduto: d.link.trim() || null, observacoes: d.notes.trim() || null,
       });
       return true;
@@ -118,6 +120,10 @@ export function PurchaseWizard({ onClose }: { onClose: () => void }) {
           <input className={inputClass} maxLength={120} placeholder="Loja / fornecedor (opcional)" aria-label="Fornecedor" value={d.supplier} onChange={(e) => set({ supplier: e.target.value })} />
           <input className={inputClass} maxLength={500} placeholder="Link do produto (opcional)" aria-label="Link do produto" value={d.link} onChange={(e) => set({ link: e.target.value })} />
           <textarea className={inputClass} rows={2} maxLength={500} placeholder="Observações (opcional)" aria-label="Observações" value={d.notes} onChange={(e) => set({ notes: e.target.value })} />
+          <div>
+            <div className="mb-1 text-xs font-medium text-muted-foreground">Infras que dividem (partes iguais)</div>
+            <SaasChips value={d.platforms} onChange={(platforms) => set({ platforms })} locked={INFRA_KEY} />
+          </div>
           <Btn type="submit">Avançar</Btn>
         </form>
       )}
@@ -130,6 +136,8 @@ export function PurchaseWizard({ onClose }: { onClose: () => void }) {
               ["Nome", name],
               ["Total", `${money(total)}${quantity !== 1 ? ` · ${quantity.toLocaleString("pt-BR")} un` : ""}`],
               ["Data", d.date.split("-").reverse().join("/") || "hoje"],
+              ...(d.platforms.length > 1
+                ? [["Rateio", `${d.platforms.map((p) => SAAS[p] ?? p).join(", ")} · ${money(total / d.platforms.length)} cada`]] : []),
               ...(d.supplier.trim() ? [["Loja", d.supplier.trim()]] : []),
               ...(d.link.trim() ? [["Link", d.link.trim()]] : []),
               ...(d.notes.trim() ? [["Obs.", d.notes.trim()]] : []),

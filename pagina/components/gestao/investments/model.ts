@@ -13,7 +13,7 @@ export type Item = {
 };
 export type Investment = {
   _id?: string; id?: string; nome?: string; tipo?: string; quantidade?: number | string; custoUnitario?: number | string;
-  valorTotal?: number | string; fornecedor?: string; itemNome?: string; dataCompra?: number | string; observacoes?: string; linkProduto?: string;
+  valorTotal?: number | string; fornecedor?: string; itemNome?: string; dataCompra?: number | string; observacoes?: string; linkProduto?: string; platforms?: string[];
 };
 export type Overview = {
   items?: Item[]; investments?: Investment[];
@@ -51,8 +51,11 @@ export function ageLabel(day: string) {
   return `há ${Math.floor(days / 30)} meses`;
 }
 
+/** A parte que cabe a esta infra (compra dividida entre várias). */
+export const shareOf = (i: Investment) => toNumber(i.valorTotal) / (i.platforms?.length || 1);
+
 export const spentOn = (list: Investment[], kind: Kind) =>
-  list.filter((i) => kindOf(i) === kind).reduce((s, i) => s + toNumber(i.valorTotal), 0);
+  list.filter((i) => kindOf(i) === kind).reduce((s, i) => s + shareOf(i), 0);
 
 /** Últimos `count` meses, com o gasto de cada um e o acumulado (incluindo o que veio antes). */
 export function monthlyFlow(list: Investment[], count = 6) {
@@ -62,7 +65,7 @@ export function monthlyFlow(list: Investment[], count = 6) {
     const date = new Date(now.getFullYear(), now.getMonth() - (count - 1 - n), 1);
     const key = date.toLocaleDateString("en-CA").slice(0, 7);
     const sum = (match: (month: string) => boolean) =>
-      spending.filter((i) => match(dayOf(i).slice(0, 7))).reduce((s, i) => s + toNumber(i.valorTotal), 0);
+      spending.filter((i) => match(dayOf(i).slice(0, 7))).reduce((s, i) => s + shareOf(i), 0);
     return {
       key,
       label: date.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""),

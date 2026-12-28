@@ -7,13 +7,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { mutate, query } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
-import { currentNiche, nichesOf, saveNiche, toNumber, useWorkspace } from "@/lib/gestao/business";
+import { currentNiche, NICHE_CATEGORIES, nichesOf, saveNiche, toNumber, useWorkspace } from "@/lib/gestao/business";
 import { INFRA_KEY } from "@/lib/gestao/queries";
 import { money } from "@/lib/gestao/tenants";
 import { cn } from "@/lib/utils";
 import { Btn, inputClass } from "@/components/imobgrowth/app/ui";
 import { CATEGORIES, SAAS } from "../CostsScreen";
-import { CATEGORIES as NICHE_CATEGORIES } from "../NicheEconomics";
 
 type Kind = "operacao" | "cliente";
 type Step = "tipo" | "nome" | "valor" | "recorrencia" | "categoria" | "extras" | "nicho" | "resumo";

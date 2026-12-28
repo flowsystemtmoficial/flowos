@@ -8,6 +8,7 @@ export type Restaurant = {
   slug: string; nome: string; appName?: string | null; criadoEm?: string | null; plano?: string | null; mensalidade?: number;
   suspenso?: boolean; pagamento?: string; acessoAte?: string | null; vendas30d?: number; receita30d?: number; ticketMedio?: number;
   ultimaVenda?: string | null; pdvVistoEm?: string | null; itensCardapioAtivos?: number; clientesAtivos?: number;
+  whatsapp?: string | null; city?: string | null; serie30d?: number[]; vendasAnteriores30d?: number; receitaAnterior30d?: number;
 };
 
 export type RestaurantDetail = Restaurant & {

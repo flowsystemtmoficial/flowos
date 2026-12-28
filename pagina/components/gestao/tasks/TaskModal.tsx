@@ -6,10 +6,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { mutate, uploadImage } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
-import { TAG, day, statusOf, today } from "@/lib/gestao/tasks";
+import { INFRA_OPTIONS, TAG, day, noteInfras, projectInfra, setNoteInfras, statusOf, today } from "@/lib/gestao/tasks";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { Btn, Field, Select, inputClass } from "@/components/imobgrowth/app/ui";
+import { SaasChips } from "../costs/SaasChips";
 import { Choice, Clarity, Label, Toggle } from "./TaskFields";
 import { addDays } from "./dates";
 
@@ -83,6 +84,11 @@ export function TaskModal({ task, data: all, target, onClose }: { task: Task | n
     || (task?.recorrencia && task.recorrencia !== "nenhuma")));
   const set = (k: keyof typeof f) => (value: string) => setF((old) => ({ ...old, [k]: value }));
   const isContent = f.tipoTarefa === "conteudo" || !!f.tipoConteudo;
+
+  // A infra do projeto vem travada; as demais são hashtags na nota.
+  const fromProject = projectInfra(projects.find((p) => p._id === f.projectId)?.titulo ?? "");
+  const tagged = noteInfras(f.notaRapida);
+  const infras = fromProject && !tagged.includes(fromProject) ? [fromProject, ...tagged] : tagged;
 
   // Só os campos editados aqui vão no envio; o servidor preserva os demais.
   const save = async (e: React.FormEvent) => {
@@ -178,6 +184,11 @@ export function TaskModal({ task, data: all, target, onClose }: { task: Task | n
               <Choice label="Energia" options={ENERGIAS_CURTAS} colors={LEVEL_COLORS} value={f.energia} onChange={set("energia")} />
               <Choice label="Bloco do dia" options={BLOCOS_CURTOS} value={f.bloco} onChange={set("bloco")} />
               {select("Status", "status", STATUS)}
+              <div role="group" aria-label="Infras">
+                <Label>Infras</Label>
+                <SaasChips options={INFRA_OPTIONS} value={infras} locked={fromProject}
+                  onChange={(next) => set("notaRapida")(setNoteInfras(f.notaRapida, infras, next))} />
+              </div>
               {select("Projeto", "projectId", refs(projects), "Sem projeto")}
               {opcoes.batalhas?.some((b) => b.projectId === f.projectId) && select("Batalha vital", "batalhaId", refs(opcoes.batalhas.filter((b) => b.projectId === f.projectId)), "Nenhuma")}
             </div>

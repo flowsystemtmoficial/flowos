@@ -7,11 +7,13 @@ import { useState } from "react";
 import { mutate } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
 import { toNumber } from "@/lib/gestao/business";
+import { INFRA_KEY } from "@/lib/gestao/queries";
 import { money } from "@/lib/gestao/tenants";
 import { Btn, Card, Empty, Pill } from "@/components/imobgrowth/app/ui";
 import { Chips } from "../parts";
+import { SAAS } from "../costs/model";
 import { EditModal } from "./EditModal";
-import { KINDS, ageLabel, dayOf, kindOf, openLink, qty, type Investment, type Kind } from "./model";
+import { KINDS, ageLabel, dayOf, kindOf, openLink, qty, shareOf, type Investment, type Kind } from "./model";
 
 const ICONS = { investimento: Laptop, compra: Package, baixa: ArrowDownRight };
 const FILTERS = { all: "Tudo", investimento: KINDS.investimento.label, compra: KINDS.compra.label, baixa: KINDS.baixa.label };
@@ -44,7 +46,9 @@ export function Arsenal({ list, total, onNew }: { list: Investment[]; total: num
           const kind = kindOf(inv);
           const { color, label } = KINDS[kind];
           const Icon = ICONS[kind];
-          const value = toNumber(inv.valorTotal);
+          const value = shareOf(inv);
+          const others = (inv.platforms ?? []).filter((p) => p !== INFRA_KEY).map((p) => SAAS[p] ?? p);
+          const shared = (inv.platforms?.length ?? 0) > 1;
           const out = kind === "baixa";
           const weight = !out && total > 0 ? Math.round((value / total) * 100) : 0;
           const day = dayOf(inv);
@@ -74,6 +78,7 @@ export function Arsenal({ list, total, onNew }: { list: Investment[]; total: num
                 </div>
                 <div className="shrink-0 text-right">
                   <div className="text-lg font-black tabular-nums">{out ? "-" : ""}{money(value)}</div>
+                  {shared && <div className="text-xs text-muted-foreground">de {money(toNumber(inv.valorTotal))} · com {others.join(", ")}</div>}
                   {weight > 0 && <div className="text-xs text-muted-foreground">{weight}% do capital</div>}
                 </div>
               </div>
@@ -94,7 +99,7 @@ export function Arsenal({ list, total, onNew }: { list: Investment[]; total: num
                 )}
                 <button type="button" disabled={busy}
                   className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-red-500 disabled:opacity-50"
-                  onClick={() => window.confirm(`Excluir lançamento?\n\nRemover "${inv.nome}"? Se for uma compra ou baixa vinculada a insumo, o saldo do estoque será revertido.`)
+                  onClick={() => window.confirm(`Excluir lançamento?\n\nRemover "${inv.nome}"?${shared ? " Ele sai de todas as infras que o dividem." : ""} Se for uma compra ou baixa vinculada a insumo, o saldo do estoque será revertido.`)
                     && void run(() => mutate("platform_inventory:deleteInvestment", { investmentId: id, revertStock: true }), "Lançamento excluído.")}>
                   <Trash2 className="size-3.5" /> Excluir
                 </button>

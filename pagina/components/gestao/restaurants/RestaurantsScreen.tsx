@@ -1,71 +1,82 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Card, Empty, Page, Pill, QueryState, inputClass } from "@/components/imobgrowth/app/ui";
+import { Empty, Page, QueryState, inputClass } from "@/components/imobgrowth/app/ui";
 import { money } from "@/lib/gestao/tenants";
-import { Avatar, Chips, Kpi } from "../parts";
-import { PLAN_NAMES, SITUATION, day, useRestaurants, type Restaurant } from "./data";
+import { Chips } from "../parts";
+import { useRestaurants, type Restaurant } from "./data";
+import { SalonPlays, Scoreboard } from "./SalonHero";
+import { TEMPERATURES, daysSince, isPaying, summary, temperature, type Temperature } from "./salon";
+import { TableCard } from "./TableCard";
 
 const FILTERS: Record<string, (r: Restaurant) => boolean> = {
-  Todos: () => true,
-  "Em dia": (r) => r.pagamento === "em_dia" && !r.suspenso,
-  Atrasados: (r) => r.pagamento === "atrasado",
+  Todas: () => true,
+  "Em dia": isPaying,
+  Atrasadas: (r) => r.pagamento === "atrasado",
   "Em teste": (r) => r.pagamento === "teste",
   "Teste vencido": (r) => r.pagamento === "expirado",
-  "Sem vender 30d": (r) => !r.vendas30d,
-  Suspensos: (r) => !!r.suspenso,
+  Suspensas: (r) => !!r.suspenso,
 };
-
-const planName = (plano?: string | null) => PLAN_NAMES[plano === "GrillOsPlan.allAccess" ? "premium" : "basic"];
 
 export function RestaurantsScreen() {
   const q = useRestaurants();
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("Todos");
+  const [filter, setFilter] = useState("Todas");
   const all = q.data ?? [];
-  const paying = all.filter(FILTERS["Em dia"]);
   const term = search.trim().toLowerCase();
-  const list = all.filter((r) => FILTERS[filter](r) && (!term || [r.nome, r.slug, r.appName].some((v) => v?.toLowerCase().includes(term))));
+  const list = all
+    .filter((r) => FILTERS[filter](r) && (!term || [r.nome, r.slug, r.appName, r.city].some((v) => v?.toLowerCase().includes(term))))
+    // Quem está há mais tempo sem vender aparece primeiro.
+    .sort((a, b) => (daysSince(b.ultimaVenda) ?? 999) - (daysSince(a.ultimaVenda) ?? 999));
 
   return (
-    <Page title="Clientes" subtitle="Restaurantes que usam o GrillFlow.">
+    <Page title="Salão de comando" subtitle="Cada restaurante é uma mesa. Mantenha todas quentes.">
       <QueryState q={q} />
       {q.data && (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Kpi label="MRR" value={money(paying.reduce((s, r) => s + (r.mensalidade ?? 0), 0))} />
-            <Kpi label="Pagantes" value={`${paying.length} de ${all.length}`} />
-            <Kpi label="Em teste" value={all.filter(FILTERS["Em teste"]).length} />
-            <Kpi label="Sem vender em 30 dias" value={all.filter(FILTERS["Sem vender 30d"]).length} color="#F59E0B" />
-          </div>
-          <input className={inputClass} placeholder="Buscar por nome ou endereço" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Scoreboard all={all} />
+          <SalonPlays all={all} />
+          <input className={inputClass} placeholder="Buscar por nome, endereço ou cidade" value={search} onChange={(e) => setSearch(e.target.value)} />
           <Chips options={Object.fromEntries(Object.entries(FILTERS).map(([k, f]) => [k, `${k} ${all.filter(f).length}`]))} value={filter} onChange={setFilter} />
           {list.length === 0 && <Empty>Nenhum restaurante encontrado.</Empty>}
-          <div className="grid gap-3 lg:grid-cols-2">
-            {list.map((r) => {
-              const situation = SITUATION[r.pagamento ?? "expirado"] ?? SITUATION.expirado;
-              return (
-                <Link key={r.slug} href={`/gestao/clientes/${r.slug}`} className="block">
-                  <Card className="space-y-2 transition hover:border-primary/60">
-                    <div className="flex items-center gap-3">
-                      <Avatar name={r.nome} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-bold">{r.nome}</p>
-                        <p className="truncate text-xs text-muted-foreground">{r.slug} · {planName(r.plano)} · {money(r.mensalidade ?? 0)}</p>
-                      </div>
-                      {r.suspenso ? <Pill color="#94A3B8">Suspenso</Pill> : <Pill color={situation.color}>{situation.label}</Pill>}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {r.vendas30d ?? 0} vendas em 30 dias · {money(r.receita30d ?? 0)} · última venda {day(r.ultimaVenda)}
-                    </p>
-                  </Card>
-                </Link>
-              );
-            })}
+          <div className="grid items-start gap-4 lg:grid-cols-3">
+            {(Object.keys(TEMPERATURES) as Temperature[]).map((key) => (
+              <Zone key={key} zone={key} list={list.filter((r) => temperature(r) === key)} />
+            ))}
           </div>
+          <Link href="/gestao/prospeccao"
+            className="flex items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-primary/40 p-6 text-center transition hover:border-primary hover:bg-primary/5">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"><Plus className="size-5" /></span>
+            <span className="text-left">
+              <span className="block font-bold">Próxima mesa: +{money(summary(all).average)}/mês</span>
+              <span className="block text-xs text-muted-foreground">Ir para a prospecção e trazer o próximo restaurante</span>
+            </span>
+          </Link>
         </>
       )}
     </Page>
+  );
+}
+
+function Zone({ zone, list }: { zone: Temperature; list: Restaurant[] }) {
+  const t = TEMPERATURES[zone];
+  const mrr = list.filter(isPaying).reduce((s, r) => s + (r.mensalidade ?? 0), 0);
+  return (
+    <section className="space-y-3">
+      <header className="rounded-xl border-t-4 bg-muted/40 px-3 py-2" style={{ borderColor: t.color }}>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-bold">{t.icon} {t.label} <span className="text-muted-foreground">{list.length}</span></h2>
+          <span className="text-xs font-semibold" style={{ color: t.color }}>{money(mrr)}/mês</span>
+        </div>
+        <p className="text-xs text-muted-foreground">{t.hint}</p>
+      </header>
+      {list.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">{t.empty}</p>
+      ) : (
+        list.map((r) => <TableCard key={r.slug} r={r} />)
+      )}
+    </section>
   );
 }

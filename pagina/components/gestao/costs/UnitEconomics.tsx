@@ -6,8 +6,8 @@ import { useState } from "react";
 import { toNumber, type Market, type Niche } from "@/lib/gestao/business";
 import { money } from "@/lib/gestao/tenants";
 import { Btn, Card } from "@/components/imobgrowth/app/ui";
-import { CostsModal } from "../NicheEconomics";
-import { contribution, type Unit } from "./model";
+import { CostsModal } from "./CostRoom";
+import { contribution, payback, type Unit } from "./model";
 
 export function UnitEconomics({ market, niche, unit }: { market: Market; niche: Niche; unit: Unit | null }) {
   const [editing, setEditing] = useState(false);
@@ -31,8 +31,6 @@ export function UnitEconomics({ market, niche, unit }: { market: Market; niche: 
       ]
     : [];
   const onceTotal = once.reduce((s, c) => s + toNumber(c.amount), 0);
-  const oncePending = unit ? onceTotal - unit.setup : 0;
-  const payback = oncePending <= 0 ? "no ato, pelo setup" : left > 0 ? `em ${Math.ceil(oncePending / left)} ${Math.ceil(oncePending / left) === 1 ? "mês" : "meses"}` : "nunca, com a sobra atual";
 
   return (
     <Card className="space-y-4 p-5">
@@ -88,7 +86,7 @@ export function UnitEconomics({ market, niche, unit }: { market: Market; niche: 
           ))}
           {unit && (
             <p className="pt-1 text-xs text-muted-foreground">
-              Setup cobrado: <b className="text-foreground">{money(unit.setup)}</b>. A ativação se paga <b className="text-foreground">{payback}</b>.
+              Setup cobrado: <b className="text-foreground">{money(unit.setup)}</b>. A ativação se paga <b className="text-foreground">{payback(onceTotal, unit.setup, left)}</b>.
             </p>
           )}
         </div>

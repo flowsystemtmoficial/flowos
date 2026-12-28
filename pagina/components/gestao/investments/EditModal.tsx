@@ -5,7 +5,10 @@ import { useState } from "react";
 import { mutate } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
 import { toField, toNumber } from "@/lib/gestao/business";
+import { INFRA_KEY } from "@/lib/gestao/queries";
+import { money } from "@/lib/gestao/tenants";
 import { Btn, Field, Modal, inputClass } from "@/components/imobgrowth/app/ui";
+import { SaasChips } from "../costs/SaasChips";
 import { KINDS, dayOf, kindOf, type Investment } from "./model";
 
 export function EditModal({ inv, onClose }: { inv: Investment; onClose: () => void }) {
@@ -16,12 +19,15 @@ export function EditModal({ inv, onClose }: { inv: Investment; onClose: () => vo
   const set = (patch: Partial<typeof f>) => setF((old) => ({ ...old, ...patch }));
   const { busy, run } = useAction();
   const linked = Boolean(inv.itemNome);
+  const [platforms, setPlatforms] = useState(() => (inv.platforms?.length ? inv.platforms : [INFRA_KEY]));
+  // Ligado ao estoque, a infra do insumo (a primeira da lista) não sai.
+  const [locked] = useState(() => (linked ? platforms[0] : undefined));
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const ok = await run(async () => {
       await mutate("platform_inventory:updateInvestment", {
-        ...f, investmentId: String(inv._id ?? inv.id ?? ""), valorTotal: toNumber(f.valorTotal), quantidade: toNumber(f.quantidade) || 1,
+        ...f, platforms, investmentId: String(inv._id ?? inv.id ?? ""), valorTotal: toNumber(f.valorTotal), quantidade: toNumber(f.quantidade) || 1,
       });
       return true;
     }, "Lançamento atualizado.");
@@ -60,6 +66,11 @@ export function EditModal({ inv, onClose }: { inv: Investment; onClose: () => vo
         <Field label="Observações">
           <textarea className={inputClass} rows={2} value={f.observacoes} onChange={(e) => set({ observacoes: e.target.value })} />
         </Field>
+        <div>
+          <div className="mb-1 text-xs font-medium text-muted-foreground">Infras que dividem este lançamento ({platforms.length})</div>
+          <SaasChips value={platforms} onChange={setPlatforms} locked={locked} />
+          {platforms.length > 1 && <p className="mt-1 text-xs text-primary">Cada infra conta {money(toNumber(f.valorTotal) / platforms.length)}.</p>}
+        </div>
         <Btn type="submit" loading={busy}>Salvar</Btn>
       </form>
     </Modal>

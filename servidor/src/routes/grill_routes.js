@@ -20,7 +20,7 @@ import { normalizeGrillSlug } from '../grill/web_slug.js';
 import {
   normalizeOptionGroups, parseOptionGroups, normalizeOptionGroupDef, buildItemProjection, importLegacyGroups,
 } from '../grill/menu_options.js';
-import { createGrillAdminHandlers, ensureGrillAdminSchema } from '../grill/platform_admin.js';
+import { createGrillAdminHandlers, enrichRestaurantList, ensureGrillAdminSchema } from '../grill/platform_admin.js';
 import { recordHeartbeat, recordErrors, buildPdvOverview } from './grill_pdv_telemetry.js';
 import { createGrillPanelSchema } from '../grill/panel_schema.js';
 import { createGrillTicketHandlers } from '../grill/support_tickets.js';
@@ -726,7 +726,8 @@ export const grillQueries = {
   // Restaurantes GrillFlow como clientes do Growth Restaurante (Triforce). Só admin da plataforma.
   'grill:adminListRestaurants': async (req) => {
     await requireGrillPlatformAdmin(req);
-    return buildGrillOperation({ grillflow: grillPool, guardian: pool });
+    const operation = await buildGrillOperation({ grillflow: grillPool, guardian: pool });
+    return { ...operation, restaurantes: await enrichRestaurantList({ grillPool }, operation.restaurantes) };
   },
 
   // Tela Growth Restaurante PDV: PCs por versão, erros e logs. Só admin da plataforma.

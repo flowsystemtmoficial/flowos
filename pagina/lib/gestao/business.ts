@@ -61,6 +61,9 @@ export function saveNiche(market: Market, niche: Niche, patch: Partial<Niche>) {
   });
 }
 
+/** Categorias dos custos por cliente de um nicho. */
+export const NICHE_CATEGORIES = ["Equipe", "Aluguel / estrutura", "Equipamentos", "Marketing", "Outros"];
+
 /** "1.234,56", "97,90" e "97.9" → número (vazio ou inválido = 0). */
 export function toNumber(v: unknown) {
   if (typeof v === "number") return v;

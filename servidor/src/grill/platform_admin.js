@@ -170,6 +170,56 @@ async function loadRestaurant({ grillPool, pool, slug }) {
   };
 }
 
+const DAYS = 30;
+
+/**
+ * Extras da tela Clientes (Salão de comando): contato e tendência de vendas. Fica fora de
+ * `buildGrillOperation`, que também alimenta a IA e não deve receber telefone.
+ * `serie30d` é a receita por dia, do mais antigo para hoje. Se a consulta falhar, a lista sai sem os extras.
+ */
+export async function enrichRestaurantList({ grillPool }, restaurantes) {
+  try {
+    await ensureGrillAdminSchema(grillPool);
+    const [contacts, sales] = await Promise.all([
+      grillPool.query('SELECT slug, whatsapp, city FROM organizations'),
+      grillPool.query(
+        `SELECT organization_slug AS slug, (CURRENT_DATE - created_at::date) AS dias_atras,
+                COUNT(*)::int AS vendas, COALESCE(SUM(total), 0)::float8 AS receita
+           FROM grill_sales
+          WHERE status = 'closed' AND created_at >= CURRENT_DATE - ${DAYS * 2 - 1}
+          GROUP BY 1, 2`,
+      ),
+    ]);
+    const contactBy = new Map(contacts.rows.map(r => [r.slug, r]));
+    const trendBy = new Map();
+    for (const row of sales.rows) {
+      const t = trendBy.get(row.slug) || { serie: Array(DAYS).fill(0), vendas: 0, receita: 0 };
+      const ago = Math.max(0, Number(row.dias_atras));
+      if (ago < DAYS) {
+        t.serie[DAYS - 1 - ago] += row.receita;
+      } else {
+        t.vendas += row.vendas;
+        t.receita += row.receita;
+      }
+      trendBy.set(row.slug, t);
+    }
+    return restaurantes.map(r => {
+      const trend = trendBy.get(r.slug);
+      return {
+        ...r,
+        whatsapp: contactBy.get(r.slug)?.whatsapp || null,
+        city: contactBy.get(r.slug)?.city || null,
+        serie30d: trend?.serie || Array(DAYS).fill(0),
+        vendasAnteriores30d: trend?.vendas || 0,
+        receitaAnterior30d: Math.round((trend?.receita || 0) * 100) / 100,
+      };
+    });
+  } catch (err) {
+    console.error('[GrillFlow Server] Lista de clientes sem contato/tendência:', err.message);
+    return restaurantes;
+  }
+}
+
 export function createGrillAdminHandlers({ grillPool, pool, requireAdmin }) {
   return {
     queries: {
@@ -191,7 +241,8 @@ export function createGrillAdminHandlers({ grillPool, pool, requireAdmin }) {
     mutations: {
       'grill:adminSetOnboardingStep': async (req, args = {}) => {
         await requireAdmin(req);
-        const step = text(args.step, 200);
+        // A etapa é a linha inteira do plano de onboarding: cortar faria o check não bater.
+        const step = text(args.step, 10000);
         if (!step) throw new Error('Etapa obrigatória.');
         await ensureGrillAdminSchema(grillPool);
         const res = await grillPool.query(

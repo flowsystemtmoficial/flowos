@@ -1,4 +1,4 @@
-import { BrandScreen } from "@/components/gestao/PositioningScreens";
+import { BrandScreen } from "@/components/gestao/brand/BrandRoom";
 
 export const metadata = { title: "Marca" };
 

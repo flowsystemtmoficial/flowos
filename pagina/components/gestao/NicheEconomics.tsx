@@ -3,11 +3,10 @@
 // "A conta" e "Custos" do nicho em foco (Precificação e Financeiro › Custos).
 import { useState } from "react";
 import { useAction } from "@/lib/imob-app/queries";
-import { costsTotal, saveNiche, toField, toNumber, type CostItem, type Market, type Niche } from "@/lib/gestao/business";
+import { costsTotal, saveNiche, toField, toNumber, type Market, type Niche } from "@/lib/gestao/business";
 import { money } from "@/lib/gestao/tenants";
-import { Btn, Card, Field, Modal, Select, inputClass } from "@/components/imobgrowth/app/ui";
-
-export const CATEGORIES = ["Equipe", "Aluguel / estrutura", "Equipamentos", "Marketing", "Outros"];
+import { Btn, Card, Field, Modal, inputClass } from "@/components/imobgrowth/app/ui";
+import { CostsModal } from "./costs/CostRoom";
 
 export function account(n: Niche | undefined) {
   const a = n?.account ?? {};
@@ -47,38 +46,6 @@ export function NicheCosts({ market, niche }: { market: Market; niche: Niche }) 
       )}
       {editing && <CostsModal market={market} niche={niche} onClose={() => setEditing(false)} />}
     </Card>
-  );
-}
-
-export function CostsModal({ market, niche, onClose }: { market: Market; niche: Niche; onClose: () => void }) {
-  const [items, setItems] = useState(() => (niche.costs ?? []).map((c, i) => ({ ...c, id: c.id ?? String(i), amount: toField(c.amount) })));
-  const { busy, run } = useAction();
-  const patch = (id: string, change: Partial<(typeof items)[number]>) => setItems((list) => list.map((c) => (c.id === id ? { ...c, ...change } : c)));
-  const save = async () => {
-    const costs = items
-      .filter((c) => c.name?.trim() || toNumber(c.amount))
-      .map((c) => ({ ...c, name: c.name?.trim() ?? "", category: c.category || "Outros", amount: toNumber(c.amount), recurrence: c.recurrence === "unico" ? "unico" : "mensal" }));
-    if (await run(async () => (await saveNiche(market, niche, { costs }), true), "Custos salvos.")) onClose();
-  };
-  return (
-    <Modal open onClose={onClose} title={`Custos · ${niche.name}`} wide>
-      <div className="space-y-2">
-        {items.map((c) => (
-          <div key={c.id} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_10rem_7rem_7rem_auto]">
-            <input className={inputClass} aria-label="Nome" placeholder="Nome" value={c.name ?? ""} onChange={(e) => patch(c.id, { name: e.target.value })} />
-            <Select aria-label="Categoria" options={Object.fromEntries([...new Set([...CATEGORIES, c.category || "Outros"])].map((v) => [v, v]))}
-              value={c.category || "Outros"} onChange={(e) => patch(c.id, { category: e.target.value })} />
-            <input className={inputClass} aria-label="Valor" placeholder="R$" inputMode="decimal" value={c.amount} onChange={(e) => patch(c.id, { amount: e.target.value })} />
-            <Select aria-label="Recorrência" options={{ mensal: "Mensal", unico: "Único" }} value={c.recurrence === "unico" ? "unico" : "mensal"} onChange={(e) => patch(c.id, { recurrence: e.target.value })} />
-            <Btn variant="danger" onClick={() => setItems((list) => list.filter((x) => x.id !== c.id))}>Remover</Btn>
-          </div>
-        ))}
-        <div className="flex justify-between gap-2">
-          <Btn variant="ghost" onClick={() => setItems((list) => [...list, { id: String(Date.now()), name: "", category: "Outros", amount: "", recurrence: "mensal" }])}>Adicionar item</Btn>
-          <Btn loading={busy} onClick={() => void save()}>Salvar</Btn>
-        </div>
-      </div>
-    </Modal>
   );
 }
 

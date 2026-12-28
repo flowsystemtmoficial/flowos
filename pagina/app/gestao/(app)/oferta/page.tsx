@@ -1,4 +1,4 @@
-import { OfferScreen } from "@/components/gestao/OfferScreen";
+import { OfferScreen } from "@/components/gestao/offer/OfferRoom";
 
 export const metadata = { title: "Oferta" };
 

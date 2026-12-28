@@ -7,7 +7,7 @@ import { useState } from "react";
 import { mutate } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
 import { useAln } from "@/lib/gestao/queries";
-import { TAG, day, isImobTask, isOpen, ownProject, statusOf, today } from "@/lib/gestao/tasks";
+import { TAG, addTag, day, isImobTask, isOpen, ownProject, statusOf, today } from "@/lib/gestao/tasks";
 import { Btn, Card, Empty, Modal, Page, QueryState, Select, inputClass } from "@/components/imobgrowth/app/ui";
 import { Chips } from "./parts";
 import { MissionPanel } from "./tasks/MissionPanel";
@@ -62,7 +62,8 @@ export function TasksScreen() {
     run(async () => (await mutate("alinhamento:updateRegistro", { tipo: "tarefa", id: t._id, ...fields }), true), message);
 
   const link = (t: Task) =>
-    update(t, target ? { projectId: target } : { notaRapida: [t.notaRapida?.trim(), TAG].filter(Boolean).join(" ") },
+    // Tarefa de outro projeto só ganha a hashtag, para não sumir de lá (a não ser que o projeto tenha sido escolhido no filtro).
+    update(t, target && (project || !t.projectId) ? { projectId: target } : { notaRapida: addTag(t.notaRapida ?? "", TAG) },
       `Tarefa vinculada ao ${P.name}.`);
 
   const setDone = (t: Task, value: boolean) =>
