@@ -40,7 +40,6 @@ const ALL: MenuItem[] = [
     zone: "operar",
     icon: CalendarCheck,
     children: [
-      { label: "Funil de vendas", href: "/gestao/funil-de-vendas", icon: Filter },
       { label: "Relatórios", href: "/gestao/relatorios", icon: FileText },
     ],
   },
@@ -65,6 +64,7 @@ const ALL: MenuItem[] = [
       { label: "Odisseia Completa", href: "/gestao/panorama", icon: Layers },
       { label: "Objetivos, metas e projetos", href: "/gestao/estrategia", icon: Flag },
       { label: "Mapa mental", href: "/gestao/mapa-mental", icon: Network },
+      { label: "Funil de vendas", href: "/gestao/funil-de-vendas", icon: Filter },
     ],
   },
   {
@@ -86,10 +86,10 @@ const ALL: MenuItem[] = [
     children: [
       { label: "Visão", href: "/gestao/mapeamento", icon: Eye },
       { label: "Mercado", href: "/gestao/mercado", icon: Globe },
-      { label: "Concorrentes", href: "/gestao/concorrentes", icon: Swords },
       { label: "Nichos", href: "/gestao/nichos", icon: Target },
       { label: "Dores", href: "/gestao/dores", icon: Flame },
       { label: "Personas", href: "/gestao/personas", icon: UserRound },
+      { label: "Concorrentes", href: "/gestao/concorrentes", icon: Swords },
     ],
   },
   {
@@ -98,9 +98,9 @@ const ALL: MenuItem[] = [
     icon: Megaphone,
     children: [
       { label: "Visão", href: "/gestao/posicionamento", icon: Eye },
+      { label: "Oferta", href: "/gestao/oferta", icon: Gem },
       { label: "Marca", href: "/gestao/marca", icon: Palette },
       { label: "Manuais", href: "/gestao/manuais", icon: BookOpen },
-      { label: "Oferta", href: "/gestao/oferta", icon: Gem },
     ],
   },
   { label: "Equipe", href: "/gestao/equipe", zone: "crescer", icon: UsersRound },

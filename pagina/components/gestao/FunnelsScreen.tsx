@@ -1,97 +1,77 @@
 "use client";
 
-import Link from "next/link";
+import { MotionConfig } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { mutate } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
-import { bottleneck, copyFunnel, newStage, parseFunnel, realSales, STATUS, STATUS_COLOR, STRATEGIES, toPayload, type Funnel } from "@/lib/gestao/funnel";
+import { copyFunnel, newStage, parseFunnel, STATUS, STRATEGIES, toPayload, type Funnel } from "@/lib/gestao/funnel";
 import { INFRA_KEY, useAln } from "@/lib/gestao/queries";
-import { money } from "@/lib/gestao/tenants";
-import { Btn, Card, Empty, Field, Modal, Page, Pill, QueryState, Select, inputClass } from "@/components/imobgrowth/app/ui";
-import { Chips, Kpi } from "./parts";
+import { Btn, Field, Modal, Page, QueryState, Select, inputClass } from "@/components/imobgrowth/app/ui";
+import { Arsenal } from "./funnels/Arsenal";
+import { Hero } from "./funnels/Hero";
+import { Machine } from "./funnels/Machine";
+import { Chips } from "./parts";
 import { P } from "@/lib/gestao/product";
+import { obj } from "@/lib/gestao/mapping";
+import { usePositioning } from "@/lib/gestao/positioning";
+import { funnelsPrompt, parseFunnels } from "@/lib/gestao/prompts/funnel";
+import { AiButton } from "./AiTools";
+
+/** Cria funis em rascunho a partir do Mapeamento e do Posicionamento. */
+function AiFunnels({ existing }: { existing: string[] }) {
+  const { ws, ready, personaRecord, offers, brand, manual } = usePositioning();
+  if (!ready) return null;
+
+  const prompt = () => funnelsPrompt({
+    market: ws.data?.market, persona: personaRecord, offer: offers.find((o) => o.status === "ativa") ?? offers[0],
+    mechanism: obj(ws.data?.infra?.primary_kpi).unique_mechanism, brand, manual, existing,
+  });
+
+  const importIt = async (text: string) => {
+    const funnels = parseFunnels(text, INFRA_KEY);
+    for (const f of funnels) await mutate("alinhamento:saveFunil", toPayload(f));
+    return funnels.length === 1 ? "1 funil criado." : `${funnels.length} funis criados.`;
+  };
+
+  return <AiButton title="Prompt para criar funis" label="Prompt IA: criar funis" prompt={prompt} onImport={importIt} />;
+}
 
 export function FunnelsScreen() {
   const q = useAln<Record<string, unknown>[]>("listFunis");
   const [status, setStatus] = useState("");
-  const [creating, setCreating] = useState(false);
-  const { busy, run } = useAction();
+  const [creating, setCreating] = useState<string | null>(null); // estratégia inicial do "Novo funil"
   const all = (q.data ?? []).map(parseFunnel);
   const models = all.filter((f) => f.kind === "modelo");
   const own = all.filter((f) => f.kind !== "modelo" && f.infra === INFRA_KEY);
   const visible = own.filter((f) => !status || f.status === status);
-  const sum = (v: (f: Funnel) => number) => visible.reduce((a, f) => a + v(f), 0);
 
   return (
-    <Page title={`${P.name} · Funil de Vendas`} subtitle="Funis ligados a esta infraestrutura." actions={<Btn onClick={() => setCreating(true)}>Novo funil</Btn>}>
+    <Page title={`${P.name} · Funil de Vendas`} subtitle="Sua máquina de receita: atrair, vender e reter." actions={(
+      <div className="flex flex-wrap gap-2">
+        {q.data && <AiFunnels existing={own.map((f) => f.nome)} />}
+        <Btn onClick={() => setCreating("webinario")}>Novo funil</Btn>
+      </div>
+    )}>
       <QueryState q={q} />
       {q.data && (
-        <>
-          {own.length > 0 && (
-            <>
-              <Chips options={{ "": "Todos", ...STATUS }} value={status} onChange={setStatus} />
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                <Kpi label="Vendas (real / meta)" value={`${Math.round(sum(realSales))} / ${Math.round(sum((f) => f.vendas))}`} />
-                <Kpi label="Receita real" value={money(sum((f) => realSales(f) * f.ticket))} />
-                <Kpi label="Receita meta" value={money(sum((f) => f.vendas * f.ticket))} />
-                <Kpi label="Investido" value={money(sum((f) => f.investimentoReal))} />
-              </div>
-            </>
-          )}
-          {!visible.length && <Empty>{own.length ? "Nenhum funil com esse filtro." : "Nenhum funil ainda. Comece por \"Novo funil\"."}</Empty>}
-          {visible.map((f) => {
-            const worst = bottleneck(f);
-            return (
-              <Link key={f.id} href={`/gestao/funil-de-vendas/${f.id}`} className="block">
-                <Card className="flex items-center justify-between gap-3">
-                  <div>
-                    <div className="font-bold">{f.nome}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {[
-                        STRATEGIES[f.estrategia]?.nome ?? "Personalizada",
-                        `${Math.round(realSales(f))}/${Math.round(f.vendas)} vendas`,
-                        f.dataD && `Dia D ${f.dataD.split("-").reverse().join("/")}`,
-                        worst != null && `⚠ gargalo em ${f.etapas[worst].nome}`,
-                      ].filter(Boolean).join(" · ")}
-                    </div>
-                  </div>
-                  <Pill color={STATUS_COLOR[f.status]}>{STATUS[f.status]}</Pill>
-                </Card>
-              </Link>
-            );
-          })}
-          {models.length > 0 && (
-            <Card className="space-y-2">
-              <h2 className="font-bold">Minhas estratégias</h2>
-              {models.map((m) => (
-                <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
-                  <div>
-                    <div className="text-sm font-semibold">{m.nome}</div>
-                    <div className="text-xs text-muted-foreground">{m.etapas.map((e) => e.nome).join(" → ")}</div>
-                  </div>
-                  <div className="flex gap-2">
-                    <Link href={`/gestao/funil-de-vendas/${m.id}`}><Btn variant="ghost">Editar</Btn></Link>
-                    <Btn variant="danger" disabled={busy}
-                      onClick={() => window.confirm(`Excluir a estratégia "${m.nome}"?\n\nOs funis criados com ela continuam.`)
-                        && void run(() => mutate("alinhamento:deleteFunil", { id: m.id }), "Estratégia excluída.")}>
-                      Excluir
-                    </Btn>
-                  </div>
-                </div>
-              ))}
-            </Card>
-          )}
-        </>
+        <MotionConfig reducedMotion="user">
+          <div className="space-y-5">
+            <Hero funnels={own} visible={visible} onCreate={() => setCreating("prospeccao")} />
+            {own.length > 0 && <Chips options={{ "": "Todos", ...STATUS }} value={status} onChange={setStatus} />}
+            <Machine funnels={own} visible={visible} onCreate={setCreating} />
+            <Arsenal models={models} onCreate={setCreating} />
+          </div>
+        </MotionConfig>
       )}
-      {creating && <NewFunnel models={models} onClose={() => setCreating(false)} />}
+      {creating && <NewFunnel initial={creating} models={models} onClose={() => setCreating(null)} />}
     </Page>
   );
 }
 
-function NewFunnel({ models, onClose }: { models: Funnel[]; onClose: () => void }) {
+function NewFunnel({ initial, models, onClose }: { initial: string; models: Funnel[]; onClose: () => void }) {
   const router = useRouter();
-  const [strategy, setStrategy] = useState("webinario");
+  const [strategy, setStrategy] = useState(initial);
   const [name, setName] = useState("");
   const [dataD, setDataD] = useState("");
   const { busy, run } = useAction();

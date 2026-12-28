@@ -33,7 +33,7 @@ export function ManualsScreen() {
   );
 }
 
-function Manuals({ manual, infraId, brand, info, audience }: ReturnType<typeof usePositioning>) {
+function Manuals({ manual, infraId, brand, offers }: ReturnType<typeof usePositioning>) {
   const record = manual ?? { infrastructure_id: infraId };
   return (
     <ManualsRoom
@@ -42,7 +42,7 @@ function Manuals({ manual, infraId, brand, info, audience }: ReturnType<typeof u
       actions={
         <>
           <AiButton title="Prompt dos manuais" allowReplace
-            prompt={() => manualsPrompt({ ...info, ...audience, voice: str(brand?.voice_tone), master: str(brand?.master_message), avoid: str(brand?.avoid_terms), current: manual })}
+            prompt={() => manualsPrompt({ brand, offer: offers[0], current: manual })}
             onImport={async (text, replace) => {
               await saveRecord("manual", record, parseManuals(manual, text, replace));
               return "Manuais importados.";

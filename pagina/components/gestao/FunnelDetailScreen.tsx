@@ -2,22 +2,26 @@
 
 // Editor de um funil (ou estratégia própria). As mudanças são salvas sozinhas.
 import { useQueryClient } from "@tanstack/react-query";
+import { TriangleAlert } from "lucide-react";
+import { MotionConfig } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { mutate } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
-import { toField, toNumber } from "@/lib/gestao/business";
+import { toField } from "@/lib/gestao/business";
 import {
-  aiPrompt, bottleneck, copyFunnel, importAi, newStage, parseFunnel, realRate, realSales, saleIndex, stageDate, STATUS, STRATEGIES,
-  targets, toPayload, type Funnel, type Stage,
+  aiPrompt, bottleneck, copyFunnel, countdown, daysToD, importAi, newStage, parseFunnel, realRate, realSales, saleIndex, stageDate, STATUS,
+  strategyColor, STRATEGIES, targets, toPayload, type Funnel, type Stage,
 } from "@/lib/gestao/funnel";
 import { INFRA_KEY, useAln } from "@/lib/gestao/queries";
 import { money } from "@/lib/gestao/tenants";
 import { cn } from "@/lib/utils";
 import { Btn, Card, Field, Modal, Page, QueryState, Select, copy, inputClass } from "@/components/imobgrowth/app/ui";
-import { Kpi } from "./parts";
+import { FunnelShape } from "./funnels/Shape";
+import { NumberField, StagePanel } from "./funnels/StagePanel";
+import { Kicker } from "./market/parts";
 import { P } from "@/lib/gestao/product";
 
 const br = (d: string) => d.split("-").reverse().join("/");
@@ -36,21 +40,6 @@ export function FunnelDetailScreen({ id }: { id: string }) {
   );
 }
 
-/** Campo numérico que guarda o texto digitado (vírgula) e devolve número ou null. */
-function NumberField({ label, value, onChange }: { label: string; value: number | null; onChange: (v: number | null) => void }) {
-  const [text, setText] = useState(value === 0 ? "0" : toField(value));
-  return (
-    <Field label={label}>
-      <input className={inputClass} inputMode="decimal" value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          const t = e.target.value.trim();
-          onChange(t === "" || t === "-" ? null : toNumber(t));
-        }} />
-    </Field>
-  );
-}
-
 function Editor({ initial, others }: { initial: Funnel; others: Funnel[] }) {
   const router = useRouter();
   const client = useQueryClient();
@@ -58,6 +47,8 @@ function Editor({ initial, others }: { initial: Funnel; others: Funnel[] }) {
   const [version, setVersion] = useState(0); // remonta os campos quando o conteúdo vem de fora
   const [failed, setFailed] = useState(false);
   const [ai, setAi] = useState(false);
+  // Abre no gargalo, se houver.
+  const [selected, setSelected] = useState(() => (initial.kind === "modelo" ? 0 : bottleneck(initial) ?? 0));
   const { busy, run } = useAction();
   const latest = useRef(initial);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -95,6 +86,7 @@ function Editor({ initial, others }: { initial: Funnel; others: Funnel[] }) {
     const etapas = [...latest.current.etapas];
     etapas.splice(i + delta, 0, ...etapas.splice(i, 1));
     update({ etapas });
+    setSelected(i + delta);
   };
 
   const isModel = f.kind === "modelo";
@@ -153,150 +145,163 @@ function Editor({ initial, others }: { initial: Funnel; others: Funnel[] }) {
     </Field>
   );
 
+  const current = Math.min(selected, f.etapas.length - 1);
+  const color = strategyColor(f);
+  const days = daysToD(f);
+  const saleAt = saleIndex(f);
+  const today = new Date().toLocaleDateString("sv-SE");
+  const timeline = [...f.etapas].sort((a, b) => a.dias - b.dias);
+  const upcoming = timeline.findIndex((e) => stageDate(f, e) >= today);
+  const todayAt = upcoming < 0 ? timeline.length : upcoming;
+
   return (
-    <div key={version} className="space-y-4">
-      <Card className="space-y-3">
-        {text(isModel ? "Estratégia" : `Funil · ${STRATEGIES[f.estrategia]?.nome ?? "Personalizada"}`, f.nome, (nome) => update({ nome }))}
-        {text("A estratégia em poucas palavras", f.descricao, (descricao) => update({ descricao }), 2)}
-        {failed && <Btn variant="danger" onClick={() => void save()}>Não salvou. Tentar de novo</Btn>}
-        {!isModel && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Situação"><Select options={STATUS} value={f.status} onChange={(e) => update({ status: e.target.value })} /></Field>
-            <Field label="Dia D"><input type="date" className={inputClass} value={f.dataD} onChange={(e) => update({ dataD: e.target.value })} /></Field>
-          </div>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Btn onClick={() => setAi(true)}>Gerar prompt de IA</Btn>
-          {!isModel && (
-            <>
-              <Btn variant="ghost" loading={busy} onClick={() => void createTasks()}>Gerar tarefas</Btn>
-              <Btn variant="ghost" disabled={busy} onClick={() => {
-                update({ status: "encerrado" });
-                void createFrom(copyFunnel(f, { nome: `${f.nome} (nova edição)`, proximoId: f.proximoId }), "Nova edição criada; a anterior ficou encerrada.");
-              }}>Rodar de novo</Btn>
-              <Btn variant="ghost" disabled={busy} onClick={() => void createFrom(copyFunnel(f, { nome: `${f.nome} (cópia)`, infra: INFRA_KEY }), "Cópia criada.")}>Duplicar</Btn>
-              <Btn variant="ghost" disabled={busy} onClick={() => void createFrom(copyFunnel(f, { kind: "modelo", infra: "" }), "Salvo em Minhas estratégias.", false)}>Salvar como estratégia</Btn>
-            </>
-          )}
-          <Btn variant="danger" disabled={busy} onClick={() => void remove()}>Excluir</Btn>
-        </div>
-      </Card>
-
-      {!isModel && (
-        <Card className="space-y-3">
-          <h2 className="font-bold">Meta reversa</h2>
-          <p className="text-xs text-muted-foreground">Diga quantas vendas quer: cada etapa mostra quanto precisa entrar.</p>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <NumberField label="Vendas desejadas" value={f.vendas || null} onChange={(v) => update({ vendas: v ?? 0 })} />
-            <NumberField label="Ticket (R$)" value={f.ticket || null} onChange={(v) => update({ ticket: v ?? 0 })} />
-            <NumberField label="Investimento previsto (R$)" value={f.investimento || null} onChange={(v) => update({ investimento: v ?? 0 })} />
-            <NumberField label="Investido de fato (R$)" value={f.investimentoReal || null} onChange={(v) => update({ investimentoReal: v ?? 0 })} />
-          </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Kpi label="Receita (real / meta)" value={`${money(sales * f.ticket)} / ${money(f.vendas * f.ticket)}`} />
-            <Kpi label="Custo por lead previsto" value={per(f.investimento, leads)} />
-            <Kpi label="CAC (real / previsto)" value={`${per(f.investimentoReal, sales)} / ${per(f.investimento, f.vendas)}`} />
-            <Kpi label="ROAS (real / previsto)" value={`${roas(sales * f.ticket, f.investimentoReal)} / ${roas(f.vendas * f.ticket, f.investimento)}`} />
-          </div>
-        </Card>
-      )}
-
-      {worst != null && (
-        <Card className="border-red-500/50 text-sm font-bold">
-          Gargalo em &quot;{f.etapas[worst].nome}&quot;: converteu {pct(realRate(f, worst)!)} e o esperado era {toField(f.etapas[worst].taxa)}%. Ataque esta passagem primeiro.
-        </Card>
-      )}
-
-      {f.etapas.map((e, i) => {
-        const real = realRate(f, i);
-        return (
-          <div key={e.id}>
-            {i > 0 && (
-              <p className={cn("py-1 text-center text-xs font-bold text-muted-foreground", worst === i && "text-red-500")}>
-                ↓ {[e.fixa == null && e.taxa != null && `${toField(e.taxa)}% esperado`, real != null && `real ${pct(real)}`].filter(Boolean).join(" · ")}
-              </p>
-            )}
-            <details className={cn("rounded-xl border border-border bg-card p-3", worst === i && "border-red-500")}>
-              <summary className="cursor-pointer text-sm">
-                <b>{i + 1}. {e.nome || "Etapa"}</b>
-                <span className="text-muted-foreground">
-                  {" · "}
-                  {[
-                    !isModel && goals[i] != null ? `Meta ${Math.round(goals[i]!)} ${e.medida}` : e.medida,
-                    !isModel && e.real != null && `real ${toField(e.real) || 0}`,
-                    e.checklist.length > 0 && `${e.checklist.filter((c) => c.ok).length}/${e.checklist.length} feitos`,
-                    stageDate(f, e) && br(stageDate(f, e)),
-                  ].filter(Boolean).join(" · ")}
-                </span>
-              </summary>
-              <div className="mt-3 space-y-3">
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {text("Nome da etapa", e.nome, (nome) => stage(i, { nome }))}
-                  {text("O que se conta", e.medida, (medida) => stage(i, { medida }))}
-                  {!isModel && <NumberField label="Número real" value={e.real} onChange={(v) => stage(i, { real: v })} />}
-                  {e.fixa == null && <NumberField label="Taxa esperada (%)" value={e.taxa} onChange={(v) => stage(i, { taxa: v == null ? null : Math.min(100, Math.max(0, v)) })} />}
-                  <NumberField label="Quantidade fixa" value={e.fixa} onChange={(v) => stage(i, { fixa: v })} />
-                  <NumberField label="Dias do dia D (-10, 2)" value={e.dias} onChange={(v) => stage(i, { dias: Math.trunc(Math.min(365, Math.max(-365, v ?? 0))) })} />
-                </div>
-                <div className="flex flex-wrap gap-4 text-sm">
-                  {([["venda", "Aqui entra a venda"], ["lead", "Aqui capta o lead"]] as const).map(([k, label]) => (
-                    <label key={k} className="flex cursor-pointer items-center gap-2">
-                      <input type="checkbox" className="size-4" checked={e[k]}
-                        onChange={(ev) => update({ etapas: f.etapas.map((o, j) => ({ ...o, [k]: j === i && ev.target.checked })) })} />
-                      {label}
-                    </label>
-                  ))}
-                </div>
-                {e.checklist.map((c, k) => {
-                  const list = (next: typeof e.checklist) => stage(i, { checklist: next });
-                  return (
-                    <div key={k} className="flex items-center gap-2">
-                      <input type="checkbox" className="size-4" aria-label="Feito" checked={c.ok} onChange={(ev) => list(e.checklist.map((x, j) => (j === k ? { ...x, ok: ev.target.checked } : x)))} />
-                      <input className={inputClass} aria-label="O que fazer" placeholder="O que fazer" value={c.t} onChange={(ev) => list(e.checklist.map((x, j) => (j === k ? { ...x, t: ev.target.value } : x)))} />
-                      <Btn variant="ghost" aria-label="Remover item" onClick={() => list(e.checklist.filter((_, j) => j !== k))}>×</Btn>
-                    </div>
-                  );
-                })}
-                <Btn variant="ghost" disabled={e.checklist.length >= 20} onClick={() => stage(i, { checklist: [...e.checklist, { t: "", ok: false }] })}>Adicionar item</Btn>
-                {text("Link (página, grupo, anúncio…)", e.link, (link) => stage(i, { link }))}
-                {text("Copy, roteiro e anotações", e.notas, (notas) => stage(i, { notas }), 4)}
-                <div className="flex justify-end gap-2">
-                  <Btn variant="ghost" aria-label="Subir" disabled={i === 0} onClick={() => move(i, -1)}>↑</Btn>
-                  <Btn variant="ghost" aria-label="Descer" disabled={i === f.etapas.length - 1} onClick={() => move(i, 1)}>↓</Btn>
-                  <Btn variant="danger" onClick={() => update({ etapas: f.etapas.filter((_, j) => j !== i) })}>Remover etapa</Btn>
-                </div>
-              </div>
-            </details>
-          </div>
-        );
-      })}
-      <Btn variant="ghost" disabled={f.etapas.length >= 30} onClick={() => update({ etapas: [...f.etapas, newStage("Nova etapa")] })}>Adicionar etapa</Btn>
-      {!isModel && saleIndex(f) >= 0 && f.dataD && (
-        <Card className="space-y-1">
-          <h2 className="font-bold">Cronograma</h2>
-          {[...f.etapas].sort((a, b) => a.dias - b.dias).map((e) => (
-            <div key={e.id} className="flex gap-3 text-sm">
-              <b className="w-12">D{e.dias >= 0 ? "+" : ""}{e.dias}</b>
-              <span className="w-24 text-muted-foreground">{br(stageDate(f, e))}</span>
-              <span className="flex-1">{e.nome}{e.tarefa ? " ✓" : ""}</span>
+    <MotionConfig reducedMotion="user">
+      <div key={version} className="space-y-5">
+        <Card className="relative space-y-3 overflow-hidden p-5 md:p-6">
+          <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(70% 90% at 15% 0%, ${color}30, transparent 70%)` }} />
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-1" style={{ background: color }} />
+          <div className="relative space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Kicker>{isModel ? "Estratégia própria" : `Funil · ${STRATEGIES[f.estrategia]?.nome ?? "Personalizada"}`}</Kicker>
+              {!isModel && days != null && <span className="rounded-full px-3 py-1 text-sm font-black tabular-nums" style={{ backgroundColor: `${color}30` }}>{countdown(days)}</span>}
             </div>
-          ))}
+            <input className={cn(inputClass, "text-xl font-black md:text-2xl")} aria-label="Nome" value={f.nome} onChange={(e) => update({ nome: e.target.value })} />
+            {text("A estratégia em poucas palavras", f.descricao, (descricao) => update({ descricao }), 2)}
+            {failed && <Btn variant="danger" onClick={() => void save()}>Não salvou. Tentar de novo</Btn>}
+            {!isModel && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Situação"><Select options={STATUS} value={f.status} onChange={(e) => update({ status: e.target.value })} /></Field>
+                <Field label="Dia D"><input type="date" className={inputClass} value={f.dataD} onChange={(e) => update({ dataD: e.target.value })} /></Field>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {!isModel && <Btn loading={busy} onClick={() => void createTasks()}>Gerar tarefas</Btn>}
+              <Btn variant={isModel ? "primary" : "ghost"} onClick={() => setAi(true)}>Gerar prompt de IA</Btn>
+              {!isModel && (
+                <>
+                  <Btn variant="ghost" disabled={busy} onClick={() => {
+                    update({ status: "encerrado" });
+                    void createFrom(copyFunnel(f, { nome: `${f.nome} (nova edição)`, proximoId: f.proximoId }), "Nova edição criada; a anterior ficou encerrada.");
+                  }}>Rodar de novo</Btn>
+                  <Btn variant="ghost" disabled={busy} onClick={() => void createFrom(copyFunnel(f, { nome: `${f.nome} (cópia)`, infra: INFRA_KEY }), "Cópia criada.")}>Duplicar</Btn>
+                  <Btn variant="ghost" disabled={busy} onClick={() => void createFrom(copyFunnel(f, { kind: "modelo", infra: "" }), "Salvo em Minhas estratégias.", false)}>Salvar como estratégia</Btn>
+                </>
+              )}
+              <Btn variant="danger" className="ml-auto" disabled={busy} onClick={() => void remove()}>Excluir</Btn>
+            </div>
+          </div>
         </Card>
-      )}
-      {!isModel && (
-        <Card className="space-y-3">
-          <h2 className="font-bold">Depois do ciclo</h2>
-          {text("O que funcionou", f.funcionou, (funcionou) => update({ funcionou }), 2)}
-          {text("O que mudar na próxima", f.mudar, (mudar) => update({ mudar }), 2)}
-          <Field label="Depois deste funil → (ex.: Renovação)">
-            <Select placeholder="Nada definido" options={Object.fromEntries(others.map((o) => [o.id, o.nome]))}
-              value={others.some((o) => o.id === f.proximoId) ? f.proximoId : ""} onChange={(e) => update({ proximoId: e.target.value })} />
-          </Field>
-          {others.some((o) => o.id === f.proximoId) && <Link href={`/gestao/funil-de-vendas/${f.proximoId}`} className="text-sm text-primary">Abrir o próximo funil</Link>}
-        </Card>
-      )}
-      {ai && <AiModal f={f} onClose={() => setAi(false)} onImport={(next) => { update(next); setVersion((v) => v + 1); setAi(false); }} />}
-    </div>
+
+        {!isModel && (
+          <Card className="space-y-4">
+            <div>
+              <Kicker className="text-primary">Meta reversa</Kicker>
+              <p className="text-sm text-muted-foreground">Diga quantas vendas quer: cada etapa mostra quanto precisa entrar.</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <NumberField label="Vendas desejadas" value={f.vendas || null} onChange={(v) => update({ vendas: v ?? 0 })} />
+              <NumberField label="Ticket (R$)" value={f.ticket || null} onChange={(v) => update({ ticket: v ?? 0 })} />
+              <NumberField label="Investimento previsto (R$)" value={f.investimento || null} onChange={(v) => update({ investimento: v ?? 0 })} />
+              <NumberField label="Investido de fato (R$)" value={f.investimentoReal || null} onChange={(v) => update({ investimentoReal: v ?? 0 })} />
+            </div>
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {([
+                ["Receita (real / meta)", `${money(sales * f.ticket)} / ${money(f.vendas * f.ticket)}`],
+                ["Custo por lead previsto", per(f.investimento, leads)],
+                ["CAC (real / previsto)", `${per(f.investimentoReal, sales)} / ${per(f.investimento, f.vendas)}`],
+                ["ROAS (real / previsto)", `${roas(sales * f.ticket, f.investimentoReal)} / ${roas(f.vendas * f.ticket, f.investimento)}`],
+              ] as const).map(([label, value]) => (
+                <div key={label} className="rounded-xl border border-border bg-background/50 p-3">
+                  <dt className="text-[11px] text-muted-foreground">{label}</dt>
+                  <dd className="text-xl font-black tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        )}
+
+        {worst != null && (
+          <button type="button" onClick={() => setSelected(worst)}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-red-500/50 bg-red-500/10 p-4 text-left text-sm font-bold">
+            <TriangleAlert aria-hidden className="size-5 shrink-0 text-red-500" />
+            <span>Gargalo em &quot;{f.etapas[worst].nome}&quot;: converteu {pct(realRate(f, worst)!)} e o esperado era {toField(f.etapas[worst].taxa)}%. Ataque esta passagem primeiro.</span>
+          </button>
+        )}
+
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <Card className="space-y-3">
+            <Kicker className="text-primary">O funil</Kicker>
+            <FunnelShape color={color} selected={current} onSelect={setSelected} bands={f.etapas.map((e, i) => {
+              const real = realRate(f, i);
+              return {
+                key: e.id || String(i), label: `${i + 1}. ${e.nome || "Etapa"}`,
+                value: [
+                  !isModel && goals[i] != null ? `meta ${Math.round(goals[i]!)} ${e.medida}` : e.medida,
+                  !isModel && e.real != null && `real ${toField(e.real) || 0}`,
+                ].filter(Boolean).join(" · "),
+                hint: i === 0 ? "" : [e.fixa == null && e.taxa != null && `${toField(e.taxa)}% esperado`, real != null && `real ${pct(real)}`].filter(Boolean).join(" · "),
+                sale: i === saleAt, bad: i === worst,
+              };
+            })} />
+            <Btn variant="ghost" className="w-full" disabled={f.etapas.length >= 30} onClick={() => {
+              setSelected(f.etapas.length);
+              update({ etapas: [...f.etapas, newStage("Nova etapa")] });
+            }}>Adicionar etapa</Btn>
+          </Card>
+          {current >= 0 && (
+            <StagePanel key={f.etapas[current].id || current} f={f} index={current} goal={goals[current]}
+              onChange={(patch) => stage(current, patch)}
+              onFlag={(k, checked) => update({ etapas: f.etapas.map((o, j) => ({ ...o, [k]: j === current && checked })) })}
+              onMove={(delta) => move(current, delta)}
+              onRemove={() => {
+                setSelected(Math.max(0, current - 1));
+                update({ etapas: f.etapas.filter((_, j) => j !== current) });
+              }} />
+          )}
+        </div>
+
+        {!isModel && saleAt >= 0 && f.dataD && (
+          <Card className="space-y-3">
+            <Kicker className="text-primary">Cronograma</Kicker>
+            <ol className="ml-2 border-l-2 border-border">
+              {[...timeline, null].map((e, i) => (
+                <Fragment key={e?.id || i}>
+                  {i === todayAt && (
+                    <li className="flex items-center gap-2 py-1 pl-4 text-xs font-black uppercase tracking-wider text-primary">
+                      Hoje <span aria-hidden className="h-px flex-1 bg-primary" />
+                    </li>
+                  )}
+                  {e && (
+                    <li className="relative flex flex-wrap gap-x-3 py-1.5 pl-4 text-sm">
+                      <span aria-hidden className={cn("absolute -left-[5px] top-3 size-2 rounded-full", stageDate(f, e) < today ? "bg-muted-foreground" : "bg-primary")} />
+                      <b className="w-12 tabular-nums">D{e.dias >= 0 ? "+" : ""}{e.dias}</b>
+                      <span className="w-24 text-muted-foreground">{br(stageDate(f, e))}</span>
+                      <span className="flex-1">{e.nome}{e.tarefa ? " ✓" : ""}</span>
+                    </li>
+                  )}
+                </Fragment>
+              ))}
+            </ol>
+          </Card>
+        )}
+
+        {!isModel && (
+          <Card className="space-y-3">
+            <Kicker className="text-primary">Depois do ciclo</Kicker>
+            <div className="grid gap-3 md:grid-cols-2">
+              {text("O que funcionou", f.funcionou, (funcionou) => update({ funcionou }), 3)}
+              {text("O que mudar na próxima", f.mudar, (mudar) => update({ mudar }), 3)}
+            </div>
+            <Field label="Depois deste funil → (ex.: Renovação)">
+              <Select placeholder="Nada definido" options={Object.fromEntries(others.map((o) => [o.id, o.nome]))}
+                value={others.some((o) => o.id === f.proximoId) ? f.proximoId : ""} onChange={(e) => update({ proximoId: e.target.value })} />
+            </Field>
+            {others.some((o) => o.id === f.proximoId) && <Link href={`/gestao/funil-de-vendas/${f.proximoId}`} className="text-sm text-primary">Abrir o próximo funil</Link>}
+          </Card>
+        )}
+        {ai && <AiModal f={f} onClose={() => setAi(false)} onImport={(next) => { update(next); setVersion((v) => v + 1); setAi(false); }} />}
+      </div>
+    </MotionConfig>
   );
 }
 

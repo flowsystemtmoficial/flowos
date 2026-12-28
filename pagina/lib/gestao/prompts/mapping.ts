@@ -162,11 +162,11 @@ export function importMarket(current: Obj, text: string, replace: boolean): Obj 
 
 // ── Concorrentes ───────────────────────────────────────────────────────────
 
-export function competitorsPrompt(infraName: string, known: string[]) {
+export function competitorsPrompt(market: Market, persona: Obj | undefined, known: string[]) {
   const example = {
     funcionalidades: [{ nome: "nome curto da funcionalidade", nos: "" }],
     concorrentes: [{
-      nome: "...", site: "https://...", tipo: SECTOR.playerKinds, forca: "...", fraqueza: "...", brecha: "oportunidade para nós",
+      nome: "...", site: "https://...", tipo: SECTOR.playerKinds, forca: "...", fraqueza: "...", brecha: "dor do nicho que ele não resolve bem",
       copiar: "o que vale copiar do site, da oferta ou do produto",
       canais: { instagram: "@...", anuncios: "...", promessa: "frase principal do site", captacao: "..." },
       planos: [{ nome: "...", preco: "R$ .../mês", setup: "R$ ...", contrato: "mensal | anual", inclui: "..." }],
@@ -175,13 +175,15 @@ export function competitorsPrompt(infraName: string, known: string[]) {
     }],
   };
   const already = known.length ? `\nJá cadastrados (complete os dados deles com o mesmo nome e traga também outros): ${known.join(", ")}.\n` : "";
+  const context = mappingContext(market, persona);
   return `Você é um analista de inteligência competitiva especializado no ${SECTOR.marketAnalyst}.
 
-Mapeie os CONCORRENTES do ${infraName} no Brasil. Contexto: ${SECTOR.sectorLine}. O que o nosso produto faz: ${SECTOR.productDoes}
+Mapeie os CONCORRENTES no Brasil: empresas que atendem o nicho e a persona abaixo e resolvem as dores deles. ${NO_PRODUCT}
 Considere concorrentes diretos e indiretos (${SECTOR.competitors}) e ${SECTOR.nicheTools}.
 ${already}
+${context}
 O QUE ENTREGAR
-1. De 8 a 15 concorrentes, com site oficial, tipo, força, fraqueza, brecha para nós e o que vale copiar.
+1. De 8 a 15 concorrentes, com site oficial, tipo, força, fraqueza, brecha (dor do nicho que não resolve bem) e o que vale copiar.
 2. Planos e preços de cada um: valor, setup, contrato e o que inclui.
 3. Canais e marketing: Instagram, anúncios ativos (Biblioteca de Anúncios da Meta), promessa principal e como captam clientes.
 4. Reclamações reais de clientes, com fonte e link.
@@ -279,7 +281,8 @@ const SCORE_HELP = `NICHE SCORE: nota inteira de 0 a 5 em cada critério (0 = n�
 `;
 
 const analyst = `Você é um analista de mercado sênior do ${SECTOR.sectorBr} e especialista em IA aplicada a vendas.`;
-const describe = (n: NicheObj) => `"${str(n.name)}"${str(n.description) ? ` (${str(n.description)})` : ""}`;
+// Sem o "Problema central" salvo, para a IA levantar o problema sem partir dele.
+const describe = (n: NicheObj) => `"${str(n.name)}"`;
 
 /** O que a tela de Mercado tem preenchido: a única base dos prompts de Nichos. */
 function marketContext(market: Market) {
@@ -321,11 +324,11 @@ ${pretty(nicheExample(str(niche.name)))}
 }
 
 /** O nicho em foco (dados e mapa), sem os outros nichos. */
-function nicheContext(niche: NicheObj, market: Market) {
+function nicheContext(niche: NicheObj, market: Market, withProblem = false) {
   const map = nicheMapOf(market, niche.id);
   const journey = list(map.jornada).filter((s) => str(s.hoje) || str(s.perda) || texts(s.ia_entra).length);
   const body = toMarkdown({
-    nome: niche.name, descricao: niche.description, por_que_este_mercado: niche.why_market, por_que_agora: niche.why_now,
+    nome: niche.name, descricao: withProblem ? niche.description : undefined, por_que_este_mercado: niche.why_market, por_que_agora: niche.why_now,
     dados: niche.market_data, score: niche.score, mapa: { ...map, jornada: journey },
   }).trim();
   return `DADOS DO NICHO EM FOCO
@@ -458,7 +461,7 @@ export function nicheMapPrompt(niche: NicheObj, market: Market) {
   };
   return `${analyst}
 
-Faça o MAPEAMENTO COMPLETO do nicho ${describe(niche)} abaixo. Foque só neste nicho: quem é o cliente, o que dói, como ele opera, quem já o atende, quanto gasta hoje, quanto dá para cobrar e como abordá-lo. Não fale do ${SECTOR.sectorBr} em geral: use os dados do mercado como base, sem repeti-los. ${NO_PRODUCT}
+Faça o MAPEAMENTO COMPLETO do nicho ${describe(niche)}. Foque só neste nicho: quem é o cliente, o que dói, como ele opera, quem já o atende, quanto gasta hoje, quanto dá para cobrar e como abordá-lo. Não fale do ${SECTOR.sectorBr} em geral: use os dados do mercado como base, sem repeti-los. ${NO_PRODUCT}
 
 ${marketContext(market)}
 O QUE ENTREGAR
@@ -599,10 +602,38 @@ ${body || "As dores ainda não foram mapeadas."}
 `;
 }
 
+function personaContext(persona: Obj | undefined) {
+  const body = persona ? toMarkdown({ ...persona, id: undefined, infrastructure_id: undefined, status: undefined }).trim() : "";
+  return `PERSONA
+${body || "A persona ainda não foi definida."}
+`;
+}
+
+/** Mercado, nicho em foco, dores e persona. */
+function mappingContext(market: Market, persona: Obj | undefined) {
+  const niche = allNiches(market).find((n) => n.status === "foco");
+  return `${marketContext(market)}
+${niche ? `${nicheContext(niche, market)}\n${painsContext(niche)}` : "Nenhum nicho em foco.\n"}
+${personaContext(persona)}`;
+}
+
+function competitorsContext(market: Market) {
+  const map = competitorMap(market.details ?? {});
+  const body = toMarkdown({ ...map, concorrentes: list(map.concorrentes).map((c) => ({ ...c, images: undefined, mapeado: undefined })) }).trim();
+  return `CONCORRENTES
+${body || "Os concorrentes ainda não foram mapeados."}
+`;
+}
+
+/** As cinco telas do Mapeamento, para montar a oferta. */
+export function researchContext(market: Market | null | undefined, persona: Obj | undefined) {
+  return market ? `${mappingContext(market, persona)}\n${competitorsContext(market)}` : personaContext(persona);
+}
+
 export function personaPrompt(fields: [string, string][], market: Market | null | undefined) {
   const example = Object.fromEntries(fields);
   const niche = allNiches(market ?? null).find((n) => n.status === "foco");
-  const context = !market ? "" : `${marketContext(market)}\n${niche ? `${nicheContext(niche, market)}\n${painsContext(niche)}`
+  const context = !market ? "" : `${marketContext(market)}\n${niche ? `${nicheContext(niche, market, true)}\n${painsContext(niche)}`
     : "Nenhum nicho em foco: use só os dados do mercado."}`;
   return `Você é um estrategista de marketing especializado no ${SECTOR.marketAnalyst}.
 

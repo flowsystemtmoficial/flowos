@@ -1,5 +1,6 @@
 // Funil de vendas (`alinhamento:listFunis|saveFunil|deleteFunil`). Espelha data/funil_vendas.dart.
 import { P } from "@/lib/gestao/product";
+import { money } from "@/lib/gestao/tenants";
 
 export type CheckItem = { t: string; ok: boolean };
 export type Stage = {
@@ -110,6 +111,83 @@ export function stageDate(f: Funnel, e: Stage) {
   const d = new Date(`${f.dataD}T12:00:00`);
   d.setDate(d.getDate() + e.dias);
   return d.toLocaleDateString("sv-SE");
+}
+
+export type Phase = "atrair" | "vender" | "reter";
+
+/** As três fases da máquina; `seed` é a estratégia sugerida quando a fase está vazia. */
+export const PHASES: Record<Phase, { nome: string; pergunta: string; seed: string }> = {
+  atrair: { nome: "Atrair", pergunta: "Como o cliente chega?", seed: "prospeccao" },
+  vender: { nome: "Vender", pergunta: "Onde o dinheiro entra?", seed: "lowticket" },
+  reter: { nome: "Reter e indicar", pergunta: "Por que ele fica e traz outro?", seed: "renovacao" },
+};
+
+export const phaseOf = (f: Funnel): Phase =>
+  f.estrategia === "renovacao" ? "reter" : ["webinario", "lowticket", "aplicacao"].includes(f.estrategia) ? "vender" : "atrair";
+
+export const strategyColor = (f: Funnel) => STRATEGIES[f.estrategia]?.cor ?? "#A78BFA";
+
+/** Dias que faltam para o dia D (negativo: já passou). */
+export function daysToD(f: Funnel) {
+  if (!f.dataD) return null;
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  return Math.round((new Date(`${f.dataD}T12:00:00`).getTime() - today.getTime()) / 86_400_000);
+}
+
+export const countdown = (days: number) => (days === 0 ? "Dia D é hoje" : days > 0 ? `D-${days}` : `D+${-days}`);
+
+/** Primeiro item aberto do checklist, na ordem do cronograma. */
+export function nextTask(f: Funnel) {
+  for (const stage of [...f.etapas].sort((a, b) => a.dias - b.dias)) {
+    const item = stage.checklist.find((c) => !c.ok);
+    if (item) return { stage, task: item.t };
+  }
+  return null;
+}
+
+export type Move = { id: string | null; titulo: string; detalhe: string; botao: string; alerta?: boolean };
+
+/** A próxima jogada: atacar gargalo, executar o que está rodando ou ligar o rascunho mais barato. */
+export function nextMove(funnels: Funnel[]): Move {
+  const running = funnels.filter((f) => f.status === "rodando");
+  for (const f of running) {
+    const i = bottleneck(f);
+    if (i == null) continue;
+    return {
+      id: f.id, alerta: true, botao: "Atacar o gargalo",
+      titulo: `Destrave "${f.etapas[i].nome}" em ${f.nome}`,
+      detalhe: `Converteu ${Math.round(realRate(f, i)!)}% e o esperado era ${Math.round(f.etapas[i].taxa!)}%.`,
+    };
+  }
+  if (running.length) {
+    // O dia D mais próximo que ainda não passou vem primeiro.
+    const rank = (f: Funnel) => {
+      const d = daysToD(f);
+      return d == null ? Number.MAX_SAFE_INTEGER : d >= 0 ? d : 100_000 - d;
+    };
+    const f = [...running].sort((a, b) => rank(a) - rank(b))[0];
+    const next = nextTask(f);
+    const d = daysToD(f);
+    return {
+      id: f.id, botao: "Executar agora",
+      titulo: next ? next.task : `Atualize os números reais de ${f.nome}`,
+      detalhe: [f.nome, next?.stage.nome, d != null && countdown(d)].filter(Boolean).join(" · "),
+    };
+  }
+  const drafts = funnels.filter((f) => f.status === "rascunho");
+  if (drafts.length) {
+    const f = [...drafts].sort((a, b) => a.investimento - b.investimento || b.vendas * b.ticket - a.vendas * a.ticket)[0];
+    return {
+      id: f.id, botao: "Ligar este funil",
+      titulo: `Ligue "${f.nome}"`,
+      detalhe: `É o rascunho de menor investimento (${money(f.investimento)}) e pode trazer ${money(f.vendas * f.ticket)}. Defina o Dia D e mude para Rodando.`,
+    };
+  }
+  if (funnels.length) {
+    return { id: funnels[0].id, botao: "Rodar de novo", titulo: `Abra uma nova edição de "${funnels[0].nome}"`, detalhe: "Todos os funis estão encerrados." };
+  }
+  return { id: null, botao: "Criar funil", titulo: "Monte o primeiro funil", detalhe: "Escolha uma estratégia pronta e diga quantas vendas quer." };
 }
 
 type Seed = [string, string, Partial<Stage>, string[]];
@@ -232,11 +310,9 @@ export function aiPrompt(f: Funnel) {
   ].join("\n");
 }
 
-/** Aplica a resposta da IA. `replace` troca as etapas (mantendo números reais); senão só completa o que falta. */
-export function importAi(f: Funnel, text: string, replace: boolean): Funnel {
-  const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as { descricao?: string; etapas?: Record<string, unknown>[] };
-  if (!Array.isArray(json.etapas)) throw new Error('Faltou a lista "etapas".');
-  const incoming = json.etapas.filter((e) => String(e?.nome ?? "").trim()).slice(0, 30).map((e) => newStage(String(e.nome).trim(), {
+/** Etapas vindas da IA; ignora as sem nome. */
+export const parseStages = (raw: Record<string, unknown>[]): Stage[] =>
+  raw.filter((e) => String(e?.nome ?? "").trim()).slice(0, 30).map((e) => newStage(String(e.nome).trim(), {
     medida: String(e.medida ?? "").trim(),
     taxa: typeof e.taxa === "number" ? Math.min(100, Math.max(0, e.taxa)) : null,
     dias: typeof e.dias === "number" ? Math.trunc(Math.min(365, Math.max(-365, e.dias))) : 0,
@@ -244,6 +320,12 @@ export function importAi(f: Funnel, text: string, replace: boolean): Funnel {
     checklist: (Array.isArray(e.checklist) ? e.checklist : []).map((c) => ({ t: String(c).trim(), ok: false })).filter((c) => c.t),
     notas: String(e.copy ?? e.notas ?? "").trim(),
   }));
+
+/** Aplica a resposta da IA. `replace` troca as etapas (mantendo números reais); senão só completa o que falta. */
+export function importAi(f: Funnel, text: string, replace: boolean): Funnel {
+  const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as { descricao?: string; etapas?: Record<string, unknown>[] };
+  if (!Array.isArray(json.etapas)) throw new Error('Faltou a lista "etapas".');
+  const incoming = parseStages(json.etapas);
   if (!incoming.length) throw new Error("Nenhuma etapa com nome.");
   const key = (s: string) => s.toLowerCase().trim();
   const current = new Map(f.etapas.map((e) => [key(e.nome), e]));

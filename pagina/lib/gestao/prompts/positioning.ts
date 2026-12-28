@@ -1,8 +1,10 @@
 // Prompts e importações do Posicionamento (imob_niche_io.dart, brand_visual_prompts.dart,
 // offer_details_screen.dart e business.dart).
-import { RULES, SECTOR, cleanList, cleanMoney, cleanText, extractAiJson, infraContext, line, pretty } from "../ai";
+import { RULES, SECTOR, cleanList, cleanMoney, cleanText, extractAiJson, infraContext, line, pretty, toMarkdown } from "../ai";
 import { list, obj, str, type Obj } from "../mapping";
-import { mergeAi } from "./mapping";
+import { mergeAi, researchContext } from "./mapping";
+import { offerSheet } from "../positioning";
+import type { Market } from "../business";
 
 export type InfraInfo = { infraName: string; mechanism: string; offer: string };
 export type Audience = { focusNiche: string; persona: string };
@@ -21,7 +23,27 @@ const fill = (current: Obj | undefined, values: Record<string, string>, replace:
 
 const BRAND_KEYS = ["name", "voice_tone", "personality", "keywords", "service_terms", "avoid_terms", "master_message", "commercial_message", "notes"];
 
-export function brandPrompt(a: InfraInfo & Audience & { color: string }) {
+/** A oferta como a marca a enxerga: sem custo, margem, CAC, ROI ou premissa. */
+function offerContext(offer: Obj | undefined) {
+  const one = obj(offer?.one_sentence_offer);
+  const money = (v: unknown) => cleanMoney(v) || undefined;
+  const body = offer ? toMarkdown({
+    nome: offer.name, descricao: offer.description, posicionamento: offer.positioning, personalidade: offer.personality,
+    headline: offer.headline, promessa_expandida: offer.expanded_promise, publico: one.target, problema: one.problem,
+    mecanismo: one.mechanism, resultado: one.result, metodo_antigo: one.old_method, equacao_de_valor: one.value_equation,
+    diferencial: obj(one.client_page).differentiator, preco: money(offer.price), garantia: offer.guarantee,
+    entregaveis: offer.deliverables, bonus: offer.bonuses,
+    planos: list(offer.plans).map((p) => ({
+      nome: p.name, modelo: p.model, headline: p.headline, inclui: p.bullets,
+      entrada: money(p.setup_price), mensalidade: money(p.monthly_price),
+    })),
+  }).trim() : "";
+  return `OFERTA
+${body || "A oferta ainda não foi definida."}
+`;
+}
+
+export function brandPrompt(a: { infraName: string; offer: Obj | undefined; color: string }) {
   const example = {
     name: a.infraName,
     primary_color: "hex de 6 dígitos, ex.: 1A2B3C",
@@ -36,9 +58,11 @@ export function brandPrompt(a: InfraInfo & Audience & { color: string }) {
   };
   return `Você é um estrategista de branding especializado no ${SECTOR.marketAnalyst} e em produtos de IA para ${SECTOR.customer}.
 
-Defina a MARCA da infraestrutura abaixo: cor primária, tom de voz, personalidade, palavras que usa e evita, mensagem-mestra e mensagem comercial. Vale para o site, o comercial, o WhatsApp e o Playbook, e é o que o ${SECTOR.customer} leva consigo para falar com o cliente dele.
+Defina a MARCA do produto a partir da OFERTA abaixo: cor primária, tom de voz, personalidade, palavras que usa e evita, mensagem-mestra e mensagem comercial. Vale para o site, o comercial, o WhatsApp e o Playbook, e é o que o ${SECTOR.customer} leva consigo para falar com o cliente dele.
 
-${infraContext({ ...a, basicOnly: true })}${line("Nicho em foco", a.focusNiche)}${line("Persona (cliente ideal)", a.persona)}
+Produto: ${a.infraName}. Monte tudo a partir dos dados abaixo.
+
+${offerContext(a.offer)}
 DIRETRIZES
 - Marca para ${SECTOR.customer}: confiável, prática e sem jargão de tecnologia.
 - A IA ajuda o ${SECTOR.customer} a vender mais; ela não o substitui. Evite promessas milagrosas.
@@ -127,7 +151,7 @@ const MANUALS: [string, string][] = [
   ["support_manual", "Manual de suporte"], ["legal_checklist", "Checklist jurídico"],
 ];
 
-export function manualsPrompt(a: InfraInfo & Audience & { voice: string; master: string; avoid: string; current: Obj | undefined }) {
+export function manualsPrompt(a: { brand: Obj | undefined; offer: Obj | undefined; current: Obj | undefined }) {
   const example = {
     sales_script: [
       `Abertura: a pergunta que faz o ${SECTOR.customer} contar o problema`,
@@ -138,13 +162,19 @@ export function manualsPrompt(a: InfraInfo & Audience & { voice: string; master:
     support_manual: ["Quando acontecer X: o que responder, o que verificar e quando escalar"],
     legal_checklist: ['Regra que todo canal precisa respeitar (marque "validar" quando depender de advogado)'],
   };
-  const flat = (v: string) => v.replace(/\n/g, "; ");
+  const brand = toMarkdown(Object.fromEntries(BRAND_KEYS.map((k) => [k, str(a.brand?.[k])]))).trim();
+  const offer = a.offer ? offerSheet(a.offer) : "";
   const saved = MANUALS.filter(([k]) => str(a.current?.[k])).map(([k, label]) => `${label}:\n${str(a.current?.[k])}`).join("\n\n");
   return `Você é um especialista em vendas, sucesso do cliente e operação de SaaS de IA para o ${SECTOR.marketAnalyst}.
 
-Escreva os MANUAIS da infraestrutura abaixo: roteiro de vendas, plano de onboarding, manual de suporte e checklist jurídico. São usados pela equipe no dia a dia com o ${SECTOR.customer}.
+Escreva os MANUAIS do produto, a partir da marca e da oferta abaixo: roteiro de vendas, plano de onboarding, manual de suporte e checklist jurídico. São usados pela equipe no dia a dia com o ${SECTOR.customer}.
 
-${infraContext(a)}${line("Nicho em foco", a.focusNiche)}${line("Persona (cliente ideal)", a.persona)}${line("Tom de voz da marca", flat(a.voice))}${line("Mensagem-mestra", flat(a.master))}${line("Palavras que a marca evita", flat(a.avoid))}${saved ? `\nMANUAIS ATUAIS (melhore e complete, mantendo o que já funciona)\n${saved}\n` : ""}
+MARCA
+${brand || "A marca ainda não foi definida."}
+
+OFERTA
+${offer || "A oferta ainda não foi definida."}
+${saved ? `\nMANUAIS ATUAIS (melhore e complete, mantendo o que já funciona)\n${saved}\n` : ""}
 DIRETRIZES
 - Cada manual é uma lista: um item por texto do array, curto e acionável (o que fazer ou dizer), em ordem de execução. De 5 a 12 itens por manual.
 - Todo item segue o formato "Título: instrução". A tela depende dos títulos: no roteiro, as objeções são 'Objeção "a fala do cliente": resposta' e o limite é "Não prometer: ..."; no onboarding, "Antes do dia 1: ..." e "Dia N (dia da semana): ..."; no suporte, cada falha é "Quando X: ...". Falas prontas vão entre aspas.
@@ -152,7 +182,7 @@ DIRETRIZES
 - Plano de onboarding: a primeira semana, dia a dia, o que o ${SECTOR.customer} precisa enviar e o que o painel mostra.
 - Manual de suporte: como atender, prazo de resposta, o que fazer quando cada coisa falha e quando escalar.
 - Checklist jurídico: LGPD, consentimento, mensagens automáticas e regras do setor. Não invente lei, artigo ou número; o que depender de advogado termina com "(validar)".
-- Só afirme o que o produto já faz; o resto vai em "o que não prometer".
+- Só afirme o que está na oferta; o resto vai em "o que não prometer".
 
 ${RULES}
 ${pretty(example)}
@@ -173,7 +203,7 @@ export function parseManuals(current: Obj | undefined, text: string, replace: bo
 export const OPERATION_STEPS = ["CONTEXTO", "QUALIFICAÇÃO", "PRÓXIMO PASSO", "ACOMPANHAMENTO", "CONTINUIDADE"]
   .map((title, i) => ({ code: `0${i + 1}`, title, description: "" }));
 
-export function mechanismOfferPrompt(a: { infraName: string; focusNiche: string; persona: string; pains: string; currentMechanism: string }) {
+export function mechanismOfferPrompt(a: { infraName: string; market: Market | null | undefined; persona: Obj | undefined }) {
   const n = a.infraName;
   const example = {
     mecanismo: {
@@ -211,13 +241,19 @@ export function mechanismOfferPrompt(a: { infraName: string; focusNiche: string;
       operation_steps: OPERATION_STEPS.map((s) => ({ ...s, description: "..." })),
       start_with_cut: "piloto: o recorte inicial", track_result: "piloto: as métricas que mostram o resultado",
     },
+    prova: PROOF_EXAMPLE,
   };
   return `Você é um estrategista de ofertas e produto especializado em SaaS de IA para o ${SECTOR.marketAnalyst}.
 
-Defina o MECANISMO ÚNICO e a OFERTA da infraestrutura abaixo. O mecanismo é o "como" proprietário (nome comercial, frase de uma linha e por que é diferente). A oferta empacota a promessa, a equação de valor, a monetização, o ROI e os planos para vender ao ${SECTOR.customer}.
+Defina o MECANISMO ÚNICO e a OFERTA do produto abaixo. O mecanismo é o "como" proprietário (nome comercial, frase de uma linha e por que é diferente). A oferta empacota a promessa, a equação de valor, a monetização, o ROI e os planos para vender ao ${SECTOR.customer}.
 
-${infraContext({ infraName: n, basicOnly: true })}${line("Nicho em foco", a.focusNiche)}${line("Persona (cliente ideal)", a.persona)}${line("Dores principais", a.pains)}${line("Mecanismo já definido", a.currentMechanism)}
+Produto: ${n}. Monte tudo a partir dos dados abaixo.
+
+${researchContext(a.market, a.persona)}
 DIRETRIZES
+- Parta das dores mapeadas e use a linguagem da persona. Não prometa nada que não responda a uma dessas dores.
+- Diferencie pelas brechas e reclamações dos concorrentes.
+- Ancore preço e planos no que os concorrentes cobram e no que o nicho já gasta.
 - O mecanismo É o próprio "${n}". Não invente nome comercial nem sufixo (OS, SYSTEM, ENGINE…): use "${n}" como nome e deixe name_options vazio.
 - A frase do mecanismo segue: "O ${n} utiliza [o quê] para transformar [input] em [resultado], sem depender de [método antigo]".
 - Preços em R$ realistas para ${SECTOR.customerSmall}; compare com o que o mercado cobra e explique a margem.
@@ -227,6 +263,7 @@ DIRETRIZES
 - "solucao": a operação de ponta a ponta nas cinco etapas, o recorte do piloto e como medi-lo.
 - Não invente dados; quando for estimativa, diga que é estimativa.
 
+${proofRules()}
 ${RULES}
 ${pretty(example)}
 `;
@@ -287,8 +324,10 @@ export function parseMechanismOffer(text: string) {
   const solution = textsOf(rawSolution, ["what_to_sell", "start_with_cut", "track_result"]);
   if (list(rawSolution.operation_steps).length) solution.operation_steps = list(rawSolution.operation_steps);
 
+  const proof = parseProof(json.prova);
+
   if (!filled(mechanism) && !filled(offer) && !filled(solution)) throw new Error('O JSON não tem "mecanismo" nem "oferta". Confira se a IA seguiu o formato do prompt.');
-  return { mechanism, offer, solution };
+  return { mechanism, offer, solution, proof };
 }
 
 export function mergeOffer(current: Obj, incoming: Obj, replace: boolean): Obj {
@@ -364,10 +403,6 @@ ${format}
 3. NOVOS CLIENTES / MÊS (meta realista)
 4. CLIENTES RECORRENTES ATIVOS para estabilidade de caixa`,
       "- Só os números recomendados e o cálculo final, 1 linha por item.")],
-    ["AI-First", build("CONSOLIDAÇÃO DO NEGÓCIO AI-FIRST & VALIDAÇÃO (OFFER TEST)", "vamos consolidar o **One-Pager AI-First**:", [["Infraestrutura", infraName], ...promise],
-      `Entregue os textos dos 9 campos: meu nicho, meu ICP, meu problema Nº 1, minha infraestrutura, meu mecanismo, minha promessa, meu setup (R$), meu MRR (R$) e meta de clientes.
-Depois faça um diagnóstico rápido do AI-First Offer Test: chance de sucesso, margem acima de 75%, dor real e uso de IA sem sobrecarregar horas manuais.`,
-      "- Cada campo em 1 linha; diagnóstico em no máximo 2 linhas.")],
     ["Planos", build("ARQUITETURA DE PLANOS DA OFERTA (DIY / DWY / DFY)", "vamos estruturar os **planos da oferta** para ancorar o preço:", promise,
       `Para DIY (faça você mesmo), DWY (faça com você, o recomendado) e DFY (feito para você), forneça: nome do plano, modelo de entrega, setup (R$), mensalidade (R$), headline em 1 linha e 3 a 5 itens incluídos.`,
       "- Cada plano compacto.")],
@@ -382,3 +417,70 @@ export const OFFER_TEST = [
   "Minha solução foge da commoditização?", "Meu setup é justificável pelo valor criado?", "Existe lógica clara de ROI?",
   "Consigo explicar minha oferta em uma frase?", "A matemática permite chegar a R$100K/mês?",
 ];
+
+// ── Prova de fogo ──────────────────────────────────────────────────────────
+
+const PROOF_EXAMPLE = [{ n: 1, ok: false, motivo: "a evidência que comprova, ou o que falta validar, em 1 frase curta" }];
+
+function proofRules() {
+  return `PROVA DE FOGO (chave "prova")
+Avalie a oferta nas ${OFFER_TEST.length} perguntas abaixo. Devolva um item para CADA uma, com o número em "n".
+- "ok": true só quando os dados fornecidos acima comprovam a resposta. Estimativa, suposição ou algo que você mesmo propôs agora é false.
+- "motivo": se true, a evidência; se false, o que falta validar. Uma frase curta.
+${OFFER_TEST.map((q, i) => `${i + 1}. ${q}`).join("\n")}
+`;
+}
+
+export type Proof = { checklist: Record<string, boolean>; notes: Record<string, string> };
+
+export function parseProof(raw: unknown): Proof {
+  const proof: Proof = { checklist: {}, notes: {} };
+  for (const item of list(raw)) {
+    const question = OFFER_TEST[Number(item.n) - 1];
+    if (!question) continue;
+    proof.checklist[question] = item.ok === true || item.ok === "true";
+    proof.notes[question] = cleanText(item.motivo).slice(0, 240);
+  }
+  return proof;
+}
+
+/** Sem "substituir", só acrescenta marcas: nunca desmarca o que foi marcado na mão. */
+export function mergeProof(aiFirst: Obj, proof: Proof, replace: boolean): Obj {
+  if (!filled(proof.checklist)) return aiFirst;
+  const current = obj(aiFirst.checklist);
+  const checklist = Object.fromEntries(Object.entries(proof.checklist).map(([q, ok]) => [q, replace ? ok : current[q] === true || ok]));
+  return { ...aiFirst, checklist: { ...current, ...checklist }, checklist_notes: { ...obj(aiFirst.checklist_notes), ...proof.notes } };
+}
+
+export function proofPrompt(a: { offer: Obj; fields: [string, string][]; mechanism: unknown; market: Market | null | undefined; persona: Obj | undefined }) {
+  const o = a.offer;
+  const offer = toMarkdown({
+    nome: o.name, promessa: o.headline, promessa_detalhada: o.expanded_promise, descricao: o.description, posicionamento: o.positioning,
+    preco: o.price, garantia: o.guarantee, entregaveis: o.deliverables, bonus: o.bonuses, planos: o.plans,
+    detalhes: { ...obj(o.one_sentence_offer), ai_first: undefined },
+  }).trim();
+  const example = { pilares: Object.fromEntries(a.fields.map(([k, label]) => [k, `${label}, em 1 linha`])), prova: PROOF_EXAMPLE };
+  return `Você é um estrategista de ofertas especializado em SaaS de IA para o ${SECTOR.marketAnalyst}.
+
+Consolide o negócio AI-First (chave "pilares") e submeta a oferta abaixo à prova de fogo. Seja um avaliador cético: o objetivo é achar o que ainda não está comprovado.
+
+${researchContext(a.market, a.persona)}
+OFERTA ATUAL
+${offer || "A oferta ainda está vazia."}
+
+MECANISMO
+${toMarkdown(a.mechanism).trim() || "O mecanismo ainda não foi definido."}
+
+${proofRules()}
+${RULES}
+${pretty(example)}
+`;
+}
+
+export function parseAiFirst(text: string, fields: [string, string][]) {
+  const json = extractAiJson(text);
+  const pillars = textsOf(json.pilares, fields.map(([k]) => k));
+  const proof = parseProof(json.prova);
+  if (!filled(pillars) && !filled(proof.checklist)) throw new Error('O JSON não tem "pilares" nem "prova". Confira se a IA seguiu o formato do prompt.');
+  return { pillars, proof };
+}

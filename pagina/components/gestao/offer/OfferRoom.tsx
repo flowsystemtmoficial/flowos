@@ -9,7 +9,7 @@ import { toNumber } from "@/lib/gestao/business";
 import { toMarkdown } from "@/lib/gestao/ai";
 import { list, obj, putNiche, str, type Obj } from "@/lib/gestao/mapping";
 import { applyNiche, mergeAi } from "@/lib/gestao/prompts/mapping";
-import { OFFER_TEST, OPERATION_STEPS, mechanismOfferPrompt, mergeOffer, offerQuestions, parseMechanismOffer } from "@/lib/gestao/prompts/positioning";
+import { OFFER_TEST, OPERATION_STEPS, mechanismOfferPrompt, mergeOffer, mergeProof, offerQuestions, parseAiFirst, parseMechanismOffer, proofPrompt } from "@/lib/gestao/prompts/positioning";
 import { offerSheet, saveRecord, sheetPrice, usePositioning } from "@/lib/gestao/positioning";
 import { cn } from "@/lib/utils";
 import { Btn, Card, inputClass } from "@/components/imobgrowth/app/ui";
@@ -35,16 +35,12 @@ export function OfferScreen() {
 
 /** Mecanismo e oferta por IA. Grava na infraestrutura, na oferta e no nicho em foco. */
 function MechanismTools({ offer, data }: { offer?: Obj; data: ReturnType<typeof usePositioning> }) {
-  const { ws, info, audience, niche, infraId } = data;
+  const { ws, info, personaRecord, niche, infraId } = data;
   const infra = ws.data?.infra;
   const market = ws.data?.market;
   const current = obj(obj(infra?.primary_kpi).unique_mechanism);
 
-  const prompt = () => mechanismOfferPrompt({
-    infraName: info.infraName, focusNiche: audience.focusNiche, persona: audience.persona,
-    pains: list(obj(niche?.pain_map).pains).map((p) => str(p.title)).filter(Boolean).join("; ") || str(obj(niche?.money_gap).problema_mais_caro),
-    currentMechanism: str(current.chosen_name) ? [str(current.chosen_name), str(current.chosen_suffix)].filter(Boolean).join(" ") : "",
-  });
+  const prompt = () => mechanismOfferPrompt({ infraName: info.infraName, market, persona: personaRecord });
 
   const importIt = async (text: string, replace: boolean) => {
     const result = parseMechanismOffer(text);
@@ -60,9 +56,14 @@ function MechanismTools({ offer, data }: { offer?: Obj; data: ReturnType<typeof 
         primary_kpi: { ...obj(infra.primary_kpi), unique_mechanism: mechanism },
       });
     }
-    if (Object.keys(result.offer).length) {
+    const hasProof = Object.keys(result.proof.checklist).length > 0;
+    if (Object.keys(result.offer).length || (offer && hasProof)) {
       const base: Obj = offer ?? { infrastructure_id: infraId, category: "Oferta", status: "ativa", pricing_model: "setup_mais_mensal", price: 0, plans: [] };
       const merged = mergeOffer(base, result.offer, replace);
+      if (hasProof) {
+        const one = obj(merged.one_sentence_offer);
+        merged.one_sentence_offer = { ...one, ai_first: mergeProof(obj(one.ai_first), result.proof, replace) };
+      }
       await saveRecord("offer", base, { ...merged, name: str(merged.name) || `${info.infraName} · Oferta` });
     }
     if (Object.keys(result.solution).length) {
@@ -213,6 +214,21 @@ function Offers(data: ReturnType<typeof usePositioning>) {
     <AiButton key={title} title={title} label={`IA: ${title}`} prompt={() => prompt} />
   ));
 
+  const pillars = FIELDS.ai_first.fields.map(([k, label]): [string, string] => [k, label]);
+  const aiFirstButton = (
+    <AiButton title="Prova de fogo e AI-First" label="IA: AI-First" allowReplace
+      prompt={() => proofPrompt({
+        offer, fields: pillars, mechanism: obj(data.ws.data?.infra?.primary_kpi).unique_mechanism,
+        market: data.ws.data?.market, persona: data.personaRecord,
+      })}
+      onImport={async (text, replace) => {
+        const result = parseAiFirst(text, pillars);
+        const next = mergeProof(mergeAi(aiFirst, result.pillars, replace) as Obj, result.proof, replace);
+        await saveRecord("offer", offer, { one_sentence_offer: { ...one, ai_first: next } });
+        return "Prova de fogo importada.";
+      }} />
+  );
+
   // Na tela da infraestrutura vale a primeira oferta.
   const sheetText = offerSheet(offer);
   const title = str(offer.name) || info.infraName;
@@ -252,7 +268,7 @@ function Offers(data: ReturnType<typeof usePositioning>) {
       <Plans offer={offer} edit={edit} ai={ai("Planos")} onPlan={setPlanIndex} />
       <Numbers key={`n${str(offer.id)}`} offer={offer} busy={busy} edit={edit} ai={ai("Monetização", "Lógica de ROI", "Metas")}
         onSaveMeta={(meta) => void putOne({ meta_math: { ...obj(one.meta_math), ...meta } })} />
-      <Proof checks={checks} busy={busy} ai={ai("AI-First")}
+      <Proof checks={checks} notes={obj(aiFirst.checklist_notes)} busy={busy} ai={aiFirstButton}
         onToggle={(q, checked) => void putOne({ ai_first: { ...aiFirst, checklist: { ...checks, [q]: checked } } })} />
       <Sheet title={title} markdown={sheetText} edit={edit} onPitch={() => setPitch(true)} />
       <Backstage offer={offer} edit={edit} />

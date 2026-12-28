@@ -10,8 +10,8 @@ import { Card } from "@/components/imobgrowth/app/ui";
 import { Act, Kicker } from "../market/parts";
 import { FRONTS, verdict } from "./model";
 
-export function Proof({ checks, busy, ai, onToggle }: {
-  checks: Record<string, unknown>; busy: boolean; ai: ReactNode; onToggle: (question: string, checked: boolean) => void;
+export function Proof({ checks, notes, busy, ai, onToggle }: {
+  checks: Record<string, unknown>; notes: Record<string, unknown>; busy: boolean; ai: ReactNode; onToggle: (question: string, checked: boolean) => void;
 }) {
   const fronts = FRONTS.map((f) => {
     const questions = OFFER_TEST.slice(f.from, f.to);
@@ -56,7 +56,10 @@ export function Proof({ checks, busy, ai, onToggle }: {
                   <span aria-hidden className={cn("mt-px grid size-4 shrink-0 place-items-center rounded border", on ? "border-primary bg-primary text-primary-foreground" : "border-border")}>
                     {on && <Check className="size-3" />}
                   </span>
-                  {q}
+                  <span>
+                    {q}
+                    {!on && typeof notes[q] === "string" && <span className="mt-1 block text-[11px] leading-snug opacity-70">{notes[q]}</span>}
+                  </span>
                 </label>
               );
             })}

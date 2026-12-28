@@ -32,7 +32,7 @@ export function BrandScreen() {
   );
 }
 
-function Brand({ brand, infraId, info, audience }: ReturnType<typeof usePositioning>) {
+function Brand({ brand, infraId, info, audience, offers }:ReturnType<typeof usePositioning>) {
   const identity = useVisualIdentity();
   const { save } = useSave();
   const [editing, setEditing] = useState<{ keys?: string[] } | null>(null);
@@ -47,7 +47,7 @@ function Brand({ brand, infraId, info, audience }: ReturnType<typeof usePosition
     <MotionConfig reducedMotion="user">
       <div className="flex flex-wrap gap-2">
         <AiButton title="Prompt da marca" allowReplace
-          prompt={() => brandPrompt({ ...info, ...audience, color: str(identity.data?.primaryColor) })}
+          prompt={() => brandPrompt({ infraName: info.infraName, offer: offers[0], color: str(identity.data?.primaryColor) })}
           onImport={async (text, replace) => {
             const result = parseBrand(brand, text, replace);
             await saveRecord("brand", record, { ...result.values, name: str(result.values.name) || info.infraName });

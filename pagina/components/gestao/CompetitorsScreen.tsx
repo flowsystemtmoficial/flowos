@@ -4,13 +4,13 @@
 import { MotionConfig } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
-import type { Market } from "@/lib/gestao/business";
+import { useWorkspace, type Market } from "@/lib/gestao/business";
+import { useAln } from "@/lib/gestao/queries";
 import { addPlayers, competitorsPrompt, importCompetitors } from "@/lib/gestao/prompts/mapping";
 import { AiButton } from "./AiTools";
 import { competitorMap, list, marketMap, obj, saveCompetitors, str, type Obj } from "@/lib/gestao/mapping";
 import { Btn, inputClass } from "@/components/imobgrowth/app/ui";
 import { MarketPage, useSave } from "./mapping-parts";
-import { P } from "@/lib/gestao/product";
 import { Battlefield } from "./competitors/Battlefield";
 import { Briefing } from "./competitors/Briefing";
 import { Dossier } from "./competitors/Dossier";
@@ -35,6 +35,10 @@ function Body({ market }: { market: Market }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [filter, setFilter] = useState<ZoneFilter>("todas");
+  // A mesma persona que a tela de Personas abre por padrão.
+  const infraId = useWorkspace().data?.infra?.id;
+  const persona = (useAln<{ personas?: Obj[] }>("listBusiness").data?.personas ?? [])
+    .find((p) => str(p.infrastructure_id) === str(infraId) && p.status !== "arquivada");
   const map = competitorMap(market.details ?? {});
   const competitors = list(map.concorrentes);
   const features = list(map.funcionalidades);
@@ -82,7 +86,7 @@ function Body({ market }: { market: Market }) {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <AiButton title="Prompt dos concorrentes" allowReplace prompt={() => competitorsPrompt(`${P.name}`, competitors.map((c) => str(c.nome)))}
+        <AiButton title="Prompt dos concorrentes" allowReplace prompt={() => competitorsPrompt(market, persona, competitors.map((c) => str(c.nome)))}
           onImport={async (text, replace) => {
             await saveCompetitors(market, importCompetitors(map, text, replace));
             return "Concorrentes importados.";

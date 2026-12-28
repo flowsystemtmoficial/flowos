@@ -28,6 +28,7 @@ export function usePositioning() {
       persona: persona ? `${str(persona.name)}${str(persona.profile) ? `: ${str(persona.profile)}` : ""}` : "",
     },
     infraId,
+    personaRecord: persona,
     ready: !!infraId && !!q.data,
     brand: mine(q.data?.brands).filter((b) => b.status !== "arquivada").sort(byName)[0] as Obj | undefined,
     manual: mine(q.data?.manuals)[0] as Obj | undefined,

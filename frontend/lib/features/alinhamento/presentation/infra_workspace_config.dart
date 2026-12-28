@@ -326,6 +326,8 @@ class InfraWorkspaceConfig {
   static const growthRestaurante = InfraWorkspaceConfig(
     key: 'growth-restaurante',
     label: 'Growth Restaurante',
+    // O produto é o Next.js (`pagina/`). Remova para voltar ao menu.
+    oculta: true,
     iaName: 'Restaurante IA',
     accent: Color(0xFFFF6B00),
     nicheHint: 'Ex.: Pizzarias com delivery',
