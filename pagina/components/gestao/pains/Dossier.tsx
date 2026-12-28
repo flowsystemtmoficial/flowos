@@ -93,6 +93,12 @@ export function Dossier({ painMap, onEdit, onReorder }: { painMap: Obj; onEdit: 
                   </li>
                 ))}
               </ol>
+              {!!(str(pain.frequency) || str(pain.evidence)) && (
+                <div className="space-y-1 text-xs text-muted-foreground">
+                  {str(pain.frequency) && <p><span className="font-bold">Frequência:</span> {str(pain.frequency)}</p>}
+                  {str(pain.evidence) && <p className="whitespace-pre-wrap break-words"><span className="font-bold">Evidência:</span> {str(pain.evidence)}</p>}
+                </div>
+              )}
             </Card>
           </motion.div>
         </div>

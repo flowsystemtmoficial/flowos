@@ -18,7 +18,7 @@ const PROFILE: FieldDef[] = [
   ["brecha", "Brecha", "long"], ["copiar", "O que copiar", "long"],
 ];
 const CHANNELS: FieldDef[] = [["instagram", "Instagram"], ["anuncios", "Anúncios", "long"], ["promessa", "Promessa", "long"], ["captacao", "Captação", "long"]];
-const PLAN: FieldDef[] = [["nome", "Plano"], ["preco", "Preço"], ["setup", "Setup"], ["contrato", "Contrato"], ["inclui", "Inclui", "long"]];
+const PLAN: FieldDef[] = [["nome", "Plano"], ["preco", "Preço"], ["setup", "Setup"], ["contrato", "Contrato"], ["inclui", "Inclui", "long"], ["url", "Link do preço"]];
 const COMPLAINT: FieldDef[] = [["texto", "Reclamação", "long"], ["fonte", "Fonte"], ["url", "Link"]];
 
 /** Só links web: o texto vem de IA ou digitado à mão. */

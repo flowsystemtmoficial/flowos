@@ -169,7 +169,7 @@ export function competitorsPrompt(market: Market, persona: Obj | undefined, know
       nome: "...", site: "https://...", tipo: SECTOR.playerKinds, forca: "...", fraqueza: "...", brecha: "dor do nicho que ele não resolve bem",
       copiar: "o que vale copiar do site, da oferta ou do produto",
       canais: { instagram: "@...", anuncios: "...", promessa: "frase principal do site", captacao: "..." },
-      planos: [{ nome: "...", preco: "R$ .../mês", setup: "R$ ...", contrato: "mensal | anual", inclui: "..." }],
+      planos: [{ nome: "...", preco: "R$ .../mês", setup: "R$ ...", contrato: "mensal | anual", inclui: "...", url: "https://... (página do preço)" }],
       reclamacoes: [{ texto: "o que o cliente reclama", fonte: "Reclame Aqui | loja de app | avaliação", url: "https://..." }],
       funcionalidades: { "nome curto da funcionalidade": "sim | parcial | nao" },
     }],
@@ -183,14 +183,15 @@ Considere concorrentes diretos e indiretos (${SECTOR.competitors}) e ${SECTOR.ni
 ${already}
 ${context}
 O QUE ENTREGAR
-1. De 8 a 15 concorrentes, com site oficial, tipo, força, fraqueza, brecha (dor do nicho que não resolve bem) e o que vale copiar.
-2. Planos e preços de cada um: valor, setup, contrato e o que inclui.
+1. De 5 a 10 concorrentes, os diretos primeiro (não complete a cota com quem não disputa essas dores), com site oficial, tipo, força, fraqueza, brecha (dor do nicho que não resolve bem) e o que vale copiar.
+2. Planos e preços de cada um: valor, setup, contrato, o que inclui e o link da página do preço em "url".
 3. Canais e marketing: Instagram, anúncios ativos (Biblioteca de Anúncios da Meta), promessa principal e como captam clientes.
 4. Reclamações reais de clientes, com fonte e link.
-5. De 10 a 20 funcionalidades comparáveis e, para cada concorrente, se ele tem (sim, parcial ou nao). Deixe "nos" vazio.
+5. As alternativas grátis ou embutidas que o cliente já tem à mão (Meta, iFood ou a plataforma que ele já usa, planilha), como concorrentes.
+6. De 10 a 20 funcionalidades comparáveis, tiradas das dores mapeadas (pelo menos uma por dor), para mostrar qual dor ninguém resolve. Para cada concorrente, se ele tem (sim, parcial ou nao). Deixe "nos" vazio.
 
 REGRAS
-- Use apenas empresas e informações que você conseguiu verificar. Sem informação, deixe o campo vazio; não invente preço, link nem reclamação.
+- Pesquise na web. Use apenas empresas e informações que você conseguiu verificar. Sem informação, deixe o campo vazio; não invente preço, link nem reclamação.
 - Use em "funcionalidades" de cada concorrente exatamente os mesmos nomes da lista geral.
 - Escreva em português do Brasil, direto e específico.
 - Responda SOMENTE com um JSON válido, sem texto antes ou depois, exatamente neste formato (mesmas chaves):
@@ -211,7 +212,7 @@ function mergeCompetitor(a: Obj, b: Obj, replace: boolean): Obj {
   return {
     ...pickAll(a, b, COMPETITOR_TEXTS, replace),
     canais: pickAll(a.canais, b.canais, ["instagram", "anuncios", "promessa", "captacao"], replace),
-    planos: mergeBy(list(a.planos), list(b.planos), (e) => str(e.nome) || str(e.preco), (x, y) => pickAll(x, y, ["preco", "setup", "contrato", "inclui"], replace)),
+    planos: mergeBy(list(a.planos), list(b.planos), (e) => str(e.nome) || str(e.preco), (x, y) => pickAll(x, y, ["preco", "setup", "contrato", "inclui", "url"], replace)),
     reclamacoes: mergeBy(list(a.reclamacoes), list(b.reclamacoes), (e) => str(e.texto)),
     funcionalidades: replace ? { ...obj(a.funcionalidades), ...obj(b.funcionalidades) } : { ...obj(b.funcionalidades), ...states(a.funcionalidades) },
   };
@@ -381,10 +382,10 @@ ${body}
 export function painsPrompt(niche: NicheObj, market: Market) {
   const example = {
     pain_map: {
-      pains: [{ title: "a dor, em poucas palavras", moment: "quando ela acontece", today: `como o ${SECTOR.customer} resolve hoje`, loss: "o que se perde" }],
+      pains: [{ title: "a dor, em poucas palavras", moment: "quando ela acontece", today: `como o ${SECTOR.customer} resolve hoje`, loss: "o que se perde", frequency: "alta | media | baixa", evidence: "dado ou reclamação real que prova, com fonte, ano e link; ou estimativa" }],
       premises: 'de onde vem cada número da conta, um por linha (fonte, ano e link, ou "estimativa")',
     },
-    account: { monthly_opportunities: SECTOR.exampleOpportunities, conversion_improvement_percent: 10, contribution_margin_per_sale: SECTOR.exampleSaleMargin },
+    account: { monthly_opportunities: "número", conversion_improvement_percent: "número", contribution_margin_per_sale: "número" },
     opportunity: { stakeholders: [{ role: "quem decide a compra", perception: "o que essa pessoa percebe" }] },
     solution: { first_conversation_questions: ["pergunta para a primeira conversa"] },
   };
@@ -394,11 +395,15 @@ Mapeie as DORES do nicho ${describe(niche)}: o que dói na operação dele, quan
 
 ${marketContext(market)}
 ${nicheContext(niche, market)}
+${knownCompetitors(market)}
 O QUE ENTRA
 - Só dores DESTE nicho, na rotina dele. Parta das dores e da jornada do mapa do nicho. Nada de dor geral do setor ou de outros nichos.
-- Cada dor aparece UMA vez, em um item de "pains". Não repita a mesma dor com outras palavras.
+- De 3 a 6 dores, da mais cara para a menos cara. Cada dor aparece UMA vez, em um item de "pains". Não repita a mesma dor com outras palavras.
+- Cada dor tem "frequency" (alta = toda semana, media = todo mês, baixa = eventual) e "evidence".
+- Se um concorrente já resolve bem a dor, diga isso em "today".
 - "account" é a conta da perda por mês: monthly_opportunities = ${SECTOR.opportunityUnit} que UM ${SECTOR.customer} recebe por mês; conversion_improvement_percent = percentual desses que vira venda perdida por causa das dores; contribution_margin_per_sale = quanto ele ganha (${SECTOR.saleMarginHint}) por venda, em R$. Só números, sem "R$", "%" nem separador de milhar. Seja conservador.
 - A conta só inclui a perda que um software recupera sozinho. Perda que dependa de disciplina, preço de insumo, obra ou contratação fica fora da conta (pode ficar em "pains").
+- Essa conta decide o critério de retorno (ganho de pelo menos 3x a mensalidade que o nicho pagaria). Calcule com o que os dados sustentam e não infle para passar.
 - Pesquise na web e não invente fonte nem link.
 - "stakeholders": só quem decide a compra, ou seja, o próprio ${SECTOR.customer} e, se ele for associado a uma empresa, o dono dela.
 
@@ -685,7 +690,7 @@ export function personaPrompt(fields: [string, string][], market: Market | null 
   const example = Object.fromEntries(fields);
   const niche = allNiches(market ?? null).find((n) => n.status === "foco");
   const context = !market ? "" : `${marketContext(market)}\n${niche ? `${nicheContext(niche, market, true)}\n${painsContext(niche)}`
-    : "Nenhum nicho em foco: use só os dados do mercado."}`;
+    : "Nenhum nicho em foco: use só os dados do mercado."}\n${knownCompetitors(market)}`;
   return `Você é um estrategista de marketing especializado no ${SECTOR.marketAnalyst}.
 
 Defina a PERSONA (cliente ideal) do nicho em foco: uma pessoa só, concreta, com nome fictício, contexto, dores, desejos e o jeito que ela fala. ${NO_PRODUCT}
@@ -693,6 +698,12 @@ As dores, o problema central e o custo da inação saem das dores mapeadas abaix
 
 ${context}
 Campos em lista (características, desejos, frases, objeções, gatilhos, canais, cuidados): um item por linha no mesmo texto, ou um array de textos.
+
+PROVAS
+- Pesquise na web falas e objeções reais deste público (Reclame Aqui, avaliações de app, fóruns, vídeos) e use as palavras dele.
+- Em "notes", liste a fonte de cada fala e número, com link. O que não tiver fonte, marque ali como ilustrativo. Nunca invente link.
+- Em "characteristics", diga a ferramenta que a pessoa usa hoje e quanto paga por ela.
+- Nas objeções, inclua a de quem já usa um concorrente.
 
 FICHA CURTA
 - Exatamente 3 desejos práticos e 1 ambição maior.

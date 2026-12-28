@@ -29,8 +29,6 @@ const REAL_ESTATE = {
   projectSetupRange: "R$ 5 mil a R$ 30 mil",
   opportunityUnit: "leads/contatos",
   saleMarginHint: "comissão/contribuição",
-  exampleOpportunities: 40,
-  exampleSaleMargin: 6000,
 };
 
 /** Espelho de kRestauranteSector (frontend/lib/features/alinhamento/data/infra_sector.dart). */
@@ -61,8 +59,6 @@ const RESTAURANT: typeof REAL_ESTATE = {
   projectSetupRange: "R$ 2 mil a R$ 15 mil",
   opportunityUnit: "pedidos/contatos de clientes",
   saleMarginHint: "contribuição",
-  exampleOpportunities: 120,
-  exampleSaleMargin: 30,
 };
 
 export const SECTOR = P.id === "chefgrowth" ? RESTAURANT : REAL_ESTATE;

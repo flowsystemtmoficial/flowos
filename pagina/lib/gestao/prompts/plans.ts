@@ -80,7 +80,7 @@ export function plansPrompt(a: {
     planos: [{ nome: "nome do plano (no preço fixo, o nome do produto)", publico: "para quem é", mensalidade: 67, implantacao: 97, nota_implantacao: "o que a implantação inclui", mais_popular: false }],
     recursos: [{ nome: "Site com catálogo, busca e filtros", modulo_id: "id do módulo da lista (ou vazio)", planos: { "nome-do-plano": true } }],
     adicionais: [{ nome: "nome do adicional", descricao: "frase curta do que o cliente ganha", preco: 49, cobranca: "mensal (ou: unico, consulta)", icone: "globe (ou: palette, rocket, sparkles, shield, chart, users, phone)", modulo_id: "" }],
-    conta_do_nicho: { oportunidades_mes: SECTOR.exampleOpportunities, melhora_conversao_percent: 10, margem_por_venda: SECTOR.exampleSaleMargin, implantacao: "o que é feito na implantação para este nicho", recorrencia: "o que é entregue todo mês para este nicho" },
+    conta_do_nicho: { oportunidades_mes: "número", melhora_conversao_percent: "número", margem_por_venda: "número", implantacao: "o que é feito na implantação para este nicho", recorrencia: "o que é entregue todo mês para este nicho" },
     custos: [{ categoria: "Equipe (ou: Aluguel / estrutura, Equipamentos, Marketing, Outros)", nome: "Suporte e acompanhamento", valor: 40, recorrencia: "mensal (ou: unico)" }],
   };
   const builtLines = `${line("Módulos ativos (Banco de Módulos)", a.modules)}${line("Fundação (mercado, nicho e dores)", a.foundation)}${line("Clientes e receita hoje", a.clientsRevenue)}`;

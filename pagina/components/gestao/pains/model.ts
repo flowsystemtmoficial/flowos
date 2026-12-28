@@ -2,7 +2,8 @@
 import { toNumber } from "@/lib/gestao/business";
 import { str, texts, type FieldDef, type Obj } from "@/lib/gestao/mapping";
 
-export const PAIN: FieldDef[] = [["title", "Dor"], ["moment", "Quando acontece", "long"], ["today", "Como resolve hoje", "long"], ["loss", "O que se perde", "long"]];
+export const PAIN: FieldDef[] = [["title", "Dor"], ["moment", "Quando acontece", "long"], ["today", "Como resolve hoje", "long"], ["loss", "O que se perde", "long"],
+  ["frequency", "Frequência", { alta: "Alta", media: "Média", baixa: "Baixa" }], ["evidence", "Evidência", "long"]];
 export const ACCOUNT: FieldDef[] = [
   ["monthly_opportunities", "Oportunidades por mês"], ["conversion_improvement_percent", "Melhoria de conversão (%)"],
   ["contribution_margin_per_sale", "Margem de contribuição por venda (R$)"],
