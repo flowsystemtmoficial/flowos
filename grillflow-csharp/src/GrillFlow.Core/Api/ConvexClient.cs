@@ -35,6 +35,8 @@ public sealed class ConvexClient
     private Func<string?>? _tokenProvider;
     private Func<CancellationToken, Task<bool?>>? _refreshHandler;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private string? _unrenewableToken;
+    private string? _rejectedToken;
 
     public event Action? Unauthorized;
 
@@ -156,8 +158,7 @@ public sealed class ConvexClient
                     }
                 }
 
-                AppLog.Warn("Auth", $"Sessão recusada em {path}; encerrando sessão");
-                Unauthorized?.Invoke();
+                EndSession(tokenUsed, path);
                 throw new ConvexApiException(message, 401);
             }
 
@@ -200,7 +201,12 @@ public sealed class ConvexClient
             var current = CurrentToken();
             if (!string.IsNullOrWhiteSpace(current) && current != tokenUsed)
                 return true;
-            return await handler(ct).ConfigureAwait(false);
+            // Sem sessão ou renovação já recusada para este token: não insiste.
+            if (string.IsNullOrWhiteSpace(current) || current == _unrenewableToken)
+                return false;
+            var refreshed = await handler(ct).ConfigureAwait(false);
+            if (refreshed == false) _unrenewableToken = current;
+            return refreshed;
         }
         finally
         {
@@ -208,7 +214,21 @@ public sealed class ConvexClient
         }
     }
 
-    private string? CurrentToken() => _tokenProvider?.Invoke() ?? _token;
+    /// <summary>
+    /// Avisa uma única vez por sessão. Respostas atrasadas de uma sessão já encerrada ou substituída
+    /// (e chamadas sem sessão) não contam, para não repetir o aviso nem derrubar um login novo.
+    /// </summary>
+    private void EndSession(string? tokenUsed, string path)
+    {
+        if (string.IsNullOrWhiteSpace(tokenUsed) || tokenUsed != CurrentToken()) return;
+        if (Interlocked.Exchange(ref _rejectedToken, tokenUsed) == tokenUsed) return;
+
+        AppLog.Warn("Auth", $"Sessão recusada em {path}; encerrando sessão");
+        Unauthorized?.Invoke();
+    }
+
+    // Com provider, a sessão é a única fonte: depois de limpa, o token antigo não é reenviado.
+    private string? CurrentToken() => _tokenProvider != null ? _tokenProvider() : _token;
 
     private static bool IsAuthErrorBody(string payload)
     {

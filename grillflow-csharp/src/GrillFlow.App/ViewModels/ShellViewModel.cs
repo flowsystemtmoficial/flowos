@@ -123,6 +123,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         _branding.Changed += RefreshHeader;
         _orgSettings.Changed += OnOrgSettingsChanged;
         _sync.QueueChanged += OnSyncQueueChanged;
+        _auth.SessionExpired += OnSessionExpired;
         CurrentModule = _nav.CurrentKey;
         IsLoggedIn = !string.Equals(CurrentModule, "Login", StringComparison.OrdinalIgnoreCase);
         PasswordChangeRequired = GrillAccess.NeedsPasswordChange(_auth.Session) && IsLoggedIn;
@@ -135,6 +136,18 @@ public sealed partial class ShellViewModel : ViewModelBase
             _sync.StartBackgroundSync();
             _printAgent.Start();
         }
+    }
+
+    private void OnSessionExpired()
+    {
+        // BeginInvoke: a chamada recusada termina antes de trocar de tela.
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            if (_auth.Session.IsAuthenticated || !IsLoggedIn) return;
+            Logout();
+            if (CurrentContent is System.Windows.FrameworkElement { DataContext: LoginViewModel login })
+                login.InfoMessage = "Sua sessão expirou. Entre novamente.";
+        });
     }
 
     private void OnSyncQueueChanged()

@@ -12,11 +12,11 @@ import { CRITERIA, allNiches, putNiche, saveNiches, sortNiches, str, totalScore,
 import { importNiches, nicheMapOf, nichesPrompt } from "@/lib/gestao/prompts/mapping";
 import { cn } from "@/lib/utils";
 import { AiButton } from "../AiTools";
+import { useNicheHref } from "../map-scope";
 import { useSave } from "../mapping-parts";
 import { Kicker } from "../market/parts";
 import { AXES, MIN_RATED, accessTone, axis, extremes, intel, ratedCount, verdict } from "./model";
 
-export const nicheHref = (n: NicheObj, act?: string) => `/gestao/nichos/${encodeURIComponent(n.id)}${act ? `#${act}` : ""}`;
 const nameOf = (n: NicheObj) => str(n.name) || "Sem nome";
 
 export function ScoreRing({ niche, className }: { niche: NicheObj; className?: string }) {
@@ -38,6 +38,7 @@ export function ScoreRing({ niche, className }: { niche: NicheObj; className?: s
 }
 
 export function Arena({ market }: { market: Market }) {
+  const nicheHref = useNicheHref();
   const { busy, save } = useSave();
   const niches = sortNiches(allNiches(market));
   const live = niches.filter((n) => n.status !== "arquivado");
@@ -91,6 +92,7 @@ export function Arena({ market }: { market: Market }) {
 }
 
 function Hero({ market, focus, actions }: { market: Market; focus?: NicheObj; actions: React.ReactNode }) {
+  const nicheHref = useNicheHref();
   const map = focus ? nicheMapOf(market, focus.id) : {};
   const blocks = focus ? intel(focus, map) : [];
   const done = blocks.filter((b) => b.done).length;
@@ -160,6 +162,7 @@ function Hero({ market, focus, actions }: { market: Market; focus?: NicheObj; ac
 function Verdict({ focus, best, blind, unmapped, busy, onLock }: {
   focus?: NicheObj; best?: NicheObj; blind: NicheObj[]; unmapped?: NicheObj; busy: boolean; onLock: (n: NicheObj) => void;
 }) {
+  const nicheHref = useNicheHref();
   const challenger = best && best.id !== focus?.id && (!focus || totalScore(best) > totalScore(focus)) ? best : undefined;
   const next = blind.find((n) => n.id === focus?.id) ?? blind[0];
   const headline = !best
@@ -196,6 +199,7 @@ const QUADRANTS = [
 const place = (v: number) => 8 + ((v - 1) / 4) * 84;
 
 function Matrix({ niches }: { niches: NicheObj[] }) {
+  const nicheHref = useNicheHref();
   const points = niches.map((n) => ({ niche: n, x: axis(n, "dinheiro"), y: axis(n, "dor") }));
   const placed = points.flatMap((p) => (p.x !== null && p.y !== null ? [{ niche: p.niche, x: p.x, y: p.y }] : []));
   const outside = points.filter((p) => p.x === null || p.y === null);
@@ -250,6 +254,7 @@ function Matrix({ niches }: { niches: NicheObj[] }) {
 }
 
 function Ranking({ niches, busy, onLock }: { niches: NicheObj[]; busy: boolean; onLock: (n: NicheObj) => void }) {
+  const nicheHref = useNicheHref();
   const ranked = [...niches].sort((a, b) => totalScore(b) - totalScore(a) || ratedCount(b) - ratedCount(a));
   return (
     <Card className="space-y-3">

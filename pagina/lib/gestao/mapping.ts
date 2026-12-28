@@ -27,12 +27,27 @@ export const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((e) 
 
 export const today = () => new Date().toLocaleDateString("pt-BR");
 
-export function saveDetails(market: Market, patch: Obj) {
+export function saveDetails(market: Market, patch: Obj): Promise<unknown> {
+  if (market.persist) return market.persist(patch);
   return mutate("alinhamento:saveBusinessMarket", {
     id: market.id, revision: market.revision ?? 0, name: market.name, status: market.status ?? "ativo",
     details: { ...market.details, ...patch },
   });
 }
+
+/** Mapa de um produto, no mesmo formato dos `details` de um mercado. */
+export const productMapOf = (market: Market, productId: string) => obj(obj(market.details?.product_maps_json)[productId]);
+
+/** Mercado virtual do produto: as telas de mapeamento leem e gravam nele como no mercado real. */
+export const productMarket = (market: Market, productId: string): Market => ({
+  ...market,
+  details: productMapOf(market, productId),
+  persist: (patch) => saveDetails(market, {
+    product_maps_json: JSON.stringify({
+      ...obj(market.details?.product_maps_json), [productId]: { ...productMapOf(market, productId), ...patch },
+    }),
+  }),
+});
 
 // ── Mercado ────────────────────────────────────────────────────────────────
 

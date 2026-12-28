@@ -1,10 +1,10 @@
-import { BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Contact, Crosshair, LayoutGrid, RefreshCw, Rocket, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, Megaphone, MessagesSquare, Monitor, Network, Package, Palette, PiggyBank, Receipt, ShieldCheck, Smartphone, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, UsersRound, Wallet, Workflow, type LucideIcon } from "lucide-react";
+import { AppWindow, BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Contact, Crosshair, LayoutGrid, RefreshCw, Rocket, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, Megaphone, MessagesSquare, Monitor, Network, Package, Palette, PiggyBank, Receipt, Route, ShieldCheck, Smartphone, Sparkles, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, UsersRound, Wallet, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { DB_TABLES } from "@/lib/gestao/database";
 import { P } from "@/lib/gestao/product";
 
 /** `exact`: não fica marcado nas rotas filhas (quando elas têm item próprio). */
 export type Zone = "operar" | "crescer" | "construir";
-export type MenuItem = { label: string; icon: LucideIcon; href?: string; exact?: boolean; zone?: Zone; children?: MenuItem[] };
+export type MenuItem = { label: string; icon: LucideIcon; href?: string; exact?: boolean; zone?: Zone; children?: MenuItem[]; /** Nome do subgrupo fora da árvore (busca e cabeçalho). */ groupLabel?: string };
 
 /** Zonas do ciclo do negócio, na ordem em que aparecem. Classes inteiras para o Tailwind enxergar. */
 export const ZONES: Record<Zone, { label: string; hint: string; text: string; bar: string; active: string }> = {
@@ -80,35 +80,73 @@ const ALL: MenuItem[] = [
     ],
   },
   {
-    label: "Mapeamento",
+    label: "Infraestrutura de IA",
     zone: "crescer",
-    icon: Compass,
+    icon: Sparkles,
     children: [
-      { label: "Visão", href: "/gestao/mapeamento", icon: Eye },
-      { label: "Mercado", href: "/gestao/mercado", icon: Globe },
-      { label: "Nichos", href: "/gestao/nichos", icon: Target },
-      { label: "Dores", href: "/gestao/dores", icon: Flame },
-      { label: "Personas", href: "/gestao/personas", icon: UserRound },
-      { label: "Concorrentes", href: "/gestao/concorrentes", icon: Swords },
-      { label: "Produto", href: "/gestao/produto", icon: Package },
-    ],
-  },
-  {
-    label: "Posicionamento",
-    zone: "crescer",
-    icon: Megaphone,
-    children: [
-      { label: "Visão", href: "/gestao/posicionamento", icon: Eye },
-      { label: "Oferta", href: "/gestao/oferta", icon: Gem },
-      { label: "Marca", href: "/gestao/marca", icon: Palette },
-      { label: "Manuais", href: "/gestao/manuais", icon: BookOpen },
+      {
+        label: "Mapeamento",
+        icon: Compass,
+        children: [
+          { label: "Visão", href: "/gestao/mapeamento", icon: Eye },
+          { label: "Mercado", href: "/gestao/mercado", icon: Globe },
+          { label: "Nichos", href: "/gestao/nichos", icon: Target },
+          { label: "Dores", href: "/gestao/dores", icon: Flame },
+          { label: "Personas", href: "/gestao/personas", icon: UserRound },
+          { label: "Concorrentes", href: "/gestao/concorrentes", icon: Swords },
+        ],
+      },
+      {
+        label: "Posicionamento",
+        icon: Megaphone,
+        children: [
+          { label: "Visão", href: "/gestao/posicionamento", icon: Eye },
+          { label: "Oferta", href: "/gestao/oferta", icon: Gem },
+          { label: "Marca", href: "/gestao/marca", icon: Palette },
+          { label: "Manuais", href: "/gestao/manuais", icon: BookOpen },
+        ],
+      },
     ],
   },
   { label: "Equipe", href: "/gestao/equipe", zone: "crescer", icon: UsersRound },
   {
-    label: "Produtos",
+    label: "Produto",
     zone: "construir",
     icon: Package,
+    children: [
+      {
+        label: "Mapeamento",
+        groupLabel: "Produto · Mapeamento",
+        icon: Compass,
+        children: [
+          { label: "Visão", href: "/gestao/produto", exact: true, icon: Eye },
+          { label: "Mercado", href: "/gestao/produto/mercado", icon: Globe },
+          { label: "Nichos", href: "/gestao/produto/nichos", icon: Target },
+          { label: "Dores", href: "/gestao/produto/dores", icon: Flame },
+          { label: "Personas", href: "/gestao/produto/personas", icon: UserRound },
+          { label: "Concorrentes", href: "/gestao/produto/concorrentes", icon: Swords },
+          { label: "Arsenal", href: "/gestao/produto/arsenal", icon: Zap },
+          { label: "Jornada", href: "/gestao/produto/jornada", icon: Route },
+          { label: "Campo de batalha", href: "/gestao/produto/batalha", icon: Flag },
+          { label: "Onde atacar", href: "/gestao/produto/ataque", icon: Crosshair },
+        ],
+      },
+      {
+        label: "Posicionamento",
+        groupLabel: "Produto · Posicionamento",
+        icon: Megaphone,
+        children: [
+          { label: "Oferta", href: "/gestao/produto/oferta", icon: Gem },
+          { label: "Marca", href: "/gestao/produto/marca", icon: Palette },
+          { label: "Manuais", href: "/gestao/produto/manuais", icon: BookOpen },
+        ],
+      },
+    ],
+  },
+  {
+    label: "Softwares",
+    zone: "construir",
+    icon: AppWindow,
     children: [
       ...(P.id === "chefgrowth" ? [{ label: `${P.name} PDV`, href: "/gestao/pdv", icon: Monitor }] : []),
       { label: `${P.name} App`, href: "/gestao/app", icon: Smartphone },
@@ -144,17 +182,20 @@ const ALL: MenuItem[] = [
 /** Tela que o produto desta página ainda não tem. */
 export const isHidden = (path: string) => P.hidden.some((h) => path === h || path.startsWith(`${h}/`));
 
-export const MENU: MenuItem[] = ALL.flatMap((item) => {
-  if (!item.children) return item.href && isHidden(item.href) ? [] : [item];
-  const children = item.children.filter((c) => !isHidden(c.href!));
-  return children.length ? [{ ...item, children }] : [];
-});
+const visible = (items: MenuItem[]): MenuItem[] =>
+  items.flatMap((item) => {
+    if (!item.children) return item.href && isHidden(item.href) ? [] : [item];
+    const children = visible(item.children);
+    return children.length ? [{ ...item, children }] : [];
+  });
+
+export const MENU: MenuItem[] = visible(ALL);
 
 export const hasPath = (item: MenuItem, path: string): boolean =>
   (!!item.href && (item.exact ? path === item.href : path.startsWith(item.href))) || !!item.children?.some((c) => hasPath(c, path));
 
-/** Telas do menu (sem os grupos), com o grupo e a zona de cada uma. */
+/** Telas do menu (sem os grupos), com o grupo imediato e a zona de cada uma. */
 export type Screen = MenuItem & { href: string; group?: string };
-export const SCREENS: Screen[] = MENU.flatMap((i) =>
-  i.children ? i.children.map((c) => ({ ...c, href: c.href!, group: i.label, zone: i.zone })) : [{ ...i, href: i.href! }],
-);
+const screensOf = (items: MenuItem[], zone?: Zone, group?: string): Screen[] =>
+  items.flatMap((i) => (i.children ? screensOf(i.children, i.zone ?? zone, i.groupLabel ?? i.label) : [{ ...i, href: i.href!, group, zone: i.zone ?? zone }]));
+export const SCREENS: Screen[] = screensOf(MENU);

@@ -19,7 +19,11 @@ export type Niche = {
   id?: string; name?: string; status?: string; costs?: CostItem[];
   account?: Record<string, unknown>; market_data?: Record<string, unknown>;
 };
-export type Market = { id: string; revision?: number; name: string; status?: string; details?: Record<string, unknown> };
+export type Market = {
+  id: string; revision?: number; name: string; status?: string; details?: Record<string, unknown>;
+  /** Só no mercado virtual de um produto: grava em outro lugar que não os `details` deste registro. */
+  persist?: (patch: Record<string, unknown>) => Promise<unknown>;
+};
 
 async function load() {
   const ws = await mutate<{ infrastructure_id?: string; market_id?: string }>("alinhamento:ensureInfraWorkspace", { key: P.key });

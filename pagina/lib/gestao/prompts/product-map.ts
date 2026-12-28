@@ -1,8 +1,12 @@
 // Mapeamento de produto: dados (`details.products_json` do mercado), prompt e importação.
 import { RULES, SECTOR, extractAiJson, pretty, toMarkdown } from "../ai";
-import { allNiches, competitorMap, list, marketMap, obj, saveDetails, str, texts, today, type FieldDef, type Obj } from "../mapping";
+import { allNiches, competitorMap, list, obj, saveDetails, str, texts, today, type FieldDef, type Obj } from "../mapping";
 import type { Market } from "../business";
-import { mergeList, mergeTexts, pick, pickAll } from "./mapping";
+import { competitorsContext, marketContext, mergeAi, mergeList, mergeTexts, nicheMapOf, pick, pickAll } from "./mapping";
+import {
+  brandExample, manualsExample, mergeOffer, mergeProof, offerExample, parseBrand, parseManuals, parseMechanismOffer,
+  proofRules, PROOF_EXAMPLE,
+} from "./positioning";
 
 export type Product = Obj & { id: string; nome: string };
 
@@ -49,20 +53,40 @@ export function fromCompetitors(market: Market, product: Product): Product {
   return { ...product, funcionalidades: [...list(product.funcionalidades), ...features], mercado: [...list(product.mercado), ...players] };
 }
 
-/** O que o Mapeamento já sabe e ajuda a pesquisar o produto. */
-function knownContext(market: Market) {
-  const details = market.details ?? {};
-  const niche = allNiches(market).find((n) => n.status === "foco");
-  const body = toMarkdown({
-    resumo_do_mercado: marketMap(details).resumo,
-    nicho_em_foco: niche?.name,
-    dores_do_nicho: list(obj(niche?.pain_map).pains).map((p) => str(p.title)),
-    concorrentes_ja_mapeados: list(competitorMap(details).concorrentes).map((c) => str(c.nome)),
-  }).trim();
-  return body ? `O QUE JÁ SEI DO MERCADO (use só o que tiver relação com este produto)\n${body}\n` : "";
+/** Campos internos do registro, que não dizem nada à IA. */
+const INTERNAL = /^(id|_id|entity|status|infrastructure_id|niche_id|owner_email|revision|created_at|updated_at)$|image|photo|avatar/i;
+
+/** Mercado, todos os nichos com as suas dores, todas as personas e os concorrentes, sem nicho em foco. */
+function mappingData(market: Market, personas: Obj[]) {
+  const niches = allNiches(market);
+  const nicheBlocks = niches.map((n) => {
+    const map = nicheMapOf(market, n.id);
+    return toMarkdown({
+      nome: n.name, descricao: n.description, por_que_este_mercado: n.why_market, por_que_agora: n.why_now, dados: n.market_data, score: n.score,
+      mapa: { ...map, jornada: list(map.jornada).filter((s) => str(s.hoje) || str(s.perda) || texts(s.ia_entra).length) },
+      dores: { ...obj(n.pain_map), conta: n.account, decisores: obj(n.opportunity).stakeholders, perguntas_da_primeira_conversa: obj(n.solution).first_conversation_questions },
+    }).trim();
+  });
+  const personaBlocks = personas.map((p) => toMarkdown({
+    ...Object.fromEntries(Object.entries(p).filter(([k]) => !INTERNAL.test(k))),
+    nicho: niches.find((n) => n.id === str(p.niche_id))?.name,
+  }).trim());
+  const blocks = (title: string, rows: string[], empty: string) =>
+    `${title} (${rows.length})\n${rows.length ? rows.map((body, i) => `--- ${i + 1} ---\n${body}`).join("\n\n") : empty}\n`;
+
+  return [
+    marketContext(market),
+    blocks("NICHOS E SUAS DORES", nicheBlocks, "Nenhum nicho mapeado."),
+    blocks("PERSONAS", personaBlocks, "Nenhuma persona definida."),
+    competitorsContext(market),
+  ].join("\n");
 }
 
-export function productPrompt(market: Market, product: Product) {
+/** Base de uma oferta nova, no mesmo formato dos registros da tela Oferta. */
+export const EMPTY_OFFER: Obj = { category: "Oferta", status: "ativa", pricing_model: "setup_mais_mensal", price: 0, plans: [] };
+
+/** Do produto vai só o nome: o resto sai do mapeamento do mercado. */
+export function productPrompt(market: Market, product: Product, personas: Obj[]) {
   const example = {
     ficha: { categoria: "...", resumo: "O que é, em 2 a 3 frases.", para_quem: "...", problema: "...", modelo_cobranca: "mensal | único | por transação" },
     como_funciona: [{ passo: "nome curto do passo", acontece: "o que o usuário e o sistema fazem", atrito: "onde costuma travar ou dar erro" }],
@@ -71,17 +95,18 @@ export function productPrompt(market: Market, product: Product) {
     mercado: [{ nome: "...", site: "https://...", preco: "R$ .../mês", forca: "...", fraqueza: "...", reclamacoes: ["reclamação real, com o link"] }],
     lacunas: [{ titulo: "o que ninguém resolve bem", tipo: "mercado", impacto: "alto | medio | baixo", detalhe: "como o nosso pode resolver" }],
     fontes: [{ titulo: "...", url: "https://...", ano: "2025" }],
+    oferta: offerExample(product.nome),
+    prova: PROOF_EXAMPLE,
+    marca: brandExample(product.nome),
+    manuais: manualsExample(),
   };
-  const sheet = toMarkdown(Object.fromEntries(SHEET_FIELDS.map(([k]) => [k, product[k]]))).trim();
-  const features = list(product.funcionalidades).map((f) => str(f.nome)).filter(Boolean);
   return `Você é um gerente de produto sênior especializado no ${SECTOR.sectorBr}.
 
-Faça o MAPEAMENTO COMPLETO DO PRODUTO "${product.nome}" como categoria no mercado brasileiro: o que é, como funciona, o que precisa ter, o que é exigido para operar, quem vende e onde há espaço.
+Monte a OFERTA COMPLETA do produto "${product.nome}": primeiro o mapeamento como categoria no mercado brasileiro (o que é, como funciona, o que precisa ter, o que é exigido para operar, quem vende e onde há espaço) e, a partir dele, a oferta, a marca e os manuais para vender e operar.
 
-O QUE JÁ SEI DO PRODUTO
-${sheet}
-${features.length ? `\nFuncionalidades já listadas (use os mesmos nomes e traga as que faltam): ${features.join(", ")}.\n` : ""}
-${knownContext(market)}
+USE ESTE MAPEAMENTO como única base sobre o nosso mercado e os nossos clientes. Considere TODOS os nichos, dores e personas juntos: não escolha um nicho em foco nem escreva a oferta para um só deles.
+
+${mappingData(market, personas)}
 O QUE ENTREGAR
 1. Ficha: categoria, o que é, para quem, que problema resolve e como costuma ser cobrado.
 2. Como funciona: o fluxo de uso do começo ao fim, em 4 a 10 passos, com o ponto de atrito de cada um.
@@ -90,7 +115,11 @@ O QUE ENTREGAR
 5. No mercado: de 5 a 10 produtos vendidos no Brasil, com preço, força, fraqueza e reclamações reais.
 6. Lacunas: de 3 a 6 problemas que os produtos do mercado não resolvem bem.
 7. Fontes usadas.
+8. "oferta": promessa única (headline), para quem, problema, mecanismo (o próprio "${product.nome}"), resultado, método antigo, equação de valor, monetização, lógica de ROI, garantia, no máximo 5 entregáveis e 1 bônus, e 2 a 3 planos (DIY faz sozinho, DWY feito junto, DFY feito para o cliente; valores só em número). Parta das dores mapeadas e das brechas dos concorrentes, com preço realista em R$. "client_page" é a folha que o cliente lê: sem custo, margem ou CAC, que ficam só em "monetization".
+9. "marca": nome exatamente "${product.nome}", cor primária em hex sem "#" legível em fundo escuro, tom de voz, 3 traços de personalidade, palavras que usa e que evita, mensagem-mestra e mensagem comercial.
+10. "manuais": 5 a 12 itens por manual, cada um no formato "Título: instrução". No roteiro, objeções como 'Objeção "a fala do cliente": resposta' e o limite como "Não prometer: ..."; no onboarding, "Antes do dia 1: ..." e "Dia N (dia da semana): ..."; no suporte, "Quando X: ..."; no jurídico, o que depender de advogado termina com "(validar)" e nenhuma lei é inventada. Só afirme o que está na oferta.
 
+${proofRules()}
 REGRAS
 - Pesquise na web. Nunca invente preço, reclamação, número nem link: sem informação, deixe o campo vazio.
 - Obrigações fiscais e legais mudam por estado: diga onde vale cada uma.
@@ -111,7 +140,8 @@ export function importProduct(current: Product, text: string, replace: boolean):
     lacunas: named(j.lacunas, "titulo"),
     fontes: list(j.fontes).filter((e) => str(e.titulo) || str(e.url)),
   };
-  if (!Object.values(incoming).some((v) => v.length) && !Object.values(sheet).some(str)) {
+  const bundle = importBundle(current, j, text, replace);
+  if (!Object.values(incoming).some((v) => v.length) && !Object.values(sheet).some(str) && !Object.keys(bundle).length) {
     throw new Error("O JSON não tem nenhum campo do produto. Confira se a IA seguiu o formato do prompt.");
   }
   // "situacao" (o que o nosso tem) é preenchida por nós: a resposta da IA nunca a altera.
@@ -127,6 +157,7 @@ export function importProduct(current: Product, text: string, replace: boolean):
       });
   return {
     ...current,
+    ...bundle,
     ...Object.fromEntries(["categoria", "resumo", "para_quem", "problema", "modelo_cobranca"].map((k) => [k, pick(current[k], sheet[k], replace)])),
     como_funciona: merge("como_funciona", "passo", ["acontece", "atrito"]),
     funcionalidades: merge("funcionalidades", "nome", ["prioridade", "dor"]),
@@ -136,4 +167,27 @@ export function importProduct(current: Product, text: string, replace: boolean):
     fontes: mergeList(list(current.fontes), incoming.fontes, (e) => str(e.url) || str(e.titulo), replace),
     atualizado_em: today(),
   };
+}
+
+/** Oferta, marca e manuais da resposta: só o que veio preenchido entra. */
+function importBundle(current: Product, j: Obj, text: string, replace: boolean): Obj {
+  const came = (v: unknown) => Object.values(obj(v)).some((x) => (Array.isArray(x) ? x.length : str(x)));
+  const out: Obj = {};
+  if (came(j.oferta)) {
+    const result = parseMechanismOffer(text);
+    const merged = mergeOffer(current.oferta ? obj(current.oferta) : EMPTY_OFFER, result.offer, replace);
+    if (Object.keys(result.proof.checklist).length) {
+      const one = obj(merged.one_sentence_offer);
+      merged.one_sentence_offer = { ...one, ai_first: mergeProof(obj(one.ai_first), result.proof, replace) };
+    }
+    out.oferta = { ...merged, name: str(merged.name) || `${current.nome} · Oferta` };
+  }
+  if (came(j.marca)) {
+    const mine = obj(current.marca);
+    const { values, color } = parseBrand(mine, text, replace);
+    out.marca = mergeAi(mine, { ...values, primary_color: color }, true) as Obj;
+    if (!replace && str(mine.primary_color)) (out.marca as Obj).primary_color = mine.primary_color;
+  }
+  if (came(j.manuais)) out.manuais = parseManuals(obj(current.manuais), text, replace);
+  return out;
 }

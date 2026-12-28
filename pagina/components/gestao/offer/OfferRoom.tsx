@@ -5,7 +5,7 @@ import { Crosshair, Presentation, ShieldCheck, Tag } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import { useState } from "react";
 import { mutate } from "@/lib/imob-app/api";
-import { toNumber } from "@/lib/gestao/business";
+import { toNumber, type Market } from "@/lib/gestao/business";
 import { toMarkdown } from "@/lib/gestao/ai";
 import { list, obj, putNiche, str, type Obj } from "@/lib/gestao/mapping";
 import { applyNiche, mergeAi } from "@/lib/gestao/prompts/mapping";
@@ -156,14 +156,112 @@ function Hero({ offer, gaps, validated, edit, onGap, onPitch, tools }: {
   );
 }
 
+/** A sala inteira de uma oferta. Quem usa decide onde gravar (`onSave` recebe só o que mudou). */
+export function OfferBoard({ offer, onSave, infraName, market, persona, mechanism, solution, tools }: {
+  offer: Obj;
+  onSave: (patch: Obj) => Promise<unknown>;
+  infraName: string;
+  market: Market | null | undefined;
+  persona: Obj | undefined;
+  mechanism: unknown;
+  solution?: unknown;
+  /** Botões extras no topo (ex.: o prompt de IA). */
+  tools?: React.ReactNode;
+}) {
+  const { busy, save } = useSave();
+  const [editing, setEditing] = useState<{ target: Target; keys?: string[] } | null>(null);
+  const [planIndex, setPlanIndex] = useState<number | null>(null);
+  const [pitch, setPitch] = useState(false);
+
+  const one = obj(offer.one_sentence_offer);
+  const aiFirst = obj(one.ai_first), checks = obj(aiFirst.checklist);
+  const validated = OFFER_TEST.filter((q) => checks[q] === true).length;
+  const plans = list(offer.plans);
+
+  const put = (patch: Obj) => save(() => onSave(patch));
+  const putOne = (patch: Obj) => put({ one_sentence_offer: { ...one, ...patch } });
+  const putPlans = (next: Obj[]) =>
+    put({ plans: next.map((p) => ({ ...p, setup_price: toNumber(p.setup_price), monthly_price: toNumber(p.monthly_price) })) });
+
+  const edit: Edit = (target, keys) => setEditing({ target, keys });
+  const valueOf = (target: Target) => (target === "offer" ? offer : target === "one" ? one : obj(one[target]));
+  const saveTarget = (target: Target, value: Obj) =>
+    target === "offer" ? put({ ...value, price: toNumber(value.price) })
+      : target === "one" ? put({ one_sentence_offer: value })
+        : putOne({ [target]: value });
+  const onGap = (gap: Gap) => (gap.target === "plans" ? setPlanIndex(plans.length) : edit(gap.target, [gap.key]));
+
+  const questions = offerQuestions(offer, infraName);
+  const ai = (...titles: string[]) => questions.filter(([t]) => titles.includes(t)).map(([title, prompt]) => (
+    <AiButton key={title} title={title} label={`IA: ${title}`} prompt={() => prompt} />
+  ));
+
+  const pillars = FIELDS.ai_first.fields.map(([k, label]): [string, string] => [k, label]);
+  const aiFirstButton = (
+    <AiButton title="Prova de fogo e AI-First" label="IA: AI-First" allowReplace
+      prompt={() => proofPrompt({ offer, fields: pillars, mechanism, market, persona })}
+      onImport={async (text, replace) => {
+        const result = parseAiFirst(text, pillars);
+        const next = mergeProof(mergeAi(aiFirst, result.pillars, replace) as Obj, result.proof, replace);
+        await onSave({ one_sentence_offer: { ...one, ai_first: next } });
+        return "Prova de fogo importada.";
+      }} />
+  );
+
+  // Na tela da infraestrutura vale a primeira oferta.
+  const sheetText = offerSheet(offer);
+  const title = str(offer.name) || infraName;
+  const economics = {
+    oferta: offer.name, custo_margem_aquisicao: one.monetization, retorno: one.roi_logic, valor: one.value_equation,
+    planos: offer.plans, premissas: obj(one.client_page).assumptions,
+    mecanismo: mechanism, solucao_e_piloto: solution,
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <Hero offer={offer} gaps={essentials(offer)} validated={validated} edit={edit} onGap={onGap} onPitch={() => setPitch(true)}
+        tools={
+          <>
+            {tools}
+            <ExportButton label="Exportar folha" title={title} name="imobgrowth_oferta" body={sheetText} />
+            <ExportButton label="Exportar economia" title={`Economia da oferta · ${str(offer.name)}`} name="imobgrowth_economia_da_oferta" body={toMarkdown(economics)}
+              json={{ mecanismo: economics.mecanismo, oferta: offer, solucao: solution }} />
+          </>
+        } />
+
+      <ActNav acts={ACTS} label="Atos da oferta" />
+
+      <Phrase offer={offer} edit={edit} ai={ai("A promessa", "Equação de valor")} />
+      <Stack offer={offer} edit={edit} ai={ai("O que eles ganham")} />
+      <Plans offer={offer} edit={edit} ai={ai("Planos")} onPlan={setPlanIndex} />
+      <Numbers key={`n${str(offer.id)}`} offer={offer} busy={busy} edit={edit} ai={ai("Monetização", "Lógica de ROI", "Metas")}
+        onSaveMeta={(meta) => void putOne({ meta_math: { ...obj(one.meta_math), ...meta } })} />
+      <Proof checks={checks} notes={obj(aiFirst.checklist_notes)} busy={busy} ai={aiFirstButton}
+        onToggle={(q, checked) => void putOne({ ai_first: { ...aiFirst, checklist: { ...checks, [q]: checked } } })} />
+      <Sheet title={title} markdown={sheetText} edit={edit} onPitch={() => setPitch(true)} />
+      <Backstage offer={offer} edit={edit} />
+
+      {pitch && <Pitch title={title} markdown={sheetText} onClose={() => setPitch(false)} />}
+      {editing && (
+        <FieldsModal title={FIELDS[editing.target].title} value={valueOf(editing.target)}
+          fields={FIELDS[editing.target].fields.filter(([k]) => !editing.keys || editing.keys.includes(k))}
+          onSave={(v) => saveTarget(editing.target, v)} onClose={() => setEditing(null)} />
+      )}
+      {planIndex !== null && (
+        <FieldsModal title={planIndex < plans.length ? "Editar plano" : "Novo plano"} fields={PLAN_FIELDS} value={plans[planIndex] ?? {}}
+          onClose={() => setPlanIndex(null)}
+          onSave={(v) => putPlans(planIndex < plans.length ? plans.map((p, i) => (i === planIndex ? v : p)) : [...plans, v])}
+          onDelete={planIndex < plans.length ? () => putPlans(plans.filter((_, i) => i !== planIndex)) : undefined} />
+      )}
+    </MotionConfig>
+  );
+}
+
 function Offers(data: ReturnType<typeof usePositioning>) {
   const { offers, infraId, info, niche } = data;
   const { busy, save } = useSave();
   const [selected, setSelected] = useState("");
   const [name, setName] = useState("");
-  const [editing, setEditing] = useState<{ target: Target; keys?: string[] } | null>(null);
-  const [planIndex, setPlanIndex] = useState<number | null>(null);
-  const [pitch, setPitch] = useState(false);
   const offer = offers.find((o) => str(o.id) === selected) ?? offers[0];
 
   const create = async (e: React.FormEvent) => {
@@ -191,55 +289,8 @@ function Offers(data: ReturnType<typeof usePositioning>) {
     );
   }
 
-  const one = obj(offer.one_sentence_offer);
-  const aiFirst = obj(one.ai_first), checks = obj(aiFirst.checklist);
-  const validated = OFFER_TEST.filter((q) => checks[q] === true).length;
-  const plans = list(offer.plans);
-
-  const put = (patch: Obj) => save(() => saveRecord("offer", offer, patch));
-  const putOne = (patch: Obj) => put({ one_sentence_offer: { ...one, ...patch } });
-  const putPlans = (next: Obj[]) =>
-    put({ plans: next.map((p) => ({ ...p, setup_price: toNumber(p.setup_price), monthly_price: toNumber(p.monthly_price) })) });
-
-  const edit: Edit = (target, keys) => setEditing({ target, keys });
-  const valueOf = (target: Target) => (target === "offer" ? offer : target === "one" ? one : obj(one[target]));
-  const saveTarget = (target: Target, value: Obj) =>
-    target === "offer" ? put({ ...value, price: toNumber(value.price) })
-      : target === "one" ? put({ one_sentence_offer: value })
-        : putOne({ [target]: value });
-  const onGap = (gap: Gap) => (gap.target === "plans" ? setPlanIndex(plans.length) : edit(gap.target, [gap.key]));
-
-  const questions = offerQuestions(offer, info.infraName);
-  const ai = (...titles: string[]) => questions.filter(([t]) => titles.includes(t)).map(([title, prompt]) => (
-    <AiButton key={title} title={title} label={`IA: ${title}`} prompt={() => prompt} />
-  ));
-
-  const pillars = FIELDS.ai_first.fields.map(([k, label]): [string, string] => [k, label]);
-  const aiFirstButton = (
-    <AiButton title="Prova de fogo e AI-First" label="IA: AI-First" allowReplace
-      prompt={() => proofPrompt({
-        offer, fields: pillars, mechanism: obj(data.ws.data?.infra?.primary_kpi).unique_mechanism,
-        market: data.ws.data?.market, persona: data.personaRecord,
-      })}
-      onImport={async (text, replace) => {
-        const result = parseAiFirst(text, pillars);
-        const next = mergeProof(mergeAi(aiFirst, result.pillars, replace) as Obj, result.proof, replace);
-        await saveRecord("offer", offer, { one_sentence_offer: { ...one, ai_first: next } });
-        return "Prova de fogo importada.";
-      }} />
-  );
-
-  // Na tela da infraestrutura vale a primeira oferta.
-  const sheetText = offerSheet(offer);
-  const title = str(offer.name) || info.infraName;
-  const economics = {
-    oferta: offer.name, custo_margem_aquisicao: one.monetization, retorno: one.roi_logic, valor: one.value_equation,
-    planos: offer.plans, premissas: obj(one.client_page).assumptions,
-    mecanismo: obj(data.ws.data?.infra?.primary_kpi).unique_mechanism, solucao_e_piloto: niche?.solution,
-  };
-
   return (
-    <MotionConfig reducedMotion="user">
+    <>
       {offers.length > 1 && (
         <div className="flex flex-wrap gap-2">
           {offers.map((o) => (
@@ -251,27 +302,9 @@ function Offers(data: ReturnType<typeof usePositioning>) {
         </div>
       )}
 
-      <Hero offer={offer} gaps={essentials(offer)} validated={validated} edit={edit} onGap={onGap} onPitch={() => setPitch(true)}
-        tools={
-          <>
-            <MechanismTools offer={offer} data={data} />
-            <ExportButton label="Exportar folha" title={title} name="imobgrowth_oferta" body={sheetText} />
-            <ExportButton label="Exportar economia" title={`Economia da oferta · ${str(offer.name)}`} name="imobgrowth_economia_da_oferta" body={toMarkdown(economics)}
-              json={{ mecanismo: economics.mecanismo, oferta: offer, solucao: niche?.solution }} />
-          </>
-        } />
-
-      <ActNav acts={ACTS} label="Atos da oferta" />
-
-      <Phrase offer={offer} edit={edit} ai={ai("A promessa", "Equação de valor")} />
-      <Stack offer={offer} edit={edit} ai={ai("O que eles ganham")} />
-      <Plans offer={offer} edit={edit} ai={ai("Planos")} onPlan={setPlanIndex} />
-      <Numbers key={`n${str(offer.id)}`} offer={offer} busy={busy} edit={edit} ai={ai("Monetização", "Lógica de ROI", "Metas")}
-        onSaveMeta={(meta) => void putOne({ meta_math: { ...obj(one.meta_math), ...meta } })} />
-      <Proof checks={checks} notes={obj(aiFirst.checklist_notes)} busy={busy} ai={aiFirstButton}
-        onToggle={(q, checked) => void putOne({ ai_first: { ...aiFirst, checklist: { ...checks, [q]: checked } } })} />
-      <Sheet title={title} markdown={sheetText} edit={edit} onPitch={() => setPitch(true)} />
-      <Backstage offer={offer} edit={edit} />
+      <OfferBoard key={str(offer.id)} offer={offer} onSave={(patch) => saveRecord("offer", offer, patch)} infraName={info.infraName}
+        market={data.ws.data?.market} persona={data.personaRecord} mechanism={obj(data.ws.data?.infra?.primary_kpi).unique_mechanism}
+        solution={niche?.solution} tools={<MechanismTools offer={offer} data={data} />} />
 
       <div className="space-y-3 border-t border-border pt-4">
         {creator}
@@ -281,19 +314,6 @@ function Offers(data: ReturnType<typeof usePositioning>) {
           }
         }}>Excluir oferta</Btn>
       </div>
-
-      {pitch && <Pitch title={title} markdown={sheetText} onClose={() => setPitch(false)} />}
-      {editing && (
-        <FieldsModal title={FIELDS[editing.target].title} value={valueOf(editing.target)}
-          fields={FIELDS[editing.target].fields.filter(([k]) => !editing.keys || editing.keys.includes(k))}
-          onSave={(v) => saveTarget(editing.target, v)} onClose={() => setEditing(null)} />
-      )}
-      {planIndex !== null && (
-        <FieldsModal title={planIndex < plans.length ? "Editar plano" : "Novo plano"} fields={PLAN_FIELDS} value={plans[planIndex] ?? {}}
-          onClose={() => setPlanIndex(null)}
-          onSave={(v) => putPlans(planIndex < plans.length ? plans.map((p, i) => (i === planIndex ? v : p)) : [...plans, v])}
-          onDelete={planIndex < plans.length ? () => putPlans(plans.filter((_, i) => i !== planIndex)) : undefined} />
-      )}
-    </MotionConfig>
+    </>
   );
 }

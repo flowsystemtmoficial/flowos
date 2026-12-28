@@ -197,7 +197,11 @@ public sealed class AuthService
         _client = client;
         _session = session;
         _client.SetTokenProvider(() => _session.Token);
-        _client.Unauthorized += () => _session.Clear();
+        _client.Unauthorized += () =>
+        {
+            _session.Clear();
+            SessionExpired?.Invoke();
+        };
         _client.SetRefreshHandler(RefreshTokenAsync);
     }
 
@@ -241,6 +245,9 @@ public sealed class AuthService
     }
 
     public ISessionStore Session => _session;
+
+    /// <summary>O servidor recusou a sessão (já limpa). Pode disparar fora da thread de UI.</summary>
+    public event Action? SessionExpired;
 
     public async Task<LoginResponse> LoginAsync(string login, string password, CancellationToken ct = default)
     {

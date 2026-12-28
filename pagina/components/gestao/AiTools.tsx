@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { extractAiJson } from "@/lib/gestao/ai";
 import { cn } from "@/lib/utils";
 import { Btn, Modal, copy, inputClass } from "@/components/imobgrowth/app/ui";
+import { useMapScope } from "./map-scope";
 import { useSave } from "./mapping-parts";
 
 export function AiButton({ title, prompt, onImport, allowReplace, label = "Prompt IA e importação", hint, header }: {
@@ -22,10 +23,11 @@ export function AiButton({ title, prompt, onImport, allowReplace, label = "Promp
   header?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const { brief } = useMapScope();
   return (
     <>
       <Btn variant="ghost" onClick={() => setOpen(true)}>{label}</Btn>
-      {open && <AiModal title={title} prompt={prompt()} onImport={onImport} allowReplace={allowReplace} hint={hint} header={header} onClose={() => setOpen(false)} />}
+      {open && <AiModal title={title} prompt={brief + prompt()}onImport={onImport} allowReplace={allowReplace} hint={hint} header={header} onClose={() => setOpen(false)} />}
     </>
   );
 }

@@ -23,22 +23,25 @@ export function CompetitorsScreen() {
     <MarketPage title="Concorrentes" subtitle="Onde eles deixam brecha">
       {(market) => (
         <MotionConfig reducedMotion="user">
-          <Body market={market} />
+          <InfraCompetitors market={market} />
         </MotionConfig>
       )}
     </MarketPage>
   );
 }
 
-function Body({ market }: { market: Market }) {
+function InfraCompetitors({ market }: { market: Market }) {
+  // A mesma persona que a tela de Personas abre por padrão.
+  const infraId = useWorkspace().data?.infra?.id;
+  const personas = useAln<{ personas?: Obj[] }>("listBusiness").data?.personas;
+  return <CompetitorsRoom market={market} persona={nichePersonas(personas, infraId, focusNiche(market))[0]} />;
+}
+
+export function CompetitorsRoom({ market, persona }: { market: Market; persona?: Obj }) {
   const { busy, save } = useSave();
   const [selected, setSelected] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [filter, setFilter] = useState<ZoneFilter>("todas");
-  // A mesma persona que a tela de Personas abre por padrão.
-  const infraId = useWorkspace().data?.infra?.id;
-  const personas = useAln<{ personas?: Obj[] }>("listBusiness").data?.personas;
-  const persona = nichePersonas(personas, infraId, focusNiche(market))[0];
   const map = competitorMap(market.details ?? {});
   const competitors = list(map.concorrentes);
   const features = list(map.funcionalidades);

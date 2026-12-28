@@ -3,9 +3,9 @@
 // Personas (Sala do Cliente): escolhe a persona, salva e monta os cinco atos.
 import { ChevronDown, UserRound } from "lucide-react";
 import { MotionConfig } from "motion/react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { mutate } from "@/lib/imob-app/api";
-import { useWorkspace } from "@/lib/gestao/business";
+import { useWorkspace, type Market } from "@/lib/gestao/business";
 import { useAln } from "@/lib/gestao/queries";
 import { allNiches, focusNiche, monthlyLoss, nichePersonas, str, type Obj } from "@/lib/gestao/mapping";
 import { importPersona, personaPrompt } from "@/lib/gestao/prompts/mapping";
@@ -22,24 +22,45 @@ import { Mind, Person, Turn } from "./Story";
 
 const ACTS = [["pessoa", "Pessoa"], ["mente", "Mente"], ["virada", "Virada"], ["abordagem", "Abordagem"], ["arena", "Arena"]] as const;
 
+/** Personas da infraestrutura: registros do Business. */
 export function PersonasScreen() {
   const ws = useWorkspace();
   const q = useAln<{ personas?: Obj[] }>("listBusiness");
+  const infraId = ws.data?.infra?.id;
+  return (
+    <PersonaRoom market={ws.data?.market} infraId={infraId} all={q.data?.personas} canEdit={!!infraId} ready={!!ws.data && !!q.data}
+      persist={(v) => mutate("alinhamento:saveBusiness", { entity: "persona", ...v, infrastructure_id: infraId })}
+      destroy={(id) => mutate("alinhamento:removeBusiness", { entity: "persona", id })}
+      shell={(subtitle, actions, body) => (
+        <Page title="Personas" subtitle={subtitle} actions={actions}>
+          <QueryState q={ws} />
+          <QueryState q={q} />
+          {body}
+        </Page>
+      )} />
+  );
+}
+
+/** A sala em si, sem saber de onde as personas vêm. */
+export function PersonaRoom({ market, infraId, all, canEdit, ready, persist: write, destroy, shell }: {
+  market: Market | null | undefined; infraId?: string; all: Obj[] | undefined; canEdit: boolean; ready: boolean;
+  persist: (persona: Obj) => Promise<unknown>; destroy: (id: unknown) => Promise<unknown>;
+  shell: (subtitle: string, actions: ReactNode, body: ReactNode) => ReactNode;
+}) {
   const { busy, save } = useSave();
   const [editing, setEditing] = useState<{ value: Obj; keys?: string[] } | null>(null);
   const [selected, setSelected] = useState("");
-  const infraId = ws.data?.infra?.id;
-  const niches = allNiches(ws.data?.market ?? null);
-  const focus = focusNiche(ws.data?.market ?? null);
-  const personas = nichePersonas(q.data?.personas, infraId, focus);
+  const niches = allNiches(market ?? null);
+  const focus = focusNiche(market ?? null);
+  const personas = nichePersonas(all, infraId, focus);
   // Sem vínculo, ou presas a um nicho que foi excluído.
   const unlinked = niches.length
-    ? nichePersonas(q.data?.personas, infraId, undefined).filter((p) => !niches.some((n) => n.id === str(p.niche_id)))
+    ? nichePersonas(all, infraId, undefined).filter((p) => !niches.some((n) => n.id === str(p.niche_id)))
     : [];
   const current = personas.find((p) => str(p.id) === selected) ?? personas[0];
 
-  const persist = (v: Obj) => mutate("alinhamento:saveBusiness", {
-    entity: "persona", ...(v.id ? { id: v.id } : {}), infrastructure_id: infraId, status: str(v.status) || "ativa",
+  const persist = (v: Obj) => write({
+    ...(v.id ? { id: v.id } : {}), status: str(v.status) || "ativa",
     ...Object.fromEntries(PERSONA.map(([k]) => [k, str(v[k])])),
     // Persona nova nasce no nicho em foco.
     niche_id: str(v.niche_id) || (v.id ? "" : str(focus?.id)),
@@ -62,24 +83,24 @@ export function PersonasScreen() {
   };
   const remove = (p: Obj) => {
     if (window.confirm(`Excluir a persona "${str(p.name)}"?`)) {
-      void save(() => mutate("alinhamento:removeBusiness", { entity: "persona", id: p.id }), "Persona excluída.");
+      void save(() => destroy(p.id), "Persona excluída.");
     }
   };
 
-  return (
-    <Page title="Personas" subtitle={focus ? `Quem compra · ${str(focus.name)}` : "Quem compra"} actions={infraId ? (
+  return shell(
+    focus ? `Quem compra · ${str(focus.name)}` : "Quem compra",
+    canEdit ? (
       <div className="flex flex-wrap gap-2">
         <AiButton title="Prompt da persona" allowReplace hint="Com persona cadastrada, a resposta atualiza a que está aberta."
-          prompt={() => personaPrompt(PERSONA.map(([k, l]) => [k, l]), ws.data?.market)}
+          prompt={() => personaPrompt(PERSONA.map(([k, l]) => [k, l]), market)}
           onImport={async (text, replace) => {
             await persist(importPersona(PERSONA.map(([k]) => k), current ?? {}, text, replace));
             return "Persona importada.";
           }} />
         <Btn onClick={() => setEditing({ value: {} })}>Nova persona</Btn>
       </div>
-    ) : undefined}>
-      <QueryState q={ws} />
-      <QueryState q={q} />
+    ) : undefined,
+    <>
       {unlinked.length > 0 && (
         <Card className="space-y-3 border-dashed border-primary/40 p-4">
           <p className="text-sm font-bold">Sem nicho</p>
@@ -91,7 +112,7 @@ export function PersonasScreen() {
           ))}
         </Card>
       )}
-      {ws.data && q.data && !current && (
+      {ready && !current && (
         <Card className="space-y-3 border-dashed border-primary/40 bg-gradient-to-br from-primary/10 to-card p-10 text-center">
           <UserRound aria-hidden className="mx-auto size-12 text-primary" />
           <p className="text-2xl font-black tracking-tight">Para quem você vende?</p>
@@ -144,6 +165,6 @@ export function PersonasScreen() {
         <FieldsModal title={editing.value.id ? "Editar persona" : "Nova persona"} fields={fieldsOf(editing.keys)} value={editing.value}
           onSave={(v) => save(() => persist(v))} onClose={() => setEditing(null)} />
       )}
-    </Page>
+    </>,
   );
 }

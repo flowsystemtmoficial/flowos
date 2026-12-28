@@ -8,6 +8,7 @@ import type { Market } from "@/lib/gestao/business";
 import { allNiches, obj, putNiche, str, type Obj } from "@/lib/gestao/mapping";
 import { PAIN_SECTIONS, applyNiche, painsPrompt, parseNiche } from "@/lib/gestao/prompts/mapping";
 import { AiButton } from "../AiTools";
+import { useMapScope } from "../map-scope";
 import { ActNav } from "../market/parts";
 import { FieldsModal, useSave } from "../mapping-parts";
 import { AccountAct } from "./Account";
@@ -21,10 +22,11 @@ const ACTS = [["dores", "Dores"], ["conta", "Conta"], ["conversa", "Conversa"], 
 
 export function PainsRoom({ market }: { market: Market }) {
   const { save } = useSave();
+  const { base } = useMapScope();
   const [edit, setEdit] = useState<Edit | null>(null);
   const niche = allNiches(market).find((n) => n.status === "foco");
   if (!niche) {
-    return <p className="text-sm text-muted-foreground">Nenhum nicho em foco. <Link href="/gestao/nichos" className="underline">Escolher nicho</Link></p>;
+    return <p className="text-sm text-muted-foreground">Nenhum nicho em foco. <Link href={`${base}/nichos`} className="underline">Escolher nicho</Link></p>;
   }
   const painMap = obj(niche.pain_map), account = obj(niche.account), solution = obj(niche.solution), opportunity = obj(niche.opportunity);
   const put = (patch: Obj) => save(() => putNiche(market, { ...niche, ...patch }));

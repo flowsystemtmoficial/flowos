@@ -114,8 +114,9 @@ public sealed class SyncEngine
                         Message = "Sem rede — sync adiado.",
                     });
                 }
-                else
+                else if (ex is not ConvexApiException { StatusCode: 401 })
                 {
+                    // 401 é problema de sessão: a fila fica intacta para depois do novo login.
                     RegisterBatchFailure(pending, ex.Message);
                 }
                 break;

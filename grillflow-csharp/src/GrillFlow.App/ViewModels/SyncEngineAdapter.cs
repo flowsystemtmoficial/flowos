@@ -56,7 +56,7 @@ public sealed class SyncEngineAdapter
             _networkHooked = true;
             System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += (_, e) =>
             {
-                if (e.IsAvailable) _ = SafeSyncAsync();
+                if (e.IsAvailable && _timer != null) _ = SafeSyncAsync();
             };
         }
 
@@ -88,7 +88,9 @@ public sealed class SyncEngineAdapter
         catch (Exception ex)
         {
             // próximo ciclo tenta de novo; rede fora é esperado e não vai para o log
-            if (!GrillFlow.Offline.NetworkErrors.IsTransient(ex))
+            // 401: o ConvexClient já registrou e encerrou a sessão
+            if (!GrillFlow.Offline.NetworkErrors.IsTransient(ex) &&
+                ex is not GrillFlow.Core.Api.ConvexApiException { StatusCode: 401 })
                 GrillFlow.Core.Logging.AppLog.Error("Sync", "Ciclo de sincronização falhou", ex);
         }
         finally

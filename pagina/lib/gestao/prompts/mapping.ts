@@ -310,7 +310,7 @@ const analyst = `Você é um analista de mercado sênior do ${SECTOR.sectorBr} e
 const describe = (n: NicheObj) => `"${str(n.name)}"`;
 
 /** O que a tela de Mercado tem preenchido: a única base dos prompts de Nichos. */
-function marketContext(market: Market) {
+export function marketContext(market: Market) {
   const map = marketMap(market.details ?? {});
   const journey = list(map.jornada).filter((s) => str(s.hoje) || str(s.perda) || texts(s.ia_entra).length);
   const body = toMarkdown({ ...map, jornada: journey }).trim();
@@ -686,7 +686,7 @@ ${niche ? `${nicheContext(niche, market)}\n${painsContext(niche)}` : "Nenhum nic
 ${personaContext(persona)}`;
 }
 
-function competitorsContext(market: Market) {
+export function competitorsContext(market: Market) {
   const map = competitorMap(market.details ?? {});
   const body = toMarkdown({ ...map, concorrentes: list(map.concorrentes).map((c) => ({ ...c, images: undefined, mapeado: undefined })) }).trim();
   return `CONCORRENTES

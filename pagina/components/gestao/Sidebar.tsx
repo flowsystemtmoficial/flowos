@@ -4,7 +4,7 @@
 import { ChevronRight, ChevronsLeft, ChevronsRight, Search, Star, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { hasPath, MENU, SCREENS, ZONES, type MenuItem, type Screen, type Zone } from "./menu";
@@ -41,7 +41,10 @@ const subscribeDesktop = (onChange: () => void) => {
 
 /** Soma os contadores das telas do grupo; um vermelho deixa o total vermelho. */
 function sum(items: MenuItem[], badges: Record<string, Badge>): Badge | undefined {
-  const found = items.flatMap((i) => (i.href && badges[i.href] ? [badges[i.href]] : []));
+  const found: Badge[] = items.flatMap((i) => {
+    const badge = i.children ? sum(i.children, badges) : i.href ? badges[i.href] : undefined;
+    return badge ? [badge] : [];
+  });
   if (!found.length) return undefined;
   return { count: found.reduce((total, b) => total + b.count, 0), tone: found.some((b) => b.tone === "red") ? "red" : "amber" };
 }
@@ -108,6 +111,10 @@ function Group({ item, open, onOpen, ...shared }: Shared & { item: MenuItem; ope
   const pathname = usePathname();
   const current = hasPath(item, pathname);
   const badge = sum(item.children!, shared.badges);
+  // Um subgrupo aberto por vez; ao trocar de tela, abre o da tela.
+  const currentChild = item.children!.find((c) => c.children && hasPath(c, pathname))?.label ?? null;
+  const [nav, setNav] = useState({ path: pathname, group: currentChild });
+  if (nav.path !== pathname) setNav({ path: pathname, group: currentChild });
   return (
     <div>
       <button type="button" aria-expanded={open} onClick={onOpen} className={cn(ROW, current && "font-semibold")}>
@@ -119,7 +126,13 @@ function Group({ item, open, onOpen, ...shared }: Shared & { item: MenuItem; ope
       <div inert={!open} className={cn("grid transition-[grid-template-rows] duration-200", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
         <div className="overflow-hidden">
           <div className="ml-4 space-y-0.5 border-l border-border py-0.5 pl-2">
-            {item.children!.map((c) => <ScreenLink key={c.href} screen={c} zone={item.zone} {...shared} />)}
+            {item.children!.map((c) =>
+              c.children ? (
+                <Group key={c.label} item={{ ...c, zone: item.zone }} open={nav.group === c.label} onOpen={() => setNav({ path: pathname, group: nav.group === c.label ? null : c.label })} {...shared} />
+              ) : (
+                <ScreenLink key={c.href} screen={c} zone={item.zone} {...shared} />
+              ),
+            )}
           </div>
         </div>
       </div>
@@ -146,6 +159,18 @@ function Flyout({ item, ...shared }: Shared & { item: MenuItem }) {
     keep();
     timer.current = window.setTimeout(() => setOpen(false), 150);
   };
+  // Subgrupo vira um título seguido das telas, sem segundo popover.
+  const links = (items: MenuItem[]): ReactNode =>
+    items.map((c) =>
+      c.children ? (
+        <div key={c.label} className="space-y-0.5 pt-1.5">
+          <p className="px-2.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{c.label}</p>
+          {links(c.children)}
+        </div>
+      ) : (
+        <ScreenLink key={c.href} screen={c} zone={item.zone} {...shared} onNavigate={() => { setOpen(false); shared.onNavigate(); }} />
+      ),
+    );
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -176,11 +201,7 @@ function Flyout({ item, ...shared }: Shared & { item: MenuItem }) {
         onCloseAutoFocus={(e) => byHover.current && e.preventDefault()}
       >
         <p className={cn("px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-widest", item.zone ? ZONES[item.zone].text : "text-muted-foreground")}>{item.label}</p>
-        <div className="space-y-0.5">
-          {item.children!.map((c) => (
-            <ScreenLink key={c.href} screen={c} zone={item.zone} {...shared} onNavigate={() => { setOpen(false); shared.onNavigate(); }} />
-          ))}
-        </div>
+        <div className="space-y-0.5">{links(item.children!)}</div>
       </PopoverContent>
     </Popover>
   );

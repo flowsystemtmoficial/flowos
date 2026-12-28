@@ -43,9 +43,8 @@ ${body || "A oferta ainda não foi definida."}
 `;
 }
 
-export function brandPrompt(a: { infraName: string; offer: Obj | undefined; color: string }) {
-  const example = {
-    name: a.infraName,
+export const brandExample = (name: string) => ({
+    name,
     primary_color: "hex de 6 dígitos, ex.: 1A2B3C",
     voice_tone: "Como a marca fala, em 2 a 4 linhas (formalidade, postura, o que nunca faz).",
     personality: ["exatamente 3 traços da marca, um por item"],
@@ -55,7 +54,10 @@ export function brandPrompt(a: { infraName: string; offer: Obj | undefined; colo
     master_message: "A frase que resume a marca e a transformação, em 1 frase.",
     commercial_message: `Pitch de 2 a 4 linhas para o ${SECTOR.customer}: o ganho concreto e o que deixa de fazer à mão.`,
     notes: "Só princípios de relação e transparência com o cliente final, um por linha.",
-  };
+});
+
+export function brandPrompt(a: { infraName: string; offer: Obj | undefined; color: string }) {
+  const example = brandExample(a.infraName);
   return `Você é um estrategista de branding especializado no ${SECTOR.marketAnalyst} e em produtos de IA para ${SECTOR.customer}.
 
 Defina a MARCA do produto a partir da OFERTA abaixo: cor primária, tom de voz, personalidade, palavras que usa e evita, mensagem-mestra e mensagem comercial. Vale para o site, o comercial, o WhatsApp e o Playbook, e é o que o ${SECTOR.customer} leva consigo para falar com o cliente dele.
@@ -151,8 +153,7 @@ const MANUALS: [string, string][] = [
   ["support_manual", "Manual de suporte"], ["legal_checklist", "Checklist jurídico"],
 ];
 
-export function manualsPrompt(a: { brand: Obj | undefined; offer: Obj | undefined; current: Obj | undefined }) {
-  const example = {
+export const manualsExample = () => ({
     sales_script: [
       `Abertura: a pergunta que faz o ${SECTOR.customer} contar o problema`,
       "Conta do ganho: como mostrar o retorno com os números dele",
@@ -161,7 +162,10 @@ export function manualsPrompt(a: { brand: Obj | undefined; offer: Obj | undefine
     onboarding_plan: ["Dia 1: o que é configurado e quem faz", "Fim da semana 1: o que o painel já mostra"],
     support_manual: ["Quando acontecer X: o que responder, o que verificar e quando escalar"],
     legal_checklist: ['Regra que todo canal precisa respeitar (marque "validar" quando depender de advogado)'],
-  };
+});
+
+export function manualsPrompt(a: { brand: Obj | undefined; offer: Obj | undefined; current: Obj | undefined }) {
+  const example = manualsExample();
   const brand = toMarkdown(Object.fromEntries(BRAND_KEYS.map((k) => [k, str(a.brand?.[k])]))).trim();
   const offer = a.offer ? offerSheet(a.offer) : "";
   const saved = MANUALS.filter(([k]) => str(a.current?.[k])).map(([k, label]) => `${label}:\n${str(a.current?.[k])}`).join("\n\n");
@@ -203,6 +207,28 @@ export function parseManuals(current: Obj | undefined, text: string, replace: bo
 export const OPERATION_STEPS = ["CONTEXTO", "QUALIFICAÇÃO", "PRÓXIMO PASSO", "ACOMPANHAMENTO", "CONTINUIDADE"]
   .map((title, i) => ({ code: `0${i + 1}`, title, description: "" }));
 
+export const offerExample = (n: string) => ({
+  name: "nome da oferta", description: "o que é a oferta em 1 a 2 frases", positioning: "posicionamento em 1 a 2 frases (até 1000 caracteres)",
+  personality: "personalidade da oferta (até 1000 caracteres)", headline: "promessa central em 1 frase (até 255 caracteres)",
+  expanded_promise: "a promessa expandida, em um parágrafo", pricing_model: "setup_mais_mensal (ou: recorrente_mensal, unico, por_performance, outro)",
+  price: 97, guarantee: "garantia em 1 frase (até 255 caracteres)", deliverables: ["o que o cliente recebe, um por item"], bonuses: ["bônus, um por item"],
+  one_sentence_offer: {
+    target: "para quem", problem: "qual problema", mechanism: `o próprio ${n}`, result: "com qual resultado", old_method: "sem depender de quê",
+    value_equation: { problem_eliminated: "problema que deixa de existir", result_created: "resultado criado", financial_impact: "impacto financeiro em R$", why_now: "por que agora" },
+    monetization: { setup_fee: "R$ ...", fulfillment_cost: "R$ ... por cliente/mês", target_cac: "R$ ...", management_retainer: "R$ ... por mês", gross_margin: "... %" },
+    roi_logic: {
+      results_to_breakeven: "quantos resultados pagam o investimento", new_client_value: `quanto vale um novo cliente para o ${SECTOR.customer}`,
+      problem_value: "quanto o problema custa hoje", why_obvious: "por que o retorno é óbvio",
+    },
+    client_page: {
+      plan_name: "nome do único plano oferecido agora", differentiator: "uma frase curta: o que os outros fazem e o que a gente faz",
+      usage_limit: "limite de uso do plano oferecido", one_sale_math: "custo do 1º ano contra uma venda a mais, em até 3 frases",
+      how_to_start: ["passo 1", "passo 2", "passo 3"], assumptions: ["premissa interna que ainda precisa ser validada"],
+    },
+  },
+  plans: [{ name: "Essencial", model: "DIY", headline: "para quem quer fazer sozinho", bullets: ["o que está incluído"], setup_price: 97, monthly_price: 67 }],
+});
+
 export function mechanismOfferPrompt(a: { infraName: string; market: Market | null | undefined; persona: Obj | undefined }) {
   const n = a.infraName;
   const example = {
@@ -215,27 +241,7 @@ export function mechanismOfferPrompt(a: { infraName: string; market: Market | nu
       one_liner_input: `o que entra (a matéria-prima: ${SECTOR.inputExample})`, one_liner_output: "o que sai (o resultado concreto)",
       one_liner_old_way: `o método antigo de que o ${SECTOR.customer} deixa de depender`,
     },
-    oferta: {
-      name: "nome da oferta", description: "o que é a oferta em 1 a 2 frases", positioning: "posicionamento em 1 a 2 frases (até 1000 caracteres)",
-      personality: "personalidade da oferta (até 1000 caracteres)", headline: "promessa central em 1 frase (até 255 caracteres)",
-      expanded_promise: "a promessa expandida, em um parágrafo", pricing_model: "setup_mais_mensal (ou: recorrente_mensal, unico, por_performance, outro)",
-      price: 97, guarantee: "garantia em 1 frase (até 255 caracteres)", deliverables: ["o que o cliente recebe, um por item"], bonuses: ["bônus, um por item"],
-      one_sentence_offer: {
-        target: "para quem", problem: "qual problema", mechanism: `o próprio ${n}`, result: "com qual resultado", old_method: "sem depender de quê",
-        value_equation: { problem_eliminated: "problema que deixa de existir", result_created: "resultado criado", financial_impact: "impacto financeiro em R$", why_now: "por que agora" },
-        monetization: { setup_fee: "R$ ...", fulfillment_cost: "R$ ... por cliente/mês", target_cac: "R$ ...", management_retainer: "R$ ... por mês", gross_margin: "... %" },
-        roi_logic: {
-          results_to_breakeven: "quantos resultados pagam o investimento", new_client_value: `quanto vale um novo cliente para o ${SECTOR.customer}`,
-          problem_value: "quanto o problema custa hoje", why_obvious: "por que o retorno é óbvio",
-        },
-        client_page: {
-          plan_name: "nome do único plano oferecido agora", differentiator: "uma frase curta: o que os outros fazem e o que a gente faz",
-          usage_limit: "limite de uso do plano oferecido", one_sale_math: "custo do 1º ano contra uma venda a mais, em até 3 frases",
-          how_to_start: ["passo 1", "passo 2", "passo 3"], assumptions: ["premissa interna que ainda precisa ser validada"],
-        },
-      },
-      plans: [{ name: "Essencial", model: "DIY", headline: "para quem quer fazer sozinho", bullets: ["o que está incluído"], setup_price: 97, monthly_price: 67 }],
-    },
+    oferta: offerExample(n),
     solucao: {
       what_to_sell: "o que vender",
       operation_steps: OPERATION_STEPS.map((s) => ({ ...s, description: "..." })),
@@ -420,9 +426,9 @@ export const OFFER_TEST = [
 
 // ── Prova de fogo ──────────────────────────────────────────────────────────
 
-const PROOF_EXAMPLE = [{ n: 1, ok: false, motivo: "a evidência que comprova, ou o que falta validar, em 1 frase curta" }];
+export const PROOF_EXAMPLE = [{ n: 1, ok: false, motivo: "a evidência que comprova, ou o que falta validar, em 1 frase curta" }];
 
-function proofRules() {
+export function proofRules() {
   return `PROVA DE FOGO (chave "prova")
 Avalie a oferta nas ${OFFER_TEST.length} perguntas abaixo. Devolva um item para CADA uma, com o número em "n".
 - "ok": true só quando os dados fornecidos acima comprovam a resposta. Estimativa, suposição ou algo que você mesmo propôs agora é false.

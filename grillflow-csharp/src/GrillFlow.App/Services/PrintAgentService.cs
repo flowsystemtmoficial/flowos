@@ -54,7 +54,9 @@ public sealed class PrintAgentService
         catch (Exception ex)
         {
             // PC offline ou API fora — tenta de novo no próximo tick (só registra se não for rede)
-            if (!GrillFlow.Offline.NetworkErrors.IsTransient(ex))
+            // 401: o ConvexClient já registrou e encerrou a sessão
+            if (!GrillFlow.Offline.NetworkErrors.IsTransient(ex) &&
+                ex is not GrillFlow.Core.Api.ConvexApiException { StatusCode: 401 })
                 AppLog.Warn("PrintAgent", "Falha ao buscar/imprimir jobs", ex);
         }
         finally
