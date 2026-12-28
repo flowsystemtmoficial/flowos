@@ -3,7 +3,7 @@
 // Posicionamento: marca, manuais e oferta do ImobGrowth (registros do Business, `alinhamento:*Business`).
 import { mutate } from "@/lib/imob-app/api";
 import { toNumber, useWorkspace } from "./business";
-import { allNiches, list, obj, str, texts, type Obj } from "./mapping";
+import { focusNiche, list, nichePersonas, obj, str, texts, type Obj } from "./mapping";
 import { useAln } from "./queries";
 import { money } from "./tenants";
 import { P } from "@/lib/gestao/product";
@@ -15,8 +15,8 @@ export function usePositioning() {
   const q = useAln<{ brands?: Obj[]; manuals?: Obj[]; offers?: Obj[]; personas?: Obj[] }>("listBusiness");
   const infraId = str(ws.data?.infra?.id);
   const mine = (rows: Obj[] | undefined) => (rows ?? []).filter((r) => str(r.infrastructure_id) === infraId);
-  const niche = allNiches(ws.data?.market ?? null).find((n) => n.status === "foco");
-  const persona = (q.data?.personas ?? []).find((p) => str(p.infrastructure_id) === infraId && p.status !== "arquivada");
+  const niche = focusNiche(ws.data?.market ?? null);
+  const persona = nichePersonas(q.data?.personas, infraId, niche)[0];
   const infra = ws.data?.infra;
   return {
     ws,

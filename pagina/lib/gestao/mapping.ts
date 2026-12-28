@@ -95,6 +95,13 @@ export type NicheObj = Niche & Obj & { id: string };
 export const allNiches = (market: Market | null): NicheObj[] =>
   nichesOf(market).map((n, i) => ({ ...(n as Obj), id: str(n.id) || `niche_${i}` }) as NicheObj);
 
+export const focusNiche = (market: Market | null) => allNiches(market).find((n) => n.status === "foco");
+
+/** Personas da infra que valem para o nicho; sem nicho em foco, todas as da infra. */
+export const nichePersonas = (personas: Obj[] | undefined, infraId: unknown, niche: NicheObj | undefined) =>
+  (personas ?? []).filter((p) =>
+    str(p.infrastructure_id) === str(infraId) && p.status !== "arquivada" && (!niche || str(p.niche_id) === niche.id));
+
 export const sortNiches = (niches: NicheObj[]) =>
   [...niches].sort((a, b) => Number(b.status === "foco") - Number(a.status === "foco") || str(a.name).localeCompare(str(b.name), "pt-BR"));
 

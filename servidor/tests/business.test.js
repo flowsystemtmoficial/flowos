@@ -360,8 +360,8 @@ test('valida persona com características, perfil e dores de texto longo sem tru
   assert.equal(validated.objections, input.objections);
 });
 
-test('salvar persona sem gatilhos, canais e cuidados não apaga o que já estava gravado', async () => {
-  const stored = { triggers: 'Ver leads sem resposta', channels: 'Instagram', communication_care: 'Sem promessa' };
+test('salvar persona sem gatilhos, canais, cuidados e nicho não apaga o que já estava gravado', async () => {
+  const stored = { triggers: 'Ver leads sem resposta', channels: 'Instagram', communication_care: 'Sem promessa', niche_id: 'niche_1' };
   let update;
   const pool = { query: async (sql, args) => {
     if (sql.startsWith('SELECT triggers,channels,communication_care')) return { rows: [stored] };

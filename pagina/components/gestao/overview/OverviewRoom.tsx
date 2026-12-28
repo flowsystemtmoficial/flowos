@@ -6,7 +6,7 @@ import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { Card, Pill } from "@/components/imobgrowth/app/ui";
 import { useWorkspace, type Market } from "@/lib/gestao/business";
-import { monthlyLoss, str, type Obj } from "@/lib/gestao/mapping";
+import { focusNiche, monthlyLoss, nichePersonas, str, type Obj } from "@/lib/gestao/mapping";
 import { P } from "@/lib/gestao/product";
 import { dossier } from "@/lib/gestao/prompts/mapping";
 import { useAln } from "@/lib/gestao/queries";
@@ -21,7 +21,7 @@ import { Verdict } from "./Verdict";
 export function OverviewRoom({ market }: { market: Market }) {
   const infra = useWorkspace().data?.infra;
   const personas = useAln<{ personas?: Obj[] }>("listBusiness").data?.personas;
-  const persona = personas?.find((p) => str(p.infrastructure_id) === str(infra?.id) && p.status !== "arquivada");
+  const persona = nichePersonas(personas, infra?.id, focusNiche(market))[0];
   const view = readOverview(market, persona);
   const doc = dossier(market, P.name, persona);
   const filled = view.steps.some((s) => s.done);

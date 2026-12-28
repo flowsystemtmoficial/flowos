@@ -7,10 +7,10 @@ import { useState } from "react";
 import { mutate } from "@/lib/imob-app/api";
 import { useWorkspace } from "@/lib/gestao/business";
 import { useAln } from "@/lib/gestao/queries";
-import { allNiches, monthlyLoss, str, type Obj } from "@/lib/gestao/mapping";
+import { allNiches, focusNiche, monthlyLoss, nichePersonas, str, type Obj } from "@/lib/gestao/mapping";
 import { importPersona, personaPrompt } from "@/lib/gestao/prompts/mapping";
 import { cn } from "@/lib/utils";
-import { Btn, Card, Page, QueryState } from "@/components/imobgrowth/app/ui";
+import { Btn, Card, inputClass, Page, QueryState } from "@/components/imobgrowth/app/ui";
 import { AiButton } from "../AiTools";
 import { FieldsModal, useSave } from "../mapping-parts";
 import { ActNav } from "../market/parts";
@@ -29,14 +29,37 @@ export function PersonasScreen() {
   const [editing, setEditing] = useState<{ value: Obj; keys?: string[] } | null>(null);
   const [selected, setSelected] = useState("");
   const infraId = ws.data?.infra?.id;
-  const personas = (q.data?.personas ?? []).filter((p) => str(p.infrastructure_id) === str(infraId) && p.status !== "arquivada");
+  const niches = allNiches(ws.data?.market ?? null);
+  const focus = focusNiche(ws.data?.market ?? null);
+  const personas = nichePersonas(q.data?.personas, infraId, focus);
+  // Sem vínculo, ou presas a um nicho que foi excluído.
+  const unlinked = niches.length
+    ? nichePersonas(q.data?.personas, infraId, undefined).filter((p) => !niches.some((n) => n.id === str(p.niche_id)))
+    : [];
   const current = personas.find((p) => str(p.id) === selected) ?? personas[0];
-  const focus = allNiches(ws.data?.market ?? null).find((n) => n.status === "foco");
 
   const persist = (v: Obj) => mutate("alinhamento:saveBusiness", {
     entity: "persona", ...(v.id ? { id: v.id } : {}), infrastructure_id: infraId, status: str(v.status) || "ativa",
     ...Object.fromEntries(PERSONA.map(([k]) => [k, str(v[k])])),
+    // Persona nova nasce no nicho em foco.
+    niche_id: str(v.niche_id) || (v.id ? "" : str(focus?.id)),
   });
+  const link = (p: Obj, nicheId: string) =>
+    void save(() => persist({ ...p, niche_id: nicheId }), `Persona vinculada a ${str(niches.find((n) => n.id === nicheId)?.name)}.`);
+  const nicheSelect = (p: Obj) => {
+    const value = niches.some((n) => n.id === str(p.niche_id)) ? str(p.niche_id) : "";
+    return (
+      <div className="w-full max-w-xs">
+        <select aria-label={`Nicho de ${identity(p).name}`} className={inputClass} value={value} disabled={busy}
+          onChange={(e) => link(p, e.target.value)}>
+          <option value="" disabled>Vincular a um nicho…</option>
+          {niches.filter((n) => n.status !== "arquivado" || n.id === value).map((n) => (
+            <option key={n.id} value={n.id}>{str(n.name)}</option>
+          ))}
+        </select>
+      </div>
+    );
+  };
   const remove = (p: Obj) => {
     if (window.confirm(`Excluir a persona "${str(p.name)}"?`)) {
       void save(() => mutate("alinhamento:removeBusiness", { entity: "persona", id: p.id }), "Persona excluída.");
@@ -44,7 +67,7 @@ export function PersonasScreen() {
   };
 
   return (
-    <Page title="Personas" subtitle="Quem compra" actions={infraId ? (
+    <Page title="Personas" subtitle={focus ? `Quem compra · ${str(focus.name)}` : "Quem compra"} actions={infraId ? (
       <div className="flex flex-wrap gap-2">
         <AiButton title="Prompt da persona" allowReplace hint="Com persona cadastrada, a resposta atualiza a que está aberta."
           prompt={() => personaPrompt(PERSONA.map(([k, l]) => [k, l]), ws.data?.market)}
@@ -57,12 +80,23 @@ export function PersonasScreen() {
     ) : undefined}>
       <QueryState q={ws} />
       <QueryState q={q} />
+      {unlinked.length > 0 && (
+        <Card className="space-y-3 border-dashed border-primary/40 p-4">
+          <p className="text-sm font-bold">Sem nicho</p>
+          {unlinked.map((p) => (
+            <div key={str(p.id)} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm">{identity(p).name}</span>
+              {nicheSelect(p)}
+            </div>
+          ))}
+        </Card>
+      )}
       {ws.data && q.data && !current && (
         <Card className="space-y-3 border-dashed border-primary/40 bg-gradient-to-br from-primary/10 to-card p-10 text-center">
           <UserRound aria-hidden className="mx-auto size-12 text-primary" />
           <p className="text-2xl font-black tracking-tight">Para quem você vende?</p>
           <p className="mx-auto max-w-md text-sm text-muted-foreground">
-            Persona ainda não definida. Gere uma pelo Prompt IA ou preencha em Nova persona.
+            {focus ? `O nicho ${str(focus.name)} ainda não tem persona.` : "Persona ainda não definida."} Gere uma pelo Prompt IA ou preencha em Nova persona.
           </p>
         </Card>
       )}
@@ -78,6 +112,12 @@ export function PersonasScreen() {
                   {identity(p).name}
                 </button>
               ))}
+            </div>
+          )}
+          {niches.length > 0 && !unlinked.includes(current) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-muted-foreground">Nicho desta persona</span>
+              {nicheSelect(current)}
             </div>
           )}
           <Hero key={`hero-${str(current.id)}`} persona={current} monthly={monthlyLoss(focus)} niche={str(focus?.name)} busy={busy}

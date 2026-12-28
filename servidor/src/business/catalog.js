@@ -11,7 +11,7 @@ export const BUSINESS_FIELDS = {
   strategy: ['name','niche','icp_description','buying_triggers','objections','limiting_beliefs','communication_channels','conversion_points','notes','status'],
   offer: ['strategy_id','market_id','infrastructure_id','name','description','category','positioning','personality','headline','expanded_promise','price','pricing_model','plans','deliverables','guarantee','bonuses','status','notes','one_sentence_offer'],
   agent: ['name','role_description','functions','performance_metrics','context_inputs','strategy_id','module_id','status','notes'],
-  persona: ['infrastructure_id','name','profile','characteristics','mindset_pains','central_problem','inaction_cost','desires','aspirations','transformation','language_quotes','objections','triggers','channels','communication_care','status','notes'],
+  persona: ['infrastructure_id','name','profile','characteristics','mindset_pains','central_problem','inaction_cost','desires','aspirations','transformation','language_quotes','objections','triggers','channels','communication_care','status','notes','niche_id'],
   brand: ['infrastructure_id','name','logo_url','voice_tone','personality','keywords','service_terms','avoid_terms','master_message','commercial_message','status','notes'],
   manual: ['infrastructure_id','sales_script','onboarding_plan','support_manual','legal_checklist'],
 };
@@ -201,7 +201,8 @@ export const validateBusiness = (entity, input) => {
       values[field] = v ? businessId(v) : null;
       continue;
     }
-    if (field.endsWith('_id')) { values[field] = businessId(input[field]); continue; }
+    // `niche_id` é o id do nicho dentro do JSON do mercado, não um UUID.
+    if (field.endsWith('_id') && field !== 'niche_id') { values[field] = businessId(input[field]); continue; }
     if (['provides','needs'].includes(field)) { values[field] = capabilities(input[field], field); continue; }
     if (LIST_FIELDS.includes(field) && !(entity === 'persona' && field === 'objections')) { values[field] = cleanTextList(input[field]); continue; }
     if (['revenue','monthly_cost','cost_monthly','price'].includes(field)) {

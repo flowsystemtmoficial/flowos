@@ -152,7 +152,16 @@ export const createInfraActions = (pool, { business, costs } = {}) => {
                 frases: 'language_quotes', objecoes: 'objections', gatilhos: 'triggers', canais: 'channels',
                 cuidados: 'communication_care', notas: 'notes',
             });
-            await service.save(owner, { status: 'ativa', ...(existing || {}), ...patch, entity: 'persona', id: existing?.id, infrastructure_id: infra.id, name: existing?.name || name });
+            // Persona nova nasce no nicho em foco; a existente mantém o vínculo que tem.
+            let nicheId = '';
+            if (!existing) {
+                const market = await loadMarket(owner, key);
+                const details = typeof market?.details === 'string' ? JSON.parse(market.details) : (market?.details || {});
+                const niches = parseJson(details.niches_json).filter(n => n && typeof n === 'object');
+                const at = niches.findIndex(n => n.status === 'foco');
+                if (at >= 0) nicheId = String(niches[at].id || `niche_${at}`);
+            }
+            await service.save(owner, { niche_id: nicheId, status: 'ativa', ...(existing || {}), ...patch, entity: 'persona', id: existing?.id, infrastructure_id: infra.id, name: existing?.name || name });
             return { label: `🧑 Persona ${existing ? 'atualizada' : 'criada'}: ${name}`, route: `${infraRoute(key)}/personas`, title: name };
         },
         // Cria a oferta da infra ou atualiza a de mesmo nome (ou a única existente). Planos não são tocados.

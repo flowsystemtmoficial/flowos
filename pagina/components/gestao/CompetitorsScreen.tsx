@@ -8,7 +8,7 @@ import { useWorkspace, type Market } from "@/lib/gestao/business";
 import { useAln } from "@/lib/gestao/queries";
 import { addPlayers, competitorsPrompt, importCompetitors } from "@/lib/gestao/prompts/mapping";
 import { AiButton } from "./AiTools";
-import { competitorMap, list, marketMap, obj, saveCompetitors, str, type Obj } from "@/lib/gestao/mapping";
+import { competitorMap, focusNiche, list, marketMap, nichePersonas, obj, saveCompetitors, str, type Obj } from "@/lib/gestao/mapping";
 import { Btn, inputClass } from "@/components/imobgrowth/app/ui";
 import { MarketPage, useSave } from "./mapping-parts";
 import { Battlefield } from "./competitors/Battlefield";
@@ -37,8 +37,8 @@ function Body({ market }: { market: Market }) {
   const [filter, setFilter] = useState<ZoneFilter>("todas");
   // A mesma persona que a tela de Personas abre por padrão.
   const infraId = useWorkspace().data?.infra?.id;
-  const persona = (useAln<{ personas?: Obj[] }>("listBusiness").data?.personas ?? [])
-    .find((p) => str(p.infrastructure_id) === str(infraId) && p.status !== "arquivada");
+  const personas = useAln<{ personas?: Obj[] }>("listBusiness").data?.personas;
+  const persona = nichePersonas(personas, infraId, focusNiche(market))[0];
   const map = competitorMap(market.details ?? {});
   const competitors = list(map.concorrentes);
   const features = list(map.funcionalidades);

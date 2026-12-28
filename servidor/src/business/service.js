@@ -131,7 +131,7 @@ export const createBusinessService = (pool,{dataSourcesForOwner=async()=>[]}={})
   };
   const save = async (owner, args) => {
     const table = businessTable(args.entity);
-    const preserved=args.entity==='infrastructure'?['layers','architecture','commercial','primary_kpi']:args.entity==='module'?['layer','deliverables','cover_url','status']:args.entity==='offer'?['plans']:args.entity==='persona'?['triggers','channels','communication_care']:args.entity==='brand'?['service_terms']:[];
+    const preserved=args.entity==='infrastructure'?['layers','architecture','commercial','primary_kpi']:args.entity==='module'?['layer','deliverables','cover_url','status']:args.entity==='offer'?['plans']:args.entity==='persona'?['triggers','channels','communication_care','niche_id']:args.entity==='brand'?['service_terms']:[];
     const missing=preserved.filter(field=>args[field]===undefined);
     if(args.id && missing.length) {
       const existing=await query(`SELECT ${missing.join(',')} FROM ${table} WHERE id=$1 AND owner_email=$2`,[businessId(args.id),owner]);
