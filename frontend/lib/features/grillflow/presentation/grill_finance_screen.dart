@@ -394,6 +394,7 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     final primaryColor = primary;
 
     final reports = [
+      {'title': 'Resultado do mês', 'icon': Icons.insights_rounded, 'type': 'resultado'},
       {'title': 'Vendas', 'icon': Icons.point_of_sale, 'type': 'sales'},
       {'title': 'Por Produto', 'icon': Icons.fastfood, 'type': 'byProduct'},
       {'title': 'Cancelamentos', 'icon': Icons.cancel_presentation, 'type': 'cancellations'},
@@ -439,7 +440,9 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
                   primaryColor: primaryColor,
                   onTap: () {
                     context.push(
-                      '/grillflow/relatorio/$type?title=${Uri.encodeComponent(title)}',
+                      type == 'resultado'
+                          ? '/grillflow/resultado'
+                          : '/grillflow/relatorio/$type?title=${Uri.encodeComponent(title)}',
                     );
                   },
                 );

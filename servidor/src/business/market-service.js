@@ -9,9 +9,10 @@ export const marketFields={
   sector_context_json:20000,value_chain_json:20000,niches_json:1000000,
   market_map_json:120000,ai_journey_json:60000,competitors_map_json:400000,
   niche_maps_json:1000000,market_dossier_json:20000,market_dossiers_json:200000,
+  products_json:400000,
 };
 // Mapeamentos das telas do Triforce: o editor genérico do mercado não os envia, então a ausência não pode apagá-los.
-const preservedWhenAbsent=['market_map_json','ai_journey_json','competitors_map_json','niche_maps_json','market_dossier_json','market_dossiers_json'];
+const preservedWhenAbsent=['products_json','market_map_json','ai_journey_json','competitors_map_json','niche_maps_json','market_dossier_json','market_dossiers_json'];
 const text=(value,max,allowJson=false)=>{
   if(value==null)return '';
   const normalized=allowJson&&typeof value==='object'?JSON.stringify(value):value;

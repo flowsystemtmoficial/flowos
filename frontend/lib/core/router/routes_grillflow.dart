@@ -5,6 +5,7 @@ import '../../features/grillflow/presentation/grillflow_plans_screen.dart';
 import '../../features/grillflow/presentation/grill_menu_screen.dart';
 import '../../features/grillflow/presentation/grill_manage_categories_screen.dart';
 import '../../features/grillflow/presentation/grill_finance_screen.dart';
+import '../../features/grillflow/presentation/grill_monthly_result_screen.dart';
 import '../../features/grillflow/presentation/grill_support_screen.dart';
 import '../../features/grillflow/presentation/grill_add_item_screen.dart';
 import '../../features/grillflow/presentation/grill_item_library_screen.dart';
@@ -145,6 +146,12 @@ List<RouteBase> buildGrillflowRoutes() => [
         name: 'grill_estoque',
         pageBuilder: (context, state) =>
             buildGrillPage(state: state, child: const GrillStockScreen()),
+      ),
+      GoRoute(
+        path: '/grillflow/resultado',
+        name: 'grill_monthly_result',
+        pageBuilder: (context, state) =>
+            buildGrillPage(state: state, child: const GrillMonthlyResultScreen()),
       ),
       GoRoute(
         path: '/grillflow/relatorio/:type',

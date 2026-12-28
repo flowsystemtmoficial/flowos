@@ -5,6 +5,7 @@ import { imobError } from './core.js';
 import { logLeadEvent, markResponded } from './crm.js';
 import { brokerScope, requireManager } from './team.js';
 import { loadVisitStats } from './visits.js';
+import { rate } from './stats.js';
 
 /**
  * Aditivo. Espelhado em scripts/migrations/imobgrowth.sql.
@@ -161,23 +162,113 @@ export function buildDashboard(leads, sales, names = new Map(), stages = DEFAULT
   };
 }
 
-/** Leads que chegaram e propostas aceitas nos últimos `days` dias (painel e MCP). */
-export async function loadDashboard(db, tenant, days) {
+/**
+ * Intervalos do mês pedido (`YYYY-MM`, padrão o atual) e do anterior, no horário de Brasília (UTC-3, sem verão).
+ * No mês em andamento, o anterior é cortado no mesmo ponto, para comparar períodos do mesmo tamanho.
+ */
+export function monthRanges(month, now = new Date()) {
+  const OFFSET = 3 * 60 * 60 * 1000;
+  const local = new Date(now.getTime() - OFFSET);
+  const currentKey = local.toISOString().slice(0, 7);
+  const key = String(month || currentKey);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(key) || key > currentKey) throw imobError('Mês inválido.');
+  const [y, m] = key.split('-').map(Number);
+  const startOf = (offset) => new Date(Date.UTC(y, m - 1 + offset, 1) + OFFSET);
+  const partial = key === currentKey;
+  const range = (from, to) => ({
+    from,
+    to,
+    fromDay: new Date(from.getTime() - OFFSET).toISOString().slice(0, 10),
+    toDay: new Date(to.getTime() - OFFSET - 1).toISOString().slice(0, 10),
+  });
+  const start = startOf(0);
+  const previousStart = startOf(-1);
+  const previousEnd = partial
+    ? new Date(Math.min(previousStart.getTime() + (now.getTime() - start.getTime()), start.getTime()))
+    : start;
+  return { month: key, partial, current: range(start, partial ? now : startOf(1)), previous: range(previousStart, previousEnd) };
+}
+
+/**
+ * Comissão das propostas aceitas, no total e das que vieram do formulário do site.
+ * `null` = nenhuma venda com % de comissão preenchido (sem dados, não zero).
+ */
+export function summarizeCommission(sales, monthlyFee) {
+  const sum = (rows) => {
+    const filled = rows.filter((r) => Number(r.commissionPercent) > 0);
+    return filled.length ? filled.reduce((total, r) => total + share(r.amount, r.commissionPercent), 0) : null;
+  };
+  const site = sales.filter((r) => r.source === 'form');
+  const siteCommission = sum(site);
+  const fee = Number(monthlyFee) || 0;
+  return {
+    sales: sales.length,
+    volume: sales.reduce((total, r) => total + (Number(r.amount) || 0), 0),
+    commission: sum(sales),
+    siteSales: site.length,
+    siteCommission,
+    returnRatio: siteCommission !== null && fee > 0 ? siteCommission / fee : null,
+  };
+}
+
+async function loadMonthResult(db, tenant, range) {
+  const dashboard = await loadDashboard(db, tenant, range);
+  const sales = await db.query(
+    `SELECT o.amount, o.commission_percent, l.source
+       FROM ig_proposals o JOIN ig_leads l ON l.id = o.lead_id AND l.tenant_id = o.tenant_id
+      WHERE o.tenant_id = $1 AND o.status = 'accepted' AND o.decided_at >= $2 AND o.decided_at < $3`,
+    [tenant.id, range.from, range.to],
+  );
+  const days = [tenant.id, range.fromDay, range.toDay];
+  const visits = await db.query(
+    'SELECT COALESCE(SUM(views), 0)::int AS views FROM ig_site_visits WHERE tenant_id = $1 AND day >= $2::date AND day <= $3::date',
+    days,
+  );
+  // Mesma regra de stats.js: "measured" ignora contatos anteriores ao primeiro acesso contado.
+  const contacts = await db.query(
+    `WITH c AS (
+       SELECT (created_at AT TIME ZONE 'America/Sao_Paulo')::date AS day FROM ig_leads
+        WHERE tenant_id = $1 AND source IN ('form', 'whatsapp_click')
+     ), first AS (SELECT MIN(day) AS day FROM ig_site_visits WHERE tenant_id = $1)
+     SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE c.day >= first.day)::int AS measured
+       FROM c CROSS JOIN first WHERE c.day >= $2::date AND c.day <= $3::date`,
+    days,
+  );
+  const views = visits.rows[0]?.views ?? 0;
+  return {
+    visits: views,
+    contacts: contacts.rows[0]?.total ?? 0,
+    conversionPct: rate(contacts.rows[0]?.measured ?? 0, views),
+    leads: dashboard.leads,
+    medianMinutes: dashboard.response.medianMinutes,
+    unanswered: dashboard.response.unanswered,
+    ...summarizeCommission(
+      sales.rows.map((r) => ({ amount: r.amount, commissionPercent: r.commission_percent, source: r.source })),
+      tenant.monthly_fee,
+    ),
+  };
+}
+
+/** Leads que chegaram e propostas aceitas (painel, MCP e resultado do mês). `period`: dias ou `{ from, to }`. */
+export async function loadDashboard(db, tenant, period) {
+  const byDays = typeof period === 'number' || typeof period === 'string';
+  const within = (column) => (byDays ? `${column} >= NOW() - make_interval(days => $2)` : `${column} >= $2 AND ${column} < $3`);
+  const params = byDays ? [tenant.id, period] : [tenant.id, period.from, period.to];
   const leads = await db.query(
     `SELECT l.source, l.status, l.assigned_to, l.lost_reason, l.response_tracked,
             EXTRACT(EPOCH FROM (l.first_response_at - l.created_at)) / 60 AS response_minutes,
             array_remove(array_agg(e.detail), NULL) AS history
        FROM ig_leads l
        LEFT JOIN ig_lead_events e ON e.lead_id = l.id AND e.tenant_id = l.tenant_id AND e.kind = 'status'
-      WHERE l.tenant_id = $1 AND l.source NOT IN ('whatsapp_click', 'importado') AND l.created_at >= NOW() - make_interval(days => $2)
+      WHERE l.tenant_id = $1 AND l.source NOT IN ('whatsapp_click', 'importado') AND ${within('l.created_at')}
       GROUP BY l.id`,
-    [tenant.id, days],
+    params,
   );
   const sales = await db.query(
     `SELECT o.amount, o.commission_percent, o.broker_percent, l.assigned_to
        FROM ig_proposals o JOIN ig_leads l ON l.id = o.lead_id AND l.tenant_id = o.tenant_id
-      WHERE o.tenant_id = $1 AND o.status = 'accepted' AND o.decided_at >= NOW() - make_interval(days => $2)`,
-    [tenant.id, days],
+      WHERE o.tenant_id = $1 AND o.status = 'accepted' AND ${within('o.decided_at')}`,
+    params,
   );
   const members = await db.query('SELECT user_id, name FROM ig_members WHERE tenant_id = $1', [tenant.id]);
   return buildDashboard(
@@ -350,6 +441,20 @@ export function createImobDeals({ db, getImobTenant, toClient }) {
     return { ...dashboard, ...(await loadVisitStats(db, ctx.tenant.id, days)) };
   }
 
+  /** Resultado de um mês comparado ao anterior. */
+  async function getMonthlyResult(req, args = {}) {
+    const ctx = await getImobTenant(req, args);
+    requireManager(ctx);
+    const { month, partial, current, previous } = monthRanges(args.month);
+    return {
+      month,
+      partial,
+      monthlyFee: Number(ctx.tenant.monthly_fee) || null,
+      current: await loadMonthResult(db, ctx.tenant, current),
+      previous: await loadMonthResult(db, ctx.tenant, previous),
+    };
+  }
+
   /**
    * Meta do mês da imobiliária e o realizado: imóveis cadastrados, telefones de primeiro contato,
    * visitas concluídas, propostas criadas e propostas aceitas.
@@ -400,6 +505,7 @@ export function createImobDeals({ db, getImobTenant, toClient }) {
       'imob:listProposals': listProposals,
       'imob:getPropertyOwner': getPropertyOwner,
       'imob:getDashboard': getDashboard,
+      'imob:getMonthlyResult': getMonthlyResult,
     },
     mutations: {
       'imob:createProposal': createProposal,

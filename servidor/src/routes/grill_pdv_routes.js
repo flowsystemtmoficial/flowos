@@ -91,6 +91,7 @@ import { couponSalesStatusSql, groupDeliveryByArea, mergeCouponUsage } from '../
 import { normalizeOrigins, normalizeTurn, originOf, summarizeSalesPeriod, turnOfHour } from '../grill/sales_period.js';
 import { buildCashFlow, normalizeAccount, normalizeYear } from '../grill/cash_flow.js';
 import { buildDre, monthsFrom, normalizeMonthsCount, normalizeStartMonth } from '../grill/dre.js';
+import { monthDays, summarizeMonth } from '../grill/monthly_result.js';
 import { normalizeChosenOptions } from '../grill/menu_options.js';
 import { summarizeSoldItems } from '../grill/sold_items.js';
 import { allowedStores, groupByChannel, resolveStoreFilter, summarizeUnits } from '../grill/franchise_rules.js';
@@ -186,6 +187,95 @@ async function loadDriverSettlementData(orgSlug, { from, to, driver = null }) {
 
 
 const SALE_DAY_SQL = "(s.created_at - interval '3 hours')::date";
+/** Tabela ainda não criada conta como sem dados. */
+async function rowsOrEmpty(sql, params) {
+  try {
+    return (await grillPool.query(sql, params)).rows;
+  } catch (e) {
+    if (e?.code !== '42P01') throw e;
+    return [];
+  }
+}
+
+/** Quadro da DRE para os meses ('YYYY-MM') pedidos. */
+async function loadDre(orgSlug, months) {
+  const count = months.length;
+  const from = `${months[0]}-01`;
+  const until = `${monthsFrom(months[0], count + 1)[count]}-01`; // exclusivo
+  const q = rowsOrEmpty;
+  const money = (rows, map) => rows.map((r) => ({ ...map(r), amount: Number(r.amount) || 0 }));
+  const params = [orgSlug, from, until];
+
+  const sales = await q(
+    `SELECT to_char(${SALE_DAY_SQL}, 'YYYY-MM') AS ym, SUM(s.total)::float AS amount
+     FROM grill_sales s
+     WHERE s.organization_slug = $1 AND s.status = 'closed' AND ${SALE_DAY_SQL} >= $2::date AND ${SALE_DAY_SQL} < $3::date
+     GROUP BY 1`,
+    params
+  );
+  const cmv = await q(
+    `SELECT to_char(${SALE_DAY_SQL}, 'YYYY-MM') AS ym, COALESCE(g.name, 'Sem grupo') AS name,
+            SUM(si.quantity * r.quantity * i.cost)::float AS amount
+     FROM grill_sale_items si
+     JOIN grill_sales s ON s.id = si.sale_id
+     JOIN grill_recipes r ON r.menu_item_id = si.menu_item_id
+     JOIN grill_ingredients i ON i.id = r.ingredient_id
+     LEFT JOIN grill_ingredient_groups g ON g.id = i.group_id
+     WHERE s.organization_slug = $1 AND s.status = 'closed' AND ${SALE_DAY_SQL} >= $2::date AND ${SALE_DAY_SQL} < $3::date
+     GROUP BY 1, 2`,
+    params
+  );
+  await ensureLedgerColumns();
+  const ledger = await q(
+    `SELECT to_char((date - interval '3 hours')::date, 'YYYY-MM') AS ym, type, category, SUM(amount)::float AS amount
+     FROM grill_transactions
+     WHERE organization_slug = $1 AND (date - interval '3 hours')::date >= $2::date AND (date - interval '3 hours')::date < $3::date
+       AND ${LEDGER_PAID_SQL} AND ${LEDGER_NOT_TRANSFER_SQL}
+     GROUP BY 1, 2, 3`,
+    params
+  );
+  const payables = await q(
+    `SELECT to_char(due_date, 'YYYY-MM') AS ym, COALESCE(category, '') AS category,
+            COALESCE(NULLIF(supplier_name, ''), NULLIF(category, ''), 'Contas a pagar') AS name, SUM(amount)::float AS amount
+     FROM grill_accounts_payable
+     WHERE organization_slug = $1 AND due_date >= $2::date AND due_date < $3::date
+     GROUP BY 1, 2, 3`,
+    params
+  );
+  const settlements = [
+    ...(await q(
+      `SELECT to_char((created_at - interval '3 hours')::date, 'YYYY-MM') AS ym, 'Entregadores' AS name, SUM(total)::float AS amount
+       FROM grill_driver_settlements
+       WHERE organization_slug = $1 AND (created_at - interval '3 hours')::date >= $2::date AND (created_at - interval '3 hours')::date < $3::date
+       GROUP BY 1`,
+      params
+    )),
+    ...(await q(
+      `SELECT to_char((created_at - interval '3 hours')::date, 'YYYY-MM') AS ym, 'Garçons' AS name, SUM(total)::float AS amount
+       FROM grill_waiter_settlements
+       WHERE organization_slug = $1 AND (created_at - interval '3 hours')::date >= $2::date AND (created_at - interval '3 hours')::date < $3::date
+       GROUP BY 1`,
+      params
+    )),
+  ];
+  const categories = await q(
+    'SELECT name, dre_group FROM grill_finance_categories WHERE organization_slug = $1 AND dre_group IS NOT NULL',
+    [orgSlug]
+  );
+  const groups = {};
+  for (const c of categories) groups[String(c.name).trim().toLowerCase()] = c.dre_group;
+
+  return buildDre({
+    months,
+    sales: money(sales, (r) => ({ ym: r.ym })),
+    cmv: money(cmv, (r) => ({ ym: r.ym, name: r.name })),
+    ledger: money(ledger, (r) => ({ ym: r.ym, type: r.type, category: r.category })),
+    payables: money(payables, (r) => ({ ym: r.ym, category: r.category, name: r.name })),
+    settlements: money(settlements, (r) => ({ ym: r.ym, name: r.name })),
+    groups,
+  });
+}
+
 const WAITER_SQL = "COALESCE(NULLIF(btrim(s.waiter_name), ''), substring(s.notes from '^Garçom:\\s*(.+)$'))";
 
 async function loadWaiterSales(db, orgSlug, { from, to, waiter = null }) {
@@ -748,87 +838,61 @@ export const grillPdvQueries = {
     const back = new Date(Date.UTC(ty, tm - 1 - (count - 1), 1));
     const defaultStart = `${back.getUTCFullYear()}-${String(back.getUTCMonth() + 1).padStart(2, '0')}`;
     const months = monthsFrom(normalizeStartMonth(args?.startMonth, defaultStart), count);
-    const from = `${months[0]}-01`;
-    const until = `${monthsFrom(months[0], count + 1)[count]}-01`; // exclusivo
-    const q = async (sql, params) => {
-      try {
-        return (await grillPool.query(sql, params)).rows;
-      } catch (e) {
-        if (e?.code !== '42P01') throw e; // tabela ainda não existe: sem dados
-        return [];
-      }
+    return loadDre(orgSlug, months);
+  },
+
+  // Resultado de um mês comparado ao anterior. args: { month?: 'YYYY-MM' }. Só administrador.
+  'grill:reports:monthlyResult': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    const period = monthDays(args?.month, brazilToday());
+
+    const load = async ({ from, to }) => {
+      const params = [orgSlug, from, to];
+      const inRange = `s.organization_slug = $1 AND ${SALE_DAY_SQL} BETWEEN $2::date AND $3::date`;
+      const [sales, items, cmv] = await Promise.all([
+        rowsOrEmpty(
+          `SELECT s.id, s.modality, s.status, s.total::float AS total FROM grill_sales s
+           WHERE ${inRange} AND s.status IN ('closed', 'cancelled')`,
+          params
+        ),
+        rowsOrEmpty(
+          `SELECT SUM(si.quantity * si.unit_price)::float AS revenue,
+                  SUM(si.quantity * si.unit_price) FILTER (
+                    WHERE EXISTS (SELECT 1 FROM grill_recipes r WHERE r.menu_item_id = si.menu_item_id)
+                  )::float AS covered_revenue
+           FROM grill_sale_items si JOIN grill_sales s ON s.id = si.sale_id
+           WHERE ${inRange} AND s.status = 'closed'`,
+          params
+        ),
+        rowsOrEmpty(
+          `SELECT SUM(si.quantity * r.quantity * i.cost)::float AS amount
+           FROM grill_sale_items si
+           JOIN grill_sales s ON s.id = si.sale_id
+           JOIN grill_recipes r ON r.menu_item_id = si.menu_item_id
+           JOIN grill_ingredients i ON i.id = r.ingredient_id
+           WHERE ${inRange} AND s.status = 'closed'`,
+          params
+        ),
+      ]);
+      return summarizeMonth({ sales, items: items[0], cmv: cmv[0]?.amount });
     };
-    const money = (rows, map) => rows.map((r) => ({ ...map(r), amount: Number(r.amount) || 0 }));
-    const params = [orgSlug, from, until];
 
-    const sales = await q(
-      `SELECT to_char(${SALE_DAY_SQL}, 'YYYY-MM') AS ym, SUM(s.total)::float AS amount
-       FROM grill_sales s
-       WHERE s.organization_slug = $1 AND s.status = 'closed' AND ${SALE_DAY_SQL} >= $2::date AND ${SALE_DAY_SQL} < $3::date
-       GROUP BY 1`,
-      params
-    );
-    const cmv = await q(
-      `SELECT to_char(${SALE_DAY_SQL}, 'YYYY-MM') AS ym, COALESCE(g.name, 'Sem grupo') AS name,
-              SUM(si.quantity * r.quantity * i.cost)::float AS amount
-       FROM grill_sale_items si
-       JOIN grill_sales s ON s.id = si.sale_id
-       JOIN grill_recipes r ON r.menu_item_id = si.menu_item_id
-       JOIN grill_ingredients i ON i.id = r.ingredient_id
-       LEFT JOIN grill_ingredient_groups g ON g.id = i.group_id
-       WHERE s.organization_slug = $1 AND s.status = 'closed' AND ${SALE_DAY_SQL} >= $2::date AND ${SALE_DAY_SQL} < $3::date
-       GROUP BY 1, 2`,
-      params
-    );
-    await ensureLedgerColumns();
-    const ledger = await q(
-      `SELECT to_char((date - interval '3 hours')::date, 'YYYY-MM') AS ym, type, category, SUM(amount)::float AS amount
-       FROM grill_transactions
-       WHERE organization_slug = $1 AND (date - interval '3 hours')::date >= $2::date AND (date - interval '3 hours')::date < $3::date
-         AND ${LEDGER_PAID_SQL} AND ${LEDGER_NOT_TRANSFER_SQL}
-       GROUP BY 1, 2, 3`,
-      params
-    );
-    const payables = await q(
-      `SELECT to_char(due_date, 'YYYY-MM') AS ym, COALESCE(category, '') AS category,
-              COALESCE(NULLIF(supplier_name, ''), NULLIF(category, ''), 'Contas a pagar') AS name, SUM(amount)::float AS amount
-       FROM grill_accounts_payable
-       WHERE organization_slug = $1 AND due_date >= $2::date AND due_date < $3::date
-       GROUP BY 1, 2, 3`,
-      params
-    );
-    const settlements = [
-      ...(await q(
-        `SELECT to_char((created_at - interval '3 hours')::date, 'YYYY-MM') AS ym, 'Entregadores' AS name, SUM(total)::float AS amount
-         FROM grill_driver_settlements
-         WHERE organization_slug = $1 AND (created_at - interval '3 hours')::date >= $2::date AND (created_at - interval '3 hours')::date < $3::date
-         GROUP BY 1`,
-        params
-      )),
-      ...(await q(
-        `SELECT to_char((created_at - interval '3 hours')::date, 'YYYY-MM') AS ym, 'Garçons' AS name, SUM(total)::float AS amount
-         FROM grill_waiter_settlements
-         WHERE organization_slug = $1 AND (created_at - interval '3 hours')::date >= $2::date AND (created_at - interval '3 hours')::date < $3::date
-         GROUP BY 1`,
-        params
-      )),
-    ];
-    const categories = await q(
-      'SELECT name, dre_group FROM grill_finance_categories WHERE organization_slug = $1 AND dre_group IS NOT NULL',
-      [orgSlug]
-    );
-    const groups = {};
-    for (const c of categories) groups[String(c.name).trim().toLowerCase()] = c.dre_group;
-
-    return buildDre({
-      months,
-      sales: money(sales, (r) => ({ ym: r.ym })),
-      cmv: money(cmv, (r) => ({ ym: r.ym, name: r.name })),
-      ledger: money(ledger, (r) => ({ ym: r.ym, type: r.type, category: r.category })),
-      payables: money(payables, (r) => ({ ym: r.ym, category: r.category, name: r.name })),
-      settlements: money(settlements, (r) => ({ ym: r.ym, name: r.name })),
-      groups,
-    });
+    // O lucro da DRE é por competência, do mês inteiro (não dá para cortar no dia).
+    const [current, previous, dre] = await Promise.all([
+      load(period.current),
+      load(period.previous),
+      loadDre(orgSlug, [period.previousMonth, period.month]),
+    ]);
+    const [previousProfit, currentProfit] = dre.rows.find((r) => r.key === 'lucro-liquido').values;
+    return {
+      month: period.month,
+      partial: period.partial,
+      current: { ...current, netProfit: currentProfit },
+      previous: { ...previous, netProfit: previousProfit },
+    };
   },
 
   // Vendas por período, pedido a pedido, com resumo (tela "Vendas por período" do GrillFlow desktop).

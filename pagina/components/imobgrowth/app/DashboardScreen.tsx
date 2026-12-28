@@ -42,6 +42,70 @@ function Bar({ label, value, max, color, extra }: { label: string; value: number
   );
 }
 
+type MonthNumbers = {
+  visits: number; contacts: number; conversionPct: number | null; leads: number; medianMinutes: number | null; unanswered: number;
+  sales: number; volume: number; commission: number | null; siteSales: number; siteCommission: number | null; returnRatio: number | null;
+};
+type MonthlyResult = { month: string; partial: boolean; monthlyFee: number | null; current: MonthNumbers; previous: MonthNumbers };
+
+/** `YYYY-MM` no horário de Brasília; `back` = meses atrás. */
+function monthKey(back: number) {
+  const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 - back, 1)).toISOString().slice(0, 7);
+}
+const monthName = (key: string) =>
+  new Date(`${key}-15T12:00:00Z`).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
+
+const RESULT_ROWS: [string, (n: MonthNumbers) => string][] = [
+  ["Visualizações no site", (n) => String(n.visits)],
+  ["Contatos pelo site", (n) => String(n.contacts)],
+  ["Conversão do site", (n) => (n.conversionPct === null ? "sem dados" : `${n.conversionPct.toFixed(1).replace(".", ",")}%`)],
+  ["Atendimentos", (n) => String(n.leads)],
+  ["Primeira resposta (mediana)", (n) => (n.medianMinutes === null ? "sem dados" : duration(n.medianMinutes))],
+  ["Leads sem resposta", (n) => String(n.unanswered)],
+  ["Vendas fechadas", (n) => String(n.sales)],
+  ["Volume vendido", (n) => brl(n.volume)],
+  ["Comissão", (n) => (n.commission === null ? "sem dados" : brl(n.commission))],
+  ["Vendas de leads do site", (n) => String(n.siteSales)],
+  ["Comissão vinda do site", (n) => (n.siteCommission === null ? "sem dados" : brl(n.siteCommission))],
+  ["Retorno (comissão do site ÷ mensalidade)", (n) => (n.returnRatio === null ? "sem dados" : `${n.returnRatio.toFixed(1).replace(".", ",")}x`)],
+];
+
+function MonthlyResultCard() {
+  const [month, setMonth] = useState(() => monthKey(0));
+  const data = useImob<MonthlyResult>("getMonthlyResult", { month });
+  const d = data.data;
+  return (
+    <Card className="space-y-3 overflow-x-auto">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold">Resultado do mês</p>
+        <Select value={month} onChange={(e) => setMonth(e.target.value)}
+          options={Object.fromEntries([0, 1, 2, 3, 4, 5].map((back) => [monthKey(back), monthName(monthKey(back))]))} />
+      </div>
+      <QueryState q={data} />
+      {d && (
+        <>
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-muted-foreground">
+              <tr><th className="py-2 pr-3">Indicador</th><th className="p-2">No mês</th><th className="p-2">{d.partial ? "Mês anterior, mesmo período" : "Mês anterior"}</th></tr>
+            </thead>
+            <tbody>
+              {RESULT_ROWS.map(([label, format]) => (
+                <tr key={label} className="border-t border-border">
+                  <td className="py-2 pr-3">{label}</td><td className="p-2 font-semibold">{format(d.current)}</td><td className="p-2 text-muted-foreground">{format(d.previous)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-xs text-muted-foreground">
+            A comissão depende das propostas aceitas com % de comissão preenchido. Venda do site é a de lead que entrou pelo formulário.
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
+
 export default function DashboardScreen() {
   const manager = !!useTenant().data?.isManager;
   const [days, setDays] = useState("30");
@@ -57,6 +121,7 @@ export default function DashboardScreen() {
       <Select value={days} onChange={(e) => setDays(e.target.value)} options={{ "30": "30 dias", "90": "90 dias", "365": "12 meses" }} />
       <Btn variant="ghost" onClick={() => setEditing(true)}>Metas do mês</Btn>
     </>}>
+      <MonthlyResultCard />
       <QueryState q={data} />
       {d && (
         <>

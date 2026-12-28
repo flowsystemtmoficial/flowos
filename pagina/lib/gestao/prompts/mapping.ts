@@ -6,7 +6,7 @@ import {
 } from "../mapping";
 import type { Market } from "../business";
 
-const pick = (mine: unknown, other: unknown, replace: boolean) => (replace ? str(other) || str(mine) : str(mine) || str(other));
+export const pick = (mine: unknown, other: unknown, replace: boolean) => (replace ? str(other) || str(mine) : str(mine) || str(other));
 const low = (v: unknown) => str(v).toLowerCase();
 const has = (o: Obj) => Object.values(o).some((v) => (Array.isArray(v) ? v.length > 0 : !!str(v)));
 const checked = <T>(ok: boolean, value: T, message: string): T => {
@@ -28,14 +28,14 @@ function mergeBy(mine: Obj[], other: Obj[], key: (e: Obj) => string, merge: (a: 
   return out;
 }
 /** Com "substituir", a lista nova (se vier) toma o lugar da antiga. */
-const mergeList = (mine: Obj[], other: Obj[], key: (e: Obj) => string, replace: boolean) => (replace && other.length ? other : mergeBy(mine, other, key));
-const mergeTexts = (mine: unknown, other: unknown, replace: boolean) => {
+export const mergeList = (mine: Obj[], other: Obj[], key: (e: Obj) => string, replace: boolean) => (replace && other.length ? other : mergeBy(mine, other, key));
+export const mergeTexts = (mine: unknown, other: unknown, replace: boolean) => {
   const a = texts(mine), b = texts(other);
   if (replace && b.length) return b;
   const seen = new Set(a.map(low));
   return [...a, ...b.filter((t) => !seen.has(t.toLowerCase()))];
 };
-const pickAll = (mine: unknown, other: unknown, keys: string[], replace: boolean): Obj => {
+export const pickAll = (mine: unknown, other: unknown, keys: string[], replace: boolean): Obj => {
   const a = obj(mine), b = obj(other);
   return { ...a, ...Object.fromEntries(keys.map((k) => [k, pick(a[k], b[k], replace)])) };
 };
@@ -248,6 +248,13 @@ const ENTRY_CRITERIA = `1. Fontes: quantidade de negócios, faturamento típico 
 3. Bolso: a mensalidade é de até 1% do faturamento mensal típico (faturamento anual / 12).
 4. Retorno: o ganho que o software entrega sozinho é pelo menos 3x a mensalidade, com a conta feita a partir de números com fonte. Não conte perda que dependa de disciplina, preço de insumo, obra ou contratação.`;
 
+/** Porte que interessa: PME. Vale para os dois produtos. */
+const SIZE_TARGET = `PORTE ALVO (obrigatório)
+- Só entram empresas com faturamento anual de R$ 1 milhão a R$ 10 milhões.
+- Em "market_data", num_empresas, receita, capacidade, tickets e ltv se referem apenas às empresas dessa faixa, não ao nicho inteiro.
+- A quantidade de empresas na faixa precisa de fonte; sem prova, marque como "estimativa".
+`;
+
 const EVIDENCE_HELP = `PROVAS E CONCORRÊNCIA (dentro de "market_data"):
 - evidencias: uma por afirmação que sustenta o nicho (quantidade de negócios, faturamento, dor principal, ganho), com valor, fonte, ano e link da página exata
 - concorrencia_nivel: fraca (ninguém resolve a dor central), media (há quem resolva, com brecha clara) ou forte (vários resolvem bem e barato)
@@ -263,7 +270,7 @@ const nicheExample = (name: string): Obj => ({
   why_now: "Por que agora, em no máximo 2 frases.",
   market_data: {
     cidade_foco: "Brasil (ou cidade/região)", num_empresas_min: "10000", num_empresas_max: "15000", crescimento_min: "3", crescimento_max: "6",
-    capacidade_min: "20", capacidade_max: "60", receita_min: "200000", receita_max: "900000", ltv_min: "1500", ltv_max: "6000",
+    capacidade_min: "20", capacidade_max: "60", receita_min: "1500000", receita_max: "6000000", ltv_min: "1500", ltv_max: "6000",
     tickets: [{ label: "Solução para a dor principal", type: "Mensal", min: "99", max: "299" }],
     facilidade_encontrar: "Onde e como achar esses negócios.", facilidade_reunioes: "Como chegar no decisor.",
     potencial_economico: "Quanto UM cliente do nicho ganha, em R$.",
@@ -334,7 +341,9 @@ COMO ESCOLHER
 - Devolva só os 3 a 5 que passam nos 4 critérios abaixo. Não afrouxe o critério nem maquie número para completar a lista.
 - Se nenhum passar, devolva os 3 mais próximos.
 - Em "why_market", diga quais critérios passam e quais falham, com os números.
+- Nicho sem uma base relevante de empresas no porte alvo fica de fora.
 
+${SIZE_TARGET}
 CRITÉRIOS DE ENTRADA
 ${ENTRY_CRITERIA}
 
@@ -355,6 +364,8 @@ Levante o MARKET DATA e o NICHE SCORE do nicho ${describe(niche)}. ${NO_PRODUCT}
 
 Teste o nicho nos critérios abaixo e diga em "why_market" quais passam e quais falham, com os números. Não maquie número para o nicho passar.
 ${ENTRY_CRITERIA}
+
+${SIZE_TARGET}- Se o nicho não tiver uma base relevante de empresas nessa faixa, diga isso em "why_market".
 
 ${marketContext(market)}
 ${knownCompetitors(market)}
@@ -513,6 +524,8 @@ export function nicheMapPrompt(niche: NicheObj, market: Market) {
 Faça o MAPEAMENTO COMPLETO do nicho ${describe(niche)}. Foque só neste nicho: quem é o cliente, o que dói, como ele opera, quem já o atende, quanto gasta hoje, quanto dá para cobrar e como abordá-lo. Não fale do ${SECTOR.sectorBr} em geral: use os dados do mercado como base, sem repeti-los. ${NO_PRODUCT}
 
 ${marketContext(market)}
+${SIZE_TARGET}- Se o nicho não tiver uma base relevante de empresas nessa faixa, diga isso em "why_market".
+
 O QUE ENTREGAR
 1. Resumo e tese do nicho, descrição do problema central, por que este nicho e por que agora.
 2. Market Data: quantidade de negócios, crescimento, capacidade, faturamento, LTV, tickets e como achar/abordar (só números nas faixas, sem "R$" nem "%"). "tickets" é quanto o nicho aceitaria pagar por uma solução para a dor; o que o cliente já paga vai em "gastos_hoje". Em "potencial_economico", só o ganho do cliente, sem projeção de faturamento de fornecedor.

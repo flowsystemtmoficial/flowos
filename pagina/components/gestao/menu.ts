@@ -90,6 +90,7 @@ const ALL: MenuItem[] = [
       { label: "Dores", href: "/gestao/dores", icon: Flame },
       { label: "Personas", href: "/gestao/personas", icon: UserRound },
       { label: "Concorrentes", href: "/gestao/concorrentes", icon: Swords },
+      { label: "Produto", href: "/gestao/produto", icon: Package },
     ],
   },
   {

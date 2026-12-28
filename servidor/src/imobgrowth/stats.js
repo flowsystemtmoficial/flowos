@@ -7,7 +7,7 @@ const TODAY = "(NOW() AT TIME ZONE 'America/Sao_Paulo')::date";
 const PERIODS = new Set([30, 90, 365]);
 
 /** Taxa em %, só quando houve acesso medido. */
-const rate = (contacts, views) => (views > 0 ? (contacts / views) * 100 : null);
+export const rate = (contacts, views) => (views > 0 ? (contacts / views) * 100 : null);
 
 const periodDays = (value) => (PERIODS.has(Number(value)) ? Number(value) : 30);
 /** Sessões e buscas mais velhas que isto são apagadas. */
