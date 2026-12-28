@@ -23,7 +23,7 @@ import { editItem, type Edit } from "../market/model";
 import { Act, ActNav, EditButton, Kicker } from "../market/parts";
 import { ScoreRing } from "./Arena";
 import {
-  APPROACH, BASICS, GAP, LOSSES, MAP_SUMMARY, MONEY_GAP, NICHE_THESES, OBJECTION, PAIN, PLAYER, PROFILE, SIZE, SOLUTION, SOURCE, SPEND,
+  APPROACH, BASICS, COMPETITION, EVIDENCE, GAP, LOSSES, MAP_SUMMARY, MONEY_GAP, NICHE_THESES, OBJECTION, PAIN, PLAYER, PROFILE, SIZE, SOLUTION, SOURCE, SPEND,
   STAKEHOLDERS, TICKETS, rating,
 } from "./model";
 
@@ -115,6 +115,8 @@ export function Dossier({ market, id }: { market: Market; id: string }) {
               save: (_, v) => ({ justificativas: v }),
             })} />
         </div>
+        <FieldsSection title="Concorrência" fields={COMPETITION} {...sub("market_data")} />
+        <ListSection title="Provas" fields={EVIDENCE} items={marketData.evidencias} onSave={(v) => put({ market_data: { ...marketData, evidencias: v } })} />
       </Act>
 
       <Act id="cliente" step={2} title="O cliente" question="Quem compra, o que dói e quem decide?">

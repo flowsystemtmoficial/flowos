@@ -16,6 +16,11 @@ export const SIZE: FieldDef[] = [
   ["potencial_economico", "Potencial econômico"],
 ];
 export const TICKETS: FieldDef[] = [["label", "Item"], ["type", "Tipo (Único, Mensal ou Anual)"], ["min", "Valor de"], ["max", "Valor até"]];
+export const COMPETITION: FieldDef[] = [
+  ["concorrencia_nivel", "Nível", { fraca: "Fraca", media: "Média", forte: "Forte" }],
+  ["concorrencia_quem", "Quem já resolve", "long"], ["brecha", "Brecha", "long"],
+];
+export const EVIDENCE: FieldDef[] = [["afirmacao", "O que prova"], ["valor", "Valor"], ["fonte", "Fonte"], ["ano", "Ano"], ["url", "Link"]];
 export const MONEY_GAP: FieldDef[] = [
   ["onde_dinheiro_perdido", "Onde o dinheiro está sendo perdido", "long"], ["como_geram_clientes_hoje", "Como geram clientes hoje", "long"],
   ["onde_perda_oportunidade", "Onde há perda de oportunidade", "long"], ["o_que_depende_manual", "O que depende de trabalho manual", "long"],

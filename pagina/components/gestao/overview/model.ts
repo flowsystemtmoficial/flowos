@@ -1,6 +1,6 @@
 // Mesa de Comando: leituras do mapeamento (passos, datas, atraso e próxima jogada).
 import type { Market } from "@/lib/gestao/business";
-import { allNiches, competitorMap, list, marketMap, obj, str, texts, type Obj } from "@/lib/gestao/mapping";
+import { allNiches, competitorMap, list, marketMap, obj, str, texts, verdictOf, type Obj } from "@/lib/gestao/mapping";
 import { VERDICTS } from "@/lib/gestao/prompts/mapping";
 
 export type Step = { done: boolean; title: string; href: string; text: string; todo: string };
@@ -29,7 +29,7 @@ export function readOverview(market: Market, persona: Obj | undefined) {
   const features = list(competitorData.funcionalidades);
   const focus = allNiches(market).find((n) => n.status === "foco");
   const pains = list(obj(focus?.pain_map).pains);
-  const verdict = obj(details.market_dossier_json);
+  const verdict = verdictOf(details, focus);
   const hasMarket = !!(str(map.resumo) || str(map.tese_uma_linha) || list(map.segmentos).length);
 
   const steps: Step[] = [

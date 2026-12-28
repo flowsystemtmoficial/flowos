@@ -3,14 +3,15 @@
 // O veredito: carimbo da decisão, riscos, o que validar e o plano de 30 dias.
 import { AlertTriangle, SearchCheck } from "lucide-react";
 import { motion } from "motion/react";
-import { Card } from "@/components/imobgrowth/app/ui";
+import { Card, inputClass } from "@/components/imobgrowth/app/ui";
 import type { Market } from "@/lib/gestao/business";
-import { saveDetails, str, texts } from "@/lib/gestao/mapping";
+import { allNiches, obj, saveDetails, str, texts, type Obj } from "@/lib/gestao/mapping";
 import { P } from "@/lib/gestao/product";
 import { VERDICTS, parseVerdict, verdictPrompt } from "@/lib/gestao/prompts/mapping";
 import { cn } from "@/lib/utils";
 import { AiButton } from "../AiTools";
 import { Kicker } from "../market/parts";
+import { useSave } from "../mapping-parts";
 import { VERDICT_ID, type Overview } from "./model";
 
 const COLORS: Record<string, string> = { entrar: "#10B981", testar: "#F59E0B", nao_entrar: "#EF4444" };
@@ -21,21 +22,52 @@ export function Verdict({ market, view, content, ready }: { market: Market; view
   const label = VERDICTS[key];
   const color = COLORS[key];
   const risks = texts(verdict.riscos), checks = texts(verdict.a_validar), plan = texts(verdict.proximos_passos);
+  const { busy, save } = useSave();
+  const focus = view.focus;
+  const details = market.details ?? {};
+  const dossiers = obj(details.market_dossiers_json);
+  // Veredito de antes do vínculo com nicho: só dá para ir a um nicho que ainda não tem o seu.
+  const legacy = obj(details.market_dossier_json);
+  const legacyLabel = VERDICTS[str(legacy.veredito)];
+  const free = allNiches(market).filter((n) => n.status !== "arquivado" && !dossiers[n.id]);
+  const withDossier = (nicheId: string, value: Obj) => JSON.stringify({ ...dossiers, [nicheId]: value });
+  const link = (nicheId: string) => void save(
+    () => saveDetails(market, { market_dossiers_json: withDossier(nicheId, legacy), market_dossier_json: "" }),
+    `Veredito vinculado a ${str(free.find((n) => n.id === nicheId)?.name)}.`);
   return (
     <section id={VERDICT_ID} style={{ scrollMarginTop: "calc(var(--gestao-header, 56px) + 1rem)" }}>
       <Card className="space-y-5 p-5 md:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-black tracking-tight">Veredito</h2>
-            <p className="text-sm text-muted-foreground">{str(verdict.atualizado_em) ? `Decisão de ${str(verdict.atualizado_em)}` : "Entrar, testar antes ou não entrar?"}</p>
+            <p className="text-sm text-muted-foreground">
+              {[str(focus?.name), str(verdict.atualizado_em) ? `Decisão de ${str(verdict.atualizado_em)}` : "Entrar, testar antes ou não entrar?"].filter(Boolean).join(" · ")}
+            </p>
           </div>
           <AiButton title="Prompt do veredito" label={label ? "Rever com a IA" : "Pedir à IA"} prompt={() => verdictPrompt(P.name, content)}
             hint={ready ? undefined : "Preencha o mapeamento antes de pedir o veredito."}
             onImport={async (text) => {
-              await saveDetails(market, { market_dossier_json: JSON.stringify(parseVerdict(text)) });
+              const next = parseVerdict(text);
+              await saveDetails(market, focus
+                ? { market_dossiers_json: withDossier(focus.id, next) }
+                : { market_dossier_json: JSON.stringify(next) });
               return "Veredito salvo.";
             }} />
         </div>
+
+        {focus && legacyLabel && !!free.length && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-primary/40 p-4">
+            <p className="text-sm">
+              <span className="font-bold">Sem nicho:</span> veredito “{legacyLabel}”{str(legacy.atualizado_em) && ` de ${str(legacy.atualizado_em)}`}.
+            </p>
+            <div className="w-full max-w-xs">
+              <select aria-label="Nicho do veredito" className={inputClass} value="" disabled={busy} onChange={(e) => link(e.target.value)}>
+                <option value="" disabled>Vincular a um nicho…</option>
+                {free.map((n) => <option key={n.id} value={n.id}>{str(n.name)}</option>)}
+              </select>
+            </div>
+          </div>
+        )}
 
         <div className="grid items-center gap-6 md:grid-cols-[auto_minmax(0,1fr)]">
           <motion.div key={key} initial={{ scale: 2.2, opacity: 0, rotate: -24 }} whileInView={{ scale: 1, opacity: 1, rotate: -6 }}

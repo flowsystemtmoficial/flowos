@@ -241,6 +241,20 @@ export const addPlayers = (map: Obj, players: Obj[]) =>
 
 // ── Nichos ─────────────────────────────────────────────────────────────────
 
+/** Régua única do "Entrar": filtra os nichos e decide o veredito. */
+const ENTRY_CRITERIA = `1. Fontes: quantidade de negócios, faturamento típico e a dor principal têm fonte com nome, ano e link.
+2. Concorrência: fraca ou média, ou existe uma brecha concreta que os concorrentes não cobrem.
+3. Bolso: a mensalidade é de até 1% do faturamento mensal típico (faturamento anual / 12).
+4. Retorno: o ganho que o software entrega sozinho é pelo menos 3x a mensalidade, com a conta feita a partir de números com fonte. Não conte perda que dependa de disciplina, preço de insumo, obra ou contratação.`;
+
+const EVIDENCE_HELP = `PROVAS E CONCORRÊNCIA (dentro de "market_data"):
+- evidencias: uma por afirmação que sustenta o nicho (quantidade de negócios, faturamento, dor principal, ganho), com valor, fonte, ano e link da página exata
+- concorrencia_nivel: fraca (ninguém resolve a dor central), media (há quem resolva, com brecha clara) ou forte (vários resolvem bem e barato)
+- concorrencia_quem: quem já resolve essa dor, com o preço de cada um
+- brecha: o que eles não resolvem; vazio se não houver
+- Pesquise na web antes de responder. Nunca invente número, fonte nem link: sem prova, escreva "estimativa" em "fonte" e deixe "url" vazio.
+`;
+
 const nicheExample = (name: string): Obj => ({
   name,
   description: "O problema central do nicho em 1 a 2 frases.",
@@ -252,8 +266,10 @@ const nicheExample = (name: string): Obj => ({
     tickets: [{ label: "Solução para a dor principal", type: "Mensal", min: "99", max: "299" }],
     facilidade_encontrar: "Onde e como achar esses negócios.", facilidade_reunioes: "Como chegar no decisor.",
     potencial_economico: "Quanto UM cliente do nicho ganha, em R$.",
+    evidencias: [{ afirmacao: "o que este dado prova", valor: "...", fonte: "nome da fonte, ou estimativa", ano: "2025", url: "https://..." }],
+    concorrencia_nivel: "fraca | media | forte", concorrencia_quem: "Nome e preço de quem já resolve.", brecha: "O que eles não resolvem.",
   },
-  score: Object.fromEntries(CRITERIA.map(([k]) => [k, 3])),
+  score: Object.fromEntries(CRITERIA.map(([k]) => [k, "0 a 5"])),
 });
 
 const MARKET_DATA_HELP = `MARKET DATA (só números nas faixas, sem "R$" nem "%"):
@@ -278,6 +294,7 @@ const SCORE_HELP = `NICHE SCORE: nota inteira de 0 a 5 em cada critério (0 = n�
 - valor_mensuravel: o ganho aparece em números?
 - ia_fecha_gap: a IA resolve o problema central?
 - potencial_recorrencia: vira assinatura mensal?
+Régua: 5 = provado por fonte com link; 4 = fonte indireta; 3 = estimativa bem fundamentada; 2 = indício fraco; 1 = evidência contrária. Sem prova em "evidencias", a nota máxima é 3. Use a escala inteira e não repita a mesma nota por comodidade.
 `;
 
 const analyst = `Você é um analista de mercado sênior do ${SECTOR.sectorBr} e especialista em IA aplicada a vendas.`;
@@ -296,14 +313,34 @@ ${body || "O mercado ainda não foi mapeado. Use dados públicos e marque o que 
 
 const NO_PRODUCT = "Não cite nem presuma nenhum produto ou oferta nossa.";
 
+/** Resumo curto dos concorrentes, para os nichos fugirem do que já está lotado. */
+function knownCompetitors(market: Market) {
+  const rows = list(competitorMap(market.details ?? {}).concorrentes).filter((c) => str(c.nome)).map((c) => {
+    const prices = list(c.planos).map((p) => str(p.preco)).filter(Boolean).join(", ");
+    return `- ${str(c.nome)}${prices ? ` (${prices})` : ""}${str(c.brecha) ? `: brecha: ${str(c.brecha)}` : ""}`;
+  });
+  return rows.length ? `CONCORRENTES JÁ MAPEADOS (podem valer só para parte dos nichos)\n${rows.join("\n")}\n` : "";
+}
+
 export function nichesPrompt(market: Market, existing: string[]) {
   const known = existing.length ? `Nichos que já mapeei (atualize-os pelo mesmo nome e sugira novos):\n${existing.map((n) => `- ${n}`).join("\n")}\n\n` : "";
   return `${analyst}
 
-Mapeie de 4 a 8 NICHOS dentro do ${SECTOR.sectorBr} e dê o Market Data e o Niche Score de cada um. Foque exclusivamente nos nichos (quem são, quantos são, quanto faturam e quanto pagariam). ${NO_PRODUCT}
+Encontre os NICHOS dentro do ${SECTOR.sectorBr} em que vale a pena ENTRAR agora com um software por assinatura, e dê o Market Data e o Niche Score de cada um. Foque exclusivamente nos nichos (quem são, quantos são, quanto faturam e quanto pagariam). ${NO_PRODUCT}
+
+COMO ESCOLHER
+- Avalie pelo menos 12 candidatos recortados (tipo de negócio + porte + canal ou região). Categoria ampla, sem recorte, não vale.
+- Devolva só os 3 a 5 que passam nos 4 critérios abaixo. Não afrouxe o critério nem maquie número para completar a lista.
+- Se nenhum passar, devolva os 3 mais próximos.
+- Em "why_market", diga quais critérios passam e quais falham, com os números.
+
+CRITÉRIOS DE ENTRADA
+${ENTRY_CRITERIA}
 
 ${marketContext(market)}
+${knownCompetitors(market)}
 ${known}${MARKET_DATA_HELP}
+${EVIDENCE_HELP}
 ${SCORE_HELP}
 ${RULES}
 ${pretty({ nichos: [nicheExample(SECTOR.nicheExample)] })}
@@ -315,8 +352,13 @@ export function nicheDataPrompt(niche: NicheObj, market: Market) {
 
 Levante o MARKET DATA e o NICHE SCORE do nicho ${describe(niche)}. ${NO_PRODUCT}
 
+Teste o nicho nos critérios abaixo e diga em "why_market" quais passam e quais falham, com os números. Não maquie número para o nicho passar.
+${ENTRY_CRITERIA}
+
 ${marketContext(market)}
+${knownCompetitors(market)}
 ${MARKET_DATA_HELP}
+${EVIDENCE_HELP}
 ${SCORE_HELP}
 ${RULES}
 ${pretty(nicheExample(str(niche.name)))}
@@ -340,7 +382,7 @@ export function painsPrompt(niche: NicheObj, market: Market) {
   const example = {
     pain_map: {
       pains: [{ title: "a dor, em poucas palavras", moment: "quando ela acontece", today: `como o ${SECTOR.customer} resolve hoje`, loss: "o que se perde" }],
-      premises: 'de onde vem cada número da conta, um por linha (fonte e ano, ou "estimativa")',
+      premises: 'de onde vem cada número da conta, um por linha (fonte, ano e link, ou "estimativa")',
     },
     account: { monthly_opportunities: SECTOR.exampleOpportunities, conversion_improvement_percent: 10, contribution_margin_per_sale: SECTOR.exampleSaleMargin },
     opportunity: { stakeholders: [{ role: "quem decide a compra", perception: "o que essa pessoa percebe" }] },
@@ -356,6 +398,8 @@ O QUE ENTRA
 - Só dores DESTE nicho, na rotina dele. Parta das dores e da jornada do mapa do nicho. Nada de dor geral do setor ou de outros nichos.
 - Cada dor aparece UMA vez, em um item de "pains". Não repita a mesma dor com outras palavras.
 - "account" é a conta da perda por mês: monthly_opportunities = ${SECTOR.opportunityUnit} que UM ${SECTOR.customer} recebe por mês; conversion_improvement_percent = percentual desses que vira venda perdida por causa das dores; contribution_margin_per_sale = quanto ele ganha (${SECTOR.saleMarginHint}) por venda, em R$. Só números, sem "R$", "%" nem separador de milhar. Seja conservador.
+- A conta só inclui a perda que um software recupera sozinho. Perda que dependa de disciplina, preço de insumo, obra ou contratação fica fora da conta (pode ficar em "pains").
+- Pesquise na web e não invente fonte nem link.
 - "stakeholders": só quem decide a compra, ou seja, o próprio ${SECTOR.customer} e, se ele for associado a uma empresa, o dono dela.
 
 O QUE NÃO ENTRA
@@ -448,7 +492,7 @@ export function nicheMapPrompt(niche: NicheObj, market: Market) {
       porte: `Tamanho típico: equipe, faturamento, volume de ${SECTOR.volumeUnit}.`, rotina: "Como é o dia a dia dele, onde o tempo escapa.",
       ferramentas: [SECTOR.nicheTools], como_falam: ["frase que ele diria sobre o próprio problema"],
     },
-    dores: [{ titulo: "Nome curto da dor", onde: "Em que momento da rotina ela aparece", custo: "Quanto custa, com estimativa em R$", frequencia: "alta | media | baixa", evidencia: "Dado ou caso que prova" }],
+    dores: [{ titulo: "Nome curto da dor", onde: "Em que momento da rotina ela aparece", custo: "Quanto custa, com estimativa em R$", frequencia: "alta | media | baixa", evidencia: "Dado ou caso que prova, com fonte, ano e link; ou estimativa" }],
     jornada: journeyExample("como o cliente deste nicho faz hoje", "sugestão concreta de onde a IA entra para este nicho"),
     players: [{ nome: "...", tipo: SECTOR.nichePlayerKinds, preco: "...", forca: "...", fraqueza: "...", brecha: "lacuna que ele deixa" }],
     abordagem: {
@@ -476,6 +520,8 @@ O QUE ENTREGAR
 9. Tendências do nicho, as 5 teses e as fontes usadas.
 
 REGRAS
+- Pesquise na web. Nunca invente número, fonte nem link. Cada dor leva a prova em "evidencia".
+- Em "market_data", preencha "evidencias" (afirmação, valor, fonte, ano, link), "concorrencia_nivel" (fraca, media ou forte), "concorrencia_quem" (com preços) e "brecha".
 - "why_now" tem no máximo 2 frases e não repete macroeconomia (juros, crédito, portais): isso está no relatório de mercado.
 - Dados do Brasil. Sempre cite fonte e ano quando houver número. Se não tiver como comprovar, escreva "estimativa".
 - Escreva em português do Brasil, direto e específico para este nicho.
@@ -563,16 +609,21 @@ export function verdictPrompt(infraName: string, content: string) {
     a_validar: ["afirmação ou número que precisa ser confirmado em campo, e como confirmar"],
     proximos_passos: ["ação concreta, na ordem em que deve ser feita"],
   };
-  return `Você é um sócio de investimentos cético. Decida se vale a pena atacar este mercado com o ${infraName}, usando o dossiê abaixo.
+  return `Você é um sócio de investimentos criterioso. Decida se vale a pena atacar este mercado com o ${infraName}, usando o dossiê abaixo.
 
 REGRAS
 - Use só o que está no dossiê. O que faltar vira item de "a_validar", não suposição.
-- Se os números forem estimativa sem fonte, ou não houver conversa real com cliente, o veredito máximo é "testar".
+- Julgue pelos 4 CRITÉRIOS DE ENTRADA. Os 4 passam: "entrar". Um falha: "testar". Dois ou mais falham: "nao_entrar". Critério sem dado no dossiê conta como falha.
+- A decisão é por pesquisa de mesa: falta de conversa com cliente e persona fictícia não rebaixam o veredito; entram em "a_validar".
+- Em "por_que", diga qual critério passou e qual falhou, com os números.
 - De 3 a 6 riscos, de 3 a 8 itens a validar e de 3 a 5 próximos passos que caibam em 30 dias.
 - Português do Brasil, direto e específico.
 - Responda SOMENTE com um JSON válido, sem texto antes ou depois, exatamente neste formato:
 
 ${pretty(example)}
+
+CRITÉRIOS DE ENTRADA
+${ENTRY_CRITERIA}
 
 DOSSIÊ
 

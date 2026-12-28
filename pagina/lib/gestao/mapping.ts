@@ -102,6 +102,10 @@ export const nichePersonas = (personas: Obj[] | undefined, infraId: unknown, nic
   (personas ?? []).filter((p) =>
     str(p.infrastructure_id) === str(infraId) && p.status !== "arquivada" && (!niche || str(p.niche_id) === niche.id));
 
+/** Veredito do nicho (`market_dossiers_json[id]`); sem nicho em foco, o antigo do mercado. */
+export const verdictOf = (details: Obj, niche: NicheObj | undefined) =>
+  obj(niche ? obj(details.market_dossiers_json)[niche.id] : details.market_dossier_json);
+
 export const sortNiches = (niches: NicheObj[]) =>
   [...niches].sort((a, b) => Number(b.status === "foco") - Number(a.status === "foco") || str(a.name).localeCompare(str(b.name), "pt-BR"));
 
