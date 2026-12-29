@@ -114,14 +114,15 @@ class AuthService {
   /// Retorna `null` somente quando o servidor REJEITA o token (400/401/403): aí a sessão é inválida.
   /// Falha de rede/timeout/5xx lança [AuthTransientException]: a sessão local deve ser mantida
   /// (antes, qualquer erro momentâneo apagava o login e o app pedia senha de novo).
-  Future<Map<String, dynamic>?> refresh(String refreshToken) async {
+  /// [flavor] mantém o papel do acesso extra em sessões cujo refresh token não traz o app.
+  Future<Map<String, dynamic>?> refresh(String refreshToken, {String? flavor}) async {
     final http.Response response;
     try {
       final uri = Uri.parse('$_baseUrl/auth/refresh');
       response = await http
           .post(
             uri,
-            headers: {'Content-Type': 'application/json'},
+            headers: {'Content-Type': 'application/json', 'X-App-Flavor': ?flavor},
             body: jsonEncode({'refreshToken': refreshToken}),
           )
           .timeout(const Duration(seconds: 12));
@@ -1017,7 +1018,7 @@ class AuthNotifier extends StateNotifier<bool> {
     // Rede instável no boot é comum no celular: tenta 3 vezes antes de desistir.
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
-        result = await service.refresh(refreshToken);
+        result = await service.refresh(refreshToken, flavor: prefs.getString(_kUserApp));
         transientFailure = false;
         break;
       } on AuthTransientException {

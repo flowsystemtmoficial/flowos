@@ -187,7 +187,7 @@ const sessions = createSessionStore(pool);
 async function openSession(user, claims = user) {
   const sid = sessions.newId();
   const accessToken = signAccessToken(claims, sid);
-  const refreshToken = signRefreshToken(user.id);
+  const refreshToken = signRefreshToken(user.id, claims.app);
   await sessions.create(sid, user, refreshToken);
   // Um login novo aposenta o token único anterior às sessões, como o login sempre fez.
   await pool.query('UPDATE auth_users SET last_login_at = NOW(), refresh_token = NULL WHERE id = $1', [user.id]);
@@ -208,10 +208,11 @@ function signAccessToken(user, sid) {
   );
 }
 
-function signRefreshToken(userId) {
+// `app` é o app em que a pessoa entrou: o refresh precisa dele para manter o papel do acesso extra.
+function signRefreshToken(userId, app) {
   return jwt.sign(
     // jti: dois logins no mesmo segundo não podem gerar o mesmo token.
-    { sub: userId, jti: sessions.newId() },
+    { sub: userId, jti: sessions.newId(), ...(app && { app }) },
     JWT_REFRESH_SECRET,
     { expiresIn: REFRESH_EXPIRES_IN }
   );
@@ -503,8 +504,21 @@ router.post('/refresh', async (req, res) => {
       return res.status(401).json({ error: 'Refresh token inválido.' });
     }
 
+    // Mesma regra do login: sem o papel principal no app, vale o do acesso extra (relido a cada renovação).
+    // Tokens antigos não trazem `app`; o painel web manda o header.
+    let app = payload.app || req.headers['x-app-flavor'];
+    if (app === 'barber') app = 'barberflow';
+    let claims = user;
+    if (APP_ROLES[app] && !APP_ROLES[app].includes(user.role)) {
+      const extraRes = await pool.query(
+        'SELECT role FROM user_app_access WHERE user_id = $1 AND app = $2 LIMIT 1',
+        [user.id, app]
+      );
+      if (extraRes.rows.length > 0) claims = { ...user, role: extraRes.rows[0].role, app };
+    }
+
     let sid = await sessions.find(user, refreshToken);
-    const newRefreshToken = signRefreshToken(user.id);
+    const newRefreshToken = signRefreshToken(user.id, app);
 
     if (sid) {
       // Rotaciona o refresh token desta sessão
@@ -523,7 +537,7 @@ router.post('/refresh', async (req, res) => {
       sid = sessions.newId();
       await sessions.create(sid, user, newRefreshToken);
     }
-    const newAccessToken = signAccessToken(user, sid);
+    const newAccessToken = signAccessToken(claims, sid);
 
     res.json({
       token: newAccessToken,
