@@ -1,0 +1,189 @@
+.scene {
+  --accent: #f59e0b;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(90% 60% at 50% 22%, color-mix(in oklab, var(--accent) 16%, #05060a), #05060a 70%);
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(70% 60% at 50% 35%, #000, transparent);
+}
+
+.vault {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(11rem, min(56vw, 30vh), 17rem);
+  aspect-ratio: 1;
+}
+
+.ring,
+.wave {
+  position: absolute;
+  border-radius: 9999px;
+}
+
+.ring::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: inherit;
+  background: var(--accent);
+  box-shadow: 0 0 14px 2px var(--accent);
+}
+
+.ringOuter {
+  inset: 0;
+  border: 1px dashed color-mix(in oklab, var(--accent) 40%, transparent);
+  animation: spin 38s linear infinite;
+}
+
+.ringMiddle {
+  inset: 11%;
+  border: 1px solid color-mix(in oklab, var(--accent) 25%, transparent);
+  border-top-color: var(--accent);
+  animation: spin 14s linear infinite reverse;
+}
+
+.ringInner {
+  inset: 22%;
+  border: 2px dotted color-mix(in oklab, var(--accent) 55%, transparent);
+  animation: spin 22s linear infinite;
+}
+
+.wave {
+  inset: 18%;
+  border: 1px solid var(--accent);
+  opacity: 0;
+  animation: wave 5s ease-out infinite;
+}
+
+.waveLate {
+  animation-delay: 2.5s;
+}
+
+.core {
+  display: grid;
+  place-items: center;
+  width: 42%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  color: #fde68a;
+  border: 1px solid color-mix(in oklab, var(--accent) 60%, transparent);
+  background: radial-gradient(circle at 50% 35%, color-mix(in oklab, var(--accent) 45%, #0b0d12), #0b0d12 75%);
+  animation: breathe 4.5s ease-in-out infinite;
+}
+
+.title {
+  background: linear-gradient(180deg, #fff 45%, #fcd34d);
+  background-clip: text;
+  color: transparent;
+  text-wrap: balance;
+}
+
+.panel {
+  border: 1px solid rgb(255 255 255 / 0.12);
+  background: rgb(255 255 255 / 0.04);
+  backdrop-filter: blur(8px);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentcolor;
+  animation: blink 2s ease-in-out infinite;
+}
+
+.primary {
+  color: #1c1203;
+  background: linear-gradient(180deg, #fcd34d, var(--accent));
+  box-shadow: 0 10px 40px -12px var(--accent);
+  transition:
+    translate 0.2s,
+    box-shadow 0.2s;
+}
+
+.primary:hover {
+  translate: 0 -2px;
+  box-shadow: 0 14px 48px -10px var(--accent);
+}
+
+.ghost {
+  transition: border-color 0.2s;
+}
+
+.ghost:hover {
+  border-color: var(--accent);
+}
+
+.primary:focus-visible,
+.ghost:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.rise {
+  animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes wave {
+  0% {
+    scale: 0.7;
+    opacity: 0.6;
+  }
+  100% {
+    scale: 1.7;
+    opacity: 0;
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 30px -8px var(--accent);
+  }
+  50% {
+    box-shadow: 0 0 80px 0 color-mix(in oklab, var(--accent) 70%, transparent);
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring,
+  .wave,
+  .core,
+  .dot,
+  .rise {
+    animation: none;
+  }
+}

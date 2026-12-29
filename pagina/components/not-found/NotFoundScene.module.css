@@ -1,0 +1,193 @@
+.scene {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(120% 80% at 50% 0%, color-mix(in oklab, var(--accent) 22%, #05060a), #05060a 65%);
+}
+
+.stars {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    radial-gradient(1px 1px at 20% 30%, #fff, transparent),
+    radial-gradient(1px 1px at 70% 15%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 85% 55%, #fff, transparent),
+    radial-gradient(1px 1px at 40% 70%, #fff, transparent),
+    radial-gradient(1px 1px at 10% 85%, #fff, transparent);
+  background-size: 340px 340px;
+  opacity: 0.35;
+  animation: twinkle 5s ease-in-out infinite alternate;
+}
+
+.floor {
+  position: absolute;
+  left: -50%;
+  right: -50%;
+  bottom: 0;
+  height: 45%;
+  z-index: -1;
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--accent) 45%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--accent) 45%, transparent) 1px, transparent 1px);
+  background-size: 64px 64px;
+  transform: perspective(420px) rotateX(62deg);
+  transform-origin: bottom;
+  mask-image: linear-gradient(to top, #000, transparent);
+  opacity: 0.5;
+  animation: advance 2.4s linear infinite;
+}
+
+.digits {
+  font-size: clamp(7rem, min(30vw, 34vh), 19rem);
+  line-height: 1;
+}
+
+.digit {
+  background: linear-gradient(180deg, #fff 35%, var(--accent));
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 40px color-mix(in oklab, var(--accent) 55%, transparent));
+}
+
+.radar {
+  position: relative;
+  width: 0.76em;
+  height: 0.76em;
+  border-radius: 9999px;
+  border: 2px solid var(--accent);
+  background:
+    linear-gradient(color-mix(in oklab, var(--accent) 30%, transparent) 0 0) center / 100% 1px no-repeat,
+    linear-gradient(color-mix(in oklab, var(--accent) 30%, transparent) 0 0) center / 1px 100% no-repeat,
+    repeating-radial-gradient(
+      circle,
+      transparent 0 16%,
+      color-mix(in oklab, var(--accent) 30%, transparent) 16% calc(16% + 1px)
+    ),
+    #070a10;
+  box-shadow:
+    0 0 60px -8px var(--accent),
+    inset 0 0 40px color-mix(in oklab, var(--accent) 30%, transparent);
+}
+
+.sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: conic-gradient(transparent 0 270deg, color-mix(in oklab, var(--accent) 70%, transparent) 360deg);
+  animation: spin 3.2s linear infinite;
+}
+
+.blip {
+  position: absolute;
+  width: 0.045em;
+  height: 0.045em;
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 9999px;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+  translate: -50% -50%;
+  transition:
+    scale 0.2s,
+    background-color 0.2s;
+  animation: pulse 3.2s ease-out infinite;
+}
+
+.blipActive {
+  background: #fff;
+  box-shadow: 0 0 24px 6px var(--accent);
+  scale: 1.8;
+  animation: none;
+}
+
+.typed {
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  max-width: 100%;
+  animation: type 1.2s steps(var(--chars), end) both;
+}
+
+.rise {
+  animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.card {
+  border: 1px solid rgb(255 255 255 / 0.12);
+  background: rgb(255 255 255 / 0.04);
+  backdrop-filter: blur(8px);
+  transition:
+    translate 0.2s,
+    border-color 0.2s,
+    background-color 0.2s;
+}
+
+.card:hover,
+.card:focus-visible {
+  translate: 0 -4px;
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 16%, transparent);
+  outline: none;
+}
+
+.primary {
+  border-color: color-mix(in oklab, var(--accent) 70%, transparent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes advance {
+  to {
+    background-position: 0 64px;
+  }
+}
+
+@keyframes twinkle {
+  to {
+    opacity: 0.6;
+  }
+}
+
+@keyframes type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stars,
+  .floor,
+  .sweep,
+  .blip,
+  .typed,
+  .rise {
+    animation: none;
+  }
+}

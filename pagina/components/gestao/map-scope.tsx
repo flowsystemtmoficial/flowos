@@ -1,21 +1,11 @@
 "use client";
 
-// Mapeamento de quem: da infraestrutura (padrão) ou de um produto. Muda os links dos nichos e o que o prompt diz à IA.
-import Link from "next/link";
-import { createContext, useContext, useState, type ReactNode } from "react";
-import type { Market } from "@/lib/gestao/business";
-import { productMarket, str, type Obj } from "@/lib/gestao/mapping";
-import { productsOf, type Product } from "@/lib/gestao/prompts/product-map";
+// Link da ficha do nicho e a escolha do produto em foco.
+import { useState, type ReactNode } from "react";
+import type { Product } from "@/lib/gestao/prompts/product-map";
 import { cn } from "@/lib/utils";
-import { MarketPage } from "./mapping-parts";
 
-const Scope = createContext({ base: "/gestao", brief: "" });
-export const useMapScope = () => useContext(Scope);
-
-export function useNicheHref() {
-  const { base } = useMapScope();
-  return (n: { id: string }, act?: string) => `${base}/nichos/${encodeURIComponent(n.id)}${act ? `#${act}` : ""}`;
-}
+export const useNicheHref = () => (n: { id: string }, act?: string) => `/gestao/nichos/${encodeURIComponent(n.id)}${act ? `#${act}` : ""}`;
 
 /** O produto escolhido vale para todas as telas do produto. */
 const SELECTED_KEY = "gestao_produto";
@@ -47,47 +37,5 @@ export function ProductPicker({ products, current, onSelect, render = (p) => p.n
       })}
       {children}
     </nav>
-  );
-}
-
-/** Sem isto a IA responderia sobre o mercado da infraestrutura, e não sobre o do produto. */
-function briefOf(product: Obj) {
-  const rows = ([["Nome", "nome"], ["Categoria", "categoria"], ["O que é", "resumo"], ["Para quem", "para_quem"]] as const)
-    .flatMap(([label, key]) => (str(product[key]) ? [`- ${label}: ${str(product[key])}`] : []));
-  return `PRODUTO EM FOCO
-${rows.join("\n")}
-
-Todo o pedido abaixo é sobre o mercado DESTE produto. Onde o texto falar do mercado ou do setor em geral, leia como o mercado dessa categoria de produto; concorrentes são quem vende essa categoria; nichos, dores e personas são de quem compraria este produto.
-
----
-
-`;
-}
-
-type Body = (market: Market, product: Product) => ReactNode;
-
-export function ProductMarketPage({ title, subtitle, children }: { title: string; subtitle?: string; children: Body }) {
-  return (
-    <MarketPage title={title} subtitle={subtitle}>
-      {(market) => <Scoped market={market}>{children}</Scoped>}
-    </MarketPage>
-  );
-}
-
-function Scoped({ market, children }: { market: Market; children: Body }) {
-  const products = productsOf(market);
-  const { product, select } = useSelectedProduct(products);
-  if (!product) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Nenhum produto cadastrado. <Link href="/gestao/produto" className="underline">Criar o primeiro em Produto</Link>
-      </p>
-    );
-  }
-  return (
-    <Scope.Provider value={{ base: "/gestao/produto", brief: briefOf(product) }}>
-      <ProductPicker products={products} current={product.id} onSelect={select} />
-      <div key={product.id} className="contents">{children(productMarket(market, product.id), product)}</div>
-    </Scope.Provider>
   );
 }

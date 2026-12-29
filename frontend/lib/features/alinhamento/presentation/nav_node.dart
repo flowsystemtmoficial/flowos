@@ -1239,13 +1239,6 @@ List<NavSecao> triforceNavSecoes({
         ],
       ),
       NavNode(
-        id: 'op-equipe',
-        label: 'Equipe',
-        icon: Icons.groups_rounded,
-        cor: ciano,
-        rota: '$opBase/empresa/equipe',
-      ),
-      NavNode(
         id: 'op-infraestruturas',
         label: 'Infraestruturas',
         icon: Icons.hub_rounded,
@@ -1282,13 +1275,6 @@ List<NavSecao> triforceNavSecoes({
             rota: '$opBase/empresa/funil-de-vendas/estrategias',
           ),
         ],
-      ),
-      NavNode(
-        id: 'op-regiao',
-        label: 'Região',
-        icon: Icons.place_rounded,
-        cor: ciano,
-        rota: '$opBase/empresa/regiao',
       ),
       NavNode(
         id: 'op-posicionamento',

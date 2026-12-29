@@ -1,13 +1,14 @@
-import { AppWindow, BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Contact, Crosshair, LayoutGrid, RefreshCw, Rocket, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, Megaphone, MessagesSquare, Monitor, Network, Package, Palette, PiggyBank, Receipt, Route, ShieldCheck, Smartphone, Sparkles, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, UsersRound, Wallet, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { AppWindow, BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Contact, Crosshair, LayoutGrid, RefreshCw, Rocket, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, MapPin, Megaphone, MessagesSquare, Monitor, Network, Package, Palette, PiggyBank, Receipt, Route, Settings, ShieldCheck, Smartphone, Sparkles, Swords, Table2, Tag, Target, TrendingUp, TriangleAlert, UserRound, Users, UsersRound, Wallet, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { DB_TABLES } from "@/lib/gestao/database";
 import { P } from "@/lib/gestao/product";
 
 /** `exact`: não fica marcado nas rotas filhas (quando elas têm item próprio). */
-export type Zone = "operar" | "crescer" | "construir";
+export type Zone = "empresa" | "operar" | "crescer" | "construir";
 export type MenuItem = { label: string; icon: LucideIcon; href?: string; exact?: boolean; zone?: Zone; children?: MenuItem[]; /** Nome do subgrupo fora da árvore (busca e cabeçalho). */ groupLabel?: string };
 
 /** Zonas do ciclo do negócio, na ordem em que aparecem. Classes inteiras para o Tailwind enxergar. */
 export const ZONES: Record<Zone, { label: string; hint: string; text: string; bar: string; active: string }> = {
+  empresa: { label: "Empresa", hint: "negócio", text: "text-amber-500", bar: "bg-amber-500 shadow-amber-500/70", active: "from-amber-500/20" },
   operar: { label: "Operar", hint: "hoje", text: "text-emerald-500", bar: "bg-emerald-500 shadow-emerald-500/70", active: "from-emerald-500/20" },
   crescer: { label: "Crescer", hint: "mercado", text: "text-violet-500", bar: "bg-violet-500 shadow-violet-500/70", active: "from-violet-500/20" },
   construir: { label: "Construir", hint: "base", text: "text-sky-500", bar: "bg-sky-500 shadow-sky-500/70", active: "from-sky-500/20" },
@@ -16,6 +17,14 @@ export const ZONES: Record<Zone, { label: string; hint: string; text: string; ba
 /** Só o que já foi portado do app Flutter. Cada fase acrescenta os seus itens (e grupos com `children`). */
 const ALL: MenuItem[] = [
   { label: "Visão geral", href: "/gestao/visao-geral", icon: TrendingUp },
+  { label: "Visão", href: "/gestao/mapeamento", zone: "empresa", icon: Eye },
+  { label: "Mercado", href: "/gestao/mercado", zone: "empresa", icon: Globe },
+  { label: "Nichos", href: "/gestao/nichos", zone: "empresa", icon: Target },
+  { label: "Dores", href: "/gestao/dores", zone: "empresa", icon: Flame },
+  { label: "Personas", href: "/gestao/personas", zone: "empresa", icon: UserRound },
+  { label: "Concorrentes", href: "/gestao/concorrentes", zone: "empresa", icon: Swords },
+  ...(P.id === "chefgrowth" ? [{ label: "Região", href: "/gestao/regiao", zone: "empresa" as const, icon: MapPin }] : []),
+  { label: "Equipe", href: "/gestao/equipe", zone: "empresa", icon: UsersRound },
   {
     label: "Operação",
     zone: "operar",
@@ -85,18 +94,6 @@ const ALL: MenuItem[] = [
     icon: Sparkles,
     children: [
       {
-        label: "Mapeamento",
-        icon: Compass,
-        children: [
-          { label: "Visão", href: "/gestao/mapeamento", icon: Eye },
-          { label: "Mercado", href: "/gestao/mercado", icon: Globe },
-          { label: "Nichos", href: "/gestao/nichos", icon: Target },
-          { label: "Dores", href: "/gestao/dores", icon: Flame },
-          { label: "Personas", href: "/gestao/personas", icon: UserRound },
-          { label: "Concorrentes", href: "/gestao/concorrentes", icon: Swords },
-        ],
-      },
-      {
         label: "Posicionamento",
         icon: Megaphone,
         children: [
@@ -108,7 +105,6 @@ const ALL: MenuItem[] = [
       },
     ],
   },
-  { label: "Equipe", href: "/gestao/equipe", zone: "crescer", icon: UsersRound },
   {
     label: "Produto",
     zone: "construir",
@@ -120,11 +116,6 @@ const ALL: MenuItem[] = [
         icon: Compass,
         children: [
           { label: "Visão", href: "/gestao/produto", exact: true, icon: Eye },
-          { label: "Mercado", href: "/gestao/produto/mercado", icon: Globe },
-          { label: "Nichos", href: "/gestao/produto/nichos", icon: Target },
-          { label: "Dores", href: "/gestao/produto/dores", icon: Flame },
-          { label: "Personas", href: "/gestao/produto/personas", icon: UserRound },
-          { label: "Concorrentes", href: "/gestao/produto/concorrentes", icon: Swords },
           { label: "Arsenal", href: "/gestao/produto/arsenal", icon: Zap },
           { label: "Jornada", href: "/gestao/produto/jornada", icon: Route },
           { label: "Campo de batalha", href: "/gestao/produto/batalha", icon: Flag },
@@ -141,6 +132,7 @@ const ALL: MenuItem[] = [
           { label: "Manuais", href: "/gestao/produto/manuais", icon: BookOpen },
         ],
       },
+      { label: "Configuração", href: "/gestao/produto/configuracao", icon: Settings },
     ],
   },
   {

@@ -53,13 +53,13 @@ function Start({ icon: Icon, title, text, onCopy, busy, children }: {
   );
 }
 
-export function OfferTab({ market, product, onSave, positioning }: TabProps) {
+export function OfferTab({ product, onSave, positioning }: TabProps) {
   const { busy, save } = useSave();
   const source = positioning.offers[0];
   const offer = product.oferta ? obj(product.oferta) : undefined;
   const ai = (
     <AiButton title={`Oferta de ${product.nome}`} label="Prompt IA: oferta" allowReplace
-      prompt={() => mechanismOfferPrompt({ infraName: product.nome, market, persona: positioning.personaRecord })}
+      prompt={() => mechanismOfferPrompt({ infraName: product.nome, market: undefined, persona: undefined })}
       onImport={async (text, replace) => {
         await onSave(importProduct(product, text, replace));
         return "Oferta importada.";
@@ -80,7 +80,7 @@ export function OfferTab({ market, product, onSave, positioning }: TabProps) {
 
   return (
     <OfferBoard offer={offer} onSave={(patch) => onSave({ ...product, oferta: { ...offer, ...patch } })} infraName={product.nome}
-      market={market} persona={positioning.personaRecord} mechanism={obj(offer.one_sentence_offer).mechanism} tools={ai} />
+      market={undefined} persona={undefined} mechanism={obj(offer.one_sentence_offer).mechanism} tools={ai} />
   );
 }
 

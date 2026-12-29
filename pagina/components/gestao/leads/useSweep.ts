@@ -38,8 +38,7 @@ export function useSweep() {
   // Sem a região e o nicho carregados a busca sairia com o padrão errado.
   const ready = region.isSuccess && workspace.isSuccess;
 
-  const sweep = () => {
-    if (!city) return void toast.error("Preencha a cidade no Triforce, em Empresa › Região.");
+  const sweepCity = (city: string) => {
     void run(async () => {
       const lists = await Promise.all(segments.map((segment) => query<Place[]>("gt_leads:searchPlaces", {
         niche: segment, city, query: `${segment} em ${city}`, productId: P.leadsProduct, requireWhatsapp: false,
@@ -56,7 +55,12 @@ export function useSweep() {
     });
   };
 
-  return { sweep, sweeping: busy, ready, target: [city || "sem cidade no Triforce", ...segments].join(" · ") };
+  const sweep = () => {
+    if (!city) return void toast.error("Preencha a cidade no Triforce, em Empresa › Região.");
+    sweepCity(city);
+  };
+
+  return { sweep, sweepCity, segments, sweeping: busy, ready, target: [city || "sem cidade no Triforce", ...segments].join(" · ") };
 }
 
 export type Sweep = ReturnType<typeof useSweep>;

@@ -41,7 +41,8 @@ function Body({ team }: { team: Team }) {
   const [budget, setBudget] = useState(false);
 
   const members = team.membros ?? [];
-  const accounts = useQuery({ queryKey: ["team_accounts"], queryFn: listAccounts }).data ?? [];
+  const accountsQuery = useQuery({ queryKey: ["team_accounts"], queryFn: listAccounts });
+  const accounts = accountsQuery.data ?? [];
   const metrics = useAln<BuMetrics>("getBuMetrics", { key: INFRA_KEY });
   const mrr = metrics.data?.kpis.mrr ?? null;
   // `rows` é só para exibir (percentual já em reais); o que se salva parte sempre de `members`.
@@ -97,6 +98,7 @@ function Body({ team }: { team: Team }) {
           member={members[editing.index]}
           preset={editing.preset}
           accounts={accounts}
+          accountsError={accountsQuery.error?.message}
           mrr={mrr}
           busy={busy}
           onClose={() => setEditing(null)}

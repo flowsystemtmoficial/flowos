@@ -12,8 +12,8 @@ import { AREAS, BONDS, FRONTS, SITUATIONS, lastAccess, toInput, type Member, typ
 /** Aceita "1.500,50". */
 const toNumber = (v: string) => Number(v.trim().replaceAll(".", "").replace(",", ".")) || 0;
 
-export function MemberModal({ member: m, preset, accounts, mrr, busy, onClose, onSave, onRemove }: {
-  member?: Member; preset?: Partial<Member>; accounts: User[]; mrr: number | null; busy: boolean;
+export function MemberModal({ member: m, preset, accounts, accountsError, mrr, busy, onClose, onSave, onRemove }: {
+  member?: Member; preset?: Partial<Member>; accounts: User[]; accountsError?: string; mrr: number | null; busy: boolean;
   onClose: () => void; onSave: (m: Member) => void; onRemove: () => void;
 }) {
   const start = m ?? preset;
@@ -79,6 +79,7 @@ export function MemberModal({ member: m, preset, accounts, mrr, busy, onClose, o
           <Select placeholder="Nenhum" value={draft.userId} onChange={(e) => link(e.target.value)}
             options={Object.fromEntries(accounts.map((u) => [String(u.id), `${u.name} · ${u.email}`]))} />
         </Field>
+        {accountsError && <p role="alert" className="text-xs text-destructive sm:col-span-2">Não foi possível listar os usuários: {accountsError}</p>}
         {user && (
           <div className="flex items-center gap-3 sm:col-span-2">
             <Avatar name={user.name} url={user.photoUrl} />

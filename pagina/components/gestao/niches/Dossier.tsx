@@ -16,7 +16,6 @@ import {
 import { NICHE_DATA_SECTIONS, applyNiche, importNicheMap, nicheDataPrompt, nicheMapOf, nicheMapPrompt, parseNiche } from "@/lib/gestao/prompts/mapping";
 import { cn } from "@/lib/utils";
 import { AiButton, ExportButton } from "../AiTools";
-import { useMapScope } from "../map-scope";
 import { ScoreRadar } from "../charts";
 import { FieldsModal, FieldsSection, ListSection, useSave } from "../mapping-parts";
 import { Journey } from "../market/Journey";
@@ -32,12 +31,11 @@ const ACTS = [["raio-x", "Raio-X"], ["cliente", "Cliente"], ["dinheiro", "Dinhei
 
 export function Dossier({ market, id }: { market: Market; id: string }) {
   const router = useRouter();
-  const { base } = useMapScope();
   const { busy, save } = useSave();
   const [edit, setEdit] = useState<Edit | null>(null);
   const niches = allNiches(market);
   const niche = niches.find((n) => n.id === decodeURIComponent(id));
-  if (!niche) return <p className="text-sm text-muted-foreground">Nicho não encontrado. <Link href={`${base}/nichos`} className="underline">Voltar à arena</Link></p>;
+  if (!niche) return <p className="text-sm text-muted-foreground">Nicho não encontrado. <Link href="/gestao/nichos" className="underline">Voltar à arena</Link></p>;
 
   const put = (patch: Obj) => save(() => putNiche(market, { ...niche, ...patch }));
   const setStatus = (status: string) => void save(() => putNiche(market, { ...niche, status }, false));
@@ -61,7 +59,7 @@ export function Dossier({ market, id }: { market: Market; id: string }) {
         <div aria-hidden className="pointer-events-none absolute -top-32 -right-20 size-96 rounded-full bg-primary/25 blur-3xl" />
         <div className="relative space-y-5">
           <div className="flex flex-wrap items-center gap-2">
-            <Link href={`${base}/nichos`} className="text-sm text-muted-foreground hover:text-foreground">‹ Arena</Link>
+            <Link href="/gestao/nichos" className="text-sm text-muted-foreground hover:text-foreground">‹ Arena</Link>
             <Kicker className="text-primary">Dossiê do nicho</Kicker>
             <Pill color={status.color}>{status.label}</Pill>
           </div>
@@ -99,7 +97,7 @@ export function Dossier({ market, id }: { market: Market; id: string }) {
             </Btn>
             <Btn variant="danger" disabled={busy} onClick={async () => {
               if (!window.confirm(`Excluir o nicho "${str(niche.name)}"? Não dá para desfazer.`)) return;
-              if (await save(() => saveNiches(market, niches.filter((n) => n.id !== niche.id)), "Nicho excluído.")) router.push(`${base}/nichos`);
+              if (await save(() => saveNiches(market, niches.filter((n) => n.id !== niche.id)), "Nicho excluído.")) router.push("/gestao/nichos");
             }}>Excluir</Btn>
           </div>
         </div>

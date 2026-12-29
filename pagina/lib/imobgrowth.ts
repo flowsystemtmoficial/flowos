@@ -554,6 +554,7 @@ export async function fetchImobBrandLogo(ecosystem = "imobgrowth"): Promise<stri
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ path: "system:getConfigByEcosystem", args: { ecosystem } }),
       next: { revalidate: 60 },
+      signal: AbortSignal.timeout(1500),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { value?: { logoUrl?: string | null } | null };

@@ -23,6 +23,8 @@ export type Market = {
   id: string; revision?: number; name: string; status?: string; details?: Record<string, unknown>;
   /** Só no mercado virtual de um produto: grava em outro lugar que não os `details` deste registro. */
   persist?: (patch: Record<string, unknown>) => Promise<unknown>;
+  /** Ficha do produto, para os prompts falarem do mercado dele. */
+  product?: Record<string, unknown>;
 };
 
 async function load() {

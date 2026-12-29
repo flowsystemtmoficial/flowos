@@ -1,6 +1,6 @@
 // Prompts e importações do Mapeamento (imob_market_map.dart, imob_niche_io.dart,
 // imob_niche_map.dart, infra_competitors.dart e market_dossier.dart).
-import { RULES, SECTOR, cleanMoney, cleanText, extractAiJson, pretty, toMarkdown } from "../ai";
+import { RULES, SECTOR, cleanMoney, cleanText, extractAiJson, pretty, sectorFor, toMarkdown } from "../ai";
 import {
   CRITERIA, QUESTIONS, STAGES, THESES, allNiches, competitorMap, list, marketMap, obj, str, texts, today, type NicheObj, type Obj,
 } from "../mapping";
@@ -84,33 +84,36 @@ function journeyExample(today_: string, ai: string) {
 
 // ── Mercado ────────────────────────────────────────────────────────────────
 
-export function marketPrompt() {
+export function marketPrompt(market?: Market) {
+  const sector = sectorFor(market);
   const size = { valor: "R$ ...", conta: "..." };
   const example = {
     resumo: "Panorama do mercado em 3 a 5 frases.",
     tese_uma_linha: "Uma frase com a oportunidade.",
-    contexto_setor: [{ valor: "+400 mil", rotulo: SECTOR.exampleStatLabel, fonte: "COFECI", ano: "2024" }],
+    contexto_setor: [{ valor: "+400 mil", rotulo: sector.exampleStatLabel, fonte: "nome da fonte", ano: "2024" }],
     tamanho: { tam: { valor: "R$ ...", conta: "como chegou no número" }, sam: size, som: size },
-    segmentos: [{ nome: SECTOR.exampleSegment, quantidade: "...", ticket: "R$ .../mês", dor_principal: "...", canal: "..." }],
+    segmentos: [{ nome: sector.exampleSegment, quantidade: "...", ticket: "R$ .../mês", dor_principal: "...", canal: "..." }],
     jornada: journeyExample("como funciona hoje", "sugestão concreta de onde a IA poderia entrar"),
-    players: [{ nome: "...", tipo: SECTOR.playerKinds, preco: "...", forca: "...", fraqueza: "...", brecha: "oportunidade para nós" }],
+    players: [{ nome: "...", tipo: sector.playerKinds, preco: "...", forca: "...", fraqueza: "...", brecha: "oportunidade para nós" }],
     tendencias: ["..."],
     regulacao: ["..."],
     teses: THESES_EXAMPLE,
     perguntas: Object.fromEntries(QUESTIONS.map(([k]) => [k, "..."])),
     fontes: EXAMPLE_SOURCES,
   };
-  return `Você é um analista de mercado sênior especializado no ${SECTOR.marketAnalyst}.
+  return `Você é um analista de mercado sênior especializado no ${sector.marketAnalyst}.
 
-Faça o MAPEAMENTO COMPLETO DO MERCADO ${SECTOR.marketScope}. Foque exclusivamente no mercado em visão ampla: tamanho, estrutura, quem compra, quem concorre e o que está mudando. Não avalie nenhum produto ou solução específica: as sugestões de IA devem ser gerais, valendo para o mercado como um todo.
+Faça o MAPEAMENTO COMPLETO DO MERCADO ${sector.marketScope}. ${market?.product
+    ? "É o mercado desta categoria de produto: quem compra, quanto já gasta com ela, quem vende, a que preço e o que está mudando. TAM, SAM e SOM são a receita possível com a venda da categoria, não o faturamento de quem compra. Não avalie o nosso produto."
+    : "Foque exclusivamente no mercado em visão ampla: tamanho, estrutura, quem compra, quem concorre e o que está mudando. Não avalie nenhum produto ou solução específica: as sugestões de IA devem ser gerais, valendo para o mercado como um todo."}
 
 O QUE ENTREGAR
-1. Contexto do setor: 4 a 6 números estruturais (${SECTOR.statExamples} etc.), com fonte e ano.
+1. Contexto do setor: 4 a 6 números estruturais (${sector.statExamples} etc.), com fonte e ano.
 2. Tamanho do mercado: TAM, SAM e SOM em reais por ano, mostrando a conta.
 3. Segmentos do mercado: quantidade, quanto gastam hoje com ferramentas e marketing, dor principal e canal para alcançá-los.
-4. Jornada do ${SECTOR.journeyOwner} nas 5 etapas, exatamente com estas chaves em "etapa": atrai, captura, converte, entrega, fideliza. Para cada uma: como funciona hoje, onde se perde dinheiro/tempo, pontos de contato, SUGESTÕES de onde a IA poderia entrar (ações concretas, não genéricas), KPI impactado e intensidade da IA (baixa, media ou alta).
-5. Players e concorrentes no Brasil (${SECTOR.competitors}): preço, força, fraqueza e brecha de mercado.
-6. Tendências do setor e regulação (${SECTOR.regulation}).
+4. Jornada do ${sector.journeyOwner} nas 5 etapas, exatamente com estas chaves em "etapa": atrai, captura, converte, entrega, fideliza. Para cada uma: como funciona hoje, onde se perde dinheiro/tempo, pontos de contato, SUGESTÕES de onde a IA poderia entrar (ações concretas, não genéricas), KPI impactado e intensidade da IA (baixa, media ou alta).
+5. Players e concorrentes no Brasil (${sector.competitors}): preço, força, fraqueza e brecha de mercado.
+6. Tendências do setor e regulação (${sector.regulation}).
 7. As 5 teses do mercado e as 4 perguntas-chave.
 8. Fontes usadas.
 
@@ -163,10 +166,11 @@ export function importMarket(current: Obj, text: string, replace: boolean): Obj 
 // ── Concorrentes ───────────────────────────────────────────────────────────
 
 export function competitorsPrompt(market: Market, persona: Obj | undefined, known: string[]) {
+  const sector = sectorFor(market);
   const example = {
     funcionalidades: [{ nome: "nome curto da funcionalidade", nos: "" }],
     concorrentes: [{
-      nome: "...", site: "https://...", tipo: SECTOR.playerKinds, forca: "...", fraqueza: "...", brecha: "dor do nicho que ele não resolve bem",
+      nome: "...", site: "https://...", tipo: sector.playerKinds, forca: "...", fraqueza: "...", brecha: "dor do nicho que ele não resolve bem",
       copiar: "o que vale copiar do site, da oferta ou do produto",
       canais: { instagram: "@...", anuncios: "...", promessa: "frase principal do site", captacao: "..." },
       planos: [{ nome: "...", preco: "R$ .../mês", setup: "R$ ...", contrato: "mensal | anual", inclui: "...", url: "https://... (página do preço)" }],
@@ -176,10 +180,10 @@ export function competitorsPrompt(market: Market, persona: Obj | undefined, know
   };
   const already = known.length ? `\nJá cadastrados (complete os dados deles com o mesmo nome e traga também outros): ${known.join(", ")}.\n` : "";
   const context = mappingContext(market, persona);
-  return `Você é um analista de inteligência competitiva especializado no ${SECTOR.marketAnalyst}.
+  return `Você é um analista de inteligência competitiva especializado no ${sector.marketAnalyst}.
 
 Mapeie os CONCORRENTES no Brasil: empresas que atendem o nicho e a persona abaixo e resolvem as dores deles. ${NO_PRODUCT}
-Considere concorrentes diretos e indiretos (${SECTOR.competitors}) e ${SECTOR.nicheTools}.
+Considere concorrentes diretos e indiretos (${sector.competitors}) e ${sector.nicheTools}.
 ${already}
 ${context}
 O QUE ENTREGAR
@@ -305,7 +309,7 @@ const SCORE_HELP = `NICHE SCORE: nota inteira de 0 a 5 em cada critério (0 = n�
 Régua: 5 = provado por fonte com link; 4 = fonte indireta; 3 = estimativa bem fundamentada; 2 = indício fraco; 1 = evidência contrária. Sem prova em "evidencias", a nota máxima é 3. Use a escala inteira e não repita a mesma nota por comodidade.
 `;
 
-const analyst = `Você é um analista de mercado sênior do ${SECTOR.sectorBr} e especialista em IA aplicada a vendas.`;
+const analystOf = (sector: typeof SECTOR) => `Você é um analista de mercado sênior do ${sector.sectorBr} e especialista em IA aplicada a vendas.`;
 // Sem o "Problema central" salvo, para a IA levantar o problema sem partir dele.
 const describe = (n: NicheObj) => `"${str(n.name)}"`;
 
@@ -331,10 +335,11 @@ function knownCompetitors(market: Market) {
 }
 
 export function nichesPrompt(market: Market, existing: string[]) {
+  const sector = sectorFor(market);
   const known = existing.length ? `Nichos que já mapeei (atualize-os pelo mesmo nome e sugira novos):\n${existing.map((n) => `- ${n}`).join("\n")}\n\n` : "";
-  return `${analyst}
+  return `${analystOf(sector)}
 
-Encontre os NICHOS dentro do ${SECTOR.sectorBr} em que vale a pena ENTRAR agora com um software por assinatura, e dê o Market Data e o Niche Score de cada um. Foque exclusivamente nos nichos (quem são, quantos são, quanto faturam e quanto pagariam). ${NO_PRODUCT}
+Encontre os NICHOS dentro do ${sector.sectorBr} em que vale a pena ENTRAR agora com um software por assinatura, e dê o Market Data e o Niche Score de cada um. Foque exclusivamente nos nichos (quem são, quantos são, quanto faturam e quanto pagariam). ${NO_PRODUCT}
 
 COMO ESCOLHER
 - Avalie pelo menos 12 candidatos recortados (tipo de negócio + porte + canal ou região). Categoria ampla, sem recorte, não vale.
@@ -353,12 +358,13 @@ ${known}${MARKET_DATA_HELP}
 ${EVIDENCE_HELP}
 ${SCORE_HELP}
 ${RULES}
-${pretty({ nichos: [nicheExample(SECTOR.nicheExample)] })}
+${pretty({ nichos: [nicheExample(sector.nicheExample)] })}
 `;
 }
 
 export function nicheDataPrompt(niche: NicheObj, market: Market) {
-  return `${analyst}
+  const sector = sectorFor(market);
+  return `${analystOf(sector)}
 
 Levante o MARKET DATA e o NICHE SCORE do nicho ${describe(niche)}. ${NO_PRODUCT}
 
@@ -391,16 +397,17 @@ ${body}
 }
 
 export function painsPrompt(niche: NicheObj, market: Market) {
+  const sector = sectorFor(market);
   const example = {
     pain_map: {
-      pains: [{ title: "a dor, em poucas palavras", moment: "quando ela acontece", today: `como o ${SECTOR.customer} resolve hoje`, loss: "o que se perde", frequency: "alta | media | baixa", evidence: "dado ou reclamação real que prova, com fonte, ano e link; ou estimativa" }],
+      pains: [{ title: "a dor, em poucas palavras", moment: "quando ela acontece", today: `como o ${sector.customer} resolve hoje`, loss: "o que se perde", frequency: "alta | media | baixa", evidence: "dado ou reclamação real que prova, com fonte, ano e link; ou estimativa" }],
       premises: 'de onde vem cada número da conta, um por linha (fonte, ano e link, ou "estimativa")',
     },
     account: { monthly_opportunities: "número", conversion_improvement_percent: "número", contribution_margin_per_sale: "número" },
     opportunity: { stakeholders: [{ role: "quem decide a compra", perception: "o que essa pessoa percebe" }] },
     solution: { first_conversation_questions: ["pergunta para a primeira conversa"] },
   };
-  return `Você é um consultor sênior de vendas e operação no ${SECTOR.sectorBr}.
+  return `Você é um consultor sênior de vendas e operação no ${sector.sectorBr}.
 
 Mapeie as DORES do nicho ${describe(niche)}: o que dói na operação dele, quanto isso custa por mês e o que perguntar na primeira conversa. ${NO_PRODUCT}
 
@@ -412,16 +419,16 @@ O QUE ENTRA
 - De 3 a 6 dores, da mais cara para a menos cara. Cada dor aparece UMA vez, em um item de "pains". Não repita a mesma dor com outras palavras.
 - Cada dor tem "frequency" (alta = toda semana, media = todo mês, baixa = eventual) e "evidence".
 - Se um concorrente já resolve bem a dor, diga isso em "today".
-- "account" é a conta da perda por mês: monthly_opportunities = ${SECTOR.opportunityUnit} que UM ${SECTOR.customer} recebe por mês; conversion_improvement_percent = percentual desses que vira venda perdida por causa das dores; contribution_margin_per_sale = quanto ele ganha (${SECTOR.saleMarginHint}) por venda, em R$. Só números, sem "R$", "%" nem separador de milhar. Seja conservador.
+- "account" é a conta da perda por mês: monthly_opportunities = ${sector.opportunityUnit} que UM ${sector.customer} recebe por mês; conversion_improvement_percent = percentual desses que vira venda perdida por causa das dores; contribution_margin_per_sale = quanto ele ganha (${sector.saleMarginHint}) por venda, em R$. Só números, sem "R$", "%" nem separador de milhar. Seja conservador.
 - A conta só inclui a perda que um software recupera sozinho. Perda que dependa de disciplina, preço de insumo, obra ou contratação fica fora da conta (pode ficar em "pains").
 - Essa conta decide o critério de retorno (ganho de pelo menos 3x a mensalidade que o nicho pagaria). Calcule com o que os dados sustentam e não infle para passar.
 - Pesquise na web e não invente fonte nem link.
-- "stakeholders": só quem decide a compra, ou seja, o próprio ${SECTOR.customer} e, se ele for associado a uma empresa, o dono dela.
+- "stakeholders": só quem decide a compra, ou seja, o próprio ${sector.customer} e, se ele for associado a uma empresa, o dono dela.
 
 O QUE NÃO ENTRA
 - Solução, etapas, ideias de IA, piloto ou métricas.
 - Banco, proprietário, comprador ou outros que não decidem a compra.
-- Caso de concorrente como prova: mostra que há concorrência, não que o ${SECTOR.customer} sente a dor.
+- Caso de concorrente como prova: mostra que há concorrência, não que o ${sector.customer} sente a dor.
 
 ${RULES}
 ${pretty(example)}
@@ -496,6 +503,7 @@ export function importNiches(market: Market, text: string, replace: boolean) {
 // ── Mapa do nicho ──────────────────────────────────────────────────────────
 
 export function nicheMapPrompt(niche: NicheObj, market: Market) {
+  const sector = sectorFor(market);
   const example = {
     resumo: "Panorama do nicho em 3 a 5 frases.",
     tese_uma_linha: "Uma frase com a oportunidade deste nicho.",
@@ -505,12 +513,12 @@ export function nicheMapPrompt(niche: NicheObj, market: Market) {
     gastos_hoje: [{ item: "ferramenta ou serviço que já paga", valor: "R$ .../mês", fonte: "fonte e ano, ou estimativa" }],
     perfil: {
       quem: "Quem é o cliente típico deste nicho, em 2 a 3 frases.", decisor: "Quem decide a compra.",
-      porte: `Tamanho típico: equipe, faturamento, volume de ${SECTOR.volumeUnit}.`, rotina: "Como é o dia a dia dele, onde o tempo escapa.",
-      ferramentas: [SECTOR.nicheTools], como_falam: ["frase que ele diria sobre o próprio problema"],
+      porte: `Tamanho típico: equipe, faturamento, volume de ${sector.volumeUnit}.`, rotina: "Como é o dia a dia dele, onde o tempo escapa.",
+      ferramentas: [sector.nicheTools], como_falam: ["frase que ele diria sobre o próprio problema"],
     },
     dores: [{ titulo: "Nome curto da dor", onde: "Em que momento da rotina ela aparece", custo: "Quanto custa, com estimativa em R$", frequencia: "alta | media | baixa", evidencia: "Dado ou caso que prova, com fonte, ano e link; ou estimativa" }],
     jornada: journeyExample("como o cliente deste nicho faz hoje", "sugestão concreta de onde a IA entra para este nicho"),
-    players: [{ nome: "...", tipo: SECTOR.nichePlayerKinds, preco: "...", forca: "...", fraqueza: "...", brecha: "lacuna que ele deixa" }],
+    players: [{ nome: "...", tipo: sector.nichePlayerKinds, preco: "...", forca: "...", fraqueza: "...", brecha: "lacuna que ele deixa" }],
     abordagem: {
       gancho: "A frase que abre a conversa com este nicho.", primeira_mensagem: "Texto curto de primeira abordagem (WhatsApp ou LinkedIn).",
       canais: ["onde alcançar esse público"], objecoes: [{ objecao: "o que costumam dizer", resposta: "como responder" }],
@@ -519,9 +527,9 @@ export function nicheMapPrompt(niche: NicheObj, market: Market) {
     teses: THESES_EXAMPLE,
     fontes: EXAMPLE_SOURCES,
   };
-  return `${analyst}
+  return `${analystOf(sector)}
 
-Faça o MAPEAMENTO COMPLETO do nicho ${describe(niche)}. Foque só neste nicho: quem é o cliente, o que dói, como ele opera, quem já o atende, quanto gasta hoje, quanto dá para cobrar e como abordá-lo. Não fale do ${SECTOR.sectorBr} em geral: use os dados do mercado como base, sem repeti-los. ${NO_PRODUCT}
+Faça o MAPEAMENTO COMPLETO do nicho ${describe(niche)}. Foque só neste nicho: quem é o cliente, o que dói, como ele opera, quem já o atende, quanto gasta hoje, quanto dá para cobrar e como abordá-lo. Não fale do ${sector.sectorBr} em geral: use os dados do mercado como base, sem repeti-los. ${NO_PRODUCT}
 
 ${marketContext(market)}
 ${SIZE_TARGET}- Se o nicho não tiver uma base relevante de empresas nessa faixa, diga isso em "why_market".
@@ -533,7 +541,7 @@ O QUE ENTREGAR
 4. Perfil do cliente: quem é, quem decide, porte, rotina, ferramentas que já usa e como ele fala.
 5. As dores: de 4 a 8, com onde aparecem, quanto custam e com que frequência (alta = toda semana, media = todo mês, baixa = eventual).
 6. Jornada do cliente deste nicho nas 5 etapas, exatamente com estas chaves em "etapa": atrai, captura, converte, entrega, fideliza. Em cada uma: como funciona hoje, onde se perde dinheiro/tempo, pontos de contato, SUGESTÕES concretas de onde a IA pode entrar, KPI e intensidade da IA (baixa, media ou alta).
-7. Players que já atendem este nicho (${SECTOR.nichePlayersLine}): preço, força, fraqueza e brecha.
+7. Players que já atendem este nicho (${sector.nichePlayersLine}): preço, força, fraqueza e brecha.
 8. Abordagem: primeira conversa sobre a dor, sem apresentar produto nem oferta: gancho, primeira mensagem, canais e as objeções mais comuns com a resposta.
 9. Tendências do nicho, as 5 teses e as fontes usadas.
 
@@ -597,25 +605,35 @@ export function importNicheMap(current: Obj, niche: NicheObj, text: string, repl
 
 export const VERDICTS: Record<string, string> = { entrar: "Entrar", testar: "Testar antes", nao_entrar: "Não entrar" };
 
-export function dossier(market: Market, label: string, persona: Obj | undefined) {
+export function dossier(market: Market, label: string, personas: Obj[]) {
   const details = market.details ?? {};
   const map = marketMap(details);
   const competitors = competitorMap(details);
   const niches = allNiches(market).filter((n) => n.status !== "arquivado");
-  const focus = niches.find((n) => n.status === "foco");
-  const nicheMap = focus ? nicheMapOf(market, focus.id) : {};
+  const nicheMaps = niches.map((n) => nicheMapOf(market, n.id));
   const marketBody: Obj = { ...map, jornada: list(map.jornada).filter((s) => str(s.hoje) || str(s.perda) || texts(s.ia_entra).length), fontes: undefined };
+  const nicheBodies = niches.map((n, i) => ({
+    nicho: n.name, em_foco: n.status === "foco" ? "sim" : undefined, descricao: n.description, score: n.score,
+    por_que_este_mercado: n.why_market, por_que_agora: n.why_now, dados: n.market_data, mapa: { ...nicheMaps[i], fontes: undefined },
+    dores: obj(n.pain_map).pains, premissas: obj(n.pain_map).premises, conta: n.account,
+  }));
+  const personaBodies = personas.map((p) => ({
+    nicho: niches.find((n) => n.id === str(p.niche_id))?.name, ...p, id: undefined, infrastructure_id: undefined, niche_id: undefined,
+    // O texto vai para IA externa e para exportação: sem o e-mail de quem cadastrou.
+    owner_email: undefined, ownerEmail: undefined,
+  }));
   const sections: [string, unknown][] = [
     ["Mercado", marketBody],
     ["Concorrentes", list(competitors.concorrentes).map((c) => ({ ...c, images: undefined, mapeado: undefined }))],
-    ["Nichos comparados", niches.map((n) => ({ nicho: n.name, descricao: n.description, score: n.score }))],
-    ["Nicho em foco", focus ? { nicho: focus.name, por_que_este_mercado: focus.why_market, por_que_agora: focus.why_now, dados: focus.market_data, mapa: { ...nicheMap, fontes: undefined } } : ""],
-    ["Dores e quanto custam", focus ? { dores: obj(focus.pain_map).pains, premissas: obj(focus.pain_map).premises, conta: focus.account } : ""],
-    ["Persona", persona ? { ...persona, id: undefined, infrastructure_id: undefined } : ""],
-    ["Fontes", [...list(map.fontes), ...list(nicheMap.fontes)]],
+    ["Nichos, dores e quanto custam", nicheBodies],
+    ["Personas", personaBodies],
+    ["Fontes", [map, ...nicheMaps].flatMap((m) => list(m.fontes))],
   ];
   const body = sections.map(([title, value], i) => `## ${i + 1}. ${title}\n\n${toMarkdown(value).trim() || "_Ainda não preenchido._"}`).join("\n\n");
-  const data = { mercado: map, concorrentes: competitors, nichos: niches, nicho_em_foco: nicheMap, persona };
+  const data = {
+    mercado: map, concorrentes: competitors, nichos: niches,
+    mapas_dos_nichos: Object.fromEntries(niches.map((n, i) => [n.id, nicheMaps[i]])), personas,
+  };
   return { title: `${label} · Dossiê de mercado`, body, data };
 }
 
@@ -623,6 +641,7 @@ export function verdictPrompt(infraName: string, content: string) {
   const example = {
     veredito: "entrar | testar | nao_entrar",
     por_que: "Os motivos da decisão em 3 a 5 frases, citando números do dossiê.",
+    ranking: [{ nicho: "nome do nicho, igual ao do dossiê", veredito: "entrar | testar | nao_entrar", motivo: "uma frase com o que decide a posição" }],
     riscos: ["o que pode dar errado"],
     a_validar: ["afirmação ou número que precisa ser confirmado em campo, e como confirmar"],
     proximos_passos: ["ação concreta, na ordem em que deve ser feita"],
@@ -631,9 +650,12 @@ export function verdictPrompt(infraName: string, content: string) {
 
 REGRAS
 - Use só o que está no dossiê. O que faltar vira item de "a_validar", não suposição.
-- Julgue pelos 4 CRITÉRIOS DE ENTRADA. Os 4 passam: "entrar". Um falha: "testar". Dois ou mais falham: "nao_entrar". Critério sem dado no dossiê conta como falha.
+- Julgue o negócio inteiro: cruze mercado, concorrentes, todos os nichos, as dores e as personas. Não se limite ao nicho em foco.
+- Julgue CADA nicho pelos 4 CRITÉRIOS DE ENTRADA. Os 4 passam: "entrar". Um falha: "testar". Dois ou mais falham: "nao_entrar". Critério sem dado no dossiê conta como falha.
+- O "veredito" geral é o do melhor nicho.
+- Em "ranking", liste todos os nichos do dossiê, na ordem em que devem ser atacados.
 - A decisão é por pesquisa de mesa: falta de conversa com cliente e persona fictícia não rebaixam o veredito; entram em "a_validar".
-- Em "por_que", diga qual critério passou e qual falhou, com os números.
+- Em "por_que", explique a decisão geral: quais critérios o melhor nicho passa e falha, com os números.
 - De 3 a 6 riscos, de 3 a 8 itens a validar e de 3 a 5 próximos passos que caibam em 30 dias.
 - Português do Brasil, direto e específico.
 - Responda SOMENTE com um JSON válido, sem texto antes ou depois, exatamente neste formato:
@@ -649,13 +671,16 @@ ${content}
 `;
 }
 
+const verdictKey = (v: unknown) => low(v).replace("ã", "a").replace(/ /g, "_");
+
 export function parseVerdict(text: string) {
   const j = extractAiJson(text);
-  const verdict = low(j.veredito).replace("ã", "a").replace(/ /g, "_");
+  const verdict = verdictKey(j.veredito);
   checked(verdict in VERDICTS, null, 'O JSON não trouxe o "veredito" (entrar, testar ou nao_entrar).');
   return {
     veredito: verdict, por_que: cleanText(j.por_que), riscos: texts(j.riscos), a_validar: texts(j.a_validar),
     proximos_passos: texts(j.proximos_passos), atualizado_em: today(),
+    ranking: list(j.ranking).filter((r) => str(r.nicho)).map((r) => ({ nicho: str(r.nicho), veredito: verdictKey(r.veredito), motivo: cleanText(r.motivo) })),
   };
 }
 
@@ -696,17 +721,18 @@ ${body || "Os concorrentes ainda não foram mapeados."}
 
 /** As cinco telas do Mapeamento, para montar a oferta. */
 export function researchContext(market: Market | null | undefined, persona: Obj | undefined) {
-  return market ? `${mappingContext(market, persona)}\n${competitorsContext(market)}` : personaContext(persona);
+  return market ? `${mappingContext(market, persona)}\n${competitorsContext(market)}` : persona ? personaContext(persona) : "";
 }
 
-export function personaPrompt(fields: [string, string][], market: Market | null | undefined) {
+export function personaPrompt(fields: [string, string][], market: Market | null | undefined, nicheId?: string) {
+  const sector = sectorFor(market);
   const example = Object.fromEntries(fields);
-  const niche = allNiches(market ?? null).find((n) => n.status === "foco");
+  const niche = allNiches(market ?? null).find((n) => (nicheId ? n.id === nicheId : n.status === "foco"));
   const context = !market ? "" : `${marketContext(market)}\n${niche ? `${nicheContext(niche, market, true)}\n${painsContext(niche)}`
     : "Nenhum nicho em foco: use só os dados do mercado."}\n${knownCompetitors(market)}`;
-  return `Você é um estrategista de marketing especializado no ${SECTOR.marketAnalyst}.
+  return `Você é um estrategista de marketing especializado no ${sector.marketAnalyst}.
 
-Defina a PERSONA (cliente ideal) do nicho em foco: uma pessoa só, concreta, com nome fictício, contexto, dores, desejos e o jeito que ela fala. ${NO_PRODUCT}
+Defina a PERSONA (cliente ideal) do nicho abaixo: uma pessoa só, concreta, com nome fictício, contexto, dores, desejos e o jeito que ela fala. ${NO_PRODUCT}
 As dores, o problema central e o custo da inação saem das dores mapeadas abaixo; não invente outras.
 
 ${context}

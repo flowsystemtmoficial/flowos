@@ -3,18 +3,18 @@
 // Oferta completa do produto, uma tela por pilar (produto, oferta, marca, manuais) e por frente do mapeamento.
 import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { toMarkdown } from "@/lib/gestao/ai";
 import type { Market } from "@/lib/gestao/business";
-import { allNiches, list, obj, productMapOf, productMarket, saveDetails, str, type Obj } from "@/lib/gestao/mapping";
+import { list, str, type Obj } from "@/lib/gestao/mapping";
 import { BLOCKS, pillarScores, plays, readinessColor, type ListKey, type Pillar, type Target, type View } from "@/lib/gestao/product-insights";
 import { usePositioning } from "@/lib/gestao/positioning";
 import {
-  SHEET_FIELDS, fromCompetitors, importProduct, productPrompt, productsOf, saveProducts, type Product,
+  SHEET_FIELDS, companyContext, fromCompetitors, importProduct, productPrompt, productsOf, removeProduct, saveProducts, type Product,
 } from "@/lib/gestao/prompts/product-map";
 import { Btn, Card, inputClass } from "@/components/imobgrowth/app/ui";
-import { AiButton, ExportButton } from "./AiTools";
+import { AiButton, ExportButton, PromptBrief } from "./AiTools";
 import { ProductPicker, useSelectedProduct } from "./map-scope";
 import { FieldsModal, MarketPage, useSave } from "./mapping-parts";
 import { Arsenal } from "./product-room/Arsenal";
@@ -39,10 +39,10 @@ const VIEWS: Record<View, { title: string; subtitle: string }> = {
   ataque: { title: "Onde atacar", subtitle: "As brechas que ninguém resolve bem" },
 };
 
-/** Personas não arquivadas da infra ou ligadas a um nicho deste mercado. */
-function marketPersonas(market: Market, personas: Obj[] | undefined, infraId: string) {
-  const niches = new Set(allNiches(market).map((n) => n.id));
-  return (personas ?? []).filter((p) => p.status !== "arquivada" && (str(p.infrastructure_id) === infraId || niches.has(str(p.niche_id))));
+/** Os prompts das telas do produto levam a ficha dele e o contexto geral da Empresa. */
+function CompanyBrief({ market, product, children }: { market: Market; product: Product; children: ReactNode }) {
+  const { q, infraId } = usePositioning();
+  return <PromptBrief.Provider value={() => companyContext(market, q.data?.personas, infraId, product)}>{children}</PromptBrief.Provider>;
 }
 
 export function ProductScreen({ pillar = "produto", view }: { pillar?: Pillar; view?: View }) {
@@ -109,7 +109,9 @@ function Body({ market, pillar, view }: { market: Market; pillar: Pillar; view?:
           </button>
         ))}
       </ProductPicker>
-      <Room key={product.id} market={market} products={products} product={product} pillar={pillar} view={view} />
+      <CompanyBrief market={market} product={product}>
+        <Room key={product.id} market={market} products={products} product={product} pillar={pillar} view={view} />
+      </CompanyBrief>
     </>
   );
 }
@@ -122,18 +124,6 @@ function Room({ market, products, product, pillar, view }: RoomProps) {
   const positioning = usePositioning();
   const [editing, setEditing] = useState<Target | null>(null);
   const [sheet, setSheet] = useState(false);
-  // Enquanto o mapa do produto está vazio, vale o da infraestrutura.
-  const mapped = Object.keys(productMapOf(market, product.id)).length > 0;
-  const source = mapped ? productMarket(market, product.id) : market;
-  const personas = () => mapped
-    ? list(source.details?.personas_json).filter((p) => p.status !== "arquivada")
-    : marketPersonas(market, positioning.q.data?.personas, positioning.infraId);
-  const removeProduct = () => {
-    const { [product.id]: _map, ...maps } = obj(market.details?.product_maps_json);
-    return saveDetails(market, {
-      products_json: JSON.stringify(products.filter((p) => p.id !== product.id)), product_maps_json: JSON.stringify(maps),
-    });
-  };
 
   const put = (next: Product, ok?: string) => save(() => saveProducts(market, products.map((p) => (p.id === next.id ? next : p))), ok);
   const rows = (key: ListKey) => list(product[key]);
@@ -156,13 +146,13 @@ function Room({ market, products, product, pillar, view }: RoomProps) {
       {!view && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <AiButton title={`Oferta completa de ${product.nome}`} label="Prompt IA: oferta completa" allowReplace prompt={() => productPrompt(source, product, personas())}
+            <AiButton title={`Oferta completa de ${product.nome}`} label="Prompt IA: oferta completa" allowReplace prompt={() => productPrompt(product)}
               onImport={async (text, replace) => {
                 const next = importProduct(product, text, replace);
                 await saveProducts(market, products.map((p) => (p.id === next.id ? next : p)));
                 return "Produto importado.";
               }} />
-            <Btn variant="ghost" loading={busy} onClick={() => void put(fromCompetitors(source, product), "Dados dos Concorrentes adicionados.")}>
+            <Btn variant="ghost" loading={busy} onClick={() => void put(fromCompetitors(market, product), "Dados dos Concorrentes adicionados.")}>
               Puxar dos Concorrentes
             </Btn>
             <ExportButton title={`Produto · ${product.nome}`} name={`produto_${product.nome}`} body={toMarkdown(content)} json={content} />
@@ -170,7 +160,7 @@ function Room({ market, products, product, pillar, view }: RoomProps) {
               className="ml-auto cursor-pointer rounded-lg p-2 text-muted-foreground hover:bg-red-500/10 hover:text-red-500 disabled:opacity-60"
               onClick={() => {
                 if (window.confirm(`Excluir o produto "${product.nome}" com o mapeamento de mercado, a oferta, a marca e os manuais dele?`)) {
-                  void save(removeProduct, "Produto excluído.");
+                  void save(() => removeProduct(market, product.id), "Produto excluído.");
                 }
               }}>
               <Trash2 className="size-4" />

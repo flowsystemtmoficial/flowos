@@ -102,23 +102,27 @@ async function isImobAppHost(hostname: string): Promise<boolean> {
   return (await loadImobDomains())?.apps.has(host) ?? false;
 }
 
+// Cache em memória porque `next.revalidate` do fetch não vale no Proxy.
+let disabledCache: { at: number; paths: string[] } = { at: 0, paths: [] };
+
 async function getDisabledPaths(): Promise<string[]> {
+  if (Date.now() - disabledCache.at <= 30_000) return disabledCache.paths;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 1500);
+  let { paths } = disabledCache;
   try {
-    const res = await fetch(SITES_STATUS_URL, {
-      next: { revalidate: 30 },
-      signal: ctrl.signal,
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { disabledPaths?: unknown };
-    if (!Array.isArray(data.disabledPaths)) return [];
-    return data.disabledPaths.map((x) => String(x));
+    const res = await fetch(SITES_STATUS_URL, { cache: "no-store", signal: ctrl.signal });
+    if (res.ok) {
+      const data = (await res.json()) as { disabledPaths?: unknown };
+      if (Array.isArray(data.disabledPaths)) paths = data.disabledPaths.map((x) => String(x));
+    }
   } catch {
-    return [];
+    // API indisponível: mantém a última lista e tenta de novo em 30s
   } finally {
     clearTimeout(timer);
   }
+  disabledCache = { at: Date.now(), paths };
+  return paths;
 }
 
 export async function proxy(request: NextRequest) {
@@ -150,12 +154,16 @@ export async function proxy(request: NextRequest) {
   const targetPath = isImobSite ? imobSitePath(pathname) : pathname;
 
   // A checagem usa o caminho interno: no imobgrowthos.com.br, "/" é /imobgrowth.
-  if (pathname !== "/site-indisponivel") {
+  // O /gestao é o painel interno, não um site de cliente: não passa pela checagem.
+  if (pathname !== "/site-indisponivel" && !isUnder(targetPath, "/gestao")) {
     const disabledPaths = await getDisabledPaths();
     if (disabledPaths.some((p) => isUnder(targetPath, p))) {
       const url = request.nextUrl.clone();
       url.pathname = "/site-indisponivel";
-      return NextResponse.rewrite(url);
+      const response = NextResponse.rewrite(url);
+      // A tela consulta este header para recarregar quando o site voltar.
+      response.headers.set("x-site-indisponivel", "1");
+      return response;
     }
   }
 

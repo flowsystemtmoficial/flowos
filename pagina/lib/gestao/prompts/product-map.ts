@@ -18,7 +18,6 @@ const IMPACT: Record<string, string> = { alto: "Alto", medio: "Médio", baixo: "
 
 export const SHEET_FIELDS: FieldDef[] = [
   ["nome", "Nome do produto"], ["categoria", "Categoria"], ["resumo", "O que é", "long"], ["para_quem", "Para quem", "long"],
-  ["problema", "Que problema resolve", "long"], ["modelo_cobranca", "Como cobra"], ["preco", "Nosso preço"],
 ];
 export const STEP_FIELDS: FieldDef[] = [["passo", "Passo"], ["acontece", "O que acontece", "long"], ["atrito", "Onde trava ou dá erro", "long"]];
 export const FEATURE_FIELDS: FieldDef[] = [
@@ -36,6 +35,14 @@ export const GAP_FIELDS: FieldDef[] = [["titulo", "Lacuna"], ["tipo", "Tipo", GA
 export const productsOf = (market: Market): Product[] =>
   list(market.details?.products_json).filter((p) => str(p.id)) as Product[];
 export const saveProducts = (market: Market, products: Product[]) => saveDetails(market, { products_json: JSON.stringify(products) });
+
+/** Tira o produto e o mapa de mercado dele na mesma gravação. */
+export function removeProduct(market: Market, productId: string) {
+  const { [productId]: _map, ...maps } = obj(market.details?.product_maps_json);
+  return saveDetails(market, {
+    products_json: JSON.stringify(productsOf(market).filter((p) => p.id !== productId)), product_maps_json: JSON.stringify(maps),
+  });
+}
 
 const names = (rows: unknown) => new Set(list(rows).map((r) => str(r.nome).toLowerCase()));
 
@@ -56,9 +63,21 @@ export function fromCompetitors(market: Market, product: Product): Product {
 /** Campos internos do registro, que não dizem nada à IA. */
 const INTERNAL = /^(id|_id|entity|status|infrastructure_id|niche_id|owner_email|revision|created_at|updated_at)$|image|photo|avatar/i;
 
+/** O que o produto enxerga da Empresa: os nichos, as personas e os concorrentes que valem hoje. */
+export function companyData(market: Market, personas: Obj[] | undefined, infraId: string) {
+  const niches = allNiches(market).filter((n) => n.status !== "arquivado");
+  const ids = new Set(niches.map((n) => n.id));
+  return {
+    niches,
+    personas: (personas ?? []).filter((p) => p.status !== "arquivada" && (str(p.infrastructure_id) === infraId || ids.has(str(p.niche_id)))),
+    competitors: list(competitorMap(market.details ?? {}).concorrentes).filter((c) => str(c.nome)),
+  };
+}
+
 /** Mercado, todos os nichos com as suas dores, todas as personas e os concorrentes, sem nicho em foco. */
-function mappingData(market: Market, personas: Obj[]) {
-  const niches = allNiches(market);
+export function companyContext(market: Market, allPersonas: Obj[] | undefined, infraId: string, product: Product) {
+  const sheet = SHEET_FIELDS.flatMap(([key, label]) => (str(product[key]) ? [`- ${label}: ${str(product[key])}`] : []));
+  const { niches, personas } = companyData(market, allPersonas, infraId);
   const nicheBlocks = niches.map((n) => {
     const map = nicheMapOf(market, n.id);
     return toMarkdown({
@@ -75,10 +94,17 @@ function mappingData(market: Market, personas: Obj[]) {
     `${title} (${rows.length})\n${rows.length ? rows.map((body, i) => `--- ${i + 1} ---\n${body}`).join("\n\n") : empty}\n`;
 
   return [
+    `PRODUTO
+${sheet.join("\n")}
+`,
+    `CONTEXTO DA EMPRESA
+É o mercado em que o produto está e para quem ele é. Considere TODOS os nichos, dores e personas juntos: não escolha um nicho em foco nem escreva para um só deles.
+`,
     marketContext(market),
     blocks("NICHOS E SUAS DORES", nicheBlocks, "Nenhum nicho mapeado."),
     blocks("PERSONAS", personaBlocks, "Nenhuma persona definida."),
     competitorsContext(market),
+    "---\n\n",
   ].join("\n");
 }
 
@@ -86,9 +112,9 @@ function mappingData(market: Market, personas: Obj[]) {
 export const EMPTY_OFFER: Obj = { category: "Oferta", status: "ativa", pricing_model: "setup_mais_mensal", price: 0, plans: [] };
 
 /** Do produto vai só o nome: o resto sai do mapeamento do mercado. */
-export function productPrompt(market: Market, product: Product, personas: Obj[]) {
+export function productPrompt(product: Product) {
   const example = {
-    ficha: { categoria: "...", resumo: "O que é, em 2 a 3 frases.", para_quem: "...", problema: "...", modelo_cobranca: "mensal | único | por transação" },
+    ficha: { categoria: "...", resumo: "O que é, em 2 a 3 frases.", para_quem: "...", problema: "..." },
     como_funciona: [{ passo: "nome curto do passo", acontece: "o que o usuário e o sistema fazem", atrito: "onde costuma travar ou dar erro" }],
     funcionalidades: [{ nome: "nome curto", prioridade: "essencial | diferencial | depois", dor: "a dor que resolve" }],
     requisitos: [{ nome: "...", tipo: "integracao | equipamento | legal | tecnico", detalhe: "o que exige, custo quando houver e fonte" }],
@@ -104,11 +130,10 @@ export function productPrompt(market: Market, product: Product, personas: Obj[])
 
 Monte a OFERTA COMPLETA do produto "${product.nome}": primeiro o mapeamento como categoria no mercado brasileiro (o que é, como funciona, o que precisa ter, o que é exigido para operar, quem vende e onde há espaço) e, a partir dele, a oferta, a marca e os manuais para vender e operar.
 
-USE ESTE MAPEAMENTO como única base sobre o nosso mercado e os nossos clientes. Considere TODOS os nichos, dores e personas juntos: não escolha um nicho em foco nem escreva a oferta para um só deles.
+USE O CONTEXTO DA EMPRESA acima como única base sobre o nosso mercado e os nossos clientes.
 
-${mappingData(market, personas)}
 O QUE ENTREGAR
-1. Ficha: categoria, o que é, para quem, que problema resolve e como costuma ser cobrado.
+1. Ficha: categoria, o que é, para quem e que problema resolve.
 2. Como funciona: o fluxo de uso do começo ao fim, em 4 a 10 passos, com o ponto de atrito de cada um.
 3. Funcionalidades: de 15 a 30. "essencial" é o que todo concorrente tem e sem isso não se vende; "diferencial" é o que faz escolher um; "depois" pode esperar.
 4. Requisitos: integrações, equipamentos, obrigações fiscais e legais e exigências técnicas (ex.: funcionar sem internet).
@@ -158,7 +183,7 @@ export function importProduct(current: Product, text: string, replace: boolean):
   return {
     ...current,
     ...bundle,
-    ...Object.fromEntries(["categoria", "resumo", "para_quem", "problema", "modelo_cobranca"].map((k) => [k, pick(current[k], sheet[k], replace)])),
+    ...Object.fromEntries(["categoria", "resumo", "para_quem", "problema"].map((k) => [k, pick(current[k], sheet[k], replace)])),
     como_funciona: merge("como_funciona", "passo", ["acontece", "atrito"]),
     funcionalidades: merge("funcionalidades", "nome", ["prioridade", "dor"]),
     requisitos: merge("requisitos", "nome", ["tipo", "detalhe"]),

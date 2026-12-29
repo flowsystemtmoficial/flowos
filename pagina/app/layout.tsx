@@ -11,7 +11,6 @@ import {
   Barlow,
   Playfair_Display,
   Lora,
-  Cormorant_Garamond,
 } from "next/font/google";
 import "./globals.css";
 
@@ -29,13 +28,6 @@ const lora = Lora({
   variable: "--font-lora",
   subsets: ["latin"],
   weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
-});
-
-const cormorant = Cormorant_Garamond({
-  variable: "--font-cormorant",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
   style: ["normal", "italic"],
 });
 
@@ -98,7 +90,7 @@ export default function RootLayout({
   return (
     <html
       lang="pt-BR"
-      className={`${geistSans.variable} ${geistMono.variable} ${lora.variable} ${cormorant.variable} ${anton.variable} ${spaceGrotesk.variable} ${manrope.variable} ${plusJakartaSans.variable} ${bebasNeue.variable} ${inter.variable} ${barlow.variable} ${playfairDisplay.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${lora.variable} ${anton.variable} ${spaceGrotesk.variable} ${manrope.variable} ${plusJakartaSans.variable} ${bebasNeue.variable} ${inter.variable} ${barlow.variable} ${playfairDisplay.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         {children}

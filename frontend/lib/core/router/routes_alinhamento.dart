@@ -96,9 +96,7 @@ import '../../features/alinhamento/presentation/odisseia_screen.dart';
 import '../../features/alinhamento/presentation/estrategia_screen.dart';
 import '../../features/alinhamento/data/bu_odisseia_io.dart' show kOdisseiaAlvos;
 import '../../features/alinhamento/presentation/triforce_capital_screen.dart';
-import '../../features/alinhamento/presentation/triforce_equipe_screen.dart';
 import '../../features/alinhamento/presentation/triforce_infraestruturas_screen.dart';
-import '../../features/alinhamento/presentation/triforce_regiao_screen.dart';
 import '../../features/alinhamento/presentation/triforce_platform_users_screen.dart';
 import '../../features/alinhamento/presentation/triforce_vps_monitor_screen.dart';
 import '../../features/alinhamento/presentation/triforce_api_usage_screen.dart';
@@ -1599,11 +1597,6 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     builder: (context, state) => const EmpresaOdisseiaScreen(),
   ),
   GoRoute(
-    path: '/alinhamento/operacao/empresa/equipe',
-    name: 'alinhamento_operacao_empresa_equipe',
-    builder: (context, state) => const TriforceEquipeScreen(),
-  ),
-  GoRoute(
     path: '/alinhamento/operacao/empresa/infraestruturas',
     name: 'alinhamento_operacao_empresa_infraestruturas',
     builder: (context, state) => const TriforceInfraestruturasScreen(),
@@ -1632,11 +1625,6 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     path: '$kFunilEmpresaRota/:id',
     name: 'alinhamento_operacao_empresa_funil_detalhe',
     builder: (context, state) => FunilDetalheScreen(id: state.pathParameters['id'] ?? ''),
-  ),
-  GoRoute(
-    path: '/alinhamento/operacao/empresa/regiao',
-    name: 'alinhamento_operacao_empresa_regiao',
-    builder: (context, state) => const TriforceRegiaoScreen(),
   ),
   GoRoute(
     path: '/alinhamento/operacao/empresa/cultura/crescimento',

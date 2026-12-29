@@ -26,7 +26,7 @@ export function Battlefield({ rows, ourPrice, onOpen }: Pick<BoardProps, "onOpen
           <div>
             <h3 className="font-bold">Régua de preços</h3>
             <p className="text-xs text-muted-foreground">
-              Menor valor citado em cada preço; confira se é mensal ou único.{mine === null && " Preencha o nosso preço na ficha para entrar na régua."}
+              Menor valor citado em cada preço; confira se é mensal ou único.
             </p>
           </div>
           <ul className="space-y-1.5">

@@ -31,7 +31,7 @@ export function MarketRoom({ market }: { market: Market }) {
     <MotionConfig reducedMotion="user">
       <CommandHeader map={map} onEdit={setEdit} actions={
         <>
-          <AiButton title="Prompt do mapeamento de mercado" allowReplace prompt={marketPrompt}
+          <AiButton title="Prompt do mapeamento de mercado" allowReplace prompt={() => marketPrompt(market)}
             onImport={async (text, replace) => {
               await saveMarketMap(market, importMarket(map, text, replace));
               return "Mercado importado.";

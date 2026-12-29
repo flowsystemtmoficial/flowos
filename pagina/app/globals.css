@@ -53,8 +53,7 @@
   --color-blood: var(--blood);
   --color-ember: var(--ember);
 
-  --font-serif: var(--font-lora), var(--font-cormorant), Georgia, serif;
-  --font-cormorant: var(--font-cormorant), Georgia, serif;
+  --font-serif: var(--font-lora), Georgia, serif;
   --font-display: var(--font-anton), "Anton", sans-serif;
   --font-forja-sans: var(--font-manrope), "Manrope", sans-serif;
   --font-honra-sans: var(--font-space-grotesk), "Space Grotesk", sans-serif;

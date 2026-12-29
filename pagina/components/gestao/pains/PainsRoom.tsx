@@ -8,7 +8,6 @@ import type { Market } from "@/lib/gestao/business";
 import { allNiches, obj, putNiche, str, type Obj } from "@/lib/gestao/mapping";
 import { PAIN_SECTIONS, applyNiche, painsPrompt, parseNiche } from "@/lib/gestao/prompts/mapping";
 import { AiButton } from "../AiTools";
-import { useMapScope } from "../map-scope";
 import { ActNav } from "../market/parts";
 import { FieldsModal, useSave } from "../mapping-parts";
 import { AccountAct } from "./Account";
@@ -20,19 +19,19 @@ import type { Edit } from "./model";
 
 const ACTS = [["dores", "Dores"], ["conta", "Conta"], ["conversa", "Conversa"], ["estancar", "Estancar"]] as const;
 
-export function PainsRoom({ market }: { market: Market }) {
+export function PainsRoom({ market, id }: { market: Market; id: string }) {
   const { save } = useSave();
-  const { base } = useMapScope();
   const [edit, setEdit] = useState<Edit | null>(null);
-  const niche = allNiches(market).find((n) => n.status === "foco");
+  const niche = allNiches(market).find((n) => n.id === decodeURIComponent(id));
   if (!niche) {
-    return <p className="text-sm text-muted-foreground">Nenhum nicho em foco. <Link href={`${base}/nichos`} className="underline">Escolher nicho</Link></p>;
+    return <p className="text-sm text-muted-foreground">Nicho não encontrado. <Link href="/gestao/dores" className="underline">Ver todos os nichos</Link></p>;
   }
   const painMap = obj(niche.pain_map), account = obj(niche.account), solution = obj(niche.solution), opportunity = obj(niche.opportunity);
   const put = (patch: Obj) => save(() => putNiche(market, { ...niche, ...patch }));
   const remove = edit?.remove;
   return (
     <MotionConfig reducedMotion="user">
+      <Link href="/gestao/dores" className="text-sm text-muted-foreground hover:text-foreground">‹ Todos os nichos</Link>
       <PainsHero niche={str(niche.name)} painMap={painMap} account={account} solution={solution}
         opportunity={opportunity} onEdit={setEdit} actions={
           <AiButton title={`Dores · ${str(niche.name)}`} allowReplace

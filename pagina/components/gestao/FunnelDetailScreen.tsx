@@ -16,6 +16,7 @@ import {
   strategyColor, STRATEGIES, targets, toPayload, type Funnel, type Stage,
 } from "@/lib/gestao/funnel";
 import { INFRA_KEY, useAln } from "@/lib/gestao/queries";
+import { useRegionBlock } from "@/lib/gestao/regiao";
 import { money } from "@/lib/gestao/tenants";
 import { cn } from "@/lib/utils";
 import { Btn, Card, Field, Modal, Page, QueryState, Select, copy, inputClass } from "@/components/imobgrowth/app/ui";
@@ -308,6 +309,7 @@ function Editor({ initial, others }: { initial: Funnel; others: Funnel[] }) {
 function AiModal({ f, onClose, onImport }: { f: Funnel; onClose: () => void; onImport: (next: Funnel) => void }) {
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
+  const region = useRegionBlock();
   const apply = (replace: boolean) => {
     try {
       onImport(importAi(f, answer, replace));
@@ -318,7 +320,7 @@ function AiModal({ f, onClose, onImport }: { f: Funnel; onClose: () => void; onI
   return (
     <Modal open onClose={onClose} title={`Melhorar "${f.nome}" com IA`} wide>
       <div className="space-y-3">
-        <Btn onClick={() => void copy(aiPrompt(f), (m) => toast.success(m))}>Copiar prompt</Btn>
+        <Btn onClick={() => void copy(region + aiPrompt(f), (m) => toast.success(m))}>Copiar prompt</Btn>
         <Field label="Cole aqui a resposta da IA">
           <textarea className={inputClass} rows={8} value={answer} onChange={(e) => { setAnswer(e.target.value); setError(""); }} />
         </Field>

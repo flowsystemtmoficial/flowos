@@ -9,11 +9,16 @@ import { useWorkspace, type Market } from "@/lib/gestao/business";
 import { focusNiche, monthlyLoss, nichePersonas, str, type Obj } from "@/lib/gestao/mapping";
 import { P } from "@/lib/gestao/product";
 import { dossier } from "@/lib/gestao/prompts/mapping";
-import { useAln } from "@/lib/gestao/queries";
+import { FULL_SCOPES } from "@/lib/gestao/prompts/mentor-geral";
+import { visaoPrompt } from "@/lib/gestao/prompts/mentor-visao";
+import { INFRA_KEY, useAln } from "@/lib/gestao/queries";
 import { money } from "@/lib/gestao/tenants";
+import type { BuMetrics } from "@/lib/gestao/types";
 import { cn } from "@/lib/utils";
-import { ExportButton } from "../AiTools";
+import { AiButton, ExportButton } from "../AiTools";
 import { Kicker } from "../market/parts";
+import { useScopeYears } from "../OdisseiaScreen";
+import type { Team } from "../team/model";
 import { Fronts } from "./Fronts";
 import { readOverview, type Overview, type Step } from "./model";
 import { Verdict } from "./Verdict";
@@ -22,13 +27,38 @@ export function OverviewRoom({ market }: { market: Market }) {
   const infra = useWorkspace().data?.infra;
   const personas = useAln<{ personas?: Obj[] }>("listBusiness").data?.personas;
   const persona = nichePersonas(personas, infra?.id, focusNiche(market))[0];
+  const allPersonas = nichePersonas(personas, infra?.id, undefined);
   const view = readOverview(market, persona);
-  const doc = dossier(market, P.name, persona);
+  const doc = dossier(market, P.name, allPersonas);
   const filled = view.steps.some((s) => s.done);
+  const team = useAln<Team>("getEquipe");
+  const metrics = useAln<BuMetrics>("getBuMetrics", { key: INFRA_KEY });
+  // FULL_SCOPES é fixo por página: a ordem dos hooks não muda.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const scopes = FULL_SCOPES.map((s) => useScopeYears(s.produto));
+  const goals = scopes.flat();
+  const goalsFailed = goals.some((q) => q.error);
+  const hint = [
+    !filled && "Preencha o mapeamento antes de pedir a mentoria.",
+    team.error && "Não deu para carregar a equipe: o briefing sai sem ela.",
+    goalsFailed && "Não deu para carregar as metas: o briefing sai sem elas.",
+  ].filter(Boolean).join(" ");
+  const mentor = team.isLoading || metrics.isLoading || goals.some((q) => q.isLoading)
+    ? <span className="text-sm text-muted-foreground">Preparando o mentor…</span>
+    : <AiButton label="Mentor IA" title="Mentor IA · Visão" hint={hint || undefined}
+        prompt={() => visaoPrompt({
+          market, personas: allPersonas, team: team.data, mrr: metrics.data?.kpis.mrr ?? 0,
+          plans: goals.every((q) => q.data) ? scopes.map((scope) => scope.map((q) => q.data!)) : undefined,
+        })} />;
   return (
     <MotionConfig reducedMotion="user">
       <Command view={view} persona={persona}
-        actions={<ExportButton title={doc.title} name={`${P.name}_dossie_de_mercado`} body={filled ? doc.body : ""} json={doc.data} />} />
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {mentor}
+            <ExportButton title={doc.title} name={`${P.name}_dossie_de_mercado`} body={filled ? doc.body : ""} json={doc.data} />
+          </div>
+        } />
       <Route steps={view.steps} />
       <Fronts view={view} persona={persona} />
       <Verdict market={market} view={view} content={doc.body} ready={filled} />

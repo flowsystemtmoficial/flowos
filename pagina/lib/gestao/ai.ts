@@ -1,5 +1,6 @@
 // Peças comuns dos prompts para IA externa e da leitura das respostas
 // (imob_market_map.dart e imob_niche_io.dart). Ao mudar lá, atualize aqui.
+import type { Market } from "./business";
 import { obj, str, type Obj } from "./mapping";
 import { P } from "@/lib/gestao/product";
 
@@ -62,6 +63,26 @@ const RESTAURANT: typeof REAL_ESTATE = {
 };
 
 export const SECTOR = P.id === "chefgrowth" ? RESTAURANT : REAL_ESTATE;
+
+/** No mapeamento de um produto, o mercado é o da categoria dele; quem compra continua o mesmo. */
+export function sectorFor(market: Market | null | undefined): typeof SECTOR {
+  const product = market?.product;
+  if (!product) return SECTOR;
+  const category = str(product.categoria) || str(product.nome);
+  return {
+    ...SECTOR,
+    sectorBr: `mercado brasileiro de ${category}`,
+    marketScope: `de ${category} no Brasil`,
+    marketAnalyst: `mercado brasileiro de ${category}`,
+    statExamples: "negócios que podem comprar, quantos já usam uma solução dessas, gasto mensal com ela, preço médio, taxa de cancelamento",
+    exampleStatLabel: "negócios que podem comprar no Brasil",
+    competitors: `quem vende ${category} e o que o cliente usa no lugar`,
+    playerKinds: "direto | indireto | alternativa grátis",
+    nichePlayerKinds: "direto | indireto | alternativa grátis",
+    nicheTools: "o que ele já usa hoje para isso (concorrente, planilha, papel...)",
+    nichePlayersLine: "quem vende a categoria e o que o cliente usa no lugar",
+  };
+}
 
 export const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 /** "- Rótulo: valor", ou nada quando vazio. */
