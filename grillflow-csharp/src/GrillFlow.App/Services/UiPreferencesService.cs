@@ -30,6 +30,15 @@ public sealed class UiPreferencesService
 
     public UiPreferences Preferences { get; private set; }
 
+    public string FilePath => _path;
+
+    /// <summary>Relê o arquivo (ex.: depois de restaurar um backup).</summary>
+    public void Reload()
+    {
+        lock (_gate)
+            Preferences = Load();
+    }
+
     public void SetSidebarCollapsed(bool collapsed)
     {
         lock (_gate)

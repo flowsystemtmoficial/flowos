@@ -1,7 +1,7 @@
 "use client";
 
 // Link da ficha do nicho e a escolha do produto em foco.
-import { useState, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import type { Product } from "@/lib/gestao/prompts/product-map";
 import { cn } from "@/lib/utils";
 
@@ -9,14 +9,21 @@ export const useNicheHref = () => (n: { id: string }, act?: string) => `/gestao/
 
 /** O produto escolhido vale para todas as telas do produto. */
 const SELECTED_KEY = "gestao_produto";
+const listeners = new Set<() => void>();
+const subscribe = (onChange: () => void) => {
+  listeners.add(onChange);
+  return () => { listeners.delete(onChange); };
+};
+
+/** Avisa o menu e a tela aberta ao mesmo tempo. */
+export function selectProduct(id: string) {
+  window.localStorage.setItem(SELECTED_KEY, id);
+  listeners.forEach((notify) => notify());
+}
 
 export function useSelectedProduct(products: Product[]) {
-  const [selected, setSelected] = useState(() => window.localStorage.getItem(SELECTED_KEY) ?? "");
-  const select = (id: string) => {
-    window.localStorage.setItem(SELECTED_KEY, id);
-    setSelected(id);
-  };
-  return { product: products.find((p) => p.id === selected) ?? products[0], select };
+  const selected = useSyncExternalStore(subscribe, () => window.localStorage.getItem(SELECTED_KEY) ?? "", () => "");
+  return { product: products.find((p) => p.id === selected) ?? products[0], select: selectProduct };
 }
 
 export function ProductPicker({ products, current, onSelect, render = (p) => p.nome, children }: {

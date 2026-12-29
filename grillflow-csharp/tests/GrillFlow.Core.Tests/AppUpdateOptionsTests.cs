@@ -14,6 +14,15 @@ public class AppUpdateOptionsTests
     }
 
     [Theory]
+    [InlineData(DayOfWeek.Monday, false)]
+    [InlineData(DayOfWeek.Thursday, false)]
+    [InlineData(DayOfWeek.Friday, true)]
+    [InlineData(DayOfWeek.Saturday, true)]
+    [InlineData(DayOfWeek.Sunday, true)]
+    public void IsPausedOn_SextaADomingo(DayOfWeek day, bool expected) =>
+        Assert.Equal(expected, AppUpdateOptions.IsPausedOn(day));
+
+    [Theory]
     [InlineData(0, 240)]
     [InlineData(-5, 240)]
     [InlineData(1, 15)]

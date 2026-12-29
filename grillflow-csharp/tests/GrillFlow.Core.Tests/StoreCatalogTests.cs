@@ -8,7 +8,6 @@ namespace GrillFlow.Core.Tests;
 public sealed class StoreCatalogTests
 {
     [Theory]
-    [InlineData("Entregadores")]
     [InlineData("Garcons")]
     [InlineData("MesasCadastro")]
     [InlineData("MotivosCancelamento")]

@@ -28,7 +28,6 @@ public sealed partial class FinanceiroViewModel : ViewModelBase
         new("employeeFees", "Taxas equipe"),
         new("cashRegister", "Caixa"),
         new("products", "Produtos"),
-        new("delivery", "Delivery"),
         new("salesMap", "Mapa de vendas"),
     ]);
 

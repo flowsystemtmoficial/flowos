@@ -7,10 +7,13 @@ import { UserPlus } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { useState } from "react";
 import { mutate } from "@/lib/imob-app/api";
+import { usePositioning } from "@/lib/gestao/positioning";
+import { importTeam, teamPrompt } from "@/lib/gestao/prompts/team";
 import { INFRA_KEY, useAln } from "@/lib/gestao/queries";
 import type { BuMetrics } from "@/lib/gestao/types";
 import { listAccounts } from "@/lib/gestao/users";
 import { Btn, Page, QueryState } from "@/components/imobgrowth/app/ui";
+import { AiButton } from "./AiTools";
 import { totals } from "./costs/model";
 import { useCosts, useUnit } from "./costs/useUnit";
 import { useSave } from "./mapping-parts";
@@ -45,6 +48,7 @@ function Body({ team }: { team: Team }) {
   const accounts = accountsQuery.data ?? [];
   const metrics = useAln<BuMetrics>("getBuMetrics", { key: INFRA_KEY });
   const mrr = metrics.data?.kpis.mrr ?? null;
+  const business = usePositioning();
   // `rows` é só para exibir (percentual já em reais); o que se salva parte sempre de `members`.
   const rows = members.map((m, i) => ({ m: { ...m, custoMensal: costOf(m, mrr ?? 0) }, i, user: accounts.find((u) => u.id === m.userId) }));
   const visible = rows.filter((r) => r.m.area in AREAS);
@@ -82,15 +86,32 @@ function Body({ team }: { team: Team }) {
     put({ membros: members.map((m, i) => (i === index ? { ...m, situacao: "atual", quando: "" } : m)) });
   };
 
+  const fixedCost = costs.data ? totals(costs.data).monthly : null;
+  const prompt = () => teamPrompt({
+    team, mrr, fixedCost,
+    market: business.ws.data?.market,
+    personas: (business.q.data?.personas ?? []).filter((p) => String(p.infrastructure_id) === business.infraId),
+  });
+  const importAi = async (text: string, replace: boolean) => {
+    const result = importTeam(team, text, replace);
+    await mutate("alinhamento:saveEquipe", result.team);
+    return `Equipe importada: ${result.added} vaga(s) nova(s), ${result.updated} pessoa(s) atualizada(s).`;
+  };
+
   return (
     <Page title={`${P.name} · QG do Time`} subtitle="Quem cobre cada frente, onde está o buraco e quanto custa fechá-lo."
-      actions={<Btn onClick={() => add()}><UserPlus className="size-4" /> Recrutar</Btn>}>
+      actions={
+        <>
+          {business.ready && <AiButton title="Prompt para montar a equipe" label="Prompt IA: montar equipe" allowReplace prompt={prompt} onImport={importAi} />}
+          <Btn onClick={() => add()}><UserPlus className="size-4" /> Recrutar</Btn>
+        </>
+      }>
       <Command fronts={fronts} hours={sumOf(current, "horasSemana")} cost={teamCost} people={current.length} move={move} onMove={play} />
       <Formation fronts={fronts} onEdit={edit} onAdd={openVacancy} />
       <Roster rows={current} onEdit={edit} />
       <Openings rows={planned} unit={unit} busy={busy} onEdit={edit} onHire={hire} onNew={() => openVacancy()} />
       <Vault budget={ceiling} hiring={hiring} notes={team.observacoes} salaries={salaries} percent={percent}
-        fixed={costs.data ? totals(costs.data).monthly : null} unit={unit} missing={missing} paying={paying}
+        fixed={fixedCost} unit={unit} missing={missing} paying={paying}
         onEdit={() => setBudget(true)} />
 
       {editing && (

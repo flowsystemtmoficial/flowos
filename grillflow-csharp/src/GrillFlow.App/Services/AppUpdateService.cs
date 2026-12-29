@@ -13,13 +13,18 @@ public sealed class AppUpdateService
 {
     private readonly AppUpdateOptions _options;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private volatile bool _staged;
+    /// <summary>Pacote baixado, à espera do fechamento do app.</summary>
+    private volatile VelopackAsset? _ready;
     private volatile AppUpdateStatus? _status;
 
     public AppUpdateService(IOptions<AppUpdateOptions> options)
     {
         _options = options.Value;
     }
+
+    private const string PausedText = "Atualização pausada de sexta a domingo.";
+
+    private static bool IsPausedToday => AppUpdateOptions.IsPausedOn(DateTime.Now.DayOfWeek);
 
     /// <summary>Muda a cada etapa (verificando, baixando, pronta…). Pode disparar em outra thread.</summary>
     public event Action<AppUpdateStatus>? StatusChanged;
@@ -36,10 +41,10 @@ public sealed class AppUpdateService
         get
         {
             if (!_options.Enabled || string.IsNullOrWhiteSpace(_options.FeedUrl)) return "Desligada";
-            if (!_options.AutoApply) return "Pergunta ao abrir o app";
+            if (!_options.AutoApply) return "Pergunta ao abrir o app (pausada de sexta a domingo)";
             var h = _options.CheckInterval.TotalHours;
             var every = h >= 1 ? $"{h:0.#} h" : $"{_options.CheckInterval.TotalMinutes:0} min";
-            return $"Automática: confere a cada {every}, baixa em segundo plano e aplica ao fechar o app";
+            return $"Automática: confere a cada {every}, baixa em segundo plano e aplica ao fechar o app (pausada de sexta a domingo)";
         }
     }
 
@@ -54,7 +59,7 @@ public sealed class AppUpdateService
         if (mgr is null)
             return new AppUpdateStatus(AppUpdateState.Unavailable, version,
                 Detail: "Rodando fora do instalador (modo desenvolvimento ou portátil): sem atualização automática.");
-        return new AppUpdateStatus(AppUpdateState.Idle, version);
+        return new AppUpdateStatus(AppUpdateState.Idle, version, Detail: IsPausedToday ? PausedText : null);
     }
 
     private void SetStatus(AppUpdateState state, string? newVersion = null, bool checkedNow = false, string? detail = null)
@@ -78,8 +83,13 @@ public sealed class AppUpdateService
     /// </summary>
     public async Task CheckNowAsync(CancellationToken ct = default)
     {
-        if (Status.State == AppUpdateState.Unavailable || _staged)
+        if (Status.State == AppUpdateState.Unavailable || _ready is not null)
             return;
+        if (IsPausedToday)
+        {
+            SetStatus(AppUpdateState.Idle, detail: PausedText);
+            return;
+        }
         await Task.Run(() => StageInBackgroundAsync(ct), ct).ConfigureAwait(false);
     }
 
@@ -151,7 +161,7 @@ public sealed class AppUpdateService
     {
         var mgr = CreateManager();
         var pending = mgr?.UpdatePendingRestart;
-        if (mgr is null || pending is null)
+        if (mgr is null || pending is null || IsPausedToday)
             return false;
 
         var current = mgr.CurrentVersion?.ToString() ?? "?";
@@ -203,16 +213,35 @@ public sealed class AppUpdateService
     }
 
     /// <summary>
-    /// Procura versão nova, baixa em segundo plano e agenda a aplicação para quando o app fechar.
+    /// Chamado no fechamento do app: agenda a aplicação do pacote baixado. Só agenda aqui porque o
+    /// Velopack não desfaz o agendamento, e o app pode fechar num dia de pausa.
+    /// </summary>
+    public void ApplyOnExit()
+    {
+        var ready = _ready;
+        if (ready is null || IsPausedToday)
+            return;
+        try
+        {
+            CreateManager()?.WaitExitThenApplyUpdates(ready, silent: true, restart: false);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Update", "Não agendou a atualização; tenta na próxima abertura", ex);
+        }
+    }
+
+    /// <summary>
+    /// Procura versão nova, baixa em segundo plano e deixa pronta para quando o app fechar.
     /// Silencioso: falha de rede só vai para o log e é tentada de novo na próxima checagem.
     /// </summary>
     private async Task StageInBackgroundAsync(CancellationToken ct)
     {
-        if (_staged || !await _gate.WaitAsync(0, ct).ConfigureAwait(false))
+        if (_ready is not null || IsPausedToday || !await _gate.WaitAsync(0, ct).ConfigureAwait(false))
             return;
         try
         {
-            if (_staged)
+            if (_ready is not null)
                 return;
 
             var mgr = CreateManager();
@@ -222,10 +251,9 @@ public sealed class AppUpdateService
             var pending = mgr.UpdatePendingRestart;
             if (pending is not null)
             {
-                mgr.WaitExitThenApplyUpdates(pending, silent: true, restart: false);
-                _staged = true;
+                _ready = pending;
                 SetStatus(AppUpdateState.Ready, pending.Version?.ToString(), checkedNow: true);
-                AppLog.Info("Update", $"Atualização {pending.Version} agendada para quando o app fechar");
+                AppLog.Info("Update", $"Atualização {pending.Version} pronta para quando o app fechar");
                 return;
             }
 
@@ -243,8 +271,7 @@ public sealed class AppUpdateService
             ClearPartialDownloads();
             await mgr.DownloadUpdatesAsync(update, null, ct).ConfigureAwait(false);
 
-            mgr.WaitExitThenApplyUpdates(update.TargetFullRelease, silent: true, restart: false);
-            _staged = true;
+            _ready = update.TargetFullRelease;
             SetStatus(AppUpdateState.Ready, newVersion);
             AppLog.Info("Update", $"Versão {newVersion} baixada; será aplicada quando o app fechar");
         }
@@ -265,7 +292,7 @@ public sealed class AppUpdateService
 
     public async Task CheckAndOfferUpdateAsync(CancellationToken ct = default)
     {
-        if (!_options.Enabled)
+        if (!_options.Enabled || IsPausedToday)
             return;
 
         var feedUrl = (_options.FeedUrl ?? "").Trim().TrimEnd('/');

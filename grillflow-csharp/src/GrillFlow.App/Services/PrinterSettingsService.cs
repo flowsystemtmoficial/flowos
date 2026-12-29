@@ -44,6 +44,16 @@ public sealed class PrinterSettingsService
 
     public event Action? Changed;
 
+    public string FilePath => _path;
+
+    /// <summary>Relê o arquivo (ex.: depois de restaurar um backup).</summary>
+    public void Reload()
+    {
+        lock (_gate)
+            Settings = Load();
+        Changed?.Invoke();
+    }
+
     public void Save(PrinterSettings settings)
     {
         lock (_gate)

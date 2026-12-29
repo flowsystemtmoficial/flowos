@@ -16,8 +16,8 @@ public class UserPermissionsTests
     [Fact]
     public void Permissions_ExtendBeyondRole()
     {
-        string[] perms = ["Mesas", "RelDre"];
-        Assert.True(GrillAccess.CanAccessModule(GrillAccess.RoleGarcom, "RelDre", perms));
+        string[] perms = ["Mesas", "RelFluxoCaixa"];
+        Assert.True(GrillAccess.CanAccessModule(GrillAccess.RoleGarcom, "RelFluxoCaixa", perms));
         Assert.True(GrillAccess.CanAccessModule(GrillAccess.RoleGarcom, "Mesas", perms));
     }
 

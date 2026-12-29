@@ -129,8 +129,6 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
               Row(
                 children: [
                   Expanded(child: _buildKpiCard('Clientes', '${data.customersServed}', primary)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _buildKpiCard('Tempo de Mesa', '45 min', primary)),
                 ],
               ),
             ],
@@ -143,8 +141,6 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
             Expanded(child: _buildKpiCard('Ticket Médio', _currencyFormat.format(data.ticketMedio), primary)),
             const SizedBox(width: 12),
             Expanded(child: _buildKpiCard('Clientes Atendidos', '${data.customersServed}', primary)),
-            const SizedBox(width: 12),
-            Expanded(child: _buildKpiCard('Tempo de Mesa', '45 min', primary)),
           ],
         );
       },

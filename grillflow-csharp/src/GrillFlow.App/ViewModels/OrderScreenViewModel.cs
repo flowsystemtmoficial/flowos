@@ -567,7 +567,7 @@ public sealed partial class OrderScreenViewModel : ObservableObject
     private readonly Func<string, decimal, Task<Coupon>>? _validateCoupon;
 
     /// <summary>Cupom só em delivery/balcão e quando o servidor oferece a validação.</summary>
-    public bool CanUseCoupon => _validateCoupon != null && !IsFicha;
+    public bool CanUseCoupon => !GrillAccess.IsHidden("Cupons") && _validateCoupon != null && !IsFicha;
 
     [ObservableProperty]
     private string couponCodeText = "";

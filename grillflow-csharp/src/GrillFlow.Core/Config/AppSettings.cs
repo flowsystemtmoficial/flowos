@@ -27,6 +27,10 @@ public sealed class AppUpdateOptions
     /// </summary>
     public bool AutoApply { get; set; } = true;
 
+    /// <summary>De sexta a domingo (pico do restaurante) o PDV não verifica, não baixa e não aplica versão nova.</summary>
+    public static bool IsPausedOn(DayOfWeek day) =>
+        day is DayOfWeek.Friday or DayOfWeek.Saturday or DayOfWeek.Sunday;
+
     /// <summary>Intervalo entre checagens enquanto o app está aberto (minutos).</summary>
     public int CheckIntervalMinutes { get; set; } = DefaultCheckIntervalMinutes;
 

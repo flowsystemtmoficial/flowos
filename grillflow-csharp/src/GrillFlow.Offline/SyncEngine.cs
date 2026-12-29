@@ -220,6 +220,32 @@ public sealed class SyncEngine
         }
     }
 
+    /// <summary>
+    /// Executa com o envio/recebimento parados e o cache travado (restauração de backup).
+    /// Os eventos disparam no contexto de quem chamou.
+    /// </summary>
+    public async Task<T> RunExclusiveAsync<T>(Func<T> action, CancellationToken ct = default)
+    {
+        T result;
+        await _gate.WaitAsync(ct);
+        try
+        {
+            result = await Task.Run(() =>
+            {
+                lock (_cacheLock)
+                    return action();
+            }, ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        QueueChanged?.Invoke();
+        SnapshotUpdated?.Invoke();
+        return result;
+    }
+
     public async Task PullAndCacheAsync(CancellationToken ct = default)
     {
         var sinceMeta = _db.GetMeta("last_pull_cursor");
@@ -622,6 +648,12 @@ public sealed class SyncEngine
             })
             .ToList();
 
+    public void DiscardConflict(string clientMutationId)
+    {
+        _db.DiscardMutation(clientMutationId);
+        QueueChanged?.Invoke();
+    }
+
     public void RetryConflict(string clientMutationId)
     {
         _db.RequeueMutation(clientMutationId);
@@ -645,6 +677,7 @@ public static class OfflineServiceCollectionExtensions
     {
         services.AddSingleton(_ => new LocalDatabase(databasePath));
         services.AddSingleton<SyncEngine>();
+        services.AddSingleton<BackupService>();
         return services;
     }
 }

@@ -1,3 +1,4 @@
+using GrillFlow.Core.Logging;
 using Microsoft.Data.Sqlite;
 
 namespace GrillFlow.Offline;
@@ -22,9 +23,155 @@ public sealed class LocalDatabase : IDisposable
                 databasePath);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
         _connectionString = $"Data Source={fullPath}";
-        _connection = new SqliteConnection(_connectionString);
-        _connection.Open();
+
+        var connection = TryOpenHealthy();
+        if (connection == null)
+        {
+            QuarantinedPath = Quarantine(fullPath);
+            connection = new SqliteConnection(_connectionString);
+            connection.Open();
+        }
+        _connection = connection;
         EnsureSchema();
+    }
+
+    /// <summary>
+    /// Preenchido quando o banco estava corrompido na abertura: o arquivo antigo foi renomeado
+    /// (nunca apagado) para este caminho e um banco vazio foi criado no lugar.
+    /// </summary>
+    public string? QuarantinedPath { get; }
+
+    /// <summary>null = arquivo corrompido. Outros erros (disco, arquivo em uso) propagam.</summary>
+    private SqliteConnection? TryOpenHealthy()
+    {
+        const int SqliteCorrupt = 11;
+        const int SqliteNotADatabase = 26;
+
+        var connection = new SqliteConnection(_connectionString);
+        var healthy = false;
+        try
+        {
+            connection.Open();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "PRAGMA quick_check";
+            healthy = string.Equals(cmd.ExecuteScalar() as string, "ok", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteCorrupt or SqliteNotADatabase)
+        {
+            AppLog.Error("Database", "Banco local ilegível", ex);
+        }
+        finally
+        {
+            if (!healthy)
+            {
+                connection.Dispose();
+                SqliteConnection.ClearAllPools();
+            }
+        }
+        return healthy ? connection : null;
+    }
+
+    private static string Quarantine(string fullPath)
+    {
+        var target = $"{fullPath}.corrompido-{DateTime.Now:yyyyMMdd-HHmmss}";
+        foreach (var suffix in new[] { "", "-journal", "-wal", "-shm" })
+        {
+            if (File.Exists(fullPath + suffix))
+                File.Move(fullPath + suffix, target + suffix);
+        }
+        AppLog.Error("Database", $"Banco local corrompido; guardado em {target}");
+        return target;
+    }
+
+    /// <summary>Cópia consistente do banco aberto (API de backup do SQLite) para um arquivo novo.</summary>
+    public void SnapshotTo(string targetPath)
+    {
+        var options = new SqliteConnectionStringBuilder { DataSource = targetPath, Pooling = false };
+        lock (_lock)
+        {
+            using var target = new SqliteConnection(options.ToString());
+            target.Open();
+            _connection.BackupDatabase(target);
+        }
+    }
+
+    /// <summary>
+    /// Recupera dados de uma cópia sem apagar nada do banco atual, numa única transação.
+    /// Da fila entram só as mutações que não existem aqui; as que estavam pendentes entram como
+    /// <c>failed</c> para revisão, então nada é enviado sozinho. Do cache entra só o que falta ou é
+    /// mais novo. <c>sync_meta</c> não muda (o <c>device_id</c> continua sendo o deste computador).
+    /// </summary>
+    public MergeResult MergeFrom(string snapshotPath, string heldMessage)
+    {
+        const string Missing =
+            "NOT EXISTS (SELECT 1 FROM main.sync_queue c WHERE c.client_mutation_id = b.client_mutation_id)";
+
+        lock (_lock)
+        {
+            using (var attach = _connection.CreateCommand())
+            {
+                attach.CommandText = "ATTACH DATABASE $path AS bk";
+                attach.Parameters.AddWithValue("$path", snapshotPath);
+                attach.ExecuteNonQuery();
+            }
+
+            try
+            {
+                using var tx = _connection.BeginTransaction();
+
+                SqliteCommand Command(string sql)
+                {
+                    var cmd = _connection.CreateCommand();
+                    cmd.Transaction = tx;
+                    cmd.CommandText = sql;
+                    return cmd;
+                }
+
+                int held;
+                using (var cmd = Command(
+                    $"SELECT COUNT(*) FROM bk.sync_queue b WHERE b.status = 'pending' AND {Missing}"))
+                {
+                    held = Convert.ToInt32(cmd.ExecuteScalar());
+                }
+
+                int inserted;
+                using (var cmd = Command($"""
+                    INSERT INTO main.sync_queue
+                        (client_mutation_id, path, args_json, created_at, status, error, attempts)
+                    SELECT b.client_mutation_id, b.path, b.args_json, b.created_at,
+                           CASE WHEN b.status = 'pending' THEN 'failed' ELSE b.status END,
+                           CASE WHEN b.status = 'pending' THEN $held ELSE b.error END,
+                           CASE WHEN b.status = 'pending' THEN 0 ELSE b.attempts END
+                    FROM bk.sync_queue b
+                    WHERE {Missing}
+                    ORDER BY b.id
+                    """))
+                {
+                    cmd.Parameters.AddWithValue("$held", heldMessage);
+                    inserted = cmd.ExecuteNonQuery();
+                }
+
+                int cache;
+                using (var cmd = Command("""
+                    INSERT INTO main.cache_blob (key, json, updated_at)
+                    SELECT key, json, updated_at FROM bk.cache_blob WHERE true
+                    ON CONFLICT(key) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at
+                    WHERE excluded.updated_at > cache_blob.updated_at
+                    """))
+                {
+                    cache = cmd.ExecuteNonQuery();
+                }
+
+                tx.Commit();
+                return new MergeResult(held, inserted - held, cache);
+            }
+            finally
+            {
+                using var detach = _connection.CreateCommand();
+                detach.CommandText = "DETACH DATABASE bk";
+                detach.ExecuteNonQuery();
+            }
+        }
     }
 
     private void EnsureSchema()
@@ -170,6 +317,21 @@ public sealed class LocalDatabase : IDisposable
         }
     }
 
+    /// <summary>Desiste de uma mutação com falha: sai da lista, mas continua gravada.</summary>
+    public void DiscardMutation(string clientMutationId)
+    {
+        lock (_lock)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                UPDATE sync_queue SET status = 'discarded'
+                WHERE client_mutation_id = $id AND status = 'failed'
+                """;
+            cmd.Parameters.AddWithValue("$id", clientMutationId);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
     public IReadOnlyList<QueuedMutation> GetFailedMutations()
     {
         lock (_lock)
@@ -263,6 +425,9 @@ public sealed class LocalDatabase : IDisposable
         }
     }
 }
+
+/// <summary>Resultado de <see cref="LocalDatabase.MergeFrom"/>.</summary>
+public sealed record MergeResult(int HeldForReview, int HistoryImported, int CacheEntries);
 
 public sealed record QueuedMutation(
     string ClientMutationId,

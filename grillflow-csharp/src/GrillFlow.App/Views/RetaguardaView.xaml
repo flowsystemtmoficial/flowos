@@ -6,7 +6,8 @@
       <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
         <TextBlock Text="Retaguarda" FontSize="22" FontWeight="Bold" Margin="0,0,12,0" VerticalAlignment="Center" />
       </StackPanel>
-      <Border Style="{StaticResource GlassCard}">
+      <!-- Delivery escondido do desktop (GrillAccess.HiddenModules) -->
+      <Border Style="{StaticResource GlassCard}" Visibility="Collapsed">
         <StackPanel>
           <TextBlock Text="DELIVERY" FontSize="11" FontWeight="Bold"
                      Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,8" />

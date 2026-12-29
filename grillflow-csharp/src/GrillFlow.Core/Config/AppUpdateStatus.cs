@@ -28,7 +28,7 @@ public sealed record AppUpdateStatus(
     public string Headline => State switch
     {
         AppUpdateState.Unavailable => Detail ?? "Atualização automática indisponível neste PC.",
-        AppUpdateState.Idle => "Aguardando a primeira verificação.",
+        AppUpdateState.Idle => Detail ?? "Aguardando a primeira verificação.",
         AppUpdateState.Checking => "Verificando atualizações…",
         AppUpdateState.Downloading => $"Baixando a versão {NewVersion ?? "nova"}…",
         AppUpdateState.Ready => $"Versão {NewVersion ?? "nova"} baixada. Passa a valer quando você fechar o PDV.",

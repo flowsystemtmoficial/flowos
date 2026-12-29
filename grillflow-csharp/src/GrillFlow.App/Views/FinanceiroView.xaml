@@ -116,7 +116,7 @@
               <Button Content="Fiado" Style="{StaticResource FinActionBtn}"
                       Command="{Binding GoFiadoCommand}" />
               <Button Content="Estoque" Style="{StaticResource FinActionBtn}"
-                      Command="{Binding GoEstoqueCommand}" Margin="0" />
+                      Command="{Binding GoEstoqueCommand}" Margin="0" Visibility="Collapsed" />
             </StackPanel>
           </DockPanel>
         </Border>

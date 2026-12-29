@@ -13,7 +13,10 @@ public sealed class OrgSettingsService
 
     public int TableCount { get; private set; } = 12;
     public IReadOnlyList<int> TableNumbers => _tableNumbers;
-    public bool DeliveryEnabled { get; private set; } = true;
+    private bool _deliveryEnabled = true;
+
+    /// <summary>Falso também quando o módulo está escondido do desktop; o valor no servidor não muda.</summary>
+    public bool DeliveryEnabled => _deliveryEnabled && !GrillAccess.IsHidden("Delivery");
     public decimal ServiceFeePercent { get; private set; } = 10;
     public bool ServiceFeeEnabled { get; private set; } = true;
 
@@ -67,7 +70,7 @@ public sealed class OrgSettingsService
         var numbers = NormalizeNumbers(tableNumbers, tableCount);
         _tableNumbers = numbers;
         TableCount = numbers.Count;
-        DeliveryEnabled = deliveryEnabled;
+        _deliveryEnabled = deliveryEnabled;
         if (feePercent is decimal p) ServiceFeePercent = p;
         if (feeEnabled is bool e) ServiceFeeEnabled = e;
         RaiseChanged();

@@ -81,6 +81,49 @@
         </StackPanel>
       </Border>
 
+      <Border DockPanel.Dock="Top" Style="{StaticResource GlassCard}" Margin="0,0,0,16"
+              HorizontalAlignment="Stretch">
+        <StackPanel>
+          <TextBlock Text="BACKUP" FontSize="11" FontWeight="SemiBold"
+                     Foreground="{StaticResource AccentAmberBrush}"
+                     Margin="0,0,0,6" />
+          <TextBlock Text="Um backup automático por dia (os 14 últimos são mantidos). Guarda as operações ainda não enviadas, o cache e as preferências deste computador. O arquivo não é criptografado e pode conter dados de clientes."
+                     FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                     TextWrapping="Wrap" Margin="0,0,0,12" />
+          <WrapPanel>
+            <StackPanel Margin="0,0,32,8" MinWidth="140">
+              <TextBlock Text="Último backup" Foreground="{StaticResource TextMutedBrush}" FontSize="12" />
+              <TextBlock Text="{Binding LastBackup}" />
+            </StackPanel>
+            <StackPanel Margin="0,0,32,8" MinWidth="260">
+              <TextBlock Text="Pasta" Foreground="{StaticResource TextMutedBrush}" FontSize="12" />
+              <TextBlock Text="{Binding BackupFolder}" TextWrapping="Wrap" MaxWidth="460" />
+            </StackPanel>
+          </WrapPanel>
+          <TextBlock Text="{Binding BackupStatus}" TextWrapping="Wrap" Margin="0,4,0,10" />
+          <WrapPanel>
+            <Button Content="Fazer backup agora"
+                    Style="{StaticResource GhostButton}"
+                    Padding="14,10" Margin="0,0,10,8"
+                    Command="{Binding BackupNowCommand}" />
+            <Button Content="Abrir pasta"
+                    Style="{StaticResource GhostButton}"
+                    Padding="14,10" Margin="0,0,10,8"
+                    Command="{Binding OpenBackupFolderCommand}" />
+            <Button Content="Trocar pasta"
+                    Style="{StaticResource GhostButton}"
+                    Padding="14,10" Margin="0,0,10,8"
+                    Visibility="{Binding CanRestoreBackup, Converter={StaticResource BoolToVis}}"
+                    Command="{Binding ChangeBackupFolderCommand}" />
+            <Button Content="Restaurar de um arquivo…"
+                    Style="{StaticResource GhostButton}"
+                    Padding="14,10" Margin="0,0,0,8"
+                    Visibility="{Binding CanRestoreBackup, Converter={StaticResource BoolToVis}}"
+                    Command="{Binding RestoreBackupCommand}" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
       <StackPanel Visibility="{Binding CanShowGestaoCards, Converter={StaticResource BoolToVis}}">
         <TextBlock Text="GESTÃO" FontSize="11" FontWeight="SemiBold"
                    Foreground="{StaticResource AccentAmberBrush}"

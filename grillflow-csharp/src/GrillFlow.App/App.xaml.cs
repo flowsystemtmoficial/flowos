@@ -57,6 +57,7 @@ public partial class App : Application
         services.AddSingleton<SyncEngineAdapter>();
         services.AddSingleton<OrgSettingsService>();
         services.AddSingleton<UiPreferencesService>();
+        services.AddSingleton<BackupScheduler>();
         services.AddSingleton<CaixaStateService>();
         services.AddSingleton<CaixaOperationsService>();
         services.AddSingleton<GrillFlow.Core.Services.NotificationCenter>(_ => new GrillFlow.Core.Services.NotificationCenter());
@@ -260,9 +261,18 @@ public partial class App : Application
         window.Show();
 
         WarnIfNotConfigured();
+        WarnIfDatabaseWasCorrupted();
+        Services.GetRequiredService<BackupScheduler>().Start();
 
         _ = Services.GetRequiredService<AppUpdateService>().StartAsync();
         Services.GetRequiredService<TelemetryService>().Start();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        // Aplica a versão baixada, fora da pausa de sexta a domingo.
+        Services?.GetService<AppUpdateService>()?.ApplyOnExit();
+        base.OnExit(e);
     }
 
     private void WarnIfNotConfigured()
@@ -276,6 +286,20 @@ public partial class App : Application
         // Fora do OnStartup para a janela principal aparecer antes do aviso.
         var dialogs = Services.GetRequiredService<IDialogService>();
         _ = Dispatcher.BeginInvoke(() => dialogs.Info(StartupCheck.UserMessage(problems), "Configuração incompleta"));
+    }
+
+    private void WarnIfDatabaseWasCorrupted()
+    {
+        var quarantined = Services.GetRequiredService<LocalDatabase>().QuarantinedPath;
+        if (quarantined == null) return;
+
+        var dialogs = Services.GetRequiredService<IDialogService>();
+        _ = Dispatcher.BeginInvoke(() => dialogs.Info(
+            "O banco local estava corrompido. O PDV criou um novo e guardou o antigo em:\n\n" +
+            quarantined +
+            "\n\nPara recuperar operações ainda não enviadas, um administrador deve restaurar um backup " +
+            "em Configurações.",
+            "Banco local corrompido"));
     }
 
     private static object? ResolveContent(IServiceProvider sp, string key) => key switch

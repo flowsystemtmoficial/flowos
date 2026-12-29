@@ -48,7 +48,8 @@ void main() {
   });
 
   test('menu: Growth Restaurante tem ids únicos e rotas próprias', () {
-    final secoes = triforceNavSecoes();
+    // A infra está `oculta` no menu; a árvore dela continua sendo testada.
+    final secoes = triforceNavSecoes(incluirOcultas: true);
     final folhas = [for (final s in secoes) for (final n in s.nos) ...n.folhas()];
     final ids = folhas.map((n) => n.id).toList();
     expect(ids.toSet().length, ids.length, reason: 'ids de menu duplicados');
@@ -80,7 +81,7 @@ void main() {
   });
 
   test('menu: Growth Restaurante ganha Clientes (GrillFlow) e o ImobGrowth não', () {
-    final folhas = [for (final s in triforceNavSecoes()) for (final n in s.nos) ...n.folhas()];
+    final folhas = [for (final s in triforceNavSecoes(incluirOcultas: true)) for (final n in s.nos) ...n.folhas()];
     expect(
       folhas.where((n) => n.id == 'growth-restaurante-clientes').map((n) => n.rota),
       ['/alinhamento/operacao/infra-ia/growth-restaurante/clientes'],
@@ -92,7 +93,7 @@ void main() {
     const rest = InfraWorkspaceConfig.growthRestaurante;
     expect(rest.screens, contains(InfraScreen.aplicacoes));
     expect(InfraScreen.values.map((s) => s.label), isNot(contains('Versões do PDV')));
-    final folhas = [for (final s in triforceNavSecoes()) for (final n in s.nos) ...n.folhas()];
+    final folhas = [for (final s in triforceNavSecoes(incluirOcultas: true)) for (final n in s.nos) ...n.folhas()];
     expect(
       folhas.where((n) => n.id == 'growth-restaurante-app-pdv').map((n) => (n.label, n.rota)),
       [('Growth Restaurante PDV', '/alinhamento/operacao/infra-ia/growth-restaurante/aplicacoes/pdv')],

@@ -11,6 +11,7 @@ import 'providers/grill_menu_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
 import 'providers/grill_caixa_provider.dart';
 import 'widgets/grill_caixa_closed_banner.dart';
+import 'widgets/grill_payment_dialog.dart';
 
 const _kTextSec = Color(0xFFC5C6C7);
 
@@ -36,57 +37,77 @@ class _GrillDeliveryScreenState extends ConsumerState<GrillDeliveryScreen> {
     final produtos = (ref.read(grillMenuProvider).valueOrNull ?? [])
         .where((p) => p.ativo)
         .toList();
+    var busca = '';
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          backgroundColor: const Color(0xFF1F2833),
-          title: const Text('Novo Delivery', style: TextStyle(color: Colors.white)),
-          content: SizedBox(
-            width: 400,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _field(nameCtrl, 'Nome do cliente'),
-                  _field(phoneCtrl, 'Telefone'),
-                  _field(addressCtrl, 'Endereço', maxLines: 2),
-                  _field(feeCtrl, 'Taxa entrega (R\$)', isNumber: true),
-                  const SizedBox(height: 12),
-                  ...produtos.take(20).map((p) {
-                    final q = selected[p.id] ?? 0;
-                    return ListTile(
-                      dense: true,
-                      title: Text(p.nome, style: const TextStyle(color: Colors.white, fontSize: 13)),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.remove, size: 18, color: Colors.white54),
-                            onPressed: q > 0 ? () => setDlg(() => selected[p.id] = q - 1) : null,
-                          ),
-                          Text('$q', style: const TextStyle(color: Colors.white)),
-                          IconButton(
-                            icon: const Icon(Icons.add, size: 18, color: Colors.white54),
-                            onPressed: () => setDlg(() => selected[p.id] = q + 1),
-                          ),
-                        ],
+        builder: (ctx, setDlg) {
+          final termo = busca.trim().toLowerCase();
+          final visiveis = produtos.where((p) => p.nome.toLowerCase().contains(termo)).toList();
+          return AlertDialog(
+            backgroundColor: const Color(0xFF1F2833),
+            title: const Text('Novo Delivery', style: TextStyle(color: Colors.white)),
+            content: SizedBox(
+              width: 400,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _field(nameCtrl, 'Nome do cliente'),
+                    _field(phoneCtrl, 'Telefone'),
+                    _field(addressCtrl, 'Endereço', maxLines: 2),
+                    _field(feeCtrl, 'Taxa entrega (R\$)', isNumber: true),
+                    const SizedBox(height: 12),
+                    TextField(
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(
+                        labelText: 'Buscar item',
+                        labelStyle: TextStyle(color: _kTextSec),
+                        prefixIcon: Icon(Icons.search, size: 18, color: Colors.white54),
                       ),
-                    );
-                  }),
-                ],
+                      onChanged: (v) => setDlg(() => busca = v),
+                    ),
+                    if (visiveis.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: Text('Nenhum item encontrado', style: TextStyle(color: _kTextSec)),
+                      ),
+                    ...visiveis.map((p) {
+                      final q = selected[p.id] ?? 0;
+                      return ListTile(
+                        dense: true,
+                        title: Text(p.nome, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.remove, size: 18, color: Colors.white54),
+                              onPressed: q > 0 ? () => setDlg(() => selected[p.id] = q - 1) : null,
+                            ),
+                            Text('$q', style: const TextStyle(color: Colors.white)),
+                            IconButton(
+                              icon: const Icon(Icons.add, size: 18, color: Colors.white54),
+                              onPressed: () => setDlg(() => selected[p.id] = q + 1),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Criar')),
-          ],
-        ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+              ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Criar')),
+            ],
+          );
+        },
       ),
     );
 
+    selected.removeWhere((_, qtd) => qtd <= 0);
     if (ok != true || selected.isEmpty) return;
 
     final items = selected.entries.map((e) {
@@ -225,13 +246,30 @@ class _GrillDeliveryScreenState extends ConsumerState<GrillDeliveryScreen> {
 
     if (next == 'entregue') {
       if (!guardGrillCaixaOpen(ref, context)) return;
-      final pm = config.paymentMethods.isNotEmpty ? config.paymentMethods.first : null;
+      // Sem forma cadastrada o diálogo não confirma, então registra como dinheiro.
+      var pagamento = const PaymentSelection(name: 'Dinheiro', type: 'cash');
+      if (config.paymentMethods.isNotEmpty) {
+        if (!mounted) return;
+        final escolha = await showDialog<PaymentSelection>(
+          context: context,
+          builder: (_) => GrillPaymentDialog(
+            title: 'Receber pedido',
+            subtitle: order.customerName ?? 'Cliente',
+            subtotal: order.total,
+            serviceFee: 0,
+            paymentMethods: config.paymentMethods,
+            allowDiscount: false,
+          ),
+        );
+        if (escolha == null) return;
+        pagamento = escolha;
+      }
       await ref.read(grillDeliveryProvider.notifier).updateStatus(
             orderId: order.id,
             status: next,
-            paymentMethodId: pm?.id,
-            paymentMethodName: pm?.name ?? 'Dinheiro',
-            paymentType: pm?.type ?? 'cash',
+            paymentMethodId: pagamento.id,
+            paymentMethodName: pagamento.name,
+            paymentType: pagamento.type,
           );
     } else {
       await ref.read(grillDeliveryProvider.notifier).updateStatus(orderId: order.id, status: next);

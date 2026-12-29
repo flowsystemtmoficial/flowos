@@ -16,6 +16,29 @@ public static class GrillAccess
         "SyncConflicts", "Settings",
     ];
 
+    /// <summary>
+    /// Módulos escondidos do PDV desktop para todos os usuários, inclusive administradores.
+    /// As telas continuam no código: para reativar um módulo, basta tirar a chave daqui.
+    /// </summary>
+    public static readonly IReadOnlySet<string> HiddenModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        // Delivery ("Clientes" abre a tela de delivery)
+        "Delivery", "Clientes", "Entregadores", "AreasEntrega", "AcertoEntregadores", "RelVendasEntrega",
+        // Estoque
+        "Estoque", "GruposIngrediente", "MovEstoque", "FichaTecnica", "Ingredientes", "NotasEntrada", "OrdemCompra",
+        "RelPosicaoEstoque", "RelListaCompras", "RelItensConsumidos",
+        // DRE
+        "RelDre",
+        // Franquia
+        "FranFaturamento", "FranCanais",
+        // Cupons de desconto
+        "Cupons", "RelCupons",
+        // Assinatura
+        "Plans",
+    };
+
+    public static bool IsHidden(string moduleKey) => HiddenModules.Contains(moduleKey);
+
     /// <summary>Telas de catálogo e configuração da loja (gaveta lateral): só administradores.</summary>
     public static readonly string[] StoreAdminModules =
     [
@@ -70,7 +93,7 @@ public static class GrillAccess
     {
         RoleGarcom => "Mesas",
         RoleCaixa => "Caixa",
-        RoleCozinheiro => "Delivery",
+        RoleCozinheiro => "Mesas",
         _ => "CommandCenter",
     };
 
@@ -86,6 +109,8 @@ public static class GrillAccess
 
     public static bool CanAccessModule(string? role, string moduleKey)
     {
+        if (IsHidden(moduleKey)) return false;
+
         if (string.Equals(moduleKey, "CommandCenter", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(moduleKey, "Login", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(moduleKey, "Support", StringComparison.OrdinalIgnoreCase) ||
@@ -111,6 +136,7 @@ public static class GrillAccess
     public static bool CanAccessModule(string? role, string moduleKey, IReadOnlyCollection<string>? permissions)
     {
         if (permissions == null || IsAdmin(role)) return CanAccessModule(role, moduleKey);
+        if (IsHidden(moduleKey)) return false;
         if (IsAlwaysAllowed(moduleKey)) return true;
         return permissions.Contains(moduleKey, StringComparer.OrdinalIgnoreCase);
     }

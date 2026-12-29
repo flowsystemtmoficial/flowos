@@ -17,7 +17,8 @@ public static class Program
             // Velopack pode falhar com pacotes parciais; não deve impedir o app de abrir.
             try
             {
-                VelopackApp.Build().Run();
+                // Quem aplica é o AppUpdateService, que respeita a pausa de sexta a domingo.
+                VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
             }
             catch (Exception ex)
             {

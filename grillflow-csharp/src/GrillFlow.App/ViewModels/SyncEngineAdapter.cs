@@ -26,6 +26,7 @@ public sealed class SyncEngineAdapter
 
     public IReadOnlyList<GrillFlow.Core.Models.SyncConflict> GetConflicts() => _engine.GetConflicts();
     public void Retry(string id) => _engine.RetryConflict(id);
+    public void Discard(string id) => _engine.DiscardConflict(id);
     public void Enqueue(string path, object args) => _engine.Enqueue(path, args);
 
     public Task<GrillFlow.Offline.OfflineMutationResult> MutateAsync(

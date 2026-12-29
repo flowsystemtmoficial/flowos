@@ -21,7 +21,7 @@ public class GrillAccessTests
     [Theory]
     [InlineData("grill_garcom", "Mesas")]
     [InlineData("grill_caixa", "Caixa")]
-    [InlineData("grill_cozinheiro", "Delivery")]
+    [InlineData("grill_cozinheiro", "Mesas")]
     [InlineData("grill_admin", "CommandCenter")]
     public void HomeRouteForRole_Works(string role, string expected) =>
         Assert.Equal(expected, GrillAccess.HomeRouteForRole(role));
@@ -31,8 +31,8 @@ public class GrillAccessTests
         Assert.False(GrillAccess.CanAccessModule("grill_garcom", "Financeiro"));
 
     [Fact]
-    public void Garcom_CanAccessDelivery() =>
-        Assert.True(GrillAccess.CanAccessModule("grill_garcom", "Delivery"));
+    public void Garcom_CannotAccessDelivery_Hidden() =>
+        Assert.False(GrillAccess.CanAccessModule("grill_garcom", "Delivery"));
 
     [Theory]
     [InlineData("grill_garcom")]
@@ -49,12 +49,22 @@ public class GrillAccessTests
     public void Admin_CanAccessStoreAdminModules()
     {
         foreach (var key in GrillAccess.StoreAdminModules)
-            Assert.True(GrillAccess.CanAccessModule("grill_admin", key), key);
+            Assert.Equal(!GrillAccess.IsHidden(key), GrillAccess.CanAccessModule("grill_admin", key));
     }
 
     [Fact]
-    public void Caixa_CanAccessClientes() =>
-        Assert.True(GrillAccess.CanAccessModule("grill_caixa", "Clientes"));
+    public void Hidden_modules_are_blocked_even_with_permission()
+    {
+        foreach (var key in GrillAccess.HiddenModules)
+        {
+            Assert.False(GrillAccess.CanAccessModule("grill_admin", key), key);
+            Assert.False(GrillAccess.CanAccessModule("grill_caixa", key, [key]), key);
+        }
+    }
+
+    [Fact]
+    public void Caixa_CannotAccessClientes_Hidden() =>
+        Assert.False(GrillAccess.CanAccessModule("grill_caixa", "Clientes"));
 
     [Fact]
     public void FormatDisplayName_FromEmail() =>
@@ -350,10 +360,8 @@ public class OrderItemsParseTests
 public sealed class GrillAccessFinanceStockTests
 {
     [Theory]
-    [InlineData("AcertoEntregadores")]
+    [InlineData("AcertoGarcons")]
     [InlineData("Fornecedores")]
-    [InlineData("OrdemCompra")]
-    [InlineData("MovEstoque")]
     [InlineData("FrentesCaixa")]
     public void Finance_and_stock_drawer_modules_are_admin_only(string key)
     {

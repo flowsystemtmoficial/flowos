@@ -4,7 +4,7 @@ import { P } from "@/lib/gestao/product";
 
 /** `exact`: não fica marcado nas rotas filhas (quando elas têm item próprio). */
 export type Zone = "empresa" | "operar" | "crescer" | "construir";
-export type MenuItem = { label: string; icon: LucideIcon; href?: string; exact?: boolean; zone?: Zone; children?: MenuItem[]; /** Nome do subgrupo fora da árvore (busca e cabeçalho). */ groupLabel?: string };
+export type MenuItem = { label: string; icon: LucideIcon; href?: string; exact?: boolean; zone?: Zone; children?: MenuItem[]; /** Nome do subgrupo fora da árvore (busca e cabeçalho). */ groupLabel?: string; /** Item de um produto: clicar o seleciona. */ productId?: string };
 
 /** Zonas do ciclo do negócio, na ordem em que aparecem. Classes inteiras para o Tailwind enxergar. */
 export const ZONES: Record<Zone, { label: string; hint: string; text: string; bar: string; active: string }> = {
@@ -132,6 +132,15 @@ const ALL: MenuItem[] = [
           { label: "Manuais", href: "/gestao/produto/manuais", icon: BookOpen },
         ],
       },
+      ...(P.id === "chefgrowth" ? [{
+        label: "Funcionalidades",
+        groupLabel: "Produto · Funcionalidades",
+        icon: ListChecks,
+        children: [
+          { label: `${P.name} PDV`, href: "/gestao/produto/funcionalidades", exact: true, icon: Monitor },
+          { label: `${P.name} App`, href: "/gestao/produto/funcionalidades/app", icon: Smartphone },
+        ],
+      }] : []),
       { label: "Configuração", href: "/gestao/produto/configuracao", icon: Settings },
     ],
   },
@@ -185,6 +194,40 @@ export const MENU: MenuItem[] = visible(ALL);
 
 export const hasPath = (item: MenuItem, path: string): boolean =>
   (!!item.href && (item.exact ? path === item.href : path.startsWith(item.href))) || !!item.children?.some((c) => hasPath(c, path));
+
+/** Como `hasPath`, mas o item de um produto só vale com ele selecionado: os dois usam as mesmas rotas. */
+export const isHere = (item: MenuItem, path: string, selected: string): boolean => {
+  const other = !!item.productId && item.productId !== selected;
+  if (!item.children) return !other && hasPath(item, path);
+  // As Funcionalidades têm rota própria, então marcam o grupo mesmo sem o produto selecionado.
+  return item.children.some((c) => (!other || !c.productId) && isHere(c, path, selected));
+};
+
+/** Telas de Funcionalidades, escolhidas pelo nome do produto. */
+const FEATURES: [RegExp, string][] = [
+  [/\bpdv\b/i, "/gestao/produto/funcionalidades"],
+  [/\bapp\b/i, "/gestao/produto/funcionalidades/app"],
+];
+
+const ofProduct = (item: MenuItem, productId: string): MenuItem =>
+  ({ ...item, productId, children: item.children?.map((c) => ofProduct(c, productId)) });
+
+/** O grupo "Produto" reorganizado: um subgrupo por produto cadastrado. */
+export function productMenu(group: MenuItem, products: { id: string; nome: string }[]): MenuItem {
+  const screens = group.children!.filter((c) => c.children && c.label !== "Funcionalidades");
+  const rest = group.children!.filter((c) => !c.children);
+  return {
+    ...group,
+    children: [
+      ...products.map((p): MenuItem => {
+        const href = FEATURES.find(([name]) => name.test(p.nome))?.[1];
+        const features: MenuItem[] = href ? [{ label: "Funcionalidades", href, exact: true, icon: ListChecks }] : [];
+        return { label: p.nome, icon: Package, productId: p.id, children: [...screens.map((s) => ofProduct(s, p.id)), ...features] };
+      }),
+      ...rest,
+    ],
+  };
+}
 
 /** Telas do menu (sem os grupos), com o grupo imediato e a zona de cada uma. */
 export type Screen = MenuItem & { href: string; group?: string };

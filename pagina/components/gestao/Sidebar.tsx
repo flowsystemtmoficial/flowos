@@ -7,9 +7,12 @@ import { usePathname } from "next/navigation";
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { hasPath, MENU, SCREENS, ZONES, type MenuItem, type Screen, type Zone } from "./menu";
+import { hasPath, isHere, MENU, productMenu, SCREENS, ZONES, type MenuItem, type Screen, type Zone } from "./menu";
+import { selectProduct, useSelectedProduct } from "./map-scope";
 import { usePendencias, type Badge } from "./usePendencias";
+import { useWorkspace } from "@/lib/gestao/business";
 import { P } from "@/lib/gestao/product";
+import { productsOf } from "@/lib/gestao/prompts/product-map";
 
 const FAVORITES_KEY = "imob_gestao_favoritos";
 const MAX_FAVORITES = 6;
@@ -73,19 +76,21 @@ type Shared = {
   favorites: string[];
   onToggleFavorite: (href: string) => void;
   onNavigate: () => void;
+  /** Produto em foco, para marcar o item certo no menu. */
+  selected: string;
 };
 
 /** Link de uma tela, com contador e estrela de favorito. */
-function ScreenLink({ screen, zone, badges, favorites, onToggleFavorite, onNavigate }: Shared & { screen: MenuItem; zone?: Zone }) {
+function ScreenLink({ screen, zone, badges, favorites, onToggleFavorite, onNavigate, selected }: Shared & { screen: MenuItem; zone?: Zone }) {
   const pathname = usePathname();
   const href = screen.href!;
-  const active = hasPath(screen, pathname);
+  const active = isHere(screen, pathname, selected);
   const favorite = favorites.includes(href);
   const full = !favorite && favorites.length >= MAX_FAVORITES;
   const hint = favorite ? "Remover dos favoritos" : full ? `Máximo de ${MAX_FAVORITES} favoritos` : "Fixar nos favoritos";
   return (
     <div className="group/screen relative flex items-center">
-      <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn(ROW, "min-w-0 pr-8", active && activeRow(zone))}>
+      <Link href={href} onClick={() => { if (screen.productId) selectProduct(screen.productId); onNavigate(); }} aria-current={active ? "page" : undefined} className={cn(ROW, "min-w-0 pr-8", active && activeRow(zone))}>
         {active && <Marker zone={zone} />}
         <screen.icon className={cn("size-4 shrink-0", active && (zone ? ZONES[zone].text : "text-primary"))} />
         <span className="flex-1 truncate">{screen.label}</span>
@@ -109,12 +114,13 @@ function ScreenLink({ screen, zone, badges, favorites, onToggleFavorite, onNavig
 /** Grupo aberto no lugar (menu expandido). */
 function Group({ item, open, onOpen, ...shared }: Shared & { item: MenuItem; open: boolean; onOpen: () => void }) {
   const pathname = usePathname();
-  const current = hasPath(item, pathname);
+  const current = isHere(item, pathname, shared.selected);
   const badge = sum(item.children!, shared.badges);
-  // Um subgrupo aberto por vez; ao trocar de tela, abre o da tela.
-  const currentChild = item.children!.find((c) => c.children && hasPath(c, pathname))?.label ?? null;
-  const [nav, setNav] = useState({ path: pathname, group: currentChild });
-  if (nav.path !== pathname) setNav({ path: pathname, group: currentChild });
+  // Um subgrupo aberto por vez; ao trocar de tela ou de produto, abre o da tela.
+  const currentChild = item.children!.find((c) => c.children && isHere(c, pathname, shared.selected))?.label ?? null;
+  const key = `${pathname}|${currentChild}`;
+  const [nav, setNav] = useState({ key, group: currentChild });
+  if (nav.key !== key) setNav({ key, group: currentChild });
   return (
     <div>
       <button type="button" aria-expanded={open} onClick={onOpen} className={cn(ROW, current && "font-semibold")}>
@@ -128,7 +134,7 @@ function Group({ item, open, onOpen, ...shared }: Shared & { item: MenuItem; ope
           <div className="ml-4 space-y-0.5 border-l border-border py-0.5 pl-2">
             {item.children!.map((c) =>
               c.children ? (
-                <Group key={c.label} item={{ ...c, zone: item.zone }} open={nav.group === c.label} onOpen={() => setNav({ path: pathname, group: nav.group === c.label ? null : c.label })} {...shared} />
+                <Group key={`${c.productId ?? ""}:${c.label}`} item={{ ...c, zone: item.zone }} open={nav.group === c.label} onOpen={() => setNav({ key, group: nav.group === c.label ? null : c.label })} {...shared} />
               ) : (
                 <ScreenLink key={c.href} screen={c} zone={item.zone} {...shared} />
               ),
@@ -147,7 +153,7 @@ function Flyout({ item, ...shared }: Shared & { item: MenuItem }) {
   // Aberto pelo mouse não puxa o foco; aberto pelo teclado, puxa.
   const byHover = useRef(false);
   const timer = useRef<number | undefined>(undefined);
-  const current = hasPath(item, pathname);
+  const current = isHere(item, pathname, shared.selected);
   const badge = sum(item.children!, shared.badges);
   const keep = () => window.clearTimeout(timer.current);
   const hover = () => {
@@ -163,7 +169,7 @@ function Flyout({ item, ...shared }: Shared & { item: MenuItem }) {
   const links = (items: MenuItem[]): ReactNode =>
     items.map((c) =>
       c.children ? (
-        <div key={c.label} className="space-y-0.5 pt-1.5">
+        <div key={`${c.productId ?? ""}:${c.label}`} className="space-y-0.5 pt-1.5">
           <p className="px-2.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{c.label}</p>
           {links(c.children)}
         </div>
@@ -207,7 +213,7 @@ function Flyout({ item, ...shared }: Shared & { item: MenuItem }) {
   );
 }
 
-type SidebarProps = Omit<Shared, "badges"> & {
+type SidebarProps = Omit<Shared, "badges" | "selected"> & {
   /** Gaveta aberta (celular). */
   open: boolean;
   /** Recolhido; vale só no computador. */
@@ -222,7 +228,12 @@ export function Sidebar({ open, collapsed, onToggle, onSearch, logo, ...rest }: 
   const desktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches, () => true);
   const mini = collapsed && desktop;
   const { badges } = usePendencias();
-  const shared: Shared = { badges, ...rest };
+  // No ChefGrowth, "Produto" é organizado pelos produtos cadastrados; sem eles, fica o menu fixo.
+  const market = useWorkspace().data?.market;
+  const products = P.id === "chefgrowth" && market ? productsOf(market) : [];
+  const { product } = useSelectedProduct(products);
+  const menu = products.length ? MENU.map((i) => (i.label === "Produto" ? productMenu(i, products) : i)) : MENU;
+  const shared: Shared = { badges, selected: product?.id ?? "", ...rest };
 
   // Um grupo aberto por vez; ao trocar de tela (menu, busca ou favorito), abre o da tela.
   const current = MENU.find((i) => i.children && hasPath(i, pathname))?.label ?? null;
@@ -290,7 +301,7 @@ export function Sidebar({ open, collapsed, onToggle, onSearch, logo, ...rest }: 
       </div>
 
       <nav aria-label="Menu principal" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {MENU.filter((i) => !i.zone).map(renderItem)}
+        {menu.filter((i) => !i.zone).map(renderItem)}
 
         {pinned.length > 0 && (
           <div className="space-y-0.5 pt-3">
@@ -327,7 +338,7 @@ export function Sidebar({ open, collapsed, onToggle, onSearch, logo, ...rest }: 
                 <span className="font-medium normal-case tracking-normal text-muted-foreground">· {ZONES[zone].hint}</span>
               </p>
             )}
-            {MENU.filter((i) => i.zone === zone).map(renderItem)}
+            {menu.filter((i) => i.zone === zone).map(renderItem)}
           </div>
         ))}
       </nav>

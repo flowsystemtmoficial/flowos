@@ -203,7 +203,7 @@ function print(title: string, markdown: string) {
 }
 
 /** `body` vazio = não há o que exportar. */
-export function ExportButton({ title, name, body, json, label = "Exportar" }: { title: string; name: string; body: string; json?: unknown; label?: string }) {
+export function ExportButton({ title, name, body, json, csv, label = "Exportar" }: { title: string; name: string; body: string; json?: unknown; csv?: string; label?: string }) {
   const [open, setOpen] = useState(false);
   const markdown = `# ${title}\n\n${body.trim()}\n`;
   const file = `${name.toLowerCase().replace(/[^a-z0-9à-ú]+/g, "_").replace(/^_+|_+$/g, "") || "exportacao"}_${new Date().toLocaleDateString("sv-SE")}`;
@@ -215,6 +215,8 @@ export function ExportButton({ title, name, body, json, label = "Exportar" }: { 
           <Btn variant="ghost" onClick={() => void copy(markdown, (m) => toast.success(m))}>Copiar texto</Btn>
           <Btn variant="ghost" onClick={() => download(`${file}.md`, "text/markdown", markdown)}>Baixar Markdown</Btn>
           {json !== undefined && <Btn variant="ghost" onClick={() => download(`${file}.json`, "application/json", JSON.stringify(json, null, 2))}>Baixar JSON</Btn>}
+          {/* O BOM faz o Excel ler os acentos. */}
+          {csv !== undefined && <Btn variant="ghost" onClick={() => download(`${file}.csv`, "text/csv;charset=utf-8", `\uFEFF${csv}`)}>Baixar planilha (CSV)</Btn>}
           <Btn variant="ghost" onClick={() => print(title, markdown)}>PDF (imprimir)</Btn>
         </div>
       </Modal>

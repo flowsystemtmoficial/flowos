@@ -58,12 +58,18 @@ Actions › **Build GrillFlow Desktop (PDV Windows)** › Run workflow: informe 
 
 Com `Update:AutoApply` (padrão `true`), o app checa o feed ao abrir e a cada `Update:CheckIntervalMinutes` (padrão 240; 15–1440), baixa a versão nova em segundo plano e a aplica **quando o app fecha**: sem pergunta e sem reiniciar no meio do atendimento. Se uma versão ficou baixada e o app foi aberto de novo antes de aplicar, ela é aplicada na abertura (janela "Atualizando o PDV"). Com `AutoApply: false` volta o modo antigo (pergunta na abertura). Falhas de rede só vão para o log (`%LocalAppData%\GrillFlow\logs`).
 
+**Pausa de fim de semana:** de sexta a domingo (relógio do PC) o app não verifica, não baixa e não aplica versão nova, nem pelo botão "Verificar agora". Na segunda o ciclo volta sozinho. O PC só passa a respeitar a pausa depois de receber a versão que a traz.
+
 ### Fluxo de atualização manual
 
 1. Altere o código
 2. `run.cmd pack -Slug braga -Version 1.0.1` (suba o número da versão)
 3. `run.cmd upload -Slug braga` (login `flowos_admin`)
 4. Cliente abre o app → baixa e aplica
+
+## Módulos escondidos
+
+Delivery, estoque, DRE, franquia, cupons e assinatura estão escondidos para todos em `GrillAccess.HiddenModules` (tire a chave da lista para reativar). Também estão ocultos direto nas telas a aba "A pagar" de Contas, o bloco Delivery da Retaguarda e o atalho "Estoque" do Financeiro. Pedidos de delivery feitos pela web não aparecem nem avisam no PDV.
 
 ## Configuração
 
@@ -74,6 +80,15 @@ Com `Update:AutoApply` (padrão `true`), o app checa o feed ao abrir e a cada `U
 - `Offline:DatabasePath` — SQLite local (isolado por slug)
 - `Update:FeedUrl` — feed Velopack do cliente
 - `Update:AutoApply` / `Update:CheckIntervalMinutes` — atualização automática (ver acima)
+
+## Backup e restauração
+
+Em **Configurações** (menu do perfil), cartão **BACKUP**. O PDV gera um backup automático por dia (mantém os 14 últimos) e permite gerar manualmente. Padrão: `Documentos\GrillFlow\Backups`; o administrador pode trocar a pasta (pendrive, OneDrive etc.).
+
+- O `.zip` leva o banco local, `printer.json`, `ui.json` e um manifesto com hashes. Não leva o login nem o `appsettings.json`. **Não é criptografado** e pode conter dados de clientes.
+- **Só administrador restaura**, e só backup da mesma loja. Antes de restaurar, o estado atual é salvo num backup `antes-restauracao`.
+- Restaurar **recupera, não volta no tempo**: nada do banco atual é apagado; operações que só existem no backup ficam em "Conflitos de sync" para revisão e nenhuma é enviada sozinha.
+- Banco corrompido na abertura é renomeado para `.corrompido-<data>` (nunca apagado) e um novo é criado.
 
 ## Estrutura
 

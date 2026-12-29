@@ -1,10 +1,14 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Windows;
 using GrillFlow.App.Services;
 using GrillFlow.Core.Config;
+using GrillFlow.Core.Logging;
 using GrillFlow.Core.Services;
+using GrillFlow.Offline;
 
 namespace GrillFlow.App.ViewModels;
 
@@ -15,6 +19,26 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IDialogService _dialogs;
     private readonly BrandingService _branding;
     private readonly AppUpdateService _update;
+    private readonly BackupScheduler _backup;
+
+    // Backup e restauração deste computador.
+    [ObservableProperty]
+    private string backupFolder = "";
+
+    [ObservableProperty]
+    private string lastBackup = "";
+
+    [ObservableProperty]
+    private string backupStatus = "";
+
+    [ObservableProperty]
+    private bool canRestoreBackup;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(BackupNowCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestoreBackupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ChangeBackupFolderCommand))]
+    private bool isBackupBusy;
 
     [ObservableProperty]
     private string email = "";
@@ -55,13 +79,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
         INavigationService nav,
         IDialogService dialogs,
         BrandingService branding,
-        AppUpdateService update)
+        AppUpdateService update,
+        BackupScheduler backup)
     {
         _auth = auth;
         _nav = nav;
         _dialogs = dialogs;
         _branding = branding;
         _update = update;
+        _backup = backup;
         ApplyUpdateStatus(update.Status);
         // O ViewModel é recriado a cada abertura da tela: ouvinte fraco para não prendê-lo na memória.
         var weak = new WeakReference<SettingsViewModel>(this);
@@ -82,7 +108,126 @@ public sealed partial class SettingsViewModel : ViewModelBase
         Email = _auth.Session.User?.Email ?? _auth.Session.Context?.User?.Email ?? "";
         Role = _auth.Session.User?.Role ?? _auth.Session.Context?.User?.Role ?? "";
         Org = _auth.Session.Context?.Organization?.Name ?? _auth.Session.Context?.OrgSlug ?? "";
+        CanRestoreBackup = IsAdmin();
+        RefreshBackup();
         RebuildGestaoCards();
+    }
+
+    private bool IsAdmin() =>
+        GrillAccess.IsAdmin(_auth.Session.User?.Role ?? _auth.Session.Context?.User?.Role);
+
+    private void RefreshBackup()
+    {
+        BackupFolder = _backup.Folder;
+        LastBackup = _backup.Settings.LastBackupAt?.LocalDateTime.ToString("dd/MM/yyyy HH:mm") ?? "Nunca";
+        BackupStatus = _backup.Settings.LastWarning ?? "";
+    }
+
+    private bool CanUseBackup() => !IsBackupBusy;
+
+    [RelayCommand(CanExecute = nameof(CanUseBackup))]
+    private async Task BackupNowAsync()
+    {
+        await RunBackupActionAsync("Não foi possível gerar o backup", async () =>
+        {
+            BackupStatus = "Gerando backup...";
+            var path = await _backup.BackupAsync(BackupKind.Manual);
+            var warning = _backup.Settings.LastWarning;
+            RefreshBackup();
+            BackupStatus = warning ?? $"Backup salvo: {Path.GetFileName(path)}";
+        });
+    }
+
+    [RelayCommand]
+    private void OpenBackupFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(_backup.Folder);
+            Process.Start(new ProcessStartInfo(_backup.Folder) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Backup", "Não foi possível abrir a pasta de backup", ex);
+            BackupStatus = $"Não foi possível abrir a pasta: {ex.Message}";
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseBackup))]
+    private void ChangeBackupFolder()
+    {
+        if (!IsAdmin()) return;
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Pasta dos backups" };
+        if (dialog.ShowDialog() != true) return;
+        _backup.SetFolder(dialog.FolderName);
+        RefreshBackup();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseBackup))]
+    private async Task RestoreBackupAsync()
+    {
+        if (!IsAdmin())
+        {
+            BackupStatus = "Somente um administrador pode restaurar um backup.";
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Escolha o backup",
+            Filter = "Backup do GrillFlow (*.zip)|*.zip",
+        };
+        if (Directory.Exists(_backup.Folder)) dialog.InitialDirectory = _backup.Folder;
+        if (dialog.ShowDialog() != true) return;
+
+        await RunBackupActionAsync("Não foi possível restaurar", async () =>
+        {
+            BackupStatus = "Conferindo o backup...";
+            var manifest = await _backup.InspectAsync(dialog.FileName);
+            if (!_dialogs.Confirm(
+                    $"Restaurar o backup de {manifest.CreatedAt.LocalDateTime:dd/MM/yyyy HH:mm}?\n" +
+                    $"Computador de origem: {manifest.DeviceId}\n" +
+                    $"Operações pendentes: {manifest.Pending} · com falha: {manifest.Failed}\n\n" +
+                    "Nada do que está neste PDV é apagado. Operações que só existem no backup ficam em " +
+                    "\"Conflitos de sync\" para você revisar; nenhuma é enviada sozinha. " +
+                    "Vendas já enviadas continuam no servidor.",
+                    "Restaurar backup"))
+            {
+                BackupStatus = "";
+                return;
+            }
+
+            BackupStatus = "Restaurando...";
+            var result = await _backup.RestoreAsync(dialog.FileName);
+            RefreshBackup();
+
+            var message =
+                $"Backup restaurado.\n\nOperações retidas para revisão: {result.Data.HeldForReview}\n" +
+                $"Estado anterior salvo em: {result.SafetyBackupPath}";
+            if (result.Warnings.Count > 0)
+                message += "\n\n" + string.Join("\n", result.Warnings);
+            BackupStatus = "Backup restaurado.";
+            _dialogs.Info(message, "Restaurar backup");
+        });
+    }
+
+    private async Task RunBackupActionAsync(string failure, Func<Task> action)
+    {
+        IsBackupBusy = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Backup", failure, ex);
+            BackupStatus = ex is BackupException ? ex.Message : $"{failure}: {ex.Message}";
+            _dialogs.Info(BackupStatus, "Backup");
+        }
+        finally
+        {
+            IsBackupBusy = false;
+        }
     }
 
     private void RebuildGestaoCards()

@@ -6,17 +6,25 @@
       <TextBlock Text="Sync Offline" FontSize="22" FontWeight="Bold" Margin="0,0,12,0" VerticalAlignment="Center" />
       <Button Content="Sincronizar agora" Style="{StaticResource PrimaryButton}" Command="{Binding SyncCommand}" />
     </StackPanel>
+    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
+               Foreground="{StaticResource TextMutedBrush}"
+               Text="Ao reenviar várias, comece pela mais antiga (no fim da lista): abrir a mesa vem antes de lançar o pedido. Descartar tira da lista sem enviar." />
     <DataGrid ItemsSource="{Binding Conflicts}">
       <DataGrid.Columns>
         <DataGridTextColumn Header="Mutation" Binding="{Binding ClientMutationId}" Width="180" />
         <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="200" />
         <DataGridTextColumn Header="Erro" Binding="{Binding Message}" Width="*" />
-        <DataGridTemplateColumn Header="" Width="100">
+        <DataGridTemplateColumn Header="" Width="190">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
-              <Button Content="Retry" Style="{StaticResource GhostButton}"
-                      Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                      CommandParameter="{Binding ClientMutationId}" />
+              <StackPanel Orientation="Horizontal">
+                <Button Content="Reenviar" Style="{StaticResource GhostButton}" Margin="0,0,6,0"
+                        Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                        CommandParameter="{Binding ClientMutationId}" />
+                <Button Content="Descartar" Style="{StaticResource GhostButton}"
+                        Command="{Binding DataContext.DiscardCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                        CommandParameter="{Binding ClientMutationId}" />
+              </StackPanel>
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
