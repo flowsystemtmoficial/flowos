@@ -642,10 +642,15 @@ export const grillQueries = {
       await grillQueries['grill:getMenuCategories'](req, {});
     }
     const { rows } = await grillPool.query(
-      'SELECT * FROM grill_menu_categories WHERE organization_slug = $1 ORDER BY ordem ASC, nome ASC',
+      `SELECT c.*,
+              (SELECT COUNT(*) FROM grill_menu_items i
+                WHERE i.organization_slug = c.organization_slug AND i.categoria = c.nome)::int AS produtos
+         FROM grill_menu_categories c
+        WHERE c.organization_slug = $1
+        ORDER BY c.ordem ASC, c.nome ASC`,
       [grillUser.orgSlug]
     );
-    return rows.map(r => ({ _id: r.id, nome: r.nome, ativo: r.ativo !== false, ordem: Number(r.ordem) || 0 }));
+    return rows.map(r => ({ _id: r.id, nome: r.nome, ativo: r.ativo !== false, ordem: Number(r.ordem) || 0, produtos: r.produtos }));
   },
 
   'grill:setMenuCategoryActive': async (req, args) => {
@@ -715,6 +720,18 @@ export const grillQueries = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Unauthorized');
     const { id } = args;
+    const used = await grillPool.query(
+      `SELECT COUNT(*)::int AS total
+         FROM grill_menu_categories c
+         JOIN grill_menu_items i ON i.organization_slug = c.organization_slug AND i.categoria = c.nome
+        WHERE c.id = $1 AND c.organization_slug = $2`,
+      [id, grillUser.orgSlug]
+    );
+    if (used.rows[0].total > 0) {
+      const err = new Error('A categoria tem produtos e não pode ser excluída. Desative-a.');
+      err.statusCode = 409;
+      throw err;
+    }
     await grillPool.query('DELETE FROM grill_menu_categories WHERE id = $1 AND organization_slug = $2', [id, grillUser.orgSlug]);
     return null;
   },

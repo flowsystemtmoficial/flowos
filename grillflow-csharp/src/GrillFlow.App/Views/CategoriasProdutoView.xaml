@@ -7,22 +7,8 @@
       <Border Style="{StaticResource GlassCard}" Padding="14,12">
         <StackPanel>
           <StackPanel Orientation="Horizontal">
-            <Button Command="{Binding NewCommand}" Width="40" Height="40" ToolTip="Nova categoria"
-                    Cursor="Hand" Focusable="False">
-              <Button.Template>
-                <ControlTemplate TargetType="Button">
-                  <Border x:Name="Chrome" Background="#FFFF4500" CornerRadius="20">
-                    <TextBlock Text="+" FontSize="24" FontWeight="Bold" Foreground="White"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-3,0,0" />
-                  </Border>
-                  <ControlTemplate.Triggers>
-                    <Trigger Property="IsMouseOver" Value="True">
-                      <Setter TargetName="Chrome" Property="Background" Value="#FFFFB300" />
-                    </Trigger>
-                  </ControlTemplate.Triggers>
-                </ControlTemplate>
-              </Button.Template>
-            </Button>
+            <Button Content="+ Nova categoria" Style="{StaticResource PrimaryButton}" Command="{Binding NewCommand}"
+                    Margin="0" VerticalAlignment="Center" Focusable="False" />
             <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
               <TextBlock Text="Categoria de produto" FontSize="16" FontWeight="SemiBold" />
               <TextBlock Text="A ordem abaixo é a usada no cardápio. Categorias desativadas não aparecem nos filtros."
@@ -58,17 +44,33 @@
             <DataTemplate>
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
                 <TextBlock Text="{Binding Position}" Width="26" VerticalAlignment="Center" />
-                <Button Content="▲" Style="{StaticResource GhostButton}" Padding="6,2" Margin="0,0,3,0" ToolTip="Subir"
+                <Button Content="▲" Style="{StaticResource QtyStepButton}" Width="28" Height="28" FontSize="11"
+                        Margin="0,0,3,0" ToolTip="Subir" IsEnabled="{Binding CanMoveUp}"
                         Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}" />
-                <Button Content="▼" Style="{StaticResource GhostButton}" Padding="6,2" ToolTip="Descer"
+                <Button Content="▼" Style="{StaticResource QtyStepButton}" Width="28" Height="28" FontSize="11"
+                        ToolTip="Descer" IsEnabled="{Binding CanMoveDown}"
                         Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}" />
               </StackPanel>
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTextColumn Header="DESCRIÇÃO" Binding="{Binding Nome}" Width="*" />
+        <DataGridTextColumn Header="DESCRIÇÃO" Binding="{Binding Nome}" Width="*">
+          <DataGridTextColumn.ElementStyle>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+              <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+          </DataGridTextColumn.ElementStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn Header="PRODUTOS" Binding="{Binding Produtos}" Width="100">
+          <DataGridTextColumn.ElementStyle>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+              <Setter Property="HorizontalAlignment" Value="Center" />
+              <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+          </DataGridTextColumn.ElementStyle>
+        </DataGridTextColumn>
         <DataGridTemplateColumn Header="ATIVA" Width="80">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
@@ -87,16 +89,29 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTemplateColumn Header="AÇÕES" Width="110">
+        <DataGridTemplateColumn Header="AÇÕES" Width="130">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Button Content="✎" Style="{StaticResource GhostButton}" Padding="9,3" Margin="0,0,6,0" ToolTip="Editar"
+                <Button Content="✎" Style="{StaticResource GhostButton}" Padding="9,3" Margin="0,0,16,0" ToolTip="Editar"
                         Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}" />
-                <Button Content="🗑" Style="{StaticResource GhostButton}" Padding="9,3" ToolTip="Desativar / ativar"
-                        Command="{Binding DataContext.ToggleActiveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        CommandParameter="{Binding}" />
+                <Button Content="🗑" Padding="9,3" ToolTip="Excluir"
+                        Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}">
+                  <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                      <Setter Property="Background" Value="#33E53935" />
+                      <Setter Property="Foreground" Value="#FFFF6B6B" />
+                      <Style.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter Property="Background" Value="#FFE53935" />
+                          <Setter Property="Foreground" Value="White" />
+                        </Trigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Button.Style>
+                </Button>
               </StackPanel>
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>

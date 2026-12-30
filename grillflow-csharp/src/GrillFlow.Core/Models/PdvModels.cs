@@ -399,7 +399,19 @@ public sealed class MenuCategory
     [JsonPropertyName("ordem")]
     public int Ordem { get; set; }
 
+    /// <summary>Quantidade de produtos cadastrados na categoria (só na listagem de cadastro).</summary>
+    [JsonPropertyName("produtos")]
+    public int Produtos { get; set; }
+
     /// <summary>Posição (1..n) mostrada na tela de cadastro; preenchida pelo ViewModel.</summary>
     [JsonIgnore]
     public int Position { get; set; }
+
+    /// <summary>Falso na primeira linha; preenchido pelo ViewModel.</summary>
+    [JsonIgnore]
+    public bool CanMoveUp { get; set; }
+
+    /// <summary>Falso na última linha; preenchido pelo ViewModel.</summary>
+    [JsonIgnore]
+    public bool CanMoveDown { get; set; }
 }

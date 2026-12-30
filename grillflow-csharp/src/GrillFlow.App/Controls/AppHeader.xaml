@@ -34,6 +34,10 @@
     </Style>
 
     <Style x:Key="HeaderNavButton" TargetType="Button" BasedOn="{StaticResource HeaderIconButton}">
+      <!-- Ícone com nome embaixo: largura acompanha o texto -->
+      <Setter Property="Width" Value="Auto" />
+      <Setter Property="MinWidth" Value="56" />
+      <Setter Property="Height" Value="46" />
       <Style.Triggers>
         <DataTrigger Binding="{Binding IsActive}" Value="True">
           <Setter Property="Background" Value="#33FFB300" />
@@ -100,7 +104,7 @@
                RenderOptions.BitmapScalingMode="HighQuality" />
         <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="Bold" Foreground="#FFFF6A00"
                    FontFamily="Segoe UI Semibold" VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                   TextTrimming="CharacterEllipsis" MaxWidth="200" />
       </StackPanel>
 
       <!-- Atalhos dos módulos de operação -->
@@ -115,22 +119,26 @@
             <Button Style="{StaticResource HeaderNavButton}"
                     Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                     CommandParameter="{Binding Key}" ToolTip="{Binding Label}">
-              <Grid>
-                <TextBlock Text="{Binding Icon}" FontSize="17" Foreground="#FFFFB300">
-                  <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding IconImage, Converter={StaticResource NullToVis}}" Value="Visible">
-                          <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </TextBlock.Style>
-                </TextBlock>
-                <Image Source="{Binding IconImage}" Width="24" Height="24"
-                       Visibility="{Binding IconImage, Converter={StaticResource NullToVis}}"
-                       RenderOptions.BitmapScalingMode="HighQuality" />
-              </Grid>
+              <StackPanel Margin="6,0">
+                <Grid Height="24" HorizontalAlignment="Center">
+                  <TextBlock Text="{Binding Icon}" FontSize="17" Foreground="#FFFFB300"
+                             HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IconImage, Converter={StaticResource NullToVis}}" Value="Visible">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <Image Source="{Binding IconImage}" Width="22" Height="22"
+                         Visibility="{Binding IconImage, Converter={StaticResource NullToVis}}"
+                         RenderOptions.BitmapScalingMode="HighQuality" />
+                </Grid>
+                <TextBlock Text="{Binding Label}" FontSize="10" HorizontalAlignment="Center" />
+              </StackPanel>
             </Button>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
