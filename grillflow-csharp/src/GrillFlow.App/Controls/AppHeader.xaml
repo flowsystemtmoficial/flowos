@@ -391,7 +391,7 @@
               <Border Height="1" Background="#22FFFFFF" Margin="4,0,4,4" />
               <Button Style="{StaticResource HeaderMenuButton}" Content="Configurações"
                       Command="{Binding NavigateCommand}" CommandParameter="Settings"
-                      Visibility="{Binding HasSecondaryNav, Converter={StaticResource BoolToVis}}"
+                      Visibility="{Binding CanOpenSettings, Converter={StaticResource BoolToVis}}"
                       Click="OnProfileMenuClick" />
               <Button Style="{StaticResource HeaderMenuButton}" Content="Alterar senha"
                       Command="{Binding NavigateCommand}" CommandParameter="ChangePassword"

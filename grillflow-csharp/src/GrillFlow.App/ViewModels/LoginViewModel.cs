@@ -110,8 +110,10 @@ public sealed partial class LoginViewModel : ViewModelBase
         IDialogService dialogs,
         BrandingService branding,
         OrgSettingsService orgSettings,
-        IConfiguration config)
+        IConfiguration config,
+        AppUpdateService update)
     {
+        VersionLabel = update.CurrentVersion() is { } installed ? $"Versão {installed}" : "";
         _auth = auth;
         _nav = nav;
         _dialogs = dialogs;
@@ -123,6 +125,8 @@ public sealed partial class LoginViewModel : ViewModelBase
         LoadOperators();
         if (HasOperators) Mode = LoginMode.Operators;
     }
+
+    public string VersionLabel { get; }
 
     public bool IsSignIn => Mode == LoginMode.SignIn;
     public bool IsForgotEmail => Mode == LoginMode.ForgotEmail;

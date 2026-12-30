@@ -190,6 +190,8 @@ public sealed partial class ShellViewModel : ViewModelBase
 
     private readonly IDialogService _dialogs;
 
+    public bool CanOpenSettings => GrillAccess.CanAccessModule(_auth.Session, "Settings");
+
     public string LogoutLabel => _auth.PinOperators.Count > 0 ? "Trocar operador" : "Sair";
 
     public bool CanShowAdminModules =>
@@ -362,6 +364,7 @@ public sealed partial class ShellViewModel : ViewModelBase
     private void RefreshHeader()
     {
         OnPropertyChanged(nameof(LogoutLabel));
+        OnPropertyChanged(nameof(CanOpenSettings));
         var ctx = _auth.Session.Context;
         var org = ctx?.Organization?.Name;
         var brand = _branding.AppName;

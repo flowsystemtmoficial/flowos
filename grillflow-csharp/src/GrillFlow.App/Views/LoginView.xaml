@@ -573,6 +573,8 @@
                      VerticalAlignment="Center" />
         </StackPanel>
       </Button>
+      <TextBlock Text="{Binding VersionLabel}" FontSize="13" Foreground="#B3FFFFFF"
+                 HorizontalAlignment="Center" Margin="0,8,0,0" />
     </StackPanel>
   </Grid>
 </UserControl>
