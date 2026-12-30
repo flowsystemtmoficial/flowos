@@ -15,8 +15,10 @@ export const DEFAULT_SLUG = P.app.platform;
 const day = (v?: string) => (v ? new Date(v).toLocaleDateString("pt-BR") : null);
 const size = (bytes?: number) => (bytes ? `${(bytes / 1_048_576).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB` : null);
 
-export function Fleet({ releases, devices, error, loaded, onGenerate }: {
+export function Fleet({ releases, devices, error, loaded, onGenerate, show }: {
   releases: Release[]; devices?: Device[]; error?: string; loaded: boolean; onGenerate: (org: string) => void;
+  /** Filtra só os cartões; o alcance e quem usa o app padrão contam todos os releases. */
+  show?: (release: Release) => boolean;
 }) {
   const tenants = useTenants().data ?? [];
   const { busy, run } = useAction();
@@ -36,7 +38,7 @@ export function Fleet({ releases, devices, error, loaded, onGenerate }: {
       {error && <p className="text-sm text-red-500">{error}</p>}
       {loaded && releases.length === 0 && <Empty>Nenhum APK publicado ainda. Gere o primeiro para começar a distribuir.</Empty>}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {releases.map((r) => {
+        {(show ? releases.filter(show) : releases).map((r) => {
           const org = orgOf(r);
           const name = org ? tenants.find((t) => t.slug === org)?.name ?? org : "App padrão";
           const url = r.apkUrl ?? r.apk_url ?? `${API_URL}/downloads/android/${r.slug}/app.apk`;

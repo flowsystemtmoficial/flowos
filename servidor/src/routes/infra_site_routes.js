@@ -80,7 +80,7 @@ export const infraSiteMutations = {
 
 // GET /api/<infra>/public/site — somente leitura, sem autenticação.
 // WhatsApp do suporte definido no Triforce (Configurações › Suporte). Sem ele, o site segue sem número.
-async function supportWhatsapp() {
+export async function supportWhatsapp() {
   try {
     const { rows } = await pool.query('SELECT whatsapp FROM ig_support_settings WHERE id = 1');
     return rows[0]?.whatsapp || null;

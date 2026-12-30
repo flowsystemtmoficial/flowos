@@ -191,14 +191,18 @@ public sealed class AuthService
 {
     private readonly ConvexClient _client;
     private readonly ISessionStore _session;
+    private readonly OfflineCredentialStore? _offline;
+    private static readonly TimeSpan LoginTimeout = TimeSpan.FromSeconds(8);
 
-    public AuthService(ConvexClient client, ISessionStore session)
+    public AuthService(ConvexClient client, ISessionStore session, OfflineCredentialStore? offline = null)
     {
         _client = client;
         _session = session;
+        _offline = offline;
         _client.SetTokenProvider(() => _session.Token);
         _client.Unauthorized += () =>
         {
+            _offline?.Forget(_session.User);
             _session.Clear();
             SessionExpired?.Invoke();
         };
@@ -222,6 +226,13 @@ public sealed class AuthService
             if (response == null || string.IsNullOrWhiteSpace(response.Token))
                 return false;
 
+            // Trocaram de operador no meio da renovação: o token novo é do anterior, nunca do atual.
+            if (_session.RefreshToken != refreshToken)
+            {
+                _offline?.ReplaceTokens(refreshToken, response.Token, response.RefreshToken);
+                return null;
+            }
+
             // A resposta do refresh não traz o usuário: preserva o atual.
             _session.SetSession(new LoginResponse
             {
@@ -230,6 +241,7 @@ public sealed class AuthService
                 User = _session.User,
             });
             _client.SetAuth(response.Token);
+            _offline?.UpdateSession(_session);
             return true;
         }
         catch (ConvexApiException ex) when (ex.StatusCode is 400 or 401 or 403)
@@ -251,11 +263,23 @@ public sealed class AuthService
 
     public async Task<LoginResponse> LoginAsync(string login, string password, CancellationToken ct = default)
     {
-        var response = await _client.PostJsonAsync<LoginResponse>("/auth/login", new LoginRequest
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(LoginTimeout);
+
+        LoginResponse? response;
+        try
         {
-            Login = login.Trim().ToLowerInvariant(),
-            Password = password,
-        }, ct).ConfigureAwait(false);
+            response = await _client.PostJsonAsync<LoginResponse>("/auth/login", new LoginRequest
+            {
+                Login = login.Trim().ToLowerInvariant(),
+                Password = password,
+            }, timeout.Token).ConfigureAwait(false);
+        }
+        catch (ConvexApiException ex) when (ex.StatusCode is 401 or 403)
+        {
+            _offline?.ForgetIfMatches(login, password);
+            throw;
+        }
 
         if (response == null || string.IsNullOrWhiteSpace(response.Token))
         {
@@ -267,8 +291,62 @@ public sealed class AuthService
 
         _session.SetSession(response);
         _client.SetAuth(response.Token);
-        await RefreshContextAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await RefreshContextAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not ConvexApiException { StatusCode: 401 })
+        {
+            // A senha já foi aceita: a queda da conexão aqui não impede a entrada.
+            AppLog.Warn("Auth", "Contexto não carregado no login", ex);
+        }
+        _offline?.Remember(login, password, _session);
         return response;
+    }
+
+    /// <summary>
+    /// Entrada sem internet. false = este usuário não tem login guardado neste computador;
+    /// senha errada lança <see cref="ConvexApiException"/>.
+    /// </summary>
+    public bool LoginOffline(string login, string password)
+    {
+        var saved = _offline?.Verify(login, password);
+        if (saved == null) return false;
+        Restore(saved);
+        return true;
+    }
+
+    public IReadOnlyList<PinOperator> PinOperators => _offline?.ListOperators() ?? [];
+
+    public bool CurrentUserHasPin => _offline?.HasPin(_session.User) == true;
+
+    public void SetPin(string pin) => _offline?.SetPin(_session, pin);
+
+    /// <summary>
+    /// Entra com o PIN, com ou sem internet. false = o operador precisa usar a senha.
+    /// Com rede, chame <see cref="TryRestoreAsync"/> em seguida para validar no servidor.
+    /// </summary>
+    public bool LoginWithPin(string login, string pin)
+    {
+        var saved = _offline?.VerifyPin(login, pin);
+        if (saved == null) return false;
+        Restore(saved);
+        return true;
+    }
+
+    private void Restore(OfflineSession saved)
+    {
+        _session.Clear();
+        _session.SetSession(saved.Response);
+        _session.SetContext(saved.Context);
+        _client.SetAuth(saved.Response.Token);
+        ApplyOrgSlug(saved.Context);
+    }
+
+    private void ApplyOrgSlug(UserContext? ctx)
+    {
+        var slug = !string.IsNullOrWhiteSpace(ctx?.OrgSlug) ? ctx.OrgSlug : ctx?.Organization?.Slug;
+        if (!string.IsNullOrWhiteSpace(slug)) _client.SetOrgSlug(slug);
     }
 
     /// <summary>Envia código de recuperação (6 dígitos) por e-mail. Resposta do servidor é genérica.</summary>
@@ -288,6 +366,7 @@ public sealed class AuthService
             code = code.Trim(),
             newPassword,
         }, ct).ConfigureAwait(false);
+        _offline?.ForgetLogin(email);
     }
 
     public async Task ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct = default)
@@ -303,23 +382,21 @@ public sealed class AuthService
         }, ct).ConfigureAwait(false);
 
         _session.ClearNeedsPasswordChange();
+        _offline?.UpdatePassword(_session, newPassword);
     }
 
     public async Task<UserContext?> RefreshContextAsync(CancellationToken ct = default)
     {
         if (!_session.IsAuthenticated) return null;
         _client.SetAuth(_session.Token);
+        var userId = _session.User?.Id;
         var ctx = await _client.QueryAsync<UserContext>("grill:getUserContext", new { }, ct)
             .ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(ctx?.OrgSlug))
-        {
-            _client.SetOrgSlug(ctx.OrgSlug);
-        }
-        else if (!string.IsNullOrWhiteSpace(ctx?.Organization?.Slug))
-        {
-            _client.SetOrgSlug(ctx.Organization.Slug);
-        }
+        // Roda em segundo plano na abertura: descarta a resposta se o usuário saiu ou trocou.
+        if (!_session.IsAuthenticated || _session.User?.Id != userId) return null;
+        ApplyOrgSlug(ctx);
         _session.SetContext(ctx);
+        _offline?.UpdateSession(_session);
         return ctx;
     }
 
@@ -333,6 +410,7 @@ public sealed class AuthService
     {
         if (!_session.IsAuthenticated) return;
         _client.SetAuth(_session.Token);
+        ApplyOrgSlug(_session.Context);
         try
         {
             await RefreshContextAsync(ct).ConfigureAwait(false);

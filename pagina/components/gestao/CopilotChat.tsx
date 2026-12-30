@@ -7,7 +7,9 @@ import { ArrowUp, Brain, Globe, Loader2, Maximize2, Minimize2, MoreHorizontal, P
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { mentorStream, mutate, query } from "@/lib/imob-app/api";
+import { useWorkspace } from "@/lib/gestao/business";
 import { IMOB_AI_PROMPT } from "@/lib/gestao/copilot-prompt";
+import { featureSheets } from "@/lib/gestao/features-context";
 import { list, str, type Obj } from "@/lib/gestao/mapping";
 import { cn } from "@/lib/utils";
 import { QueryState, inputClass } from "@/components/imobgrowth/app/ui";
@@ -69,6 +71,7 @@ type Props = {
 
 export function CopilotChat({ screen, path, draft, expanded, onExpand, onClose }: Props) {
   const client = useQueryClient();
+  const market = useWorkspace().data?.market;
   const [text, setText] = useState(draft?.text ?? "");
   const [seen, setSeen] = useState(draft?.id);
   if (draft && draft.id !== seen) {
@@ -166,9 +169,12 @@ export function CopilotChat({ screen, path, draft, expanded, onExpand, onClose }
     try {
       const sessionId = chat.data.sessionId || str((await mutate<Obj>("ai:triforceMentorCreate", { title: `[${AI_NAME}] ${question}`, focus: "business" })).id);
       const where = screen ? `\nTELA ABERTA PELO USUÁRIO AGORA: ${screen}. Se o pedido não disser do que se trata, é sobre essa tela.` : "";
+      // Os catálogos só existem aqui no front: vão junto da pergunta. Só o ChefGrowth tem.
+      const features = P.id === "chefgrowth" && market ? featureSheets(market) : [];
       await mentorStream({
         sessionId, requestId: crypto.randomUUID(), focus: "business", infraKey: P.key, deepMode: deep,
         question: `[PAPEL ATIVO: ${AI_NAME} (${ROLE})]\n${IMOB_AI_PROMPT}${where}\n\nSOLICITAÇÃO:\n${question}`,
+        ...(features.length ? { features } : {}),
         ...(web ? { researchTopic: topic.trim() } : {}),
         ...(sent.length ? { attachments: sent.map(({ name, mimeType, data }) => ({ name, mimeType, data })) } : {}),
       }, setLive);

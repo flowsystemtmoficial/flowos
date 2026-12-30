@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
             return new ConvexClient(http, sp.GetRequiredService<IOptions<ApiOptions>>());
         });
         services.AddSingleton<ISessionStore, FileSessionStore>();
+        services.AddSingleton<OfflineCredentialStore>();
         services.AddSingleton<AuthService>();
         services.AddSingleton<GrillApiService>();
         services.AddSingleton<IGrillSyncApi>(sp => sp.GetRequiredService<GrillApiService>());

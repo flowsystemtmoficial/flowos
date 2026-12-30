@@ -12,7 +12,6 @@ namespace GrillFlow.App.Views;
 public partial class LoginView : UserControl
 {
     private bool _syncingPassword;
-    private Storyboard? _glowPulse;
 
     public LoginView()
     {
@@ -55,8 +54,8 @@ public partial class LoginView : UserControl
         {
             if (!vm.IsPasswordVisible && PasswordBox.Password != vm.Password)
                 PasswordBox.Password = vm.Password ?? "";
-            PasswordToggleGlyph.Text = vm.IsPasswordVisible ? "ABC" : "•••";
-            PasswordToggleGlyph.ToolTip = vm.IsPasswordVisible ? "Ocultar senha" : "Mostrar senha";
+            PasswordToggleGlyph.Text = vm.IsPasswordVisible ? "\uED1A" : "\uE7B3";
+            PasswordToggleButton.ToolTip = vm.IsPasswordVisible ? "Ocultar senha" : "Mostrar senha";
         }
         finally
         {
@@ -131,6 +130,7 @@ public partial class LoginView : UserControl
         {
             LoginMode.ForgotEmail => vm.SendResetCodeCommand,
             LoginMode.ForgotCode => vm.ConfirmResetCommand,
+            LoginMode.Pin => vm.SubmitPinCommand,
             _ => vm.SubmitCommand,
         };
         if (cmd.CanExecute(null))
@@ -181,16 +181,57 @@ public partial class LoginView : UserControl
             vm.ConfirmPassword = ConfirmPasswordBox.Password;
     }
 
-    // Esc volta ao login a partir dos painéis de recuperação.
+    // Teclado no PIN; Esc volta um passo nos painéis de PIN e de recuperação.
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && DataContext is LoginViewModel { Mode: not LoginMode.SignIn } vm)
+        if (DataContext is LoginViewModel { Mode: LoginMode.Pin } pinVm)
+        {
+            var digit = e.Key switch
+            {
+                >= Key.D0 and <= Key.D9 when Keyboard.Modifiers == ModifierKeys.None => e.Key - Key.D0,
+                >= Key.NumPad0 and <= Key.NumPad9 => e.Key - Key.NumPad0,
+                _ => -1,
+            };
+            if (digit >= 0) pinVm.TypePinCommand.Execute(digit.ToString());
+            else if (e.Key == Key.Back) pinVm.ErasePinCommand.Execute(null);
+            else if (e.Key == Key.Enter) TrySubmit();
+            else if (e.Key == Key.Escape) pinVm.ShowOperatorsCommand.Execute(null);
+            else
+            {
+                base.OnPreviewKeyDown(e);
+                return;
+            }
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Escape && DataContext is LoginViewModel { Mode: LoginMode.ForgotEmail or LoginMode.ForgotCode } vm)
         {
             e.Handled = true;
             vm.BackToLoginCommand.Execute(null);
             return;
         }
         base.OnPreviewKeyDown(e);
+    }
+
+    protected override void OnPreviewKeyUp(KeyEventArgs e)
+    {
+        UpdateCapsLock();
+        base.OnPreviewKeyUp(e);
+    }
+
+    // Cobre a troca de campo e a volta para a janela com o Caps Lock já alterado.
+    protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        UpdateCapsLock();
+        base.OnGotKeyboardFocus(e);
+    }
+
+    private void UpdateCapsLock()
+    {
+        var visibility = Keyboard.IsKeyToggled(Key.CapsLock) ? Visibility.Visible : Visibility.Collapsed;
+        CapsLockWarning.Visibility = visibility;
+        NewCapsLockWarning.Visibility = visibility;
     }
 
     /// <summary>Foca o primeiro campo do painel atual e limpa PasswordBoxes que a VM zerou.</summary>
@@ -218,6 +259,8 @@ public partial class LoginView : UserControl
             {
                 case LoginMode.ForgotEmail: ResetEmailBox.Focus(); break;
                 case LoginMode.ForgotCode: ResetCodeBox.Focus(); break;
+                case LoginMode.Pin: PinPanel.Focus(); break;
+                case LoginMode.Operators: break;
                 default:
                     if (string.IsNullOrWhiteSpace(vm.Login)) LoginBox.Focus();
                     else if (PasswordBox.Visibility == Visibility.Visible) PasswordBox.Focus();
@@ -230,23 +273,18 @@ public partial class LoginView : UserControl
     private void LoginView_OnLoaded(object sender, RoutedEventArgs e)
     {
         TryPlayVideo();
+        UpdateCapsLock();
         Begin("LogoEnter");
         Begin("CardEnter");
         Begin("KenBurns");
         Begin("HaloBreath");
-        if (Resources["GlowPulse"] is Storyboard glow)
-        {
-            _glowPulse = glow;
-            glow.Begin(this, true);
-        }
-        Dispatcher.BeginInvoke(() => LoginBox.Focus(), System.Windows.Threading.DispatcherPriority.Input);
+        FocusCurrentPanel();
     }
 
     private void LoginView_OnUnloaded(object sender, RoutedEventArgs e)
     {
         try
         {
-            _glowPulse?.Stop(this);
             StopEmbers();
             Stop("KenBurns");
             Stop("HaloBreath");

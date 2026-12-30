@@ -605,7 +605,53 @@ export function importNicheMap(current: Obj, niche: NicheObj, text: string, repl
 
 export const VERDICTS: Record<string, string> = { entrar: "Entrar", testar: "Testar antes", nao_entrar: "Não entrar" };
 
-export function dossier(market: Market, label: string, personas: Obj[]) {
+/** Palavras que não distinguem uma função da outra: "PDV e caixa" e "PDV/frente de caixa" são a mesma. */
+const FILLERS = new Set(["a", "o", "as", "os", "e", "ou", "de", "da", "do", "das", "dos", "em", "no", "na", "com", "para", "por", "frente"]);
+const featureKey = (name: string) =>
+  [...new Set(name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter((w) => w && !FILLERS.has(w)))].sort().join(" ");
+
+/** Uma linha por função, com quem tem, quem tem em parte, quem não tem e a nossa situação. */
+function featureComparison(competitors: Obj) {
+  const rank = ["nao", "parcial", "sim"];
+  const rows = new Map<string, { name: string; ours: string; by: Map<string, string> }>();
+  const rowOf = (name: string) => {
+    const key = featureKey(name) || name;
+    const row = rows.get(key) ?? { name, ours: "", by: new Map<string, string>() };
+    rows.set(key, row);
+    return row;
+  };
+  for (const f of list(competitors.funcionalidades)) {
+    if (!str(f.nome)) continue;
+    const row = rowOf(str(f.nome));
+    if (rank.indexOf(str(f.nos)) > rank.indexOf(row.ours)) row.ours = str(f.nos);
+  }
+  for (const c of list(competitors.concorrentes)) {
+    for (const [name, state] of Object.entries(obj(c.funcionalidades))) {
+      const { by } = rowOf(name);
+      if (rank.indexOf(str(state)) > rank.indexOf(by.get(str(c.nome)) ?? "")) by.set(str(c.nome), str(state));
+    }
+  }
+  return [...rows.values()].map(({ name, ours, by }) => {
+    const parts = [["sim", "tem"], ["parcial", "em parte"], ["nao", "não tem"]].map(([state, label]) => {
+      const who = [...by].filter(([, v]) => v === state).map(([company]) => company);
+      return who.length ? `${label}: ${who.join(", ")}` : "";
+    });
+    return `${name}: ${[...parts, ours ? `nós: ${ours}` : ""].filter(Boolean).join(" · ")}`;
+  });
+}
+
+/** Ficha curta: sem links, com até 2 reclamações; as funções vão na comparação. */
+const briefCompetitor = (c: Obj) => ({
+  nome: c.nome, tipo: c.tipo, forca: c.forca, fraqueza: c.fraqueza, brecha: c.brecha,
+  planos: list(c.planos).map((p) => [str(p.nome), str(p.preco), str(p.setup) && `setup ${str(p.setup)}`, str(p.contrato)].filter(Boolean).join(" · ")),
+  reclamacoes: list(c.reclamacoes).map((r) => str(r.texto)).filter(Boolean).slice(0, 2),
+});
+
+/**
+ * `focusOnly` enxuga o `body` para o Mentor IA: só o nicho em foco vai completo, com as personas dele,
+ * sem as fontes e com os concorrentes resumidos.
+ */
+export function dossier(market: Market, label: string, personas: Obj[], { focusOnly = false } = {}) {
   const details = market.details ?? {};
   const map = marketMap(details);
   const competitors = competitorMap(details);
@@ -622,12 +668,17 @@ export function dossier(market: Market, label: string, personas: Obj[]) {
     // O texto vai para IA externa e para exportação: sem o e-mail de quem cadastrou.
     owner_email: undefined, ownerEmail: undefined,
   }));
+  // Sem nicho em foco não há o que recortar: vão todos.
+  const focus = focusOnly ? niches.findIndex((n) => n.status === "foco") : -1;
+  const others = niches.filter((_, i) => i !== focus).map((n) => [str(n.name), str(n.description)].filter(Boolean).join(": "));
   const sections: [string, unknown][] = [
     ["Mercado", marketBody],
-    ["Concorrentes", list(competitors.concorrentes).map((c) => ({ ...c, images: undefined, mapeado: undefined }))],
-    ["Nichos, dores e quanto custam", nicheBodies],
-    ["Personas", personaBodies],
-    ["Fontes", [map, ...nicheMaps].flatMap((m) => list(m.fontes))],
+    ["Concorrentes", list(competitors.concorrentes).map((c) => (focusOnly ? briefCompetitor(c) : { ...c, images: undefined, mapeado: undefined }))],
+    ...(focusOnly ? [["Comparação de funções (concorrentes e nós)", featureComparison(competitors)]] as [string, unknown][] : []),
+    ["Nichos, dores e quanto custam", focus < 0 ? nicheBodies : nicheBodies[focus]],
+    ...(focus < 0 || !others.length ? [] : [["Outros nichos (fora do foco, só o resumo)", others]] as [string, unknown][]),
+    ["Personas", focus < 0 ? personaBodies : personaBodies.filter((_, i) => str(personas[i].niche_id) === niches[focus].id && personas[i].status !== "arquivada")],
+    ...(focusOnly ? [] : [["Fontes", [map, ...nicheMaps].flatMap((m) => list(m.fontes))]] as [string, unknown][]),
   ];
   const body = sections.map(([title, value], i) => `## ${i + 1}. ${title}\n\n${toMarkdown(value).trim() || "_Ainda não preenchido._"}`).join("\n\n");
   const data = {
@@ -637,11 +688,17 @@ export function dossier(market: Market, label: string, personas: Obj[]) {
   return { title: `${label} · Dossiê de mercado`, body, data };
 }
 
-export function verdictPrompt(infraName: string, content: string) {
+/** Critérios de entrada, na ordem de `ENTRY_CRITERIA`. */
+export const ENTRY_KEYS = [["fontes", "Fontes"], ["concorrencia", "Concorrência"], ["bolso", "Bolso"], ["retorno", "Retorno"]] as const;
+
+export function verdictPrompt(infraName: string, content: string, product: string) {
   const example = {
     veredito: "entrar | testar | nao_entrar",
     por_que: "Os motivos da decisão em 3 a 5 frases, citando números do dossiê.",
-    ranking: [{ nicho: "nome do nicho, igual ao do dossiê", veredito: "entrar | testar | nao_entrar", motivo: "uma frase com o que decide a posição" }],
+    ranking: [{
+      nicho: "nome do nicho, igual ao do dossiê", veredito: "entrar | testar | nao_entrar",
+      criterios: Object.fromEntries(ENTRY_KEYS.map(([k]) => [k, "passa | falha"])), motivo: "uma frase com o que decide a posição",
+    }],
     riscos: ["o que pode dar errado"],
     a_validar: ["afirmação ou número que precisa ser confirmado em campo, e como confirmar"],
     proximos_passos: ["ação concreta, na ordem em que deve ser feita"],
@@ -650,12 +707,14 @@ export function verdictPrompt(infraName: string, content: string) {
 
 REGRAS
 - Use só o que está no dossiê. O que faltar vira item de "a_validar", não suposição.
-- Julgue o negócio inteiro: cruze mercado, concorrentes, todos os nichos, as dores e as personas. Não se limite ao nicho em foco.
-- Julgue CADA nicho pelos 4 CRITÉRIOS DE ENTRADA. Os 4 passam: "entrar". Um falha: "testar". Dois ou mais falham: "nao_entrar". Critério sem dado no dossiê conta como falha.
-- O "veredito" geral é o do melhor nicho.
-- Em "ranking", liste todos os nichos do dossiê, na ordem em que devem ser atacados.
+- A decisão é sobre o NICHO EM FOCO (o que tem "Em foco: sim"): "veredito", "por_que", "riscos", "a_validar" e "proximos_passos" são sobre ele, mesmo que outro nicho pareça melhor. Só sem nenhum nicho em foco a decisão é sobre o melhor nicho.
+- Julgue CADA nicho pelos 4 CRITÉRIOS DE ENTRADA e marque cada um em "criterios". Os 4 passam: "entrar". Um falha: "testar". Dois ou mais falham: "nao_entrar". Critério sem dado no dossiê conta como falha.
+- O mapa do nicho manda: critério que o "Por que este mercado" do nicho dá como reprovado continua reprovado. Só mude com dado novo do dossiê, com fonte, e cite esse dado no "motivo".
+- Se houver o bloco "MINHA REGIÃO" acima, o recorte é essa região. Número nacional ou estadual não aprova critério: estime a parte da região, escreva "estimativa" com o cálculo, conte "fontes" como falha e leve o número para "a_validar".
+- O que o produto tem está em NOSSO PRODUTO. "riscos" e "proximos_passos" só podem oferecer ou demonstrar o que está nessa lista. Brecha de concorrente é oportunidade de mercado, não funcionalidade nossa; o que faltar no produto entra como risco.
+- Em "ranking", liste todos os nichos do dossiê, o em foco primeiro e os demais na ordem em que devem ser atacados.
 - A decisão é por pesquisa de mesa: falta de conversa com cliente e persona fictícia não rebaixam o veredito; entram em "a_validar".
-- Em "por_que", explique a decisão geral: quais critérios o melhor nicho passa e falha, com os números.
+- Em "por_que", explique a decisão: quais critérios o nicho decidido passa e falha, com os números.
 - De 3 a 6 riscos, de 3 a 8 itens a validar e de 3 a 5 próximos passos que caibam em 30 dias.
 - Português do Brasil, direto e específico.
 - Responda SOMENTE com um JSON válido, sem texto antes ou depois, exatamente neste formato:
@@ -665,6 +724,10 @@ ${pretty(example)}
 CRITÉRIOS DE ENTRADA
 ${ENTRY_CRITERIA}
 
+NOSSO PRODUTO
+
+${product}
+
 DOSSIÊ
 
 ${content}
@@ -673,14 +736,27 @@ ${content}
 
 const verdictKey = (v: unknown) => low(v).replace("ã", "a").replace(/ /g, "_");
 
-export function parseVerdict(text: string) {
+/** O veredito sai dos critérios, não da palavra da IA; critério ausente conta como falha. */
+export function parseVerdict(text: string, focus?: string) {
   const j = extractAiJson(text);
-  const verdict = verdictKey(j.veredito);
-  checked(verdict in VERDICTS, null, 'O JSON não trouxe o "veredito" (entrar, testar ou nao_entrar).');
+  const ranking = list(j.ranking).filter((r) => str(r.nicho)).map((r) => {
+    const given = obj(r.criterios);
+    const criterios = Object.fromEntries(ENTRY_KEYS.map(([k]) => [k, low(given[k]) === "passa" ? "passa" : "falha"]));
+    const fails = Object.values(criterios).filter((v) => v === "falha").length;
+    return { nicho: str(r.nicho), veredito: fails === 0 ? "entrar" : fails === 1 ? "testar" : "nao_entrar", criterios, motivo: cleanText(r.motivo) };
+  });
+  checked(ranking.length > 0, null, 'O JSON não trouxe o "ranking" dos nichos.');
+  const isFocus = (r: { nicho: string }) => low(r.nicho) === low(focus);
+  if (focus) {
+    checked(ranking.some(isFocus), null, `O "ranking" não trouxe o nicho em foco (${focus}). Peça à IA para usar o nome igual ao do dossiê.`);
+    ranking.sort((a, b) => Number(isFocus(b)) - Number(isFocus(a)));
+  }
+  // Sem nicho em foco vale o melhor da lista.
+  const order = Object.keys(VERDICTS);
+  const best = [...ranking].sort((a, b) => order.indexOf(a.veredito) - order.indexOf(b.veredito))[0];
   return {
-    veredito: verdict, por_que: cleanText(j.por_que), riscos: texts(j.riscos), a_validar: texts(j.a_validar),
-    proximos_passos: texts(j.proximos_passos), atualizado_em: today(),
-    ranking: list(j.ranking).filter((r) => str(r.nicho)).map((r) => ({ nicho: str(r.nicho), veredito: verdictKey(r.veredito), motivo: cleanText(r.motivo) })),
+    veredito: focus ? ranking[0].veredito : best.veredito, por_que: cleanText(j.por_que), riscos: texts(j.riscos), a_validar: texts(j.a_validar),
+    proximos_passos: texts(j.proximos_passos), atualizado_em: today(), ranking,
   };
 }
 

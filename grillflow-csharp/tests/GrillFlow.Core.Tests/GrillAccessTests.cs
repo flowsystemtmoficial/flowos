@@ -22,7 +22,7 @@ public class GrillAccessTests
     [InlineData("grill_garcom", "Mesas")]
     [InlineData("grill_caixa", "Caixa")]
     [InlineData("grill_cozinheiro", "Mesas")]
-    [InlineData("grill_admin", "CommandCenter")]
+    [InlineData("grill_admin", "Caixa")]
     public void HomeRouteForRole_Works(string role, string expected) =>
         Assert.Equal(expected, GrillAccess.HomeRouteForRole(role));
 

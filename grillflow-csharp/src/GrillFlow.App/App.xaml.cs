@@ -200,6 +200,7 @@ public partial class App : Application
                 sp.GetRequiredService<PrintAgentService>(),
                 sp.GetRequiredService<HeaderViewModel>(),
                 sp.GetRequiredService<UiPreferencesService>(),
+                sp.GetRequiredService<IDialogService>(),
                 key => ResolveContent(sp, key));
         });
 
@@ -224,12 +225,17 @@ public partial class App : Application
             branding.OrgSlug.Length > 0 && !string.Equals(branding.OrgSlug, "grillflow", StringComparison.OrdinalIgnoreCase));
 
         var auth = Services.GetRequiredService<Core.Services.AuthService>();
-        await auth.TryRestoreAsync();
-
         var orgSettings = Services.GetRequiredService<OrgSettingsService>();
-        if (auth.Session.IsAuthenticated)
+
+        // Com PIN cadastrado neste PC, o PDV sempre abre na lista de operadores.
+        if (auth.PinOperators.Count > 0) auth.Logout();
+
+        // Com a sessão completa em disco, a tela abre já e a validação roda depois da janela.
+        var validateLater = auth.Session.IsAuthenticated && auth.Session.Context != null;
+        if (!validateLater)
         {
-            await orgSettings.RefreshAsync();
+            await auth.TryRestoreAsync();
+            if (auth.Session.IsAuthenticated) await orgSettings.RefreshAsync();
         }
 
         var nav = Services.GetRequiredService<INavigationService>();
@@ -260,12 +266,34 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
 
+        if (validateLater) _ = ValidateSessionAsync(auth, orgSettings, shell, nav);
+
         WarnIfNotConfigured();
         WarnIfDatabaseWasCorrupted();
         Services.GetRequiredService<BackupScheduler>().Start();
 
         _ = Services.GetRequiredService<AppUpdateService>().StartAsync();
         Services.GetRequiredService<TelemetryService>().Start();
+    }
+
+    private static async Task ValidateSessionAsync(
+        Core.Services.AuthService auth,
+        OrgSettingsService orgSettings,
+        ShellViewModel shell,
+        INavigationService nav)
+    {
+        try
+        {
+            await auth.TryRestoreAsync();
+            if (auth.Session.IsAuthenticated)
+                await orgSettings.RefreshAsync();
+            else if (nav.CurrentKey != "Login")
+                shell.SignOut();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Startup", "Validação da sessão em segundo plano falhou", ex);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

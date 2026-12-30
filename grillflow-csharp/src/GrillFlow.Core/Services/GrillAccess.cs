@@ -103,6 +103,7 @@ public static class GrillAccess
         RoleGarcom => "Mesas",
         RoleCaixa => "Caixa",
         RoleCozinheiro => "Mesas",
+        RoleAdmin or RoleFlowOsAdmin or "admin" => "Caixa",
         _ => "CommandCenter",
     };
 

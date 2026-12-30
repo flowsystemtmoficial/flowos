@@ -20,6 +20,7 @@ import { Kicker } from "../market/parts";
 import { useScopeYears } from "../OdisseiaScreen";
 import type { Team } from "../team/model";
 import { Fronts } from "./Fronts";
+import { MentorNotes } from "./MentorNotes";
 import { readOverview, type Overview, type Step } from "./model";
 import { Verdict } from "./Verdict";
 
@@ -47,7 +48,7 @@ export function OverviewRoom({ market }: { market: Market }) {
     ? <span className="text-sm text-muted-foreground">Preparando o mentor…</span>
     : <AiButton label="Mentor IA" title="Mentor IA · Visão" hint={hint || undefined}
         prompt={() => visaoPrompt({
-          market, personas: allPersonas, team: team.data, mrr: metrics.data?.kpis.mrr ?? 0,
+          market, personas: allPersonas, team: team.data, kpis: metrics.data?.kpis,
           plans: goals.every((q) => q.data) ? scopes.map((scope) => scope.map((q) => q.data!)) : undefined,
         })} />;
   return (
@@ -56,6 +57,7 @@ export function OverviewRoom({ market }: { market: Market }) {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {mentor}
+            <MentorNotes market={market} />
             <ExportButton title={doc.title} name={`${P.name}_dossie_de_mercado`} body={filled ? doc.body : ""} json={doc.data} />
           </div>
         } />

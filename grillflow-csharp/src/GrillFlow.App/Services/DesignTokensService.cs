@@ -31,7 +31,10 @@ public sealed class DesignTokensService
     /// <param name="whiteLabel">Cliente com marca própria mantém as cores primária e secundária.</param>
     public async Task LoadAndApplyAsync(bool whiteLabel)
     {
-        var json = await FetchAsync() ?? ReadCache();
+        // Com cache, abre sem esperar a rede; o que vier do servidor vale na próxima abertura.
+        var json = ReadCache();
+        if (json == null) json = await FetchAsync();
+        else _ = FetchAsync();
         if (string.IsNullOrWhiteSpace(json)) return;
 
         try

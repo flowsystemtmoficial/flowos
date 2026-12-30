@@ -71,6 +71,9 @@ public interface IDialogService
     CustomerAddress? EditAddress(string? customerName = null);
     CaixaOpeningResult? EditCaixaOpening(string? operatorName, decimal? lastBalance, decimal defaultBalance = 100m);
 
+    /// <summary>Pede um PIN de 4 a 6 números, digitado duas vezes; null se pulou.</summary>
+    string? CreatePin(string operatorName);
+
     /// <summary>Retirada ou reforço da frente de caixa; null se cancelou.</summary>
     CaixaMovementResult? EditCaixaMovement(
         CaixaMovementKind kind, string? operatorName, decimal currentBalance, IReadOnlyList<CaixaTransferTarget>? targets = null);
@@ -578,6 +581,15 @@ public sealed class DialogService : IDialogService
             Owner = Application.Current?.MainWindow,
         };
         return window.ShowDialog() == true ? window.Result : null;
+    }
+
+    public string? CreatePin(string operatorName)
+    {
+        var window = new CreatePinWindow(operatorName)
+        {
+            Owner = Application.Current?.MainWindow,
+        };
+        return window.ShowDialog() == true ? window.Pin : null;
     }
 
     public CaixaOpeningResult? EditCaixaOpening(string? operatorName, decimal? lastBalance, decimal defaultBalance = 100m)

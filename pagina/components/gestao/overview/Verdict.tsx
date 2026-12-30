@@ -4,10 +4,12 @@
 import { AlertTriangle, SearchCheck } from "lucide-react";
 import { motion } from "motion/react";
 import { Card, Pill } from "@/components/imobgrowth/app/ui";
+import { SECTOR } from "@/lib/gestao/ai";
 import type { Market } from "@/lib/gestao/business";
-import { list, saveDetails, str, texts } from "@/lib/gestao/mapping";
+import { featureSheets } from "@/lib/gestao/features-context";
+import { list, obj, saveDetails, str, texts } from "@/lib/gestao/mapping";
 import { P } from "@/lib/gestao/product";
-import { VERDICTS, parseVerdict, verdictPrompt } from "@/lib/gestao/prompts/mapping";
+import { ENTRY_KEYS, VERDICTS, parseVerdict, verdictPrompt } from "@/lib/gestao/prompts/mapping";
 import { cn } from "@/lib/utils";
 import { AiButton } from "../AiTools";
 import { Kicker } from "../market/parts";
@@ -15,8 +17,16 @@ import { VERDICT_ID, type Overview } from "./model";
 
 const COLORS: Record<string, string> = { entrar: "#10B981", testar: "#F59E0B", nao_entrar: "#EF4444" };
 
+/** O que o produto tem hoje; os catálogos de funcionalidades são só do ChefGrowth. */
+function productSheet(market: Market) {
+  if (P.id !== "chefgrowth") return SECTOR.productDoes;
+  const sheets = featureSheets(market).map(({ surface, summary, body }) => `--- ${surface.toUpperCase()} ---\n${summary}\n\n${body}`);
+  return `Tudo listado já existe no produto. "Não testado" quer dizer que ainda não provei que funciona, e não que falta construir.\n\n${sheets.join("\n\n")}`;
+}
+
 export function Verdict({ market, view, content, ready }: { market: Market; view: Overview; content: string; ready: boolean }) {
-  const { verdict } = view;
+  const { verdict, focus } = view;
+  const focusName = str(focus?.name);
   const key = str(verdict.veredito);
   const label = VERDICTS[key];
   const color = COLORS[key];
@@ -32,10 +42,10 @@ export function Verdict({ market, view, content, ready }: { market: Market; view
               Mercado, nichos, dores, personas e concorrentes · {str(verdict.atualizado_em) ? `Decisão de ${str(verdict.atualizado_em)}` : "Entrar, testar antes ou não entrar?"}
             </p>
           </div>
-          <AiButton title="Prompt do veredito" label={label ? "Rever com a IA" : "Pedir à IA"} prompt={() => verdictPrompt(P.name, content)}
-            hint={ready ? undefined : "Preencha o mapeamento antes de pedir o veredito."}
+          <AiButton title="Prompt do veredito" label={label ? "Rever com a IA" : "Pedir à IA"} prompt={() => verdictPrompt(P.name, content, productSheet(market))}
+            hint={!ready ? "Preencha o mapeamento antes de pedir o veredito." : focusName ? undefined : "Sem nicho em foco: a decisão sai sobre o melhor nicho. Marque o foco em Nichos."}
             onImport={async (text) => {
-              const next = parseVerdict(text);
+              const next = parseVerdict(text, focusName);
               await saveDetails(market, { market_dossier_json: JSON.stringify(next) });
               return "Veredito salvo.";
             }} />
@@ -67,6 +77,12 @@ export function Verdict({ market, view, content, ready }: { market: Market; view
                       {VERDICTS[str(r.veredito)] && <Pill color={COLORS[str(r.veredito)]}>{VERDICTS[str(r.veredito)]}</Pill>}
                     </div>
                     <p className="text-sm text-muted-foreground">{str(r.motivo)}</p>
+                    {/* Vereditos salvos antes não trazem os critérios. */}
+                    {!!Object.keys(obj(r.criterios)).length && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {ENTRY_KEYS.map(([k, name]) => `${obj(r.criterios)[k] === "passa" ? "✓" : "✗"} ${name}`).join(" · ")}
+                      </p>
+                    )}
                   </div>
                 </li>
               ))}

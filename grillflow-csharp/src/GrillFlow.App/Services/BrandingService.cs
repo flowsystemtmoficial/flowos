@@ -29,6 +29,9 @@ public sealed class WhitelabelConfig
 
     [JsonPropertyName("secondary_color")]
     public string? SecondaryColor { get; set; }
+
+    [JsonPropertyName("support_whatsapp")]
+    public string? SupportWhatsapp { get; set; }
 }
 
 public sealed class BrandingService
@@ -53,6 +56,7 @@ public sealed class BrandingService
     public string? LocalVideoPath { get; private set; }
     public BitmapImage? LogoImage { get; private set; }
     public string? LastError { get; private set; }
+    public string? SupportWhatsapp { get; private set; }
 
     public event Action? Changed;
 
@@ -76,6 +80,26 @@ public sealed class BrandingService
             return;
         }
 
+        var cachePath = ConfigCachePath();
+        var cached = ReadCachedConfig(cachePath);
+        if (cached != null)
+        {
+            // Abre com o que já está no disco (funciona sem internet) e atualiza em segundo plano.
+            ApplyConfig(cached);
+            TryApplyLocalClientConfig();
+            await CacheLogoAsync(ct, download: false).ConfigureAwait(false);
+            await CacheVideoAsync(ct, download: false).ConfigureAwait(false);
+            Notify();
+            _ = Task.Run(() => RefreshAsync(cachePath, hasCache: true, CancellationToken.None));
+            return;
+        }
+
+        await RefreshAsync(cachePath, hasCache: false, ct).ConfigureAwait(false);
+    }
+
+    private async Task RefreshAsync(string cachePath, bool hasCache, CancellationToken ct)
+    {
+        var fetched = false;
         // 1) API white-label
         try
         {
@@ -85,10 +109,11 @@ public sealed class BrandingService
             using var resp = await _http.GetAsync(url, ct).ConfigureAwait(false);
             if (resp.IsSuccessStatusCode)
             {
-                await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                var cfg = await JsonSerializer.DeserializeAsync<WhitelabelConfig>(stream, cancellationToken: ct)
-                    .ConfigureAwait(false);
-                ApplyConfig(cfg);
+                var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                ApplyConfig(JsonSerializer.Deserialize<WhitelabelConfig>(json));
+                fetched = true;
+                Directory.CreateDirectory(Path.GetDirectoryName(cachePath)!);
+                await File.WriteAllTextAsync(cachePath, json, ct).ConfigureAwait(false);
             }
             else
             {
@@ -100,6 +125,9 @@ public sealed class BrandingService
             LastError = ex.Message;
         }
 
+        // Sem resposta, o que veio do cache continua valendo.
+        if (!fetched && hasCache) return;
+
         // 2) Sempre complementa com clients/<slug>/config.json (logo/vídeo/nome)
         TryApplyLocalClientConfig();
 
@@ -109,12 +137,31 @@ public sealed class BrandingService
         Notify();
     }
 
+    private string ConfigCachePath() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "GrillFlow", "branding", $"{Uri.EscapeDataString(OrgSlug)}.json");
+
+    private static WhitelabelConfig? ReadCachedConfig(string path)
+    {
+        try
+        {
+            return File.Exists(path)
+                ? JsonSerializer.Deserialize<WhitelabelConfig>(File.ReadAllText(path))
+                : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private void ApplyConfig(WhitelabelConfig? cfg)
     {
         if (cfg == null) return;
         if (!string.IsNullOrWhiteSpace(cfg.AppName)) AppName = cfg.AppName.Trim();
         LogoUrl = NormalizeMediaUrl(cfg.LogoUrl);
         LoginVideoUrl = NormalizeMediaUrl(cfg.LoginVideoUrl);
+        SupportWhatsapp = cfg.SupportWhatsapp;
         if (!string.IsNullOrWhiteSpace(cfg.OrgSlug)) OrgSlug = cfg.OrgSlug.Trim();
     }
 
@@ -175,7 +222,7 @@ public sealed class BrandingService
         return u;
     }
 
-    private async Task CacheLogoAsync(CancellationToken ct)
+    private async Task CacheLogoAsync(CancellationToken ct, bool download = true)
     {
         if (string.IsNullOrWhiteSpace(LogoUrl)) return;
 
@@ -196,6 +243,7 @@ public sealed class BrandingService
             var dest = Path.Combine(cacheDir, $"{OrgSlug}{ext}");
             if (!File.Exists(dest) || new FileInfo(dest).Length < 100)
             {
+                if (!download) return;
                 using var resp = await _http.GetAsync(LogoUrl, ct).ConfigureAwait(false);
                 if (!resp.IsSuccessStatusCode)
                 {
@@ -216,7 +264,7 @@ public sealed class BrandingService
         }
     }
 
-    private async Task CacheVideoAsync(CancellationToken ct)
+    private async Task CacheVideoAsync(CancellationToken ct, bool download = true)
     {
         // Nunca usa grillflow_login.mp4 empacotado: é cópia errada do Agenda OS (calendário).
         // Só toca o vídeo do white-label do cliente (API ou clients/<slug>/config.json).
@@ -232,52 +280,58 @@ public sealed class BrandingService
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "GrillFlow", "videos");
             Directory.CreateDirectory(cacheDir);
-            var dest = Path.Combine(cacheDir, $"{OrgSlug}_login.mp4");
-            var meta = dest + ".url";
 
-            var cacheOk = File.Exists(dest)
-                          && new FileInfo(dest).Length > 100_000
-                          && File.Exists(meta)
-                          && string.Equals(
-                              File.ReadAllText(meta).Trim(),
-                              LoginVideoUrl,
-                              StringComparison.OrdinalIgnoreCase);
+            // Nome antigo (com .url ao lado): continua valendo para quem já baixou.
+            var legacy = Path.Combine(cacheDir, $"{OrgSlug}_login.mp4");
+            var meta = legacy + ".url";
+            if (IsValidVideo(legacy)
+                && File.Exists(meta)
+                && string.Equals(File.ReadAllText(meta).Trim(), LoginVideoUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                LocalVideoPath = legacy;
+                return;
+            }
 
-            if (cacheOk)
+            // Um arquivo por endereço: não sobrescreve o vídeo que está tocando.
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(LoginVideoUrl)))[..8];
+            var dest = Path.Combine(cacheDir, $"{OrgSlug}_login_{hash}.mp4");
+            if (IsValidVideo(dest))
             {
                 LocalVideoPath = dest;
                 return;
             }
+            if (!download) return;
 
             using var resp = await _http.GetAsync(LoginVideoUrl, ct).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
                 LastError = $"Vídeo HTTP {(int)resp.StatusCode}";
-                LocalVideoPath = null;
                 return;
             }
 
-            await using (var fs = File.Create(dest))
+            var partial = dest + ".tmp";
+            await using (var fs = File.Create(partial))
             {
                 await resp.Content.CopyToAsync(fs, ct).ConfigureAwait(false);
             }
-            await File.WriteAllTextAsync(meta, LoginVideoUrl, ct).ConfigureAwait(false);
 
-            if (new FileInfo(dest).Length < 100_000)
+            if (!IsValidVideo(partial))
             {
                 LastError = "Vídeo de login inválido (arquivo muito pequeno)";
-                LocalVideoPath = null;
                 return;
             }
 
+            File.Move(partial, dest, overwrite: true);
             LocalVideoPath = dest;
         }
         catch (Exception ex)
         {
             LastError = $"Vídeo: {ex.Message}";
-            LocalVideoPath = null;
         }
     }
+
+    private static bool IsValidVideo(string path) => File.Exists(path) && new FileInfo(path).Length > 100_000;
 
     private static BitmapImage? LoadBitmapOnUi(string path)
     {

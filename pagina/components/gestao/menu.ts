@@ -1,4 +1,4 @@
-import { AppWindow, BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Contact, Crosshair, LayoutGrid, RefreshCw, Rocket, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, Layers, LifeBuoy, ListChecks, Map as MapIcon, MapPin, Megaphone, MessagesSquare, Monitor, Network, Package, Palette, PiggyBank, Receipt, Route, Settings, ShieldCheck, Smartphone, Sparkles, Swords, Table2, Tag, Target, TrendingUp, UserRound, Users, UsersRound, Wallet, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { AppWindow, BookOpen, Boxes, Brain, Briefcase, Building2, Cable, Calendar, CalendarCheck, CalendarRange, Contact, Crosshair, LayoutGrid, RefreshCw, Rocket, Compass, Database, Eye, FileText, Filter, Flag, Flame, Gem, Globe, HardDriveDownload, Layers, LifeBuoy, ListChecks, Map as MapIcon, MapPin, Megaphone, MessagesSquare, Monitor, Network, Package, Palette, PiggyBank, Receipt, Route, Settings, ShieldCheck, Smartphone, Sparkles, Swords, Table2, Tag, Target, TrendingUp, UserRound, Users, UsersRound, Wallet, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { DB_TABLES } from "@/lib/gestao/database";
 import { P } from "@/lib/gestao/product";
 
@@ -18,13 +18,17 @@ export const ZONES: Record<Zone, { label: string; hint: string; text: string; ba
 export const PRODUCTS_GROUP = P.id === "chefgrowth" ? "Produtos" : "Produto";
 export const WEB_LABEL = P.id === "chefgrowth" ? "Plataforma Web" : `${P.name} Web`;
 
-/** Salas de Controle: no ChefGrowth, cada uma fica dentro do seu produto (achado pelo nome). */
-const CONTROL_ROOMS: { name: RegExp; item: MenuItem }[] = P.id === "chefgrowth" ? [
-  { name: /\bpdv\b/i, item: { label: "Sala de Controle", groupLabel: `${PRODUCTS_GROUP} · PDV`, href: "/gestao/pdv", icon: Monitor } },
-  { name: /\bapp\b/i, item: { label: "Sala de Controle", groupLabel: `${PRODUCTS_GROUP} · App`, href: "/gestao/app", icon: Smartphone } },
-  // Sem o produto cadastrado fica solta, por isso o nome próprio; dentro dele vira "Sala de Controle".
-  { name: /\bweb\b/i, item: { label: WEB_LABEL, groupLabel: `${PRODUCTS_GROUP} · Web`, href: "/gestao/web", icon: Monitor } },
-  { name: /\bsites?\b/i, item: { label: "Site", groupLabel: `${PRODUCTS_GROUP} · Site`, href: "/gestao/sites", icon: Globe } },
+/** Telas próprias de um produto: no ChefGrowth, cada uma fica dentro do seu (achado pelo nome), com o rótulo `as`. */
+const CONTROL = "Sala de Controle";
+const VERSIONS = "Versões & Distribuição";
+const CONTROL_ROOMS: { name: RegExp; as: string; item: MenuItem }[] = P.id === "chefgrowth" ? [
+  { name: /\bpdv\b/i, as: CONTROL, item: { label: CONTROL, groupLabel: `${PRODUCTS_GROUP} · PDV`, href: "/gestao/pdv", exact: true, icon: Monitor } },
+  // Sem o produto cadastrado fica solta, por isso o nome próprio; dentro dele vale o `as`.
+  { name: /\bpdv\b/i, as: VERSIONS, item: { label: "Versões do PDV", groupLabel: `${PRODUCTS_GROUP} · PDV`, href: "/gestao/pdv/versoes", icon: HardDriveDownload } },
+  { name: /\bapp\b/i, as: CONTROL, item: { label: CONTROL, groupLabel: `${PRODUCTS_GROUP} · App`, href: "/gestao/app", exact: true, icon: Smartphone } },
+  { name: /\bapp\b/i, as: VERSIONS, item: { label: "Versões do App", groupLabel: `${PRODUCTS_GROUP} · App`, href: "/gestao/app/versoes", icon: HardDriveDownload } },
+  { name: /\bweb\b/i, as: CONTROL, item: { label: WEB_LABEL, groupLabel: `${PRODUCTS_GROUP} · Web`, href: "/gestao/web", icon: Monitor } },
+  { name: /\bsites?\b/i, as: CONTROL, item: { label: "Site", groupLabel: `${PRODUCTS_GROUP} · Site`, href: "/gestao/sites", icon: Globe } },
 ] : [];
 
 /** Só o que já foi portado do app Flutter. Cada fase acrescenta os seus itens (e grupos com `children`). */
@@ -232,7 +236,7 @@ const ofProduct = (item: MenuItem, productId: string): MenuItem =>
 export function productMenu(group: MenuItem, products: { id: string; nome: string }[]): MenuItem {
   const screens = group.children!.filter((c) => c.children && c.label !== "Funcionalidades");
   // Sem produto com o nome esperado, a Sala de Controle continua solta em "Produto".
-  const rooms = CONTROL_ROOMS.map((r) => ({ item: r.item, productId: products.find((p) => r.name.test(p.nome))?.id }));
+  const rooms = CONTROL_ROOMS.map((r) => ({ ...r, productId: products.find((p) => r.name.test(p.nome))?.id }));
   const moved = new Set(rooms.filter((r) => r.productId).map((r) => r.item.href));
   const rest = group.children!.filter((c) => !c.children && !moved.has(c.href));
   return {
@@ -241,7 +245,7 @@ export function productMenu(group: MenuItem, products: { id: string; nome: strin
       ...products.map((p): MenuItem => {
         const href = FEATURES.find(([name]) => name.test(p.nome))?.[1];
         const features: MenuItem[] = href ? [{ label: "Funcionalidades", href, exact: true, icon: ListChecks }] : [];
-        const control = rooms.filter((r) => r.productId === p.id).map((r) => ({ ...r.item, label: "Sala de Controle" }));
+        const control = rooms.filter((r) => r.productId === p.id).map((r) => ({ ...r.item, label: r.as }));
         return { label: p.nome, icon: Package, productId: p.id, children: [...control, ...screens.map((s) => ofProduct(s, p.id)), ...features] };
       }),
       ...rest,

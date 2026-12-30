@@ -396,7 +396,9 @@
               <Button Style="{StaticResource HeaderMenuButton}" Content="Alterar senha"
                       Command="{Binding NavigateCommand}" CommandParameter="ChangePassword"
                       Click="OnProfileMenuClick" />
-              <Button Style="{StaticResource HeaderMenuButton}" Content="Sair" Foreground="#FFFF8A80"
+              <Button Style="{StaticResource HeaderMenuButton}" Content="Criar/alterar PIN"
+                      Command="{Binding CreatePinCommand}" Click="OnProfileMenuClick" />
+              <Button Style="{StaticResource HeaderMenuButton}" Content="{Binding LogoutLabel}" Foreground="#FFFF8A80"
                       Command="{Binding LogoutCommand}" Click="OnProfileMenuClick" />
             </StackPanel>
           </Border>

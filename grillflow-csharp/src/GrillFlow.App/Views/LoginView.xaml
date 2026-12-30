@@ -24,29 +24,8 @@
           <CubicEase EasingMode="EaseOut" />
         </DoubleAnimation.EasingFunction>
       </DoubleAnimation>
-      <DoubleAnimation Storyboard.TargetName="CtaPopScale" Storyboard.TargetProperty="ScaleX"
-                       From="0" To="1" Duration="0:0:0.6" BeginTime="0:0:0.85">
-        <DoubleAnimation.EasingFunction>
-          <BackEase EasingMode="EaseOut" Amplitude="0.8" />
-        </DoubleAnimation.EasingFunction>
-      </DoubleAnimation>
-      <DoubleAnimation Storyboard.TargetName="CtaPopScale" Storyboard.TargetProperty="ScaleY"
-                       From="0" To="1" Duration="0:0:0.6" BeginTime="0:0:0.85">
-        <DoubleAnimation.EasingFunction>
-          <BackEase EasingMode="EaseOut" Amplitude="0.8" />
-        </DoubleAnimation.EasingFunction>
-      </DoubleAnimation>
       <DoubleAnimation Storyboard.TargetName="FooterText" Storyboard.TargetProperty="Opacity"
                        From="0" To="0.8" Duration="0:0:0.8" BeginTime="0:0:1.1" />
-    </Storyboard>
-
-    <Storyboard x:Key="GlowPulse" RepeatBehavior="Forever" AutoReverse="True">
-      <DoubleAnimation Storyboard.TargetName="CtaGlow" Storyboard.TargetProperty="Opacity"
-                       From="0.3" To="0.8" Duration="0:0:1.6">
-        <DoubleAnimation.EasingFunction>
-          <SineEase EasingMode="EaseInOut" />
-        </DoubleAnimation.EasingFunction>
-      </DoubleAnimation>
     </Storyboard>
 
     <Storyboard x:Key="KenBurns" RepeatBehavior="Forever" AutoReverse="True">
@@ -86,6 +65,20 @@
       <DoubleAnimation Storyboard.TargetName="BgVideo" Storyboard.TargetProperty="Opacity"
                        From="0" To="1" Duration="0:0:1.2" />
     </Storyboard>
+
+    <!-- Avatar do operador: iniciais por baixo, foto por cima quando houver -->
+    <DataTemplate x:Key="OperatorAvatar">
+      <Grid Width="72" Height="72">
+        <Ellipse Fill="{StaticResource AccentBrush}" />
+        <TextBlock Text="{Binding Initials}" FontSize="24" FontWeight="Bold" Foreground="White"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <Ellipse Visibility="{Binding Photo, Converter={StaticResource NullToVis}}">
+          <Ellipse.Fill>
+            <ImageBrush ImageSource="{Binding Photo}" Stretch="UniformToFill" />
+          </Ellipse.Fill>
+        </Ellipse>
+      </Grid>
+    </DataTemplate>
   </UserControl.Resources>
 
   <Grid Background="#FF0B0C10" ClipToBounds="True">
@@ -152,7 +145,7 @@
 
     <!-- Conteúdo central -->
     <Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center"
-             HorizontalAlignment="Center" Margin="24,24,24,120">
+             HorizontalAlignment="Center" Margin="24,24,24,90">
     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="40,0">
       <StackPanel x:Name="LogoPanel" HorizontalAlignment="Center" Opacity="0" Margin="0,0,0,36">
         <StackPanel.RenderTransform>
@@ -205,8 +198,9 @@
           </Border.Background>
         </Border>
 
+        <StackPanel Margin="0,0,0,28">
         <!-- ===== Painel: entrar ===== -->
-        <StackPanel x:Name="SignInPanel" Margin="40,30,40,28"
+        <StackPanel x:Name="SignInPanel" Margin="40,30,40,0"
                     Visibility="{Binding IsSignIn, Converter={StaticResource BoolToVis}}">
           <TextBlock Text="BEM-VINDO DE VOLTA" FontSize="15" FontWeight="Bold"
                      Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,22" />
@@ -241,12 +235,13 @@
                          Style="{StaticResource LoginGlassPasswordBox}"
                          PasswordChanged="PasswordBox_OnPasswordChanged"
                          KeyDown="PasswordBox_OnKeyDown"
+                         Padding="23,14,48,14"
                          TabIndex="1"
                          Visibility="{Binding IsPasswordVisible, Converter={StaticResource InvBoolToVis}}" />
             <TextBox x:Name="PasswordRevealBox"
                      Style="{StaticResource LoginGlassTextBox}"
                      Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}"
-                     Padding="23,14,24,14"
+                     Padding="23,14,48,14"
                      KeyDown="PasswordRevealBox_OnKeyDown"
                      TabIndex="1"
                      Visibility="{Binding IsPasswordVisible, Converter={StaticResource BoolToVis}}" />
@@ -267,21 +262,92 @@
                 </Style>
               </TextBlock.Style>
             </TextBlock>
-            <Button Style="{StaticResource LoginGhostIconButton}"
+            <Button x:Name="PasswordToggleButton"
+                    Style="{StaticResource LoginGhostIconButton}"
                     HorizontalAlignment="Right" VerticalAlignment="Center"
                     Margin="0,0,4,0" Click="TogglePassword_OnClick"
-                    ToolTip="Mostrar ou ocultar senha" IsTabStop="False">
-              <TextBlock x:Name="PasswordToggleGlyph" Text="•••" FontSize="12" FontWeight="Bold" />
+                    ToolTip="Mostrar senha" IsTabStop="False">
+              <TextBlock x:Name="PasswordToggleGlyph" Text="&#xE7B3;" FontFamily="Segoe MDL2 Assets"
+                         FontSize="18" />
             </Button>
           </Grid>
+          <TextBlock x:Name="CapsLockWarning" Text="Caps Lock ligado" FontSize="14" FontWeight="SemiBold"
+                     Foreground="{StaticResource AccentAmberBrush}" Margin="2,8,0,0" Visibility="Collapsed" />
+        </StackPanel>
 
-          <Button Style="{StaticResource LoginLinkButton}" Content="Esqueci minha senha"
-                  Command="{Binding ShowForgotCommand}"
-                  HorizontalAlignment="Right" Margin="0,12,2,0" />
+        <!-- ===== Painel: escolher operador ===== -->
+        <StackPanel Margin="40,30,40,0"
+                    Visibility="{Binding IsOperators, Converter={StaticResource BoolToVis}}">
+          <TextBlock Text="QUEM VAI USAR O CAIXA?" FontSize="15" FontWeight="Bold"
+                     Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,18" />
+          <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Operators}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Columns="2" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button Style="{StaticResource LoginPrimaryButton}" Background="#FF23252F"
+                          Height="136" Margin="5"
+                          Command="{Binding DataContext.SelectOperatorCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                          CommandParameter="{Binding}">
+                    <StackPanel>
+                      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OperatorAvatar}"
+                                      HorizontalAlignment="Center" Focusable="False" />
+                      <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="Bold" Foreground="White"
+                                 HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,10,0,0" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <Button Style="{StaticResource LoginLinkButton}" Content="Entrar com senha"
+                  Command="{Binding UsePasswordCommand}" HorizontalAlignment="Right" Margin="0,14,2,0" />
+        </StackPanel>
+
+        <!-- ===== Painel: PIN ===== -->
+        <StackPanel x:Name="PinPanel" Margin="40,30,40,0" Focusable="True" FocusVisualStyle="{x:Null}"
+                    Visibility="{Binding IsPin, Converter={StaticResource BoolToVis}}">
+          <ContentControl Content="{Binding SelectedOperator}" ContentTemplate="{StaticResource OperatorAvatar}"
+                          HorizontalAlignment="Center" Focusable="False" Margin="0,0,0,10" />
+          <TextBlock Text="{Binding SelectedOperator.Name}" FontSize="20" FontWeight="Bold" Foreground="White"
+                     HorizontalAlignment="Center" />
+          <TextBlock Text="Digite o seu PIN" FontSize="14" Foreground="#B3FFFFFF"
+                     HorizontalAlignment="Center" Margin="0,4,0,0" />
+          <TextBlock Text="{Binding PinMask}" FontSize="24" Foreground="{StaticResource AccentAmberBrush}"
+                     Height="36" HorizontalAlignment="Center" Margin="0,8,0,8" />
+          <UniformGrid Columns="3" Width="300">
+            <UniformGrid.Resources>
+              <Style TargetType="Button" BasedOn="{StaticResource LoginPrimaryButton}">
+                <Setter Property="Background" Value="#FF23252F" />
+                <Setter Property="Height" Value="54" />
+                <Setter Property="Margin" Value="4" />
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="Focusable" Value="False" />
+              </Style>
+            </UniformGrid.Resources>
+            <Button Content="1" Command="{Binding TypePinCommand}" CommandParameter="1" />
+            <Button Content="2" Command="{Binding TypePinCommand}" CommandParameter="2" />
+            <Button Content="3" Command="{Binding TypePinCommand}" CommandParameter="3" />
+            <Button Content="4" Command="{Binding TypePinCommand}" CommandParameter="4" />
+            <Button Content="5" Command="{Binding TypePinCommand}" CommandParameter="5" />
+            <Button Content="6" Command="{Binding TypePinCommand}" CommandParameter="6" />
+            <Button Content="7" Command="{Binding TypePinCommand}" CommandParameter="7" />
+            <Button Content="8" Command="{Binding TypePinCommand}" CommandParameter="8" />
+            <Button Content="9" Command="{Binding TypePinCommand}" CommandParameter="9" />
+            <Border />
+            <Button Content="0" Command="{Binding TypePinCommand}" CommandParameter="0" />
+            <Button Content="⌫" Command="{Binding ErasePinCommand}" />
+          </UniformGrid>
+          <Button Style="{StaticResource LoginLinkButton}" Content="←  Outro operador"
+                  Command="{Binding ShowOperatorsCommand}" HorizontalAlignment="Left" Margin="0,14,0,0" />
         </StackPanel>
 
         <!-- ===== Painel: recuperar senha (e-mail) ===== -->
-        <StackPanel x:Name="ForgotEmailPanel" Margin="40,30,40,28"
+        <StackPanel x:Name="ForgotEmailPanel" Margin="40,30,40,0"
                     Visibility="{Binding IsForgotEmail, Converter={StaticResource BoolToVis}}">
           <TextBlock Text="RECUPERAR SENHA" FontSize="15" FontWeight="Bold"
                      Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,8" />
@@ -316,7 +382,7 @@
         </StackPanel>
 
         <!-- ===== Painel: código + nova senha ===== -->
-        <StackPanel x:Name="ForgotCodePanel" Margin="40,30,40,28"
+        <StackPanel x:Name="ForgotCodePanel" Margin="40,30,40,0"
                     Visibility="{Binding IsForgotCode, Converter={StaticResource BoolToVis}}">
           <TextBlock Text="NOVA SENHA" FontSize="15" FontWeight="Bold"
                      Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,18" />
@@ -393,6 +459,8 @@
               </TextBlock.Style>
             </TextBlock>
           </Grid>
+          <TextBlock x:Name="NewCapsLockWarning" Text="Caps Lock ligado" FontSize="14" FontWeight="SemiBold"
+                     Foreground="{StaticResource AccentAmberBrush}" Margin="2,8,0,0" Visibility="Collapsed" />
 
           <Grid Margin="0,14,0,0">
             <Button Style="{StaticResource LoginLinkButton}" Content="←  Voltar ao login"
@@ -402,37 +470,53 @@
           </Grid>
         </StackPanel>
 
-        <!-- Botão circular saltando da borda direita -->
-        <Grid HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-44,0"
-              RenderTransformOrigin="0.5,0.5">
-          <Grid.RenderTransform>
-            <ScaleTransform x:Name="CtaPopScale" ScaleX="0" ScaleY="0" />
-          </Grid.RenderTransform>
-          <Button x:Name="SubmitButton"
-                  Style="{StaticResource LoginRoundCtaButton}"
-                  Click="SubmitButton_OnClick"
-                  IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}"
-                  ToolTip="Continuar"
-                  TabIndex="2">
-            <Button.Effect>
-              <DropShadowEffect x:Name="CtaGlow" Color="#FFFF4500" BlurRadius="28"
-                                ShadowDepth="0" Opacity="0.5" />
-            </Button.Effect>
-            <Grid>
-              <TextBlock x:Name="SubmitIdle" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets"
-                         FontSize="22" Foreground="White"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-              <TextBlock x:Name="SubmitBusy" Text="&#xE895;" FontFamily="Segoe MDL2 Assets"
-                         FontSize="22" Foreground="White" Visibility="Collapsed"
-                         HorizontalAlignment="Center" VerticalAlignment="Center"
-                         RenderTransformOrigin="0.5,0.5">
-                <TextBlock.RenderTransform>
-                  <RotateTransform x:Name="SpinRotate" Angle="0" />
-                </TextBlock.RenderTransform>
-              </TextBlock>
-            </Grid>
-          </Button>
+
+        <Button x:Name="SubmitButton"
+                Style="{StaticResource LoginPrimaryButton}"
+                Height="52" Margin="40,18,40,0"
+                Click="SubmitButton_OnClick"
+                IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}"
+                Visibility="{Binding IsOperators, Converter={StaticResource InvBoolToVis}}"
+                TabIndex="2">
+          <Grid>
+            <TextBlock x:Name="SubmitIdle" FontSize="16" FontWeight="Bold" Foreground="White"
+                       HorizontalAlignment="Center" VerticalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Text" Value="Entrar" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsForgotEmail}" Value="True">
+                      <Setter Property="Text" Value="Enviar código" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsForgotCode}" Value="True">
+                      <Setter Property="Text" Value="Salvar nova senha" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <TextBlock x:Name="SubmitBusy" Text="&#xE895;" FontFamily="Segoe MDL2 Assets"
+                       FontSize="22" Foreground="White" Visibility="Collapsed"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       RenderTransformOrigin="0.5,0.5">
+              <TextBlock.RenderTransform>
+                <RotateTransform x:Name="SpinRotate" Angle="0" />
+              </TextBlock.RenderTransform>
+            </TextBlock>
+          </Grid>
+        </Button>
+
+        <Grid>
+        <Button Style="{StaticResource LoginLinkButton}" Content="←  Escolher operador"
+                Command="{Binding ShowOperatorsCommand}"
+                HorizontalAlignment="Left" Margin="42,12,0,0"
+                Visibility="{Binding CanPickOperator, Converter={StaticResource BoolToVis}}" />
+        <Button Style="{StaticResource LoginLinkButton}" Content="Esqueci minha senha"
+                Command="{Binding ShowForgotCommand}"
+                HorizontalAlignment="Right" Margin="0,12,42,0"
+                Visibility="{Binding IsSignIn, Converter={StaticResource BoolToVis}}" />
         </Grid>
+        </StackPanel>
       </Grid>
 
       <!-- Erro -->
@@ -484,13 +568,11 @@
         <StackPanel Orientation="Horizontal">
           <TextBlock Text="&#xE8BD;" FontFamily="Segoe MDL2 Assets" FontSize="14"
                      Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-          <TextBlock Text="Precisa de ajuda? " FontSize="13" Foreground="#B3FFFFFF" VerticalAlignment="Center" />
-          <TextBlock Text="Falar com o suporte" FontSize="13" FontWeight="SemiBold" Foreground="White"
+          <TextBlock Text="{Binding SupportLabel}" FontSize="13" Foreground="#B3FFFFFF" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding SupportAction}" FontSize="13" FontWeight="SemiBold" Foreground="White"
                      VerticalAlignment="Center" />
         </StackPanel>
       </Button>
-      <TextBlock Text="PRESSIONE ENTER PARA CONTINUAR" HorizontalAlignment="Center" Margin="0,10,0,0"
-                 FontSize="10" FontWeight="SemiBold" Foreground="#99FFFFFF" />
     </StackPanel>
   </Grid>
 </UserControl>

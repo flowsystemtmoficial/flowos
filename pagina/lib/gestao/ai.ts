@@ -38,7 +38,7 @@ const RESTAURANT: typeof REAL_ESTATE = {
   sectorLine: "alimentação fora do lar no Brasil (restaurantes, bares e similares)",
   customer: "dono de restaurante",
   customerSmall: "restaurante e bar de pequeno e médio porte",
-  productDoes: "ainda em definição: atendimento e vendas por IA no WhatsApp para restaurantes e bares (sem produto no ar ainda).",
+  productDoes: "PDV de caixa e pedidos, app do garçom, painel web do dono e site do restaurante.",
   nicheExample: "Pizzaria com delivery",
   marketScope: "de alimentação fora do lar no Brasil (restaurantes e bares)",
   marketAnalyst: "mercado brasileiro de alimentação fora do lar",

@@ -63,7 +63,7 @@ export function deviceState(d: Device): DeviceState {
   return ms <= ONLINE ? "online" : ms <= DAY ? "today" : "gone";
 }
 
-const compareVersions = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+export const compareVersions = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
 /** Maior versão que já reportou; é a referência de "atualizado". */
 export const latestVersion = (list: Device[]) =>

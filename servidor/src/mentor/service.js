@@ -3,6 +3,7 @@ import {mentorFocus} from './catalog.js';
 import {isSystemWorkspaceKey} from '../business/system-workspace.js';
 import {splitHeldActions,CONFIRM_BUTTON_PREFIX} from './action-guard.js';
 import {parseRole,isPositioning,rolePrefix} from './role-scope.js';
+import {featureRecords} from './features-context.js';
 export const MAX_QUESTION_CHARS=12000;
 export const createMentorService=({db,storage,budget,context,provider,dailyRollover})=>({
  async ask(owner,args,extras=async()=>[],executeActions=async()=>[],onPartialAnswer=null){
@@ -33,7 +34,7 @@ export const createMentorService=({db,storage,budget,context,provider,dailyRollo
     .map(row=>({...row,body:(row.role==='user'?parseRole(row.body).question:row.body).slice(0,6000)}));
    const infraKey=isSystemWorkspaceKey(args.infraKey)?args.infraKey:null;
   // Posicionamento e infra travada não levam o resumo financeiro nem o pulso das plataformas.
-   const prepared=await context(owner,question,focus,isPositioning(role)||infraKey?[]:await extras(focus),{infraKey});
+   const prepared=await context(owner,question,focus,infraKey?featureRecords(infraKey,args.features):isPositioning(role)?[]:await extras(focus),{infraKey});
    const result=await provider.answer({question,history,context:prepared,researchTopic:topic,deepMode:Boolean(args.deepMode),attachments,onPartialAnswer});
    // Trava de segurança: ações de dinheiro/cliente/bloqueio/exclusão só executam com confirmação explícita do usuário nesta mensagem.
    // Lê só a frase do usuário: com o envelope do papel ou do mercado, nenhuma confirmação seria reconhecida.

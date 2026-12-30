@@ -45,6 +45,7 @@ public sealed class SyncEngineAdapter
     public Task<List<GrillFlow.Core.Models.MenuItem>> GetMenuItemsAsync(CancellationToken ct = default) =>
         _engine.GetMenuItemsAsync(ct);
 
+    public List<GrillFlow.Core.Models.MenuItem> GetCachedMenu() => _engine.GetCachedMenu();
     public List<GrillFlow.Core.Models.Comanda> GetCachedComandas() => _engine.GetCachedComandas();
     public List<GrillFlow.Core.Models.DeliveryOrder> GetCachedDeliveries() => _engine.GetCachedDeliveries();
     public GrillFlow.Core.Models.CaixaSession? GetCachedCaixa() => _engine.GetCachedCaixa();

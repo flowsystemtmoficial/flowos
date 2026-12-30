@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 using GrillFlow.Core.Services;
 
@@ -9,7 +11,15 @@ public sealed class OrgSettingsService
     private readonly GrillApiService _api;
     private List<int> _tableNumbers = [];
 
-    public OrgSettingsService(GrillApiService api) => _api = api;
+    private static string CachePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "GrillFlow", "org-settings.json");
+
+    public OrgSettingsService(GrillApiService api)
+    {
+        _api = api;
+        LoadCache();
+    }
 
     public int TableCount { get; private set; } = 12;
     public IReadOnlyList<int> TableNumbers => _tableNumbers;
@@ -73,8 +83,45 @@ public sealed class OrgSettingsService
         _deliveryEnabled = deliveryEnabled;
         if (feePercent is decimal p) ServiceFeePercent = p;
         if (feeEnabled is bool e) ServiceFeeEnabled = e;
+        SaveCache();
         RaiseChanged();
     }
+
+    private void LoadCache()
+    {
+        try
+        {
+            if (!File.Exists(CachePath)) return;
+            var saved = JsonSerializer.Deserialize<Cached>(File.ReadAllText(CachePath));
+            if (saved == null) return;
+            _tableNumbers = NormalizeNumbers(saved.TableNumbers, 12);
+            TableCount = _tableNumbers.Count;
+            _deliveryEnabled = saved.DeliveryEnabled;
+            ServiceFeePercent = saved.ServiceFeePercent;
+            ServiceFeeEnabled = saved.ServiceFeeEnabled;
+        }
+        catch (Exception)
+        {
+            // cache ilegível: fica com o padrão até o servidor responder
+        }
+    }
+
+    private void SaveCache()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CachePath)!);
+            File.WriteAllText(CachePath, JsonSerializer.Serialize(
+                new Cached(_tableNumbers, _deliveryEnabled, ServiceFeePercent, ServiceFeeEnabled)));
+        }
+        catch (Exception)
+        {
+            // sem cache a próxima abertura usa o padrão
+        }
+    }
+
+    private sealed record Cached(
+        List<int> TableNumbers, bool DeliveryEnabled, decimal ServiceFeePercent, bool ServiceFeeEnabled);
 
     public static List<int> NormalizeNumbers(IEnumerable<int>? raw, int fallbackCount)
     {

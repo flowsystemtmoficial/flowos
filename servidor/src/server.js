@@ -40,7 +40,7 @@ import paginaSitesRoutes from './routes/pagina_sites_routes.js';
 import bioflowRoutes from './routes/bioflow_routes.js';
 import imobgrowthRoutes from './routes/imobgrowth_routes.js';
 import screenRoutes from './routes/screen_routes.js';
-import { growthRestauranteSiteRouter, fightGrowthSiteRouter } from './routes/infra_site_routes.js';
+import { growthRestauranteSiteRouter, fightGrowthSiteRouter, supportWhatsapp } from './routes/infra_site_routes.js';
 import { mentorStreamHandler } from './routes/triforce_mentor_routes.js';
 import desktopReleasesRouter from './routes/desktop_releases.js';
 import {
@@ -506,7 +506,8 @@ app.get('/api/grillflow/whitelabel/config', async (req, res) => {
       server_url: 'https://api.fgaos.com.br',
       version_name: org.version_name || '1.0.0',
       version_code: String(org.version_code || 1),
-      login_video_url: org.login_video_url || ''
+      login_video_url: org.login_video_url || '',
+      support_whatsapp: (await supportWhatsapp()) || ''
     });
   } catch (err) {
     console.error('[GrillFlow Whitelabel API] Erro ao buscar configuração:', err.message);

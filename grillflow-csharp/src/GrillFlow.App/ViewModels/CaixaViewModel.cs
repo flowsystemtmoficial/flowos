@@ -207,9 +207,17 @@ public sealed partial class CaixaViewModel : ViewModelBase
 
     private async Task ReloadCoreAsync()
     {
+        ShowCached();
+
+        // As buscas partem juntas; a tela não soma o tempo de uma com o da outra.
+        var caixa = _api.GetCaixaAsync();
+        var movements = _api.GetCaixaMovementsAsync();
+        var history = _api.GetCaixaHistoryAsync();
+        var menu = _sync.GetMenuItemsAsync();
+
         try
         {
-            Current = await _api.GetCaixaAsync();
+            Current = await caixa;
         }
         catch (Exception ex) when (NetworkErrors.IsTransient(ex))
         {
@@ -222,8 +230,8 @@ public sealed partial class CaixaViewModel : ViewModelBase
         History.Clear();
         try
         {
-            foreach (var m in await _api.GetCaixaMovementsAsync()) Movements.Add(m);
-            foreach (var h in await _api.GetCaixaHistoryAsync()) History.Add(h);
+            foreach (var m in await movements) Movements.Add(m);
+            foreach (var h in await history) History.Add(h);
         }
         catch (Exception ex) when (NetworkErrors.IsTransient(ex))
         {
@@ -233,10 +241,27 @@ public sealed partial class CaixaViewModel : ViewModelBase
         MovementsCountText = Movements.Count.ToString();
         HasMovements = Movements.Count > 0;
         HasHistory = History.Count > 0;
+        FillMenu(await menu);
+    }
+
+    /// <summary>Na primeira carga, mostra o último caixa e cardápio do disco enquanto o servidor responde.</summary>
+    private void ShowCached()
+    {
+        if (Menu.Count > 0) return;
+        if (Current == null && _sync.GetCachedCaixa() is { } cached)
+            Current = cached;
+        FillMenu(_sync.GetCachedMenu());
+    }
+
+    private void FillMenu(IEnumerable<MenuItem> items)
+    {
         Menu.Clear();
-        foreach (var i in await _sync.GetMenuItemsAsync()) Menu.Add(i);
+        foreach (var i in items) Menu.Add(i);
         ApplyMenuFilter();
-        if (CounterItem == null && FilteredMenu.Count > 0)
+        // Troca o item escolhido pela versão nova (preço pode ter mudado).
+        if (CounterItem != null)
+            CounterItem = Menu.FirstOrDefault(m => m.Id == CounterItem.Id) ?? CounterItem;
+        else if (FilteredMenu.Count > 0)
             CounterItem = FilteredMenu[0];
     }
 

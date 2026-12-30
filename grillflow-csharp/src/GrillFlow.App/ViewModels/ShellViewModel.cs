@@ -88,8 +88,10 @@ public sealed partial class ShellViewModel : ViewModelBase
         PrintAgentService printAgent,
         HeaderViewModel header,
         UiPreferencesService prefs,
+        IDialogService dialogs,
         Func<string, object?> contentFactory)
     {
+        _dialogs = dialogs;
         Header = header;
         _prefs = prefs;
         IsSidebarCollapsed = prefs.Preferences.SidebarCollapsed;
@@ -144,7 +146,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
         {
             if (_auth.Session.IsAuthenticated || !IsLoggedIn) return;
-            Logout();
+            SignOut();
             if (CurrentContent is System.Windows.FrameworkElement { DataContext: LoginViewModel login })
                 login.InfoMessage = "Sua sessão expirou. Entre novamente.";
         });
@@ -185,6 +187,10 @@ public sealed partial class ShellViewModel : ViewModelBase
     }
 
     public Func<string, object?> ContentFactory { get; }
+
+    private readonly IDialogService _dialogs;
+
+    public string LogoutLabel => _auth.PinOperators.Count > 0 ? "Trocar operador" : "Sair";
 
     public bool CanShowAdminModules =>
         GrillAccess.IsAdmin(_auth.Session.User?.Role ?? _auth.Session.Context?.User?.Role);
@@ -355,6 +361,7 @@ public sealed partial class ShellViewModel : ViewModelBase
 
     private void RefreshHeader()
     {
+        OnPropertyChanged(nameof(LogoutLabel));
         var ctx = _auth.Session.Context;
         var org = ctx?.Organization?.Name;
         var brand = _branding.AppName;
@@ -394,7 +401,39 @@ public sealed partial class ShellViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void Logout()
+    private void CreatePin()
+    {
+        if (_dialogs.CreatePin(UserDisplay) is not { } pin) return;
+        _auth.SetPin(pin);
+        OnPropertyChanged(nameof(LogoutLabel));
+    }
+
+    [RelayCommand]
+    private async Task LogoutAsync()
+    {
+        // Antes de trocar de operador, envia o que está na fila para sair no nome de quem fez.
+        if (_sync.PendingCount > 0 && _auth.PinOperators.Count > 0)
+        {
+            try
+            {
+                await Task.WhenAny(_sync.SyncAsync(), Task.Delay(TimeSpan.FromSeconds(8)));
+            }
+            catch (Exception ex)
+            {
+                GrillFlow.Core.Logging.AppLog.Warn("Auth", "Sincronização antes da troca falhou", ex);
+            }
+
+            if (_sync.PendingCount > 0 && !_dialogs.Confirm(
+                    $"Há {_sync.PendingCount} operação(ões) ainda não enviada(s). Elas vão sair no nome de quem " +
+                    "estiver logado na hora do envio.\n\nTrocar de operador mesmo assim?",
+                    "Trocar operador"))
+                return;
+        }
+
+        SignOut();
+    }
+
+    public void SignOut()
     {
         _printAgent.Stop();
         _sync.StopBackgroundSync();

@@ -477,6 +477,17 @@ function Set-AppSettingsOrg([string]$orgSlug) {
     $json.Update.Enabled = $true
     $json.Update.FeedUrl = Get-FeedUrl $orgSlug
 
+    # Número do suporte embutido: aparece no login mesmo num PC que nunca conectou.
+    try {
+        $cfg = Invoke-RestMethod -Uri "$ApiUrl/api/grillflow/whitelabel/config?slug=$([uri]::EscapeDataString($orgSlug))" -TimeoutSec 10
+        if ($cfg.support_whatsapp) {
+            if (-not $json.Support) { $json | Add-Member -NotePropertyName Support -NotePropertyValue ([pscustomobject]@{ Whatsapp = ""; Email = "" }) }
+            $json.Support.Whatsapp = [string]$cfg.support_whatsapp
+        }
+    } catch {
+        Write-Info "Numero do suporte nao obtido da API; mantido o do appsettings."
+    }
+
     $json | ConvertTo-Json -Depth 6 | Set-Content -Path $AppSettings -Encoding UTF8
     Write-Ok "Configurado OrgSlug='$orgSlug' FeedUrl='$($json.Update.FeedUrl)'"
 }
@@ -510,6 +521,7 @@ function Invoke-GrillFlowPublish([string]$orgSlug, [string]$appVersion) {
         "-r", "win-x64",
         "--self-contained", "true",
         "-p:PublishSingleFile=false",
+        "-p:PublishReadyToRun=true",
         "-p:Version=$appVersion",
         "-p:InformationalVersion=$appVersion",
         "-o", "$outDir"
