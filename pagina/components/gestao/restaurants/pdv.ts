@@ -1,4 +1,4 @@
-// Regras da Torre de Controle do PDV: saúde da frota, estado de cada caixa, incidentes e jogadas.
+// Regras da Sala de Controle do PDV: saúde da frota, estado de cada caixa, incidentes e jogadas.
 import { whatsappUrl } from "@/lib/gestao/tenants";
 import type { Restaurant } from "./data";
 

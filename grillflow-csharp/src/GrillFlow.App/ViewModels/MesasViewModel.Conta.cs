@@ -130,7 +130,7 @@ public sealed partial class MesasViewModel
     [RelayCommand]
     private async Task CloseTableAsync()
     {
-        if (SelectedTable == null || IsCaixaBlocked) return;
+        if (SelectedTable == null || IsCaixaBlocked || !CanHandleMoney) return;
 
         if (CartLines.Count > 0)
         {

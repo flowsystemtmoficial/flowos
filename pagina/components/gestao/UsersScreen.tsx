@@ -10,11 +10,19 @@ import { cn } from "@/lib/utils";
 import { Empty, Page, QueryState, inputClass } from "@/components/imobgrowth/app/ui";
 import { OnboardingModal } from "./OnboardingModal";
 import { RestaurantOnboarding } from "./restaurants/RestaurantOnboarding";
-import { P } from "@/lib/gestao/product";
+import { AcademyOnboarding } from "./academies/AcademyOnboarding";
+import { P, type ProductId } from "@/lib/gestao/product";
 import { ScreenAccessModal, type ScreenTarget } from "./ScreenAccessModal";
 import { EditModal, UserSheet } from "./UserSheet";
 import { NextActions, UsersPulse } from "./UsersPulse";
 import { PersonRow, TeamCard } from "./UsersTeam";
+
+const ONBOARDING: Record<ProductId, typeof OnboardingModal> = {
+  imobgrowth: OnboardingModal,
+  chefgrowth: RestaurantOnboarding,
+  fightgrowth: AcademyOnboarding,
+};
+const Onboarding = ONBOARDING[P.id];
 
 /** Sem login vem primeiro, depois sem gestor, depois quem usa menos. */
 function urgency(team: User[], now: number): [number, number] {
@@ -163,9 +171,7 @@ export function UsersScreen() {
       )}
       {editing && <EditModal user={editing} onClose={() => setEditing(null)} />}
       {screens && <ScreenAccessModal target={screens} onClose={() => setScreens(null)} />}
-      {onboarding && (P.id === "chefgrowth"
-        ? <RestaurantOnboarding slug={onboarding} onClose={() => setOnboarding(null)} />
-        : <OnboardingModal slug={onboarding} onClose={() => setOnboarding(null)} />)}
+      {onboarding && <Onboarding slug={onboarding} onClose={() => setOnboarding(null)} />}
     </Page>
   );
 }

@@ -1,8 +1,8 @@
 // Um painel `/gestao`, vários produtos. Tudo o que muda de um para o outro mora aqui.
-// O produto vem do domínio (chefgrowth.* abre o ChefGrowth); cada domínio carrega uma página própria,
+// O produto vem do domínio (chefgrowth.* abre o ChefGrowth, fightgrowth.* o FightGrowth); cada domínio carrega uma página própria,
 // então `P` pode ser uma constante. No servidor `P` é sempre o ImobGrowth: lá use `serverProduct()`.
 
-export type ProductId = "imobgrowth" | "chefgrowth";
+export type ProductId = "imobgrowth" | "chefgrowth" | "fightgrowth";
 
 export type Scope = { key: string; label: string; detail: string };
 
@@ -15,7 +15,7 @@ export type GestaoProduct = {
   key: string;
   name: string;
   /** Prefixo das rotas do produto na API (`imob:adminListTickets`). */
-  ns: "imob" | "grill";
+  ns: "imob" | "grill" | "fit";
   /** `X-App-Flavor` das chamadas à API. */
   flavor: string;
   /** `product_id` dos leads em `gt_leads`. */
@@ -194,11 +194,83 @@ export const PRODUCTS: Record<ProductId, GestaoProduct> = {
     siteUrl: "https://chefgrowth.fgaos.com.br",
     hidden: [],
   },
+  fightgrowth: {
+    id: "fightgrowth",
+    key: "fightgrowth",
+    name: "FightGrowth",
+    ns: "fit",
+    flavor: "alinhamento",
+    leadsProduct: "fitflow",
+    ecosystem: "fightgrowth",
+    primary: "#E11D48",
+    tag: "#fightgrowth",
+    keywords: ["fightgrowth", "fight growth"],
+    aiName: "Fight IA",
+    customer: "dono de academia",
+    customerPlural: "academias",
+    audience: "dono de academia de artes marciais",
+    scopes: [
+      { key: "app", label: "App", detail: "academia e aluno no celular" },
+      { key: "web", label: "Web", detail: "painel da academia no navegador" },
+      { key: "sites", label: "Sites", detail: "sites das academias" },
+    ],
+    sectorBr: "setor brasileiro de academias de artes marciais",
+    users: {
+      app: "fitflow", rolePrefix: "fitflow_", manager: "fitflow_admin", member: "fitflow_instructor",
+      roles: { fitflow_admin: "Gestor", fitflow_manager: "Gerente", fitflow_instructor: "Professor" }, memberNoun: "Professor", org: "academia",
+    },
+    audiences: ["Jiu-jitsu", "Muay thai", "Boxe", "Karatê ou judô", "Centro de treinamento com várias lutas", "Rede com várias unidades"],
+    app: {
+      platform: "fitflow",
+      releaseFilter: "fit",
+      sources: ["fitflow"],
+      checklist: [
+        ["Produto", [
+          ["onboarding", "Onboarding da academia", "Primeiro acesso guiado até a primeira mensalidade recebida."],
+          ["push", "Notificações push", "Aviso de mensalidade vencendo, aula e graduação."],
+          ["deeplinks", "Deep links", "Abrir cobrança ou aula direto do WhatsApp."],
+        ]],
+        ["Marca e lojas", [
+          ["icone", "Ícone e splash", "Identidade final do app em todas as densidades."],
+          ["play", "Google Play", "Ficha da loja, screenshots e faixa de teste interno."],
+        ]],
+        ["Confiança e dados", [
+          ["termos", "Termos e privacidade (LGPD)", "Links publicados no app e nas lojas."],
+          ["analytics", "Analytics de uso", "Eventos de ativação e retenção do app."],
+        ]],
+      ],
+    },
+    web: {
+      panelUrl: "https://fightgrowth.fgaos.com.br/painel-academia",
+      subtitle: "O painel da academia no navegador: adoção, saúde e lançamento",
+      who: "academia",
+      sources: ["fitflow"],
+      checklist: [
+        ["Produto", [
+          ["onboarding", "Onboarding no navegador", "Primeiro acesso guiado até o primeiro aluno cadastrado."],
+          ["instalacao", "Instalação como PWA", "Convite para instalar testado no Android e no iPhone."],
+        ]],
+        ["Endereço", [
+          ["dominio", "Domínio do painel", "fightgrowth.fgaos.com.br/painel-academia com HTTPS e acesso testado."],
+        ]],
+        ["Confiança e dados", [
+          ["termos", "Termos e privacidade (LGPD)", "Links publicados no painel."],
+          ["analytics", "Analytics de uso", "Eventos de ativação e retenção no navegador."],
+        ]],
+      ],
+    },
+    appUrl: "https://fightgrowth.fgaos.com.br/app",
+    siteUrl: "https://fightgrowth.fgaos.com.br",
+    hidden: [],
+  },
 };
 
-export const productFromHost = (host: string): ProductId => (host.toLowerCase().startsWith("chefgrowth.") ? "chefgrowth" : "imobgrowth");
+export const isProductId = (v: unknown): v is ProductId => typeof v === "string" && Object.hasOwn(PRODUCTS, v);
 
-export const isProductId = (v: unknown): v is ProductId => v === "imobgrowth" || v === "chefgrowth";
+export const productFromHost = (host: string): ProductId => {
+  const label = host.toLowerCase().split(".")[0];
+  return isProductId(label) ? label : "imobgrowth";
+};
 
 /** Produto desta página (no navegador). */
 export const P: GestaoProduct = PRODUCTS[typeof window === "undefined" ? "imobgrowth" : productFromHost(window.location.hostname)];

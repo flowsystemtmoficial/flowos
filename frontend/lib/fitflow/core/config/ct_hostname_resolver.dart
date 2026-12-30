@@ -9,6 +9,8 @@ class CtHostnameResolver {
   static String? resolveSlug(String host) {
     final hostname = host.split(':').first.toLowerCase().trim();
     if (hostname.isEmpty) return null;
+    // Endereço do produto FightGrowth: não é academia.
+    if (hostname == 'fightgrowth.fgaos.com.br') return null;
 
     if (hostname == 'localhost' || hostname.endsWith('.localhost')) {
       final parts = hostname.split('.');

@@ -2,16 +2,15 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../data/models/mesa_model.dart';
 import '../providers/grill_pdv_provider.dart';
 import '../providers/grill_pdv_config_provider.dart';
-import '../providers/grill_menu_provider.dart';
 import '../../../../core/providers/settings_provider.dart';
 import 'grill_comanda_pedidos.dart';
 import '../providers/grill_employee_provider.dart';
 import '../../core/grill_access.dart';
-import 'grill_product_image.dart';
 import 'juntar_mesas_dialog.dart';
 import 'grill_caixa_closed_banner.dart';
 
@@ -335,183 +334,6 @@ class _MesaLivreState extends ConsumerWidget {
   }
 }
 
-class _ComandaItemRow extends ConsumerStatefulWidget {
-  final ItemComanda item;
-  final int mesaNumero;
-  const _ComandaItemRow({required this.item, required this.mesaNumero});
-
-  @override
-  ConsumerState<_ComandaItemRow> createState() => _ComandaItemRowState();
-}
-
-class _ComandaItemRowState extends ConsumerState<_ComandaItemRow> {
-  bool _isRemoving = false;
-
-  String? _resolveImageUrl(ItemComanda item) {
-    if (item.imageUrl != null && item.imageUrl!.trim().isNotEmpty) {
-      return item.imageUrl;
-    }
-    final menu = ref.read(grillMenuProvider).valueOrNull ?? const <Produto>[];
-    for (final p in menu) {
-      if (p.nome == item.descricao &&
-          p.imageUrl != null &&
-          p.imageUrl!.trim().isNotEmpty) {
-        return p.imageUrl;
-      }
-    }
-    return null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final item = widget.item;
-    // Rebuild when menu arrives so pedidos antigos (sem imageUrl) ganham foto.
-    ref.watch(grillMenuProvider);
-    final imageUrl = _resolveImageUrl(item);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Foto do produto com quantidade
-          SizedBox(
-            width: 48,
-            height: 48,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: GrillProductImage(
-                      imageUrl: imageUrl,
-                      fit: BoxFit.cover,
-                      placeholder: Container(
-                        color: Colors.white.withValues(alpha: 0.05),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.fastfood_outlined,
-                          size: 20,
-                          color: _kTextSec,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: -4,
-                  bottom: -4,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: grillPrimary(context),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: _kBackground, width: 1.5),
-                    ),
-                    child: Text(
-                      '${item.quantidade}x',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-
-          // Nome e valor unitário
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.descricao,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                Text(
-                  _currencyFormat.format(item.valorUnitario),
-                  style: const TextStyle(
-                    color: _kTextSec,
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Subtotal e botão remover
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                _currencyFormat.format(item.subtotal),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              if (_isRemoving)
-                SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: grillPrimary(context)),
-                )
-              else
-                InkWell(
-                  onTap: () async {
-                    if (!ref.read(grillCaixaIsOpenProvider)) {
-                      showGrillCaixaFechadoSnackBar(context);
-                      return;
-                    }
-                    setState(() {
-                      _isRemoving = true;
-                    });
-                    try {
-                      await ref.read(grillPdvProvider.notifier).removerItemMesa(
-                        widget.mesaNumero,
-                        item.descricao,
-                        item.valorUnitario,
-                      );
-                    } catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Erro ao remover: $e')),
-                        );
-                      }
-                    } finally {
-                      if (mounted) {
-                        setState(() {
-                          _isRemoving = false;
-                        });
-                      }
-                    }
-                  },
-                  child: const Icon(
-                    Icons.remove_circle_outline,
-                    color: Colors.redAccent,
-                    size: 20,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _ComandaFooter extends ConsumerWidget {
   final MesaModel mesa;
   final VoidCallback? onFinalizar;
@@ -695,6 +517,24 @@ class _ComandaFooter extends ConsumerWidget {
                     : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
                 icon: const Icon(Icons.print_outlined, size: 18),
                 label: const Text('Imprimir no computador'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                ),
+              ),
+            ),
+          ],
+          if (!garcomMode && mesa.itens.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: _guarded(
+                  () => context.push('/grillflow/mesas/${mesa.numero}/dividir'),
+                  context,
+                ),
+                icon: const Icon(Icons.call_split, size: 18),
+                label: const Text('Dividir a conta'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.white,
                   side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),

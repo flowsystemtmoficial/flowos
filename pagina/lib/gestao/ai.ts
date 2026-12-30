@@ -2,7 +2,7 @@
 // (imob_market_map.dart e imob_niche_io.dart). Ao mudar lá, atualize aqui.
 import type { Market } from "./business";
 import { obj, str, type Obj } from "./mapping";
-import { P } from "@/lib/gestao/product";
+import { P, type ProductId } from "@/lib/gestao/product";
 
 const REAL_ESTATE = {
   sectorBr: "setor imobiliário brasileiro",
@@ -62,7 +62,37 @@ const RESTAURANT: typeof REAL_ESTATE = {
   saleMarginHint: "contribuição",
 };
 
-export const SECTOR = P.id === "chefgrowth" ? RESTAURANT : REAL_ESTATE;
+const MARTIAL: typeof REAL_ESTATE = {
+  sectorBr: "setor brasileiro de academias de artes marciais",
+  sectorLine: "academias de artes marciais e centros de treinamento no Brasil",
+  customer: "dono de academia",
+  customerSmall: "academia de luta de pequeno e médio porte",
+  productDoes: "app da academia e do aluno com turmas, graduação, mensalidades e loja, painel web e site da academia.",
+  nicheExample: "Academia de jiu-jitsu de bairro",
+  marketScope: "de academias de artes marciais no Brasil",
+  marketAnalyst: "mercado brasileiro de fitness e artes marciais",
+  statExamples: "academias de luta ativas, praticantes, mensalidade média, evasão mensal, inadimplência média",
+  competitors: "sistemas de gestão de academia, apps de check-in, agregadores de planos, ferramentas de atendimento",
+  regulation: "LGPD (incluindo dados de menores), federações esportivas, CREF, cobrança recorrente",
+  journeyOwner: "aluno da academia",
+  exampleStatLabel: "academias de artes marciais no Brasil",
+  exampleSegment: "Academia de bairro",
+  touchpoints: ["Instagram", "Google Maps", "Indicação"],
+  playerKinds: "gestão | check-in | agregador | outro",
+  nichePlayerKinds: "gestão | check-in | agregador | agência | outro",
+  nicheTools: "o que ele já usa hoje (planilha, caderno, sistema de academia...)",
+  nichePlayersLine: "sistemas de academia, agregadores, agências, ferramentas",
+  inputExample: "alunos, mensalidades, presenças",
+  volumeUnit: "interessados por mês",
+  performanceExample: "matrículas feitas pelo WhatsApp da academia",
+  // Hipótese a validar, como a do setor de restaurantes.
+  projectSetupRange: "R$ 2 mil a R$ 10 mil",
+  opportunityUnit: "interessados em aula experimental",
+  saleMarginHint: "contribuição",
+};
+
+const SECTORS: Record<ProductId, typeof REAL_ESTATE> = { imobgrowth: REAL_ESTATE, chefgrowth: RESTAURANT, fightgrowth: MARTIAL };
+export const SECTOR = SECTORS[P.id];
 
 /** No mapeamento de um produto, o mercado é o da categoria dele; quem compra continua o mesmo. */
 export function sectorFor(market: Market | null | undefined): typeof SECTOR {

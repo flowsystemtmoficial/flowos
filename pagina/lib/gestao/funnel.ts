@@ -238,7 +238,18 @@ export const STRATEGIES: Record<string, Strategy> = {
     ["Proposta", "propostas", { taxa: 70, dias: 7 }, ["Enviar em até 24h"]],
     ["Fechamento", "clientes", { taxa: 25, dias: 14, venda: true }, ["Tratar objeções", "Assinar e iniciar"]],
   ]),
-  presencial: P.id === "chefgrowth" ? strategy("Prospecção presencial", "Abordagem no WhatsApp e demonstração no salão, fora do horário de pico.", "#F97316", [
+  presencial: P.id === "fightgrowth" ? strategy("Prospecção presencial", "Abordagem no WhatsApp e conversa com o mestre na academia, fora do horário de treino.", "#F97316", [
+    ["Lista", "academias com WhatsApp", { dias: -14 }, ["Varrer território em CRM › Leads", "Completar com Instagram e federações locais"]],
+    ["Abordagem", "mensagens enviadas", {
+      taxa: 100, dias: -7,
+      notas: "Oi, [nome], sou o Gabriel. Tenho um sistema para academia de luta: alunos, graduação e mensalidades no celular. Posso mostrar em 15 minutos, fora do horário de treino?",
+    }, ["15 a 20 mensagens por dia"]],
+    ["Resposta", "responderam", { taxa: 20, dias: -5, lead: true }, ["Retorno em 2 e 5 dias", "Marcar a visita"]],
+    ["Visita com demonstração", "visitas", { taxa: 40 }, ["Mostrar uma cobrança do começo ao fim", "Anotar as objeções"]],
+    ["Piloto", "academias em piloto", { taxa: 60 }, ["Cadastrar turmas e alunos junto", "Acompanhar a primeira mensalidade"]],
+    ["Pagamento", "clientes", { taxa: 50, dias: 7, venda: true }, ["Cobrar quem está no piloto", "Enviar o Pix"]],
+    ["Indicação", "nomes indicados", { taxa: 40, dias: 14 }, ["Pedir 2 nomes", "Agradecer quem indicou"]],
+  ]) : P.id === "chefgrowth" ? strategy("Prospecção presencial", "Abordagem no WhatsApp e demonstração no salão, fora do horário de pico.", "#F97316", [
     ["Lista", "restaurantes com WhatsApp", { dias: -14 }, ["Varrer território em CRM › Leads", "Completar com Instagram e iFood"]],
     ["Abordagem", "mensagens enviadas", {
       taxa: 100, dias: -7,

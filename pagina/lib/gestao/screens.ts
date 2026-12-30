@@ -4,7 +4,7 @@ import {
   Globe2, HandCoins, Landmark, LayoutDashboard, LifeBuoy, ListChecks, MessageCircle, MessagesSquare, Newspaper, ReceiptText,
   Settings, TrendingUp, Users, UsersRound, Wallet, type LucideIcon,
 } from "lucide-react";
-import { P } from "./product";
+import { P, type ProductId } from "./product";
 
 export type Screen = { key: string; label: string; hint: string; icon: LucideIcon };
 export type ScreenGroup = { name: string; screens: Screen[] };
@@ -101,7 +101,9 @@ const GRILL_GROUPS: ScreenGroup[] = [
   },
 ];
 
-export const SCREEN_GROUPS = P.id === "chefgrowth" ? GRILL_GROUPS : IMOB_GROUPS;
+// O FitFlow ainda não tem catálogo de telas (screen_catalog.dart).
+const GROUPS: Record<ProductId, ScreenGroup[]> = { imobgrowth: IMOB_GROUPS, chefgrowth: GRILL_GROUPS, fightgrowth: [] };
+export const SCREEN_GROUPS = GROUPS[P.id];
 export const SCREENS = SCREEN_GROUPS.flatMap((g) => g.screens);
 /** Nome do produto em `/api/screens`. */
 export const SCREEN_APP = P.app.platform;

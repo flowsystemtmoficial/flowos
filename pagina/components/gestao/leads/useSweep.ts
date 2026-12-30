@@ -20,9 +20,16 @@ const RESTAURANT_HINTS: [RegExp, string][] = [
   [/pizz/i, "Pizzaria"], [/churrasc/i, "Churrascaria"], [/lanch|hamb|burger/i, "Lanchonete"], [/\bbar\b|bares/i, "Bar"],
   [/restaurante/i, "Restaurante"],
 ];
-const chef = P.id === "chefgrowth";
-const NICHE_HINTS = chef ? RESTAURANT_HINTS : REAL_ESTATE_HINTS;
-const FALLBACK = chef ? "Restaurante" : "Imobiliária";
+const MARTIAL_HINTS: [RegExp, string][] = [
+  [/jiu/i, "Academia de jiu-jitsu"], [/muay/i, "Academia de muay thai"], [/box[e]?\b/i, "Academia de boxe"],
+  [/karat/i, "Academia de karatê"], [/jud[oô]/i, "Academia de judô"], [/luta|marcia/i, "Academia de artes marciais"],
+];
+const SEARCH: Record<ProductId, { hints: [RegExp, string][]; fallback: string }> = {
+  imobgrowth: { hints: REAL_ESTATE_HINTS, fallback: "Imobiliária" },
+  chefgrowth: { hints: RESTAURANT_HINTS, fallback: "Restaurante" },
+  fightgrowth: { hints: MARTIAL_HINTS, fallback: "Academia de artes marciais" },
+};
+const { hints: NICHE_HINTS, fallback: FALLBACK } = SEARCH[P.id];
 
 export function useSweep() {
   const region = useAln<{ cidade?: string; estado?: string }>("getRegiao");

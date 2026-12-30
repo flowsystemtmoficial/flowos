@@ -1,14 +1,18 @@
-// Banco de dados (`imob:adminDb*` / `grill:adminDb*`). Colunas e permissões vêm de servidor/src/{imobgrowth,grill}/database.js.
+// Banco de dados (`imob:`, `grill:` e `fit:adminDb*`). Colunas e permissões vêm de servidor/src/{imobgrowth,grill,fitflow}/database.js.
 import { P } from "./product";
 
 /** Segmento da URL e nome, na ordem do menu. */
-const TABLES: Record<"imob" | "grill", [string, string][]> = {
+const TABLES: Record<typeof P.ns, [string, string][]> = {
   imob: [
     ["clientes", "Clientes"], ["imoveis", "Imóveis"], ["leads", "Leads dos sites"], ["chamados", "Chamados"], ["faturas", "Faturas"],
     ["funil", "Funil de vendas"], ["suporte", "Suporte"], ["planos", "Planos do site"], ["logins", "Logins"],
   ],
   grill: [
     ["clientes", "Restaurantes"], ["chamados", "Chamados"], ["faturas", "Faturas"],
+    ["funil", "Funil de vendas"], ["planos", "Planos do site"], ["logins", "Logins"],
+  ],
+  fit: [
+    ["clientes", "Academias"], ["chamados", "Chamados"], ["faturas", "Faturas"],
     ["funil", "Funil de vendas"], ["planos", "Planos do site"], ["logins", "Logins"],
   ],
 };

@@ -126,9 +126,10 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
         ? grill_config.ClientConfig.secondaryColor
         : const Color(0xFFFFB300);
 
+    final allowed = ref.watch(screenGateProvider);
     final modules = [
       _ModuleItem(
-        title: 'Caixa & Balcão',
+        title: allowed('/grillflow/balcao') ? 'Caixa & Balcão' : 'Caixa',
         subtitle: 'Turno, sangria e fechamento',
         eyebrow: 'PDV',
         route: '/grillflow/caixa',
@@ -185,7 +186,6 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
       ),
     ];
 
-    final allowed = ref.watch(screenGateProvider);
     final filteredModules =
         modules.where((m) => canAccessGrillModule(userRole, m.route) && allowed(m.route)).toList();
 

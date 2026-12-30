@@ -59,6 +59,8 @@ export async function listUsers(): Promise<User[]> {
   const byEmail = new Map<string, User>();
   const add = (u: AuthUser) => {
     const key = (u.email ?? "").trim().toLowerCase();
+    // Aluno do FitFlow não é equipe da academia: fica fora da tela de Usuários.
+    if (u.role === "fitflow_user") return;
     if (key && !byEmail.has(key)) byEmail.set(key, toUser(u));
   };
   (await rest<{ users: AuthUser[] }>("GET", `/auth/users?app=${APP}`)).users.forEach(add);

@@ -8,6 +8,7 @@ const USERS = {
   'gestor@a.com': { id: 2, role: 'imobgrowth_admin', app: 'imobgrowth', organization_slug: 'a' },
   'corretor@a.com': { id: 3, role: 'imobgrowth_corretor', app: 'imobgrowth', organization_slug: 'a' },
   'corretor@b.com': { id: 4, role: 'imobgrowth_corretor', app: 'imobgrowth', organization_slug: 'b' },
+  'gestor@r.com': { id: 5, role: 'grill_admin', app: 'grillflow', organization_slug: 'r' },
 };
 
 function fakeDb() {
@@ -61,4 +62,17 @@ test('gestor não alcança outro cliente, outro gestor nem quem não é gestor c
   await assert.rejects(screens.setConfig(claims('gestor@a.com'), { ...args, userEmail: 'corretor@b.com' }), { status: 404 });
   await assert.rejects(screens.setConfig(claims('gestor@a.com'), { ...args, userEmail: 'gestor@a.com' }), { status: 403 });
   await assert.rejects(screens.setConfig(claims('corretor@a.com'), { ...args, orgSlug: 'a' }), { status: 403 });
+});
+
+test('GrillFlow nasce sem balcão e delivery, e só o suporte religa', async () => {
+  const screens = createScreenAccess({ db: fakeDb() });
+  const me = async () => (await screens.me(claims('gestor@r.com'), 'grillflow')).hidden;
+  assert.deepEqual(await me(), ['balcao', 'delivery']);
+  const seen = await screens.getConfig(claims('gestor@r.com'), { app: 'grillflow' });
+  assert.deepEqual(seen.other, ['balcao', 'delivery']);
+
+  await screens.setConfig(claims('fga@x.com'), { app: 'grillflow', orgSlug: 'r', hidden: [] });
+  assert.deepEqual(await me(), []);
+  await screens.setConfig(claims('fga@x.com'), { app: 'grillflow', orgSlug: 'r', hidden: null });
+  assert.deepEqual(await me(), ['balcao', 'delivery']);
 });

@@ -124,6 +124,8 @@ import {
   applyActingOrganization,
   requirePaymentAccess,
   getFitflowUser,
+  canUseStaffModule,
+  assertStaffModule,
   resolveMemberBillingAmounts,
   ensureInitialMonthlyPayment,
   formatDateOnly,
@@ -154,21 +156,52 @@ import {
   studentEventActions,
 } from './helpers.js';
 
+/** Fatura da academia para a equipe (módulo) ou a própria fatura do aluno. */
+async function findAccessiblePayment(user, id, modules) {
+  const staff = modules.some((m) => canUseStaffModule(user, m));
+  const res = await fitflowPool.query(
+    `SELECT p.* FROM payments p
+       LEFT JOIN members m ON m.id = p.member_id
+      WHERE p.id = $1
+        AND (LOWER(m.email) = LOWER($2) OR ($3::boolean AND p.organization_id = $4))
+      LIMIT 1`,
+    [id, user.email, staff, user.organization_id]
+  );
+  return res.rows[0] || null;
+}
+
+/** Fatura da academia do usuário; escrita exige o módulo financeiro. */
+async function requireOrgPayment(req, id) {
+  const user = await getFitflowUser(req);
+  if (!user || !user.organization_id) throw new Error('Não autorizado.');
+  assertStaffModule(user, 'finance', 'Você não tem permissão para alterar cobranças.');
+  if (!id) throw new Error('ID do pagamento é obrigatório.');
+  const res = await fitflowPool.query(
+    'SELECT * FROM payments WHERE id = $1 AND organization_id = $2 LIMIT 1',
+    [id, user.organization_id]
+  );
+  if (res.rows.length === 0) throw new Error('Pagamento não encontrado.');
+  return { user, payment: res.rows[0] };
+}
+
 export const paymentsQueries = {
 
 
   // payments:listByStudentId — faturas do aluno
   'payments:listByStudentId': async (req, args) => {
     const user = await getFitflowUser(req);
-    if (!user) return [];
-    if (!canViewMemberBilling(user)) return [];
+    if (!user || !user.organization_id) return [];
 
     const { studentId } = args;
     if (!studentId) return [];
 
     const result = await fitflowPool.query(
-      'SELECT * FROM payments WHERE member_id = $1 ORDER BY due_date DESC',
-      [studentId]
+      `SELECT p.* FROM payments p
+         JOIN members m ON m.id = p.member_id
+        WHERE p.member_id = $1 AND p.organization_id = $2
+          AND ($3::boolean OR LOWER(m.email) = LOWER($4))
+        ORDER BY p.due_date DESC`,
+      [studentId, user.organization_id, canUseStaffModule(user, 'finance'), user.email]
     );
     return result.rows.map(mapPaymentForClient);
   },
@@ -192,22 +225,6 @@ export const paymentsQueries = {
       [member.id]
     );
     return result.rows.map(mapPaymentForClient);
-  },
-
-
-  // payments:getPaymentConfirmationDetails — retorna detalhes de confirmação de um pagamento Pix de aluno
-  'payments:getPaymentConfirmationDetails': async (req, args) => {
-    const { id } = args;
-    if (!id) return null;
-
-    const result = await fitflowPool.query(
-      'SELECT * FROM payments WHERE id = $1 LIMIT 1',
-      [id]
-    );
-
-    if (result.rows.length === 0) return null;
-
-    return mapPaymentForClient(result.rows[0]);
   },
 
 
@@ -444,17 +461,9 @@ export const paymentsQueries = {
     const { id } = args;
     if (!id) throw new Error('ID do pagamento é obrigatório.');
 
-    const result = await fitflowPool.query(
-      'SELECT * FROM payments WHERE id = $1 LIMIT 1',
-      [id]
-    );
-
-    if (result.rows.length === 0) {
-      throw new Error('Pagamento não encontrado.');
-    }
-
-    const r = result.rows[0];
-    return mapPaymentForClient(r);
+    const payment = await findAccessiblePayment(user, id, ['finance']);
+    if (!payment) throw new Error('Pagamento não encontrado.');
+    return mapPaymentForClient(payment);
   },
 
 
@@ -539,18 +548,12 @@ export const paymentsQueries = {
     const { id } = args;
     if (!id) throw new Error('ID do pagamento é obrigatório.');
 
-    const result = await fitflowPool.query(
-      'SELECT status, type FROM payments WHERE id = $1 LIMIT 1',
-      [id]
-    );
-
-    if (result.rows.length === 0) {
-      return null;
-    }
+    const payment = await findAccessiblePayment(user, id, ['finance', 'store']);
+    if (!payment) return null;
 
     return {
-      status: result.rows[0].status,
-      type: result.rows[0].type
+      status: payment.status,
+      type: payment.type
     };
   },
 
@@ -726,6 +729,7 @@ export const paymentsMutations = {
     const priceCents = Math.round(expectedAmount * 100);
     const dueDateOnly = normalizeDateOnlyInput(dueDate);
     if (!dueDateOnly) throw new Error('Data de vencimento inválida.');
+    await assertMemberInOrg(studentId, user.organization_id);
 
     await fitflowPool.query(
       `INSERT INTO payments (id, organization_id, member_id, reference_month, due_date, expected_amount, paid_amount, notes, status, type, created_at, updated_at)
@@ -753,6 +757,7 @@ export const paymentsMutations = {
     const priceCents = Math.round(expectedAmount * 100);
     const dueDateOnly = normalizeDateOnlyInput(date);
     if (!dueDateOnly) throw new Error('Data inválida.');
+    await assertMemberInOrg(studentId, user.organization_id);
 
     await fitflowPool.query(
       `INSERT INTO payments (id, organization_id, member_id, due_date, expected_amount, paid_amount, status, payment_method, type, notes, created_at, updated_at)
@@ -958,6 +963,11 @@ export const paymentsMutations = {
     );
     if (paymentRes.rows.length === 0) throw new Error('Pagamento não encontrado.');
     const payment = paymentRes.rows[0];
+    assertStaffModule(
+      user,
+      payment.type === 'store' ? 'store' : 'finance',
+      'Você não tem permissão para dar baixa em cobranças.'
+    );
 
     const paidAmountCents =
       paidAmount !== undefined && paidAmount !== null
@@ -968,8 +978,8 @@ export const paymentsMutations = {
     await fitflowPool.query(
       `UPDATE payments 
        SET status = 'paid', paid_amount = $1, payment_method = $2, paid_at = $3, updated_at = NOW()
-       WHERE id = $4`,
-      [paidAmountCents, paymentMethod || 'other', paidAtVal, id]
+       WHERE id = $4 AND organization_id = $5`,
+      [paidAmountCents, paymentMethod || 'other', paidAtVal, id, user.organization_id]
     );
 
     if (
@@ -1013,11 +1023,8 @@ export const paymentsMutations = {
 
   // payments:updatePayment — atualiza dados cadastrados do pagamento
   'payments:updatePayment': async (req, args) => {
-    const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) throw new Error('Não autorizado.');
-
     const { id, expectedAmount, dueDate, referenceMonth, notes, cancelReason, status, paidAmount, clearPaymentMethod } = args;
-    if (!id) throw new Error('ID do pagamento é obrigatório.');
+    const { user, payment } = await requireOrgPayment(req, id);
 
     const updates = [];
     const values = [];
@@ -1060,15 +1067,13 @@ export const paymentsMutations = {
 
     if (updates.length === 0) return { success: true };
 
-    values.push(id);
+    values.push(id, user.organization_id);
     await fitflowPool.query(
-      `UPDATE payments SET ${updates.join(', ')}, updated_at = NOW() WHERE id = $${idx}`,
+      `UPDATE payments SET ${updates.join(', ')}, updated_at = NOW() WHERE id = $${idx} AND organization_id = $${idx + 1}`,
       values
     );
 
-    const paymentRes = await fitflowPool.query('SELECT member_id, type FROM payments WHERE id = $1 LIMIT 1', [id]);
-    const memberId = paymentRes.rows[0]?.member_id;
-    const paymentType = paymentRes.rows[0]?.type;
+    const { member_id: memberId, type: paymentType } = payment;
     if (memberId) {
       if (status === 'cancelled' && paymentType === 'monthly') {
         await fitflowPool.query(
@@ -1077,9 +1082,10 @@ export const paymentsMutations = {
                cancel_reason = COALESCE(cancel_reason, 'Cancelado pelo administrador'),
                updated_at = NOW()
            WHERE member_id = $1
+             AND organization_id = $2
              AND type = 'monthly'
              AND status IN ('pending', 'late')`,
-          [memberId]
+          [memberId, user.organization_id]
         );
       }
       await syncMemberPaymentStatus(memberId);
@@ -1091,22 +1097,16 @@ export const paymentsMutations = {
 
   // payments:cancelPayment — cancela uma fatura
   'payments:cancelPayment': async (req, args) => {
-    const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) throw new Error('Não autorizado.');
-
     const { id, cancelReason } = args;
-    if (!id) throw new Error('ID do pagamento é obrigatório.');
-
-    const paymentRes = await fitflowPool.query('SELECT member_id, type FROM payments WHERE id = $1 LIMIT 1', [id]);
-    const memberId = paymentRes.rows[0]?.member_id;
-    const paymentType = paymentRes.rows[0]?.type;
+    const { user, payment } = await requireOrgPayment(req, id);
+    const { member_id: memberId, type: paymentType } = payment;
     const finalReason = cancelReason || 'Cancelado pelo administrador';
 
     await fitflowPool.query(
       `UPDATE payments 
        SET status = 'cancelled', cancel_reason = $1, updated_at = NOW()
-       WHERE id = $2`,
-      [finalReason, id]
+       WHERE id = $2 AND organization_id = $3`,
+      [finalReason, id, user.organization_id]
     );
 
     if (memberId) {
@@ -1117,9 +1117,10 @@ export const paymentsMutations = {
                cancel_reason = COALESCE(cancel_reason, $1),
                updated_at = NOW()
            WHERE member_id = $2
+             AND organization_id = $3
              AND type = 'monthly'
              AND status IN ('pending', 'late')`,
-          [finalReason, memberId]
+          [finalReason, memberId, user.organization_id]
         );
       }
       await syncMemberPaymentStatus(memberId);
@@ -1137,15 +1138,21 @@ export const paymentsMutations = {
     const { id } = args;
     if (!id) throw new Error('ID do pagamento é obrigatório.');
 
+    const payment = await findAccessiblePayment(user, id, ['finance']);
+    if (!payment) throw new Error('Pagamento não encontrado.');
+    const ownCancelled = payment.status === 'cancelled' && payment.type === 'monthly';
+    if (!canUseStaffModule(user, 'finance') && !ownCancelled) {
+      throw new Error('Você não tem permissão para reativar esta cobrança.');
+    }
+
     await fitflowPool.query(
       `UPDATE payments 
        SET status = 'pending', paid_amount = 0, payment_method = null, paid_at = null, cancel_reason = null, updated_at = NOW()
-       WHERE id = $1`,
-      [id]
+       WHERE id = $1 AND organization_id = $2`,
+      [id, payment.organization_id]
     );
 
-    const paymentRes = await fitflowPool.query('SELECT member_id FROM payments WHERE id = $1 LIMIT 1', [id]);
-    const memberId = paymentRes.rows[0]?.member_id;
+    const memberId = payment.member_id;
     if (memberId) {
       await fitflowPool.query(
         `UPDATE members
@@ -1162,18 +1169,13 @@ export const paymentsMutations = {
 
   // payments:deletePayment — deleta fisicamente uma fatura do banco
   'payments:deletePayment': async (req, args) => {
-    const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) throw new Error('Não autorizado.');
-
     const { id } = args;
-    if (!id) throw new Error('ID do pagamento é obrigatório.');
-
-    const paymentRes = await fitflowPool.query('SELECT member_id FROM payments WHERE id = $1 LIMIT 1', [id]);
-    const memberId = paymentRes.rows[0]?.member_id;
+    const { user, payment } = await requireOrgPayment(req, id);
+    const memberId = payment.member_id;
 
     await fitflowPool.query(
-      'DELETE FROM payments WHERE id = $1',
-      [id]
+      'DELETE FROM payments WHERE id = $1 AND organization_id = $2',
+      [id, user.organization_id]
     );
 
     if (memberId) {

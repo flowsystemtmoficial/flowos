@@ -5,7 +5,7 @@ import { Card, Empty, inputClass } from "@/components/imobgrowth/app/ui";
 import { P } from "@/lib/gestao/product";
 import { cn } from "@/lib/utils";
 import { ExportButton } from "../AiTools";
-import { exportOf, STATUS, type Board, type Get, type Mark, type Status } from "./model";
+import { exportOf, STATUS, visible, type Board, type Get, type Mark, type Status } from "./model";
 
 export type Filters = { search: string; status: Status | ""; critical: boolean; station: string };
 export const NO_FILTERS: Filters = { search: "", status: "", critical: false, station: "" };
@@ -17,7 +17,7 @@ export function Inventory({ board, get, busy, filters, onFilters, open, onToggle
   const { search, status: wanted, critical, station } = filters;
   const term = search.trim().toLowerCase();
   const shown = board.items.filter((i) =>
-    (!station || i.station === station) && (!critical || i.critical) && (!wanted || get(i.id).status === wanted)
+    (!station || i.station === station) && (!critical || i.critical) && (!wanted || (!i.hidden && get(i.id).status === wanted))
     && `${i.module} ${i.name} ${i.where}`.toLowerCase().includes(term));
   const modules = [...new Set(shown.map((i) => i.module))];
   const filtering = !!(term || wanted || critical || station);
@@ -44,7 +44,7 @@ export function Inventory({ board, get, busy, filters, onFilters, open, onToggle
       {modules.length === 0 && <Empty>Nenhuma funcionalidade com esse filtro.</Empty>}
 
       {modules.map((module) => {
-        const all = board.items.filter((i) => i.module === module);
+        const all = visible(board.items.filter((i) => i.module === module));
         const expanded = filtering || open.includes(module);
         return (
           <Card key={module} className="p-0">
@@ -56,7 +56,7 @@ export function Inventory({ board, get, busy, filters, onFilters, open, onToggle
                   <span key={key} style={{ width: `${(all.filter((i) => get(i.id).status === key).length / all.length) * 100}%`, backgroundColor: STATUS[key].color }} />
                 ))}
               </span>
-              <span className="text-xs tabular-nums text-muted-foreground">{all.filter((i) => get(i.id).status === "funciona").length}/{all.length}</span>
+              <span className="text-xs tabular-nums text-muted-foreground">{all.length ? `${all.filter((i) => get(i.id).status === "funciona").length}/${all.length}` : "Oculto"}</span>
               <ChevronDown className={cn("size-4 text-muted-foreground transition-transform motion-reduce:transition-none", expanded && "rotate-180")} />
             </button>
 
@@ -64,6 +64,15 @@ export function Inventory({ board, get, busy, filters, onFilters, open, onToggle
               <ul className="divide-y divide-border border-t border-border">
                 {shown.filter((i) => i.module === module).map((i) => {
                   const { status, nota } = get(i.id);
+                  if (i.hidden) return (
+                    <li key={i.id} id={`f-${i.id}`} className="flex flex-wrap items-center gap-2 px-4 py-2.5 opacity-60">
+                      <span className="min-w-40 flex-1">
+                        <span className="block text-sm font-semibold">{i.name}</span>
+                        <span className="text-xs text-muted-foreground">{i.where}</span>
+                      </span>
+                      <span className="rounded-full border border-border px-2 py-0.5 text-xs font-bold text-muted-foreground">Oculto</span>
+                    </li>
+                  );
                   return (
                     <li key={i.id} id={`f-${i.id}`} className={cn("space-y-1.5 px-4 py-2.5", picked === i.id && "bg-primary/10")}>
                       <div className="flex flex-wrap items-center gap-2">

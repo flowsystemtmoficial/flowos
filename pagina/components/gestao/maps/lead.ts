@@ -29,10 +29,10 @@ export function priority(p: Place) {
   const signals: [boolean, number, string][] = [
     [isMobile(p.whatsapp), 40, "celular"],
     [!hasOwnSite(p.website), 30, "sem site"],
-    // Os dois sinais abaixo são do setor imobiliário e nunca casam com restaurante.
+    // Os dois sinais abaixo são do setor imobiliário e nunca casam com restaurante nem academia.
     [broker, 15, "corretor"],
     [!broker && agency, 8, "imobiliária"],
-    [P.id === "chefgrowth" && (p.googleRatingCount ?? 0) >= 50, 15, "movimentado"],
+    [P.id !== "imobgrowth" && (p.googleRatingCount ?? 0) >= 50, 15, "movimentado"],
     [(p.googleRatingCount ?? 0) >= 5, 10, "5+ avaliações"],
     [!!p.instagram, 5, "Instagram"],
   ];

@@ -78,7 +78,7 @@ function Body({ market, pillar, view }: { market: Market; pillar: Pillar; view?:
         <div className="relative space-y-3">
           <p className="text-2xl font-black tracking-tight">Nenhum produto no mapa ainda.</p>
           <p className="text-sm text-muted-foreground">Mapeie o primeiro para saber se ele está pronto para vender.</p>
-          <Btn loading={busy} onClick={() => void add("PDV de vendas")}>Começar pelo PDV de vendas</Btn>
+          <Btn loading={busy} onClick={() => void add("PDV")}>Começar pelo PDV</Btn>
         </div>
       </Card>
     );

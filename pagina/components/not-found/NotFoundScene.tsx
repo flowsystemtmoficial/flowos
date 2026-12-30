@@ -26,7 +26,7 @@ const BLIPS = [
  */
 function scenario(host: string, path: string): { accent: string; brand?: string; routes: Route[] } {
   const inPanel = path === "/gestao" || path.startsWith("/gestao/");
-  const isProductHost = host.startsWith("chefgrowth") || host.startsWith("imobgrowth");
+  const isProductHost = Object.keys(PRODUCTS).some((id) => host.startsWith(id));
   const product = host && (inPanel || isProductHost) ? PRODUCTS[productFromHost(host)] : undefined;
 
   if (product && inPanel) {

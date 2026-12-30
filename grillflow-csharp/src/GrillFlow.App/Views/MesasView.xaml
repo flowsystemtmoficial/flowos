@@ -472,6 +472,7 @@
                                           Command="{Binding DataContext.EditSentLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                           CommandParameter="{Binding}" />
                                   <Button Content="✕" Style="{StaticResource QtyStepButton}" ToolTip="Remover 1 unidade"
+                                          Visibility="{Binding DataContext.CanHandleMoney, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
                                           Command="{Binding DataContext.RemoveOrderLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                           CommandParameter="{Binding}" />
                                 </StackPanel>

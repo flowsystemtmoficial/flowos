@@ -405,21 +405,19 @@ class GrillOfflineRepository {
       final items = List<Map<String, dynamic>>.from(
         jsonDecode(order['items_json'] as String) as List,
       );
-      var removed = false;
-      for (var i = 0; i < items.length; i++) {
-        final matchLine = lineId != null && items[i]['lineId'] == lineId;
-        final matchName = itemName != null && items[i]['nome'] == itemName;
-        if (matchLine || matchName) {
-          if (((items[i]['qtd'] as num?)?.toInt() ?? 1) > 1) {
-            items[i]['qtd'] = ((items[i]['qtd'] as num).toInt()) - 1;
-          } else {
-            items.removeAt(i);
-          }
-          removed = true;
-          break;
-        }
+      // O lineId vale mais que o nome: o mesmo produto pode estar em várias linhas.
+      var index = lineId == null ? -1 : items.indexWhere((item) => item['lineId'] == lineId);
+      if (index == -1 && itemName != null) {
+        index = items.indexWhere((item) => item['nome'] == itemName);
       }
-      if (removed) {
+      if (index != -1) {
+        final qty = ((items[index]['qtd'] ?? items[index]['quantidade']) as num?)?.toInt() ?? 1;
+        if (qty > 1) {
+          items[index]['qtd'] = qty - 1;
+          items[index]['quantidade'] = qty - 1;
+        } else {
+          items.removeAt(index);
+        }
         await db.raw.update(
           'local_orders',
           {'items_json': jsonEncode(items)},

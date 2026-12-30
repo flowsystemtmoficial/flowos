@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/grill_access.dart';
 import '../../data/models/mesa_model.dart';
 import '../grill_theme.dart';
 import '../providers/grill_pdv_provider.dart';
+import 'grill_caixa_closed_banner.dart';
 import 'grill_kitchen_print_preview.dart';
 import 'grill_product_image.dart';
 
@@ -178,12 +180,70 @@ class _PedidoDetailSheet extends ConsumerStatefulWidget {
 
 class _PedidoDetailSheetState extends ConsumerState<_PedidoDetailSheet> {
   bool _printing = false;
+  bool _removing = false;
+
+  /// Pedido atualizado pelo provider; muda quando um item é removido.
+  PedidoMesa get _pedido {
+    for (final mesa in ref.read(grillPdvProvider).valueOrNull?.mesas ?? const <MesaModel>[]) {
+      if (mesa.numero != widget.mesa.numero) continue;
+      for (final pedido in mesa.pedidos) {
+        if (pedido.id == widget.pedido.id) return pedido;
+      }
+    }
+    return widget.pedido;
+  }
+
+  Future<void> _removerUnidade(ItemComanda item) async {
+    if (!ref.read(grillCaixaIsOpenProvider)) {
+      // O aviso ficaria escondido atrás da folha, por isso ela fecha junto.
+      showGrillCaixaFechadoSnackBar(context, showOpenAction: false);
+      Navigator.pop(context);
+      return;
+    }
+
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remover item'),
+        content: Text('Remover 1x ${item.descricao}?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remover')),
+        ],
+      ),
+    );
+    if (confirmado != true || !mounted) return;
+
+    final pedido = _pedido;
+    final ultimaUnidade = pedido.itens.length == 1 && pedido.itens.first.quantidade <= 1;
+
+    setState(() => _removing = true);
+    try {
+      await ref.read(grillPdvProvider.notifier).removerItemMesa(
+            widget.mesa.numero,
+            item.descricao,
+            item.valorUnitario,
+            lineId: item.lineId,
+          );
+      if (mounted && ultimaUnidade) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao remover: $e')),
+        );
+        Navigator.pop(context);
+      }
+    } finally {
+      if (mounted) setState(() => _removing = false);
+    }
+  }
 
   Future<void> _printKitchen() async {
+    final pedido = _pedido;
     final preview = await showKitchenPrintPreviewForPedido(
       context: context,
       mesa: widget.mesa,
-      pedido: widget.pedido,
+      pedido: pedido,
       pedidoNumero: widget.pedidoNumero,
     );
     if (!mounted || preview.action != KitchenPrintPreviewAction.print) return;
@@ -192,7 +252,7 @@ class _PedidoDetailSheetState extends ConsumerState<_PedidoDetailSheet> {
     try {
       await ref.read(grillPdvProvider.notifier).imprimirPedidoCozinha(
             mesa: widget.mesa,
-            pedido: widget.pedido,
+            pedido: pedido,
             pedidoNumero: widget.pedidoNumero,
           );
       if (!mounted) return;
@@ -215,7 +275,10 @@ class _PedidoDetailSheetState extends ConsumerState<_PedidoDetailSheet> {
   Widget build(BuildContext context) {
     final primary = grillPrimary(context);
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
-    final pedido = widget.pedido;
+    ref.watch(grillPdvProvider);
+    final pedido = _pedido;
+    // Só o caixa remove item já enviado à cozinha.
+    final podeRemover = !ref.watch(grillGarcomModeProvider);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + bottom),
@@ -287,6 +350,13 @@ class _PedidoDetailSheetState extends ConsumerState<_PedidoDetailSheet> {
                         _currency.format(item.subtotal),
                         style: const TextStyle(color: Colors.white70, fontSize: 13),
                       ),
+                      if (podeRemover)
+                        IconButton(
+                          tooltip: 'Remover 1 unidade',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _removing ? null : () => _removerUnidade(item),
+                          icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent, size: 20),
+                        ),
                     ],
                   ),
                 );

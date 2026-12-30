@@ -12,6 +12,8 @@ export type FeatureCatalog = {
   /** Chave reservada em `product_maps_json`, onde fica o "funciona hoje". */
   storeKey: string;
   modules: FeatureModule[];
+  /** Módulos escondidos no produto: ficam no inventário, fora da prova e das contagens. */
+  hidden?: Set<string>;
   /** O que trava uma venda real se não funcionar: decide o veredito da tela. */
   critical: Set<string>;
   /** Um dia de restaurante, na ordem em que se prova. `modules` usa os nomes de `modules` do catálogo. */

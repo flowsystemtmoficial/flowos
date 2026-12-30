@@ -5,15 +5,17 @@ import { featureModule as m, type FeatureCatalog } from "./pdv-features";
 export const APP_CATALOG: FeatureCatalog = {
   surface: "App",
   storeKey: "app_funcionalidades",
+  // Telas desligadas por padrão no app (`DEFAULT_HIDDEN` em `screen_access.js`).
+  hidden: new Set(["Balcão", "Delivery"]),
   // O que trava uma venda real se não funcionar.
   critical: new Set([
     "app.acesso.login",
     "app.cardapio.item",
-    "app.mesas.mapa", "app.mesas.abrir", "app.mesas.pedido", "app.mesas.pedir_conta", "app.mesas.pagamento",
+    "app.mesas.mapa", "app.mesas.abrir", "app.mesas.pedido", "app.mesas.remover_item", "app.mesas.pedir_conta", "app.mesas.pagamento",
     "app.comandas.abrir", "app.comandas.lancar", "app.comandas.fechar",
     "app.caixa.abrir", "app.balcao.venda", "app.caixa.fechar",
     "app.delivery.pedido", "app.delivery.andamento",
-    "app.sistema.offline", "app.sistema.impressao_cozinha", "app.sistema.impressao_conta",
+    "app.sistema.offline", "app.sistema.impressao_cozinha", "app.sistema.impressao_conta", "app.sistema.qtd_mesas",
   ]),
   stations: [
     { name: "Entrar e preparar", modules: ["Acesso e perfis", "Central de comando", "Cardápio", "Equipe"] },
@@ -50,6 +52,7 @@ export const APP_CATALOG: FeatureCatalog = {
       ["app.mesas.mapa", "Mapa do salão com a situação das mesas", "Mesas › Mapa do Salão"],
       ["app.mesas.abrir", "Abrir mesa escolhendo o garçom", "Mesas › comanda da mesa"],
       ["app.mesas.pedido", "Lançar pedido com observação e enviar para a cozinha", "Mesas › Adicionar Item"],
+      ["app.mesas.remover_item", "Remover um item já lançado na mesa", "Mesas › comanda da mesa"],
       ["app.mesas.juntar", "Juntar mesas", "Mesas › Juntar"],
       ["app.mesas.pedir_conta", "Pedir a conta", "Mesas › Pediu Conta"],
       ["app.mesas.pagamento", "Receber e fechar a mesa, com desconto e taxa de serviço", "Mesas › Pagar"],
@@ -109,6 +112,9 @@ export const APP_CATALOG: FeatureCatalog = {
       ["app.sistema.conta_pdf", "Compartilhar a conta em PDF", "Mesas e comandas"],
       ["app.sistema.plano", "Ver e renovar a assinatura pelo PIX", "Ajustes › Planos"],
       ["app.sistema.preferencias", "Ajustar notificações e preferências", "Ajustes › Preferências"],
+      ["app.sistema.qtd_mesas", "Definir a quantidade de mesas do salão", "Ajustes › Preferências"],
+      ["app.sistema.previa_cupom", "Ver a prévia do cupom de fechamento e do ticket de cozinha", "Ajustes › Preferências"],
+      ["app.sistema.atualizacao", "Atualizar o app no Windows", "Ajustes › Atualizações"],
       ["app.sistema.suporte", "Abrir chamado e falar com o suporte", "Ajustes › Suporte"],
       ["app.sistema.marca", "Nome e logo do restaurante no app", "Login e cabeçalho"],
     ]),

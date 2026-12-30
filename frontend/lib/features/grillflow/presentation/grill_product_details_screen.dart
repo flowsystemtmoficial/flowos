@@ -158,7 +158,7 @@ class GrillProductDetailsScreen extends ConsumerWidget {
                       ),
                       subtitle: Text(
                         produto.ativo
-                            ? 'Aparece em mesas, balcão e delivery'
+                            ? 'Aparece nas vendas'
                             : 'Oculto nas vendas até reativar',
                         style: const TextStyle(color: Colors.white54, fontSize: 12),
                       ),

@@ -233,6 +233,14 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
         glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/fitflow_classes.png',
       ),
+      _ModuleItem(
+        title: 'Minha graduação',
+        subtitle: 'Sua faixa e graus registrados pela academia',
+        eyebrow: 'TATAME',
+        route: '/aluno/painel/jornada-graduacao',
+        glowColor: ClientConfig.primaryColor,
+        coverPath: 'assets/capas/eventos.png',
+      ),
       if (platformPlan != 'basico') ...[
         _ModuleItem(
           title: 'Treinar & Frequência',

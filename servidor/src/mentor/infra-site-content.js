@@ -1,7 +1,7 @@
 // Texto dos sites públicos das infraestruturas de IA, para o dossiê do Jarvis.
 // Lê o site renderizado (o que o visitante vê: conteúdo publicado + padrões + planos do catálogo),
 // converte para texto e guarda em cache. Qualquer falha devolve null/último valor bom: nunca derruba o dossiê.
-import { IMOBGROWTH_KEY, GROWTH_RESTAURANTE_KEY } from '../business/system-workspace.js';
+import { IMOBGROWTH_KEY, GROWTH_RESTAURANTE_KEY, FIGHTGROWTH_KEY } from '../business/system-workspace.js';
 
 export const SITE_PAGES = {
     [GROWTH_RESTAURANTE_KEY]: {
@@ -10,6 +10,11 @@ export const SITE_PAGES = {
         url: 'https://chefgrowth.fgaos.com.br',
         base: 'https://sites-three-beta.vercel.app/growth-restaurante',
         paginas: ['/', '/sistemas/churrascaria', '/solucoes/app-do-garcom', '/solucoes/app-de-gestao', '/planos', '/recursos', '/suporte'],
+    },
+    [FIGHTGROWTH_KEY]: {
+        url: 'https://fightgrowth.fgaos.com.br',
+        base: 'https://sites-three-beta.vercel.app/fightgrowth',
+        paginas: ['/', '/recursos', '/planos', '/suporte'],
     },
     [IMOBGROWTH_KEY]: {
         url: 'https://imobgrowth.fgaos.com.br',

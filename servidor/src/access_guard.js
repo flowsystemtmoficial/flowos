@@ -13,7 +13,9 @@ const RULES = {
     platform: [
         'system:restartVpsService', 'system:getVpsMetrics',
         'api:listAllFitflowUsersAdmin', 'api:updateUserPlan', 'organizations:create',
-        'fit_billing:listAllInvoices', 'fit_billing:deleteInvoice',
+        'fit_billing:listAllInvoices', 'fit_billing:deleteInvoice', 'platformSubscription:markAsPaid',
+        'organizations:list', 'api:getFitflowUserOrganizationAdmin',
+        'api:updateFitflowOrganizationBusinessType',
         'gt_tasks:list', 'gt_tasks:get', 'gt_tasks:create', 'gt_tasks:update',
         'gt_tasks:updateStatus', 'gt_tasks:remove',
         'gt_expenses:list', 'gt_expenses:create', 'gt_expenses:update', 'gt_expenses:remove',

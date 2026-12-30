@@ -40,7 +40,7 @@ import paginaSitesRoutes from './routes/pagina_sites_routes.js';
 import bioflowRoutes from './routes/bioflow_routes.js';
 import imobgrowthRoutes from './routes/imobgrowth_routes.js';
 import screenRoutes from './routes/screen_routes.js';
-import { growthRestauranteSiteRouter } from './routes/infra_site_routes.js';
+import { growthRestauranteSiteRouter, fightGrowthSiteRouter } from './routes/infra_site_routes.js';
 import { mentorStreamHandler } from './routes/triforce_mentor_routes.js';
 import desktopReleasesRouter from './routes/desktop_releases.js';
 import {
@@ -280,6 +280,9 @@ app.use('/api/screens', screenRoutes);
 
 // Growth Restaurante — conteúdo publicado do site (pagina/ consome)
 app.use('/api/growth-restaurante', growthRestauranteSiteRouter);
+
+// FightGrowth — conteúdo publicado do site (pagina/ consome)
+app.use('/api/fightgrowth', fightGrowthSiteRouter);
 
 // Jarvis — Streaming SSE em tempo real
 app.post('/api/mentor/stream', mentorStreamHandler);

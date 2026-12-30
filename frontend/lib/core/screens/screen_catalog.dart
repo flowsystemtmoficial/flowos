@@ -22,6 +22,11 @@ String? screenAppFor(Flavor flavor) => switch (flavor) {
       _ => null,
     };
 
+/// Telas que já nascem desligadas; espelha `DEFAULT_HIDDEN` do backend.
+const Map<String, Set<String>> kDefaultHidden = {
+  'grillflow': {'balcao', 'delivery'},
+};
+
 const Map<String, List<AppScreen>> kScreenCatalog = {
   'imobgrowth': [
     AppScreen('indicadores', 'Indicadores', 'Geral', ['/imobgrowth/indicadores']),
@@ -55,25 +60,9 @@ const Map<String, List<AppScreen>> kScreenCatalog = {
     AppScreen('plano', 'Meu plano', 'Mais', ['/imobgrowth/plano']),
     AppScreen('configuracoes', 'Configurações', 'Mais', ['/imobgrowth/configuracoes']),
   ],
+  // O app é só do garçom; o resto é no painel web e no PDV Windows.
   'grillflow': [
-    AppScreen('caixa', 'Caixa', 'Vendas', ['/grillflow/caixa']),
-    AppScreen('balcao', 'Comanda rápida', 'Vendas', ['/grillflow/balcao']),
     AppScreen('mesas', 'Mesas e comandas', 'Vendas', ['/grillflow/mesas']),
-    AppScreen('delivery', 'Delivery', 'Vendas', ['/grillflow/delivery']),
-    AppScreen('cardapio', 'Cardápio', 'Loja', [
-      '/grillflow/cardapio',
-      '/grillflow/novo-item',
-      '/grillflow/editar-item',
-      '/grillflow/produto',
-    ]),
-    AppScreen('equipe', 'Equipe', 'Loja', ['/grillflow/equipe']),
-    AppScreen('estoque', 'Estoque', 'Loja', ['/grillflow/estoque']),
-    AppScreen('fiado', 'Fiado', 'Loja', ['/grillflow/fiado']),
-    AppScreen('retaguarda', 'Retaguarda PDV', 'Loja', ['/grillflow/retaguarda']),
-    AppScreen('financeiro', 'Financeiro e relatórios', 'Gestão', ['/grillflow/financeiro', '/grillflow/relatorio']),
-    AppScreen('planos', 'Planos', 'Conta', ['/grillflow/plans']),
-    AppScreen('preferencias', 'Preferências', 'Conta', ['/settings/preferences']),
-    AppScreen('suporte', 'Suporte', 'Conta', ['/grillflow/suporte']),
   ],
   'barberflow': [
     AppScreen('equipe', 'Equipe', 'Negócio', ['/members', '/barbers/new', '/admins/new']),

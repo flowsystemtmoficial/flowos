@@ -188,7 +188,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
     ),
     OnboardingSlideData(
       title: 'Painel do Aluno',
-      description: 'Acompanhe seu progresso de graduação, aulas assistidas, situação de suas faturas e os dados da sua modalidade atual de forma simplificada.',
+      description: 'Acompanhe suas aulas assistidas, situação de suas faturas e os dados da sua modalidade atual de forma simplificada.',
       icon: Icons.dashboard_rounded,
       gradientColors: const [Color(0xFFFF6D00), Color(0xFFE65100)],
       illustrationBuilder: (context) => const DashboardIllustration(),
@@ -2707,8 +2707,8 @@ class DashboardIllustration extends ConsumerWidget {
                   const Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Graduação', style: TextStyle(color: Colors.white54, fontSize: 9)),
-                      Text('Faixa Azul', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                      Text('Frequência', style: TextStyle(color: Colors.white54, fontSize: 9)),
+                      Text('Suas aulas', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
                     ],
                   ),
                   const SizedBox(height: 6),

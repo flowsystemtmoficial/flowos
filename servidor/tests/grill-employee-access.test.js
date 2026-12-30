@@ -7,6 +7,7 @@ import {
   normalizePermissions,
   parseStoredPermissions,
   validateNewPassword,
+  restrictToOrgAdmin,
 } from '../src/grill/employee_access.js';
 
 test('null mantém o padrão do cargo', () => {
@@ -45,4 +46,16 @@ test('senha nova exige tamanho mínimo', () => {
 test('chaves não se repetem entre grupos', () => {
   const all = Object.values(GRILL_PERMISSION_GROUPS).flat();
   assert.equal(all.length, GRILL_PERMISSION_KEYS.size);
+});
+
+test('gestão da loja só para administrador', async () => {
+  const handlers = restrictToOrgAdmin(
+    { 'grill:createMenuItem': async () => 'ok', 'grill:getEmployees': async () => 'ok' },
+    async (req) => req.user,
+  );
+  const call = (path, role) => handlers[path]({ user: role && { role } }, {});
+  assert.equal(await call('grill:createMenuItem', 'grill_admin'), 'ok');
+  await assert.rejects(call('grill:createMenuItem', 'grill_garcom'), { statusCode: 403 });
+  await assert.rejects(call('grill:createMenuItem', 'grill_caixa'), { statusCode: 403 });
+  assert.equal(await call('grill:getEmployees', 'grill_garcom'), 'ok');
 });

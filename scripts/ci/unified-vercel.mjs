@@ -44,9 +44,25 @@ export const UNIFIED_SUBDOMAINS = [
       path: '/growth-restaurante',
       appPath: '/app',
       // Painel interno (o mesmo do ImobGrowth). A query diz à `pagina/` qual produto carregar.
-      nextPaths: ['/gestao', '/gestao/:path*'],
+      nextPaths: ['/gestao', '/gestao/:path*', '/restaurante', '/restaurante/:path*'],
       nextQuery: '__produto=chefgrowth',
       pages: ['/sistemas/churrascaria', '/solucoes/app-do-garcom', '/solucoes/app-de-gestao', '/planos', '/recursos', '/suporte'],
+    },
+  },
+  {
+    host: 'fightgrowth.fgaos.com.br',
+    dir: 'fitflow',
+    label: 'FightGrowth',
+    // Site comercial (Next.js da `pagina/`) na raiz; o app FitFlow (hash routing) fica em /app.
+    // Precisa vir antes da regex de restaurantes white-label.
+    landing: {
+      target: 'https://sites-three-beta.vercel.app',
+      path: '/fightgrowth',
+      appPath: '/app',
+      // Painel interno e painel da academia. A query diz à `pagina/` qual produto carregar.
+      nextPaths: ['/gestao', '/gestao/:path*', '/painel-academia', '/painel-academia/:path*'],
+      nextQuery: '__produto=fightgrowth',
+      pages: ['/planos', '/recursos', '/suporte'],
     },
   },
   // Restaurante white-label: <slug>.fgaos.com.br. Fica por último: os hosts explícitos acima vencem

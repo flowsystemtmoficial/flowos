@@ -24,7 +24,9 @@ const GRILL_FAQ: [string, string][] = [
   ["Delivery não aparece", "Confira se o caixa está aberto e se o pedido tem itens válidos. Puxe a tela para baixo para atualizar."],
   ["Renovar assinatura", "Vá em Configurações → Planos e pague por PIX. O acesso é liberado automaticamente após a confirmação."],
 ];
-const REPLIES: readonly (readonly [string, string])[] = P.id === "chefgrowth" ? GRILL_FAQ : FAQ;
+/** No FightGrowth ainda não há respostas prontas. */
+const REPLIES_BY_PRODUCT: Record<ProductId, readonly (readonly [string, string])[]> = { imobgrowth: FAQ, chefgrowth: GRILL_FAQ, fightgrowth: [] };
+const REPLIES = REPLIES_BY_PRODUCT[P.id];
 
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const dateTime = (value?: string | null) =>

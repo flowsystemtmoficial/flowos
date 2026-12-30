@@ -547,7 +547,7 @@ class _SuporteImobSecaoState extends ConsumerState<_SuporteImobSecao> {
       icone: Icons.support_agent_rounded,
       cor: kAlnGold,
       titulo: 'Suporte ImobGrowth',
-      subtitulo: 'Número que os corretores usam na tela Suporte do app. A foto exibida é a do seu perfil.',
+      subtitulo: 'Número que os corretores usam na tela Suporte do app e que aparece no site do FightGrowth. A foto exibida é a do seu perfil.',
       status: info == null ? null : (temNumero ? const _StatusChip('Ativo', _kVerde) : const _StatusChip('Sem número', kAlnGold)),
       child: LayoutBuilder(
         builder: (context, c) {

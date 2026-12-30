@@ -26,6 +26,8 @@ const MANAGER_ROLES = {
   imobgrowth: ['imobgrowth_admin'],
   tracker: ['tracker_admin'],
 };
+// Telas que já nascem desligadas. Só o suporte religa, salvando o ajuste do cliente.
+const DEFAULT_HIDDEN = { grillflow: ['balcao', 'delivery'] };
 const APP_ALIASES = { barber: 'barberflow', guardian: 'tracker' };
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -44,11 +46,11 @@ export function normalizeHidden(input) {
   return [...new Set(keys)];
 }
 
-/** O que uma camada desliga para o usuário: a linha dele, senão o padrão do cliente. */
-export function layerHidden(rows, layer, email) {
+/** O que uma camada desliga para o usuário: a linha dele, senão a do cliente, senão o `fallback`. */
+export function layerHidden(rows, layer, email, fallback = []) {
   const ofLayer = rows.filter((r) => r.layer === layer);
   const row = (email && ofLayer.find((r) => r.user_email === email)) || ofLayer.find((r) => r.user_email === '');
-  return row?.hidden ?? [];
+  return row?.hidden ?? fallback;
 }
 
 export function createScreenAccess({ db, fitflowOrgSlug = null }) {
@@ -84,6 +86,10 @@ export function createScreenAccess({ db, fitflowOrgSlug = null }) {
     return APP_ALIASES[lower(value)] ?? lower(value);
   }
 
+  /** O padrão de fábrica vale só na camada da plataforma. */
+  const hiddenIn = (app, rows, layer, email) =>
+    layerHidden(rows, layer, email, layer === 'platform' ? DEFAULT_HIDDEN[app] : []);
+
   async function rowsFor(app, orgSlug) {
     const res = await db.query(
       'SELECT user_email, layer, hidden FROM screen_access WHERE app = $1 AND org_slug = $2',
@@ -102,8 +108,8 @@ export function createScreenAccess({ db, fitflowOrgSlug = null }) {
     if (!who || PLATFORM_ROLES.has(who.role)) return { hidden: [] };
     const rows = await rowsFor(app, who.orgSlug);
     // A camada do gestor nunca vale para gestores: ninguém se tranca fora.
-    const manager = isManagerRole(app, who.role) ? [] : layerHidden(rows, 'manager', who.email);
-    return { hidden: [...new Set([...layerHidden(rows, 'platform', who.email), ...manager])] };
+    const manager = isManagerRole(app, who.role) ? [] : hiddenIn(app, rows, 'manager', who.email);
+    return { hidden: [...new Set([...hiddenIn(app, rows, 'platform', who.email), ...manager])] };
   }
 
   /** Quem está pedindo, sobre qual cliente/usuário e em qual camada pode gravar. */
@@ -140,9 +146,9 @@ export function createScreenAccess({ db, fitflowOrgSlug = null }) {
       layer,
       // Existe ajuste próprio para este alvo (senão está herdando o padrão).
       custom: rows.some((r) => r.layer === layer && r.user_email === email),
-      hidden: layerHidden(rows, layer, email),
+      hidden: hiddenIn(app, rows, layer, email),
       // O que a outra camada já desliga: o gestor não religa; a plataforma vê o que o gestor fez.
-      other: layerHidden(rows, layer === 'platform' ? 'manager' : 'platform', email),
+      other: hiddenIn(app, rows, layer === 'platform' ? 'manager' : 'platform', email),
     };
   }
 

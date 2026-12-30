@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'providers/grill_pdv_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
 import 'providers/grill_caixa_provider.dart';
+import 'grill_split_bill_screen.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../core/grill_access.dart';
 import '../core/grill_print_service.dart';
@@ -19,6 +20,7 @@ import 'widgets/grill_mesas_historico_view.dart';
 import 'widgets/grill_salao_header.dart';
 import 'widgets/grill_caixa_closed_banner.dart';
 import 'widgets/grill_offline_banner.dart';
+import 'widgets/grill_owner_panel_notice.dart';
 import 'widgets/grill_page_scaffold.dart';
 
 
@@ -139,9 +141,16 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
               return Column(
                 children: [
                   const GrillOfflineBanner(compact: true),
+                  const GrillOwnerPanelNotice(),
                   if (!caixaAberto)
                     const GrillCaixaClosedBanner(prominent: true, showOpenAction: false),
-                  const _MesasEmptyHeader(),
+                  // Cabeçalho do salão: mantém o menu de perfil e saída.
+                  const GrillSalaoHeader(
+                    faturamentoDia: 0,
+                    mesasOcupadas: 0,
+                    mesasFechando: 0,
+                    totalMesas: 0,
+                  ),
                   const Expanded(
                     child: Center(
                       child: Text(
@@ -158,6 +167,7 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const GrillOfflineBanner(compact: true),
+                const GrillOwnerPanelNotice(),
                 if (garcomMode && !caixaAberto)
                   const GrillCaixaClosedBanner(prominent: true, showOpenAction: false),
                 GrillSalaoHeader(
@@ -423,7 +433,19 @@ Future<void> showPaymentDialog(
     }
   }
 
+  // Mesa já paga em parte: segue na divisão, para não mostrar o total cheio de novo.
+  var temParcial = false;
+  try {
+    temParcial = (await grillListTablePayments(ref, current.numero)).isNotEmpty;
+  } catch (_) {
+    // Sem internet: segue o fechamento normal; o servidor desconta as parciais.
+  }
   if (!context.mounted) return;
+  if (temParcial) {
+    await context.push('/grillflow/mesas/${current.numero}/dividir');
+    return;
+  }
+
   await showDialog(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.7),

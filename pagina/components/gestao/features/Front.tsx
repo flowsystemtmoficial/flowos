@@ -7,12 +7,13 @@ import { toast } from "sonner";
 import { Btn, Card, copy } from "@/components/imobgrowth/app/ui";
 import { P } from "@/lib/gestao/product";
 import { cn } from "@/lib/utils";
-import type { Board, Get, Item } from "./model";
+import { visible, type Board, type Get, type Item } from "./model";
 
 export function Front({ board, get, busy, onTask }: { board: Board; get: Get; busy: boolean; onTask: (item: Item) => void }) {
   const [tab, setTab] = useState<"fix" | "show">("fix");
-  const broken = board.items.filter((i) => get(i.id).status === "problema").sort((a, b) => Number(b.critical) - Number(a.critical));
-  const ready = board.items.filter((i) => get(i.id).status === "funciona");
+  const items = visible(board.items);
+  const broken = items.filter((i) => get(i.id).status === "problema").sort((a, b) => Number(b.critical) - Number(a.critical));
+  const ready = items.filter((i) => get(i.id).status === "funciona");
   const groups = [...new Set(ready.map((i) => i.module))].map((module) => ({ module, items: ready.filter((i) => i.module === module) }));
   const script = `${P.name} ${board.surface}: o que já funciona\n\n${groups.map((g) => `${g.module}\n${g.items.map((i) => `- ${i.name}`).join("\n")}`).join("\n\n")}`;
   const tabs = [["fix", "Consertar", broken.length], ["show", "Pode mostrar", ready.length]] as const;

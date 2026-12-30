@@ -262,8 +262,11 @@ public sealed class VercelActions
 
     /// <param name="slug">Cliente ImobGrowth simulado em localhost; null = marca ImobGrowth.</param>
     /// <param name="openPath">Página a abrir no navegador quando o Next estiver no ar; null = não abre nada.</param>
-    public async Task<int> RunPaginaDevAsync(JobContext ctx, string? slug = null, string? openPath = null)
+    /// <param name="clean">Apaga o cache pagina/.next antes de subir o servidor.</param>
+    public async Task<int> RunPaginaDevAsync(JobContext ctx, string? slug = null, string? openPath = null, bool clean = false)
     {
+        if (clean && !await DeleteNextCacheAsync(ctx)) return 1;
+
         ctx.WriteLine("Iniciando Next.js (dev)...");
         if (openPath is null)
             return await ctx.RunProcessAsync("npm", "run dev", _paths.Pagina, markActive: true);
@@ -286,6 +289,32 @@ public sealed class VercelActions
                 ctx.WriteLine($"Não foi possível abrir {url}: {ex.Message}", isError: true);
             }
         });
+    }
+
+    private async Task<bool> DeleteNextCacheAsync(JobContext ctx)
+    {
+        var dir = System.IO.Path.Combine(_paths.Pagina, ".next");
+        // O Windows pode demorar a soltar os arquivos do node recém-encerrado.
+        for (var attempt = 1; ; attempt++)
+        {
+            ctx.Token.ThrowIfCancellationRequested();
+            if (!System.IO.Directory.Exists(dir)) return true;
+            try
+            {
+                ctx.WriteLine("Apagando pagina/.next...");
+                System.IO.Directory.Delete(dir, recursive: true);
+                return true;
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= 5)
+                {
+                    ctx.WriteLine($"Não foi possível apagar {dir}: {ex.Message}", isError: true);
+                    return false;
+                }
+                await Task.Delay(1000, ctx.Token);
+            }
+        }
     }
 
     public async Task<int> DeployPaginaAsync(JobContext ctx)

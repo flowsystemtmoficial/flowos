@@ -234,16 +234,16 @@ public sealed partial class MesasViewModel
 
         var key = SelectedTable?.StatusKey;
         CanOpenTable = key == "livre";
-        CanCloseTable = key is "ocupada" or "fechando";
-        CanCancelTable = key is "ocupada" or "fechando";
+        CanCloseTable = CanHandleMoney && key is "ocupada" or "fechando";
+        CanCancelTable = CanHandleMoney && key is "ocupada" or "fechando";
         CanRequestBill = key == "ocupada";
         CanMergeTables = key is "ocupada" or "fechando";
         CanLaunchItems = key is "ocupada" or "fechando";
         ActionHint = key switch
         {
             "livre" => "Mesa disponível — abra para lançar pedidos",
-            "ocupada" => "Em consumo — lance itens, cancele ou peça a conta",
-            "fechando" => "Em pagamento — feche ao receber ou cancele a mesa",
+            "ocupada" => CanHandleMoney ? "Em consumo — lance itens, cancele ou peça a conta" : "Em consumo — lance itens ou peça a conta",
+            "fechando" => CanHandleMoney ? "Em pagamento — feche ao receber ou cancele a mesa" : "Em pagamento — o caixa vai receber",
             "agrupada" => "Mesa em consumo (agrupada)",
             _ => "Selecione uma mesa no mapa",
         };

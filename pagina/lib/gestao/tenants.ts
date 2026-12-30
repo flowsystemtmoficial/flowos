@@ -3,7 +3,8 @@
 // Clientes ImobGrowth vistos pelo admin (mesmas regras de ImobTenant e ImobTenantHealth do app Flutter).
 import { useQuery } from "@tanstack/react-query";
 import { query } from "@/lib/imob-app/api";
-import { P } from "@/lib/gestao/product";
+import { P, type ProductId } from "@/lib/gestao/product";
+import { academyAsTenant, listAcademies } from "@/components/gestao/academies/data";
 
 export const APP_URL = "https://imobgrowthos.com.br";
 export const CATALOG_BASE = "https://imobgrowthos.com.br/imoveis";
@@ -50,10 +51,12 @@ const asTenant = (r: Restaurant): AdminTenant => ({
   lastSeenAt: [r.ultimaVenda, r.pdvVistoEm].filter((d): d is string => !!d).sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null,
 });
 
-const listTenants = async (): Promise<AdminTenant[]> =>
-  P.id === "chefgrowth"
-    ? ((await query<{ restaurantes?: Restaurant[] }>("grill:adminListRestaurants"))?.restaurantes ?? []).map(asTenant)
-    : ((await query<AdminTenant[]>("imob:adminListTenants")) ?? []).map(withId);
+const LIST: Record<ProductId, () => Promise<AdminTenant[]>> = {
+  imobgrowth: async () => ((await query<AdminTenant[]>("imob:adminListTenants")) ?? []).map(withId),
+  chefgrowth: async () => ((await query<{ restaurantes?: Restaurant[] }>("grill:adminListRestaurants"))?.restaurantes ?? []).map(asTenant),
+  fightgrowth: async () => (await listAcademies()).map(academyAsTenant),
+};
+const listTenants = () => LIST[P.id]();
 
 export const useTenants = () =>
   useQuery({ queryKey: ["adminListTenants"], queryFn: listTenants, refetchInterval: 30_000 });

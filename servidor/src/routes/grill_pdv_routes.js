@@ -1,5 +1,6 @@
 import { grillPool } from '../db_grill.js';
 import { unauthorizedError } from '../grill/auth_error.js';
+import { assertCashier } from '../grill/cashier_rules.js';
 import { toConvex, getGrillUserFromRequest } from './convex_emu_core.js';
 import {
   ensureGrillPdvSchema,
@@ -3386,6 +3387,7 @@ export const grillPdvMutations = {
   'grill:addTablePayment': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    assertCashier(grillUser);
     await requireOpenCaixa(orgSlug, grillUser.email);
 
     const payment = normalizeTablePayment(args);
@@ -3432,6 +3434,7 @@ export const grillPdvMutations = {
   'grill:removeTablePayment': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    assertCashier(grillUser);
     await requireOpenCaixa(orgSlug, grillUser.email);
     if (!args?.paymentId) throw new Error('Informe o pagamento.');
     const res = await grillPool.query(
@@ -3506,6 +3509,7 @@ export const grillPdvMutations = {
   'grill:comandas:close': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    assertCashier(grillUser);
     await requireOpenCaixa(orgSlug, grillUser.email);
     const {
       comandaId, paymentMethodId, paymentMethodName, paymentType,
@@ -3577,6 +3581,7 @@ export const grillPdvMutations = {
   'grill:counterSale:create': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    assertCashier(grillUser);
     await requireOpenCaixa(orgSlug, grillUser.email);
     const {
       items, paymentMethodId, paymentMethodName, paymentType,
@@ -3858,6 +3863,7 @@ export const grillPdvMutations = {
   'grill:accountsReceivable:pay': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    assertCashier(grillUser);
     await requireOpenCaixa(orgSlug, grillUser.email);
     const { id, amount, paymentMethodName } = args;
 
@@ -3894,6 +3900,7 @@ export const grillPdvMutations = {
   'grill:cancelSale': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    assertCashier(grillUser);
     const { saleId, reason, refundCaixa } = args;
 
     const saleRes = await grillPool.query(
@@ -3930,6 +3937,7 @@ export const grillPdvMutations = {
   'grill:sales:update': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    assertCashier(grillUser);
     await ensureGrillPdvSchema();
     const saleId = args?.saleId || args?.id;
     if (!saleId) throw new Error('saleId obrigatório');
@@ -4054,6 +4062,7 @@ export const grillPdvMutations = {
 
 export async function closeTableWithSale(grillUser, args) {
   const orgSlug = requireOrg(grillUser);
+  assertCashier(grillUser);
   await requireOpenCaixa(orgSlug, grillUser.email);
   const {
     tableNumber, paymentMethodId, paymentMethodName, paymentType,

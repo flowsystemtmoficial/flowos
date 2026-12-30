@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/screens/screen_access.dart';
 import '../../../core/widgets/flow_header.dart';
 import 'grill_theme.dart';
 import 'widgets/grill_page_scaffold.dart';
@@ -14,8 +15,10 @@ import 'widgets/grill_support_tickets.dart';
 class _FaqItem {
   final String question;
   final String answer;
+  /// Só aparece se a tela estiver ligada.
+  final String? path;
 
-  const _FaqItem({required this.question, required this.answer});
+  const _FaqItem({required this.question, required this.answer, this.path});
 }
 
 class _Attendant {
@@ -64,8 +67,8 @@ class _GrillSupportScreenState extends ConsumerState<GrillSupportScreen>
     _FaqItem(
       question: 'Como abrir o turno de caixa?',
       answer:
-          'Acesse Caixa & Balcão → toque em "Abrir turno de caixa". '
-          'O PDV de mesas, comandas, balcão e delivery só funciona com o caixa aberto.',
+          'Acesse Caixa → toque em "Abrir turno de caixa". '
+          'As vendas só funcionam com o caixa aberto.',
     ),
     _FaqItem(
       question: 'Não consigo adicionar item ao cardápio pela biblioteca',
@@ -74,12 +77,14 @@ class _GrillSupportScreenState extends ConsumerState<GrillSupportScreen>
           'e contate o suporte informando o nome do item e a categoria desejada.',
     ),
     _FaqItem(
+      path: '/grillflow/balcao',
       question: 'Como registrar venda no balcão?',
       answer:
           'Abra Comanda Rápida (menu ou atalho em Caixa & Balcão). '
           'Selecione os itens, finalize o pagamento e confirme a venda.',
     ),
     _FaqItem(
+      path: '/grillflow/delivery',
       question: 'Pedido de delivery não aparece na lista',
       answer:
           'Confirme se o caixa está aberto e se o pedido foi criado com itens válidos. '
@@ -137,6 +142,8 @@ class _GrillSupportScreenState extends ConsumerState<GrillSupportScreen>
   Widget build(BuildContext context) {
     final primary = grillPrimary(context);
     final secondary = grillSecondary(context);
+    final allowed = ref.watch(screenGateProvider);
+    final faq = [for (final item in _faqItems) if (item.path == null || allowed(item.path!)) item];
 
     return GrillPageScaffold(
       appBar: FlowHeader(
@@ -168,9 +175,9 @@ class _GrillSupportScreenState extends ConsumerState<GrillSupportScreen>
                   const SizedBox(height: 32),
                   _sectionLabel('PERGUNTAS FREQUENTES'),
                   const SizedBox(height: 12),
-                  ...List.generate(_faqItems.length, (i) {
+                  ...List.generate(faq.length, (i) {
                     return _faqTile(
-                      _faqItems[i],
+                      faq[i],
                       i,
                       _expandedFaqIndex == i,
                       primary,
@@ -249,7 +256,7 @@ class _GrillSupportScreenState extends ConsumerState<GrillSupportScreen>
               ),
               const SizedBox(height: 8),
               Text(
-                'Estamos aqui para ajudar com caixa, cardápio,\nmesas, delivery e assinatura.',
+                'Estamos aqui para ajudar com caixa, cardápio,\nmesas e assinatura.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.inter(
                   color: Colors.white60,

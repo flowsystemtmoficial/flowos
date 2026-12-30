@@ -29,7 +29,7 @@ export const isImobTask = (t: TaskRules, own?: { _id: string }) => {
 const INFRAS: Record<string, { label: string; tag: string; keywords: string[] }> = {
   imobgrowth: { label: PRODUCTS.imobgrowth.name, tag: PRODUCTS.imobgrowth.tag, keywords: PRODUCTS.imobgrowth.keywords },
   chefgrowth: { label: PRODUCTS.chefgrowth.name, tag: PRODUCTS.chefgrowth.tag, keywords: PRODUCTS.chefgrowth.keywords },
-  fightgrowth: { label: "FightGrowth", tag: "#fightgrowth", keywords: ["fightgrowth", "fight growth"] },
+  fightgrowth: { label: PRODUCTS.fightgrowth.name, tag: PRODUCTS.fightgrowth.tag, keywords: PRODUCTS.fightgrowth.keywords },
   autogrowth: { label: "AutoGrowth", tag: "#autogrowth", keywords: ["autogrowth", "auto growth"] },
 };
 export const INFRA_OPTIONS = Object.fromEntries(Object.entries(INFRAS).map(([id, i]) => [id, i.label]));

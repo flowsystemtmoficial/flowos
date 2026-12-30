@@ -72,6 +72,9 @@
                     </StackPanel>
                     <WrapPanel Margin="0,10,0,0">
                         <Button Content="▸ Ver console" Style="{StaticResource ActionButton}" Command="{Binding ViewRunningConsoleCommand}" />
+                        <Button Content="⟲ Reiniciar (limpar .next)" Style="{StaticResource ActionButton}" Command="{Binding RestartCleanCommand}"
+                                ToolTip="Para o dev server, apaga pagina/.next e sobe de novo"
+                                Visibility="{Binding RunningBar.PodeReiniciarLimpo, Converter={StaticResource BoolToVis}}" />
                         <Button Content="⚡ Reload (r)" Style="{StaticResource ActionButton}" Command="{Binding ReloadRunningCommand}"
                                 ToolTip="Hot reload: aplica a mudança sem recriar o app"
                                 Visibility="{Binding RunningBar.PodeRecarregar, Converter={StaticResource BoolToVis}}" />

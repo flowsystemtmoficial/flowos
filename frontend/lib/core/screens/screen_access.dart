@@ -1,4 +1,4 @@
-// Telas desligadas para quem está logado. Sem resposta e sem cache, mostra tudo.
+// Telas desligadas para quem está logado. Sem resposta e sem cache, vale o padrão de fábrica.
 // Só esconde telas no app: não substitui permissão no backend.
 
 import 'dart:async';
@@ -21,7 +21,8 @@ class ScreenAccessNotifier extends Notifier<Set<String>> {
     final token = ref.watch(authTokenProvider);
     ref.watch(convexUrlProvider);
     if (app != null && token != null && token.isNotEmpty) Future.microtask(refresh);
-    return const {};
+    // Até a primeira resposta (ou offline sem cache) vale o padrão de fábrica.
+    return kDefaultHidden[app] ?? const {};
   }
 
   String _cacheKey(String app, String token) {

@@ -355,7 +355,7 @@ class InfraWorkspaceConfig {
     brandAppLabel: 'FightGrowth',
     brandSubtitle: 'Infraestrutura de Growth para Artes Marciais',
     platformSlug: 'fitflow',
-    odisseiaProducts: [('app', 'App')],
+    odisseiaProducts: [('app', 'App'), ('web', 'Web'), ('sites', 'Sites')],
   );
 
   static const autoGrowth = InfraWorkspaceConfig(

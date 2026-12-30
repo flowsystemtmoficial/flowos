@@ -2,11 +2,12 @@
 
 import { Card } from "@/components/imobgrowth/app/ui";
 import { cn } from "@/lib/utils";
-import { STATUS, type Board, type Get } from "./model";
+import { STATUS, visible, type Board, type Get } from "./model";
 
 /** O produto inteiro de relance: um ponto por funcionalidade. */
 export function Constellation({ board, get, onPick }: { board: Board; get: Get; onPick: (id: string) => void }) {
-  const { items, surface } = board;
+  const { surface } = board;
+  const items = visible(board.items);
   const modules = [...new Set(items.map((i) => i.module))];
   return (
     <Card className="space-y-4">

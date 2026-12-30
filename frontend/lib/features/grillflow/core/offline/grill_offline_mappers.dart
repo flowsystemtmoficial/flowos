@@ -65,7 +65,8 @@ List<MesaModel> buildMesasFromLocal({
     final tableNum = (order['table_number'] as num?)?.toInt();
     if (tableNum == null) continue;
     final pedido = parsePedidoFromLocalOrder(order);
-    if (pedido == null) continue;
+    // Pedido que ficou sem itens após remoção não vira "Pedido R$ 0,00".
+    if (pedido == null || pedido.itens.isEmpty) continue;
 
     pedidosPorMesa.putIfAbsent(tableNum, () => []).add(pedido);
 

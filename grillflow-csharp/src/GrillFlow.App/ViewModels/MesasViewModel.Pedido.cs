@@ -209,7 +209,7 @@ public sealed partial class MesasViewModel
     [RelayCommand]
     private async Task RemoveOrderLineAsync(MesaOrderLine? line)
     {
-        if (line == null || !line.CanRemove || SelectedTable == null || !CanLaunchItems) return;
+        if (line == null || !line.CanRemove || SelectedTable == null || !CanLaunchItems || !CanHandleMoney) return;
         if (!_dialogs.Confirm($"Remover 1× {line.Nome}?")) return;
 
         var tableNo = SelectedTable.TableNumber;

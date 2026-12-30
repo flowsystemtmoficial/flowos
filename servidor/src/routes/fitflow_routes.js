@@ -13,8 +13,10 @@ import { organizationsQueries, organizationsMutations } from './fitflow/organiza
 import { catalogQueries, catalogMutations } from './fitflow/catalog.js';
 import { notificationsQueries, notificationsMutations } from './fitflow/notifications.js';
 import { createFitflowActions } from './fitflow/actions.js';
+import { panelQueries, panelMutations } from './fitflow/panel.js';
+import { guardFitflow } from './fitflow/permissions.js';
 
-export const fitflowQueries = {
+export const fitflowQueries = guardFitflow({
   ...eventsQueries,
   ...membersQueries,
   ...paymentsQueries,
@@ -23,14 +25,15 @@ export const fitflowQueries = {
   ...organizationsQueries,
   ...catalogQueries,
   ...notificationsQueries,
+  ...panelQueries,
 
   // Sobrescrevem chaves homônimas dos domínios (ordem original: por último)
   ...studentEventQueries,
   ...appErrorQueries,
   ...appClientQueries,
-};
+});
 
-export const fitflowMutations = {
+export const fitflowMutations = guardFitflow({
   ...eventsMutations,
   ...membersMutations,
   ...paymentsMutations,
@@ -39,15 +42,16 @@ export const fitflowMutations = {
   ...organizationsMutations,
   ...catalogMutations,
   ...notificationsMutations,
+  ...panelMutations,
 
   ...studentEventMutations,
   ...appErrorMutations,
   ...appClientMutations,
-};
+});
 
-export const fitflowActions = {
+export const fitflowActions = guardFitflow({
   ...studentEventActions,
   ...createFitflowActions({ fitflowQueries, fitflowMutations }),
-};
+});
 
 // Eventos e Graduações — 2026-08-27T16:33:24Z

@@ -124,6 +124,10 @@ import {
   applyActingOrganization,
   requirePaymentAccess,
   getFitflowUser,
+  assertStaffModule,
+  isFitflowStaff,
+  canUseStaffModule,
+  assertCanSetMemberPassword,
   resolveMemberBillingAmounts,
   ensureInitialMonthlyPayment,
   formatDateOnly,
@@ -154,6 +158,15 @@ import {
   studentEventActions,
 } from './helpers.js';
 
+// Graduação do aluno: faixa em texto livre (varia por arte marcial) e graus de 0 a 10. Vazio limpa.
+const cleanBelt = (value) => String(value ?? '').trim().slice(0, 30) || null;
+function cleanBeltDegrees(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0 || n > 10) throw new Error('Informe os graus da faixa entre 0 e 10.');
+  return n;
+}
+
 export const membersQueries = {
 
 
@@ -182,7 +195,7 @@ export const membersQueries = {
   'members:getStudentById': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
-    assertModuleAccess(user, 'members');
+    assertStaffModule(user, 'members');
 
     const { id } = args;
     if (!id) throw new Error('ID do membro não fornecido.');
@@ -239,6 +252,8 @@ export const membersQueries = {
       ? member.modalities
       : modalities;
     result.whatsapp = member.whatsapp || '';
+    result.belt = member.belt || '';
+    result.beltDegrees = member.belt_degrees ?? null;
     const storedCategoryIds = Array.isArray(member.category_ids)
       ? member.category_ids.map((id) => String(id))
       : [];
@@ -309,7 +324,7 @@ export const membersQueries = {
   // members:listAllActiveStudents — lista os alunos ativos
   'members:listAllActiveStudents': async (req, args) => {
     const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) return [];
+    if (!user || !user.organization_id || !isFitflowStaff(user)) return [];
 
     const result = await fitflowPool.query(
       `SELECT * FROM members 
@@ -329,12 +344,18 @@ export const membersQueries = {
 
   // attendance:listByStudentId — presenças/check-ins do aluno
   'attendance:listByStudentId': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id || !isFitflowStaff(user)) return [];
+
     const { studentId } = args;
     if (!studentId) return [];
 
     const result = await fitflowPool.query(
-      'SELECT * FROM checkins WHERE member_id = $1 ORDER BY checked_at DESC',
-      [studentId]
+      `SELECT c.* FROM checkins c
+       INNER JOIN members m ON m.id = c.member_id
+       WHERE c.member_id = $1 AND m.organization_id = $2
+       ORDER BY c.checked_at DESC`,
+      [studentId, user.organization_id]
     );
     return result.rows.map(r => toConvex(r));
   },
@@ -342,15 +363,11 @@ export const membersQueries = {
 
   // attendance:getMyAttendance — presenças/check-ins do aluno logado
   'attendance:getMyAttendance': async (req, args) => {
-    const email = await getUserEmailFromRequest(req);
-    if (!email) return [];
+    const user = await getFitflowUser(req);
+    if (!user) return [];
 
-    // Busca o aluno/membro pelo email
-    const memberRes = await fitflowPool.query(
-      'SELECT id FROM members WHERE email = $1 LIMIT 1',
-      [email]
-    );
-    const member = memberRes.rows[0];
+    // O mesmo e-mail pode ter cadastro em várias academias: busca só na academia da sessão.
+    const member = await findMemberByEmailAndOrg(user.email, user.organization_id);
     if (!member) return [];
 
     const result = await fitflowPool.query(
@@ -370,7 +387,7 @@ export const membersQueries = {
   'students:listByCategory': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) return [];
-    assertModuleAccess(user, 'classes');
+    assertStaffModule(user, 'classes');
 
     const { categoryId } = args;
     if (!categoryId) return [];
@@ -406,7 +423,7 @@ export const membersQueries = {
   'attendance_admin:getCategoryAttendanceToday': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) return [];
-    assertModuleAccess(user, 'classes');
+    assertStaffModule(user, 'classes');
 
     const { categoryId } = args;
     if (!categoryId) return [];
@@ -429,7 +446,7 @@ export const membersQueries = {
   // members:getDashboardStats
   'members:getDashboardStats': async (req, args) => {
     const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) {
+    if (!user || !user.organization_id || !isFitflowStaff(user)) {
       return {
         activeStudents: 0,
         lateStudents: 0,
@@ -602,6 +619,8 @@ export const membersQueries = {
       specialty: user.specialty || (memberRow ? memberRow.specialty : ''),
       whatsapp: memberRow ? (memberRow.whatsapp || '') : '',
       modalities: memberRow ? (memberRow.modalities || []) : [],
+      belt: memberRow?.belt || '',
+      beltDegrees: memberRow?.belt_degrees ?? null,
       avatarUrl: avatarUrl,
       paymentStatus: memberRow ? memberRow.payment_status : 'paid',
       status: memberRow ? memberRow.status : 'active',
@@ -635,7 +654,7 @@ export const membersQueries = {
   // members:getOverviewCounts
   'members:getOverviewCounts': async (req, args) => {
     const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) return { activeCount: 0, lateCount: 0 };
+    if (!user || !user.organization_id || !isFitflowStaff(user)) return { activeCount: 0, lateCount: 0 };
 
     const activeRes = await fitflowPool.query(
       "SELECT COUNT(*)::int as count FROM members WHERE organization_id = $1 AND status = 'active'",
@@ -656,7 +675,7 @@ export const membersQueries = {
   // members:listPendingWithPayments
   'members:listPendingWithPayments': async (req, args) => {
     const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) return [];
+    if (!user || !user.organization_id || !canUseStaffModule(user, 'finance')) return [];
 
     const result = await fitflowPool.query(
       `SELECT m.id, m.name, m.final_amount, m.photo_url as "avatarUrl", 
@@ -687,7 +706,7 @@ export const membersQueries = {
   // members:listLateWithPayments
   'members:listLateWithPayments': async (req, args) => {
     const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) return [];
+    if (!user || !user.organization_id || !canUseStaffModule(user, 'finance')) return [];
 
     const result = await fitflowPool.query(
       `SELECT m.id, m.name, m.final_amount, m.photo_url as "avatarUrl", 
@@ -724,7 +743,7 @@ export const membersQueries = {
     if (!user || !user.organization_id) {
       return { page: [], isDone: true, continueCursor: null };
     }
-    assertModuleAccess(user, 'members');
+    assertStaffModule(user, 'members');
 
     await ensureOrganizationAdminMemberRecords(user.organization_id);
 
@@ -803,7 +822,7 @@ export const membersQueries = {
   // members:listActiveByCT
   'members:listActiveByCT': async (req, args) => {
     const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) return [];
+    if (!user || !user.organization_id || !isFitflowStaff(user)) return [];
 
     await ensureOrganizationAdminMemberRecords(user.organization_id);
 
@@ -851,7 +870,12 @@ export const membersMutations = {
       'SELECT id FROM auth_users WHERE LOWER(email) = $1 AND LOWER(email) != $2 LIMIT 1',
       [newEmail, oldEmail]
     );
-    if (taken.rows.length > 0) {
+    // E-mail de um cadastro sem login também conta: assumi-lo herdaria o papel dele.
+    const takenByMember = await fitflowPool.query(
+      'SELECT id FROM members WHERE LOWER(email) = $1 LIMIT 1',
+      [newEmail]
+    );
+    if (taken.rows.length > 0 || takenByMember.rows.length > 0) {
       throw new Error('Este e-mail já está cadastrado.');
     }
 
@@ -1192,12 +1216,7 @@ export const membersMutations = {
       if (updateResult.rowCount === 0) {
         console.log(`[updateMyProfile] Usuário ${email} não encontrado em users. Realizando UPSERT...`);
 
-        // Busca organização de fallback para associar o usuário
-        let orgId = user.organization_id || user.organizationId;
-        if (!orgId) {
-          const orgRes = await fitflowPool.query('SELECT id FROM organizations LIMIT 1');
-          orgId = orgRes.rows[0]?.id || null;
-        }
+        const orgId = user.organization_id || user.organizationId;
 
         if (orgId) {
           // Normaliza o papel (role) para corresponder ao enum 'UserRole' do banco ('Admin', 'Manager', 'Employee')
@@ -1310,7 +1329,7 @@ export const membersMutations = {
       organizationId = args.organizationId;
     }
 
-    const { name, email, phone, cpf, birthDate, planId, categoryId, categoryIds, instructorCategoryIds, notes, roles, imageStorageId, instagram, whatsapp, modalities, password, createAppAccess, isPartnership, username, monthlyAmount, discountAmount, dueDay } = args;
+    const { name, email, phone, cpf, birthDate, planId, categoryId, categoryIds, instructorCategoryIds, notes, roles, imageStorageId, instagram, whatsapp, modalities, password, createAppAccess, isPartnership, username, monthlyAmount, discountAmount, dueDay, belt, beltDegrees } = args;
 
     const normalizedEmail = email && String(email).trim()
       ? String(email).trim().toLowerCase()
@@ -1322,11 +1341,18 @@ export const membersMutations = {
 
     const formattedBirthDate = parseFitflowBirthDate(birthDate);
     const memberRoles = roles || ['student'];
+    const memberBelt = cleanBelt(belt);
+    const memberBeltDegrees = cleanBeltDegrees(beltDegrees);
     // Só gera e-mail sintético (@member.fitflow) quando há login no app.
     const shouldCreateAppAccess = createAppAccess === true && Boolean(resolvedUsername);
     const memberEmail = normalizedEmail
       || (shouldCreateAppAccess ? buildMemberAuthEmail(resolvedUsername, organizationId) : null);
     const memberDueDay = Math.min(Math.max(Number(dueDay) || 10, 1), 28);
+
+    // Antes de gravar: não reaproveitar login que não é desta academia.
+    if (shouldCreateAppAccess) {
+      await assertCanSetMemberPassword(memberEmail, { organizationId });
+    }
 
     if (memberIsStudent(memberRoles)) {
       await assertStudentQuotaAvailable(organizationId);
@@ -1348,10 +1374,10 @@ export const membersMutations = {
 
     const insertRes = await fitflowPool.query(
       `INSERT INTO members
-       (id, organization_id, name, email, phone, whatsapp, modalities, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, photo_url, payment_status, monthly_amount, discount_amount, final_amount, due_day, instagram, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, NOW(), 'active', $9, $10, $11, $12, $13, 'pending', $14, $15, $16, $17, $18, NOW(), NOW())
+       (id, organization_id, name, email, phone, whatsapp, modalities, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, photo_url, payment_status, monthly_amount, discount_amount, final_amount, due_day, instagram, belt, belt_degrees, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, NOW(), 'active', $9, $10, $11, $12, $13, 'pending', $14, $15, $16, $17, $18, $19, $20, NOW(), NOW())
        RETURNING id`,
-      [organizationId, name, memberEmail, contactPhone, contactPhone, JSON.stringify(modalities || []), cpf, formattedBirthDate, planId, categoryId, notes, memberRoles, photoUrl, monthlyCents, discountCents, finalCents, memberDueDay,instagram?String(instagram).trim().slice(0,100):null]
+      [organizationId, name, memberEmail, contactPhone, contactPhone, JSON.stringify(modalities || []), cpf, formattedBirthDate, planId, categoryId, notes, memberRoles, photoUrl, monthlyCents, discountCents, finalCents, memberDueDay,instagram?String(instagram).trim().slice(0,100):null, memberBelt, memberBeltDegrees]
     );
 
     const memberId = insertRes.rows[0].id;
@@ -1450,7 +1476,7 @@ export const membersMutations = {
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
     assertMemberWriteAccess(user);
 
-    const { id, name, email, phone, cpf, birthDate, planId, categoryId, categoryIds, instructorCategoryIds, notes, status, roles, imageStorageId, whatsapp, modalities, password, username, monthlyAmount, discountAmount, dueDay } = args;
+    const { id, name, email, phone, cpf, birthDate, planId, categoryId, categoryIds, instructorCategoryIds, notes, status, roles, imageStorageId, whatsapp, modalities, password, username, monthlyAmount, discountAmount, dueDay, belt, beltDegrees } = args;
 
     const existingRes = await fitflowPool.query(
       'SELECT * FROM members WHERE id = $1 AND organization_id = $2 LIMIT 1',
@@ -1494,6 +1520,8 @@ export const membersMutations = {
     const finalCategoryId = resolvedCategoryIds[0] || null;
     const finalCategoryIds = JSON.stringify(resolvedCategoryIds);
     const finalNotes = notes !== undefined ? notes : existing.notes;
+    const finalBelt = belt !== undefined ? cleanBelt(belt) : existing.belt;
+    const finalBeltDegrees = beltDegrees !== undefined ? cleanBeltDegrees(beltDegrees) : existing.belt_degrees;
     const finalStatus = status !== undefined ? status : existing.status;
     const finalRoles = roles !== undefined ? roles : existing.roles;
     const finalModalities = modalities !== undefined ? JSON.stringify(modalities || []) : existing.modalities;
@@ -1519,6 +1547,22 @@ export const membersMutations = {
       ? Math.min(Math.max(Number(dueDay) || 10, 1), 28)
       : (existing.due_day || 10);
 
+    // Antes de gravar: a senha só muda em conta que pertence a esta academia.
+    let passwordEmail = null;
+    if (password && String(password).trim()) {
+      passwordEmail = finalEmail;
+      if (!passwordEmail && username) {
+        const authByUsername = await pool.query(
+          'SELECT email FROM auth_users WHERE LOWER(username) = $1 LIMIT 1',
+          [String(username).trim().toLowerCase()],
+        );
+        passwordEmail = authByUsername.rows[0]?.email || null;
+      }
+      if (passwordEmail && !(await assertCanSetMemberPassword(passwordEmail, { organizationId: user.organization_id, actor: user }))) {
+        passwordEmail = null;
+      }
+    }
+
     let photoUrlQuery = '';
     const queryParams = [
       finalName,
@@ -1538,6 +1582,8 @@ export const membersMutations = {
       billing.discountCents,
       billing.finalCents,
       finalDueDay,
+      finalBelt,
+      finalBeltDegrees,
     ];
     
     let syncedPhotoUrl = undefined;
@@ -1547,7 +1593,7 @@ export const membersMutations = {
         photoUrl = `${getBaseUrl(req)}/uploads/${imageStorageId}`;
       }
       syncedPhotoUrl = photoUrl;
-      photoUrlQuery = `, photo_url = $18`;
+      photoUrlQuery = `, photo_url = $20`;
       queryParams.push(photoUrl);
     }
 
@@ -1560,7 +1606,8 @@ export const membersMutations = {
          name = $1, email = $2, phone = $3, cpf = $4, birth_date = $5, plan_id = $6, 
          category_id = $7, category_ids = $8::jsonb, notes = $9, status = COALESCE($10, status), roles = COALESCE($11, roles),
          whatsapp = $12, modalities = COALESCE($13::jsonb, modalities),
-         monthly_amount = $14, discount_amount = $15, final_amount = $16, due_day = $17
+         monthly_amount = $14, discount_amount = $15, final_amount = $16, due_day = $17,
+         belt = $18, belt_degrees = $19
          ${photoUrlQuery},
          updated_at = NOW()
        WHERE id = $${idPlaceholder} AND organization_id = $${orgPlaceholder}`,
@@ -1616,24 +1663,12 @@ export const membersMutations = {
 
     await syncMemberPaymentStatus(id);
 
-    if (password && String(password).trim()) {
-      let authEmail = finalEmail;
-      if (!authEmail && username) {
-        const authByUsername = await pool.query(
-          'SELECT email FROM auth_users WHERE LOWER(username) = $1 LIMIT 1',
-          [String(username).trim().toLowerCase()],
-        );
-        authEmail = authByUsername.rows[0]?.email || null;
-      }
-      if (authEmail) {
-        const authCheck = await pool.query(
-          'SELECT id FROM auth_users WHERE LOWER(email) = $1 LIMIT 1',
-          [String(authEmail).toLowerCase().trim()],
-        );
-        if (authCheck.rows.length > 0) {
-          await updateMemberPassword(authEmail, password, { requireChange: false });
-        }
-      }
+    if (passwordEmail) {
+      await updateMemberPassword(passwordEmail, password, {
+        requireChange: false,
+        organizationId: user.organization_id,
+        actor: user,
+      });
     }
 
     if (roles !== undefined) {
@@ -1702,6 +1737,7 @@ export const membersMutations = {
   'members:updateStudentAvatarByStudentId': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertStaffModule(user, 'members', 'Você não tem permissão para alterar membros.');
 
     const { studentId, storageId, imageStorageId } = args;
     const targetId = studentId;
@@ -1729,6 +1765,7 @@ export const membersMutations = {
   'members:removeStudentAvatarByStudentId': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertStaffModule(user, 'members', 'Você não tem permissão para alterar membros.');
 
     const { studentId, memberId } = args;
     const targetId = studentId || memberId;
@@ -1751,6 +1788,8 @@ export const membersMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
+    assertStaffModule(user, 'members', 'Você não tem permissão para redefinir senhas.');
+
     const { memberId, studentId, newPassword } = args;
     const targetId = memberId || studentId;
     if (!targetId) throw new Error('ID do membro é obrigatório.');
@@ -1766,7 +1805,11 @@ export const membersMutations = {
 
     const plainPassword = String(newPassword || 'aluno123').trim();
     const isDefaultReset = !newPassword;
-    await updateMemberPassword(member.email, plainPassword, { requireChange: isDefaultReset });
+    await updateMemberPassword(member.email, plainPassword, {
+      requireChange: isDefaultReset,
+      organizationId: user.organization_id,
+      actor: user,
+    });
 
     return {
       success: true,
@@ -1780,6 +1823,7 @@ export const membersMutations = {
   'members:setMembershipStatus': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertStaffModule(user, 'members', 'Você não tem permissão para alterar membros.');
 
     const { studentId, status, reason } = args;
     if (!studentId) throw new Error('ID do membro é obrigatório.');
@@ -1816,6 +1860,7 @@ export const membersMutations = {
   'members:convertToPartnership': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertStaffModule(user, 'members', 'Você não tem permissão para alterar membros.');
 
     const { studentId } = args;
     if (!studentId) throw new Error('ID do membro é obrigatório.');
@@ -1831,6 +1876,7 @@ export const membersMutations = {
   'members:approvePartnership': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertStaffModule(user, 'members', 'Você não tem permissão para alterar membros.');
 
     const { studentId } = args;
     if (!studentId) throw new Error('ID do membro é obrigatório.');
@@ -1849,6 +1895,7 @@ export const membersMutations = {
   'members:rejectPartnership': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertStaffModule(user, 'members', 'Você não tem permissão para alterar membros.');
 
     const { studentId } = args;
     if (!studentId) throw new Error('ID do membro é obrigatório.');
@@ -1865,7 +1912,7 @@ export const membersMutations = {
   'attendance_admin:registerManualAttendance': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
-    assertModuleAccess(user, 'classes');
+    assertStaffModule(user, 'classes');
 
     const { studentId } = args;
     if (!studentId) throw new Error('ID do aluno é obrigatório.');

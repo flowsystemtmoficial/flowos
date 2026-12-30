@@ -110,9 +110,12 @@ export const verdict = (validated: number) =>
       : { text: "Ainda não vender", tone: "text-red-500" };
 
 /** Faixa do simulador do cliente: quanto sobra para ele em cada venda. */
-export const GAIN = P.id === "chefgrowth"
-  ? { value: 24, min: 5, max: 200, step: 1, sale: "pedido", how: "Quantos" }
-  : { value: 3000, min: 200, max: 30000, step: 100, sale: "venda", how: "Quantas" };
+const GAINS: Record<ProductId, { value: number; min: number; max: number; step: number; sale: string; how: string }> = {
+  imobgrowth: { value: 3000, min: 200, max: 30000, step: 100, sale: "venda", how: "Quantas" },
+  chefgrowth: { value: 24, min: 5, max: 200, step: 1, sale: "pedido", how: "Quantos" },
+  fightgrowth: { value: 90, min: 30, max: 600, step: 10, sale: "aluno", how: "Quantos" },
+};
+export const GAIN = GAINS[P.id];
 
 export const GOAL = 100_000;
 

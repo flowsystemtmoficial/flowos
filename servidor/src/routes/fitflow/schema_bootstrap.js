@@ -279,6 +279,13 @@ fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS modalities JSONB
   console.error('[FitFlow Server] Erro ao garantir coluna modalities em members:', err.message);
 });
 
+fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS belt VARCHAR(30)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna belt em members:', err.message);
+});
+fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS belt_degrees SMALLINT').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna belt_degrees em members:', err.message);
+});
+
 fitflowPool.query('ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_proof_storage_id TEXT').catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna payment_proof_storage_id em payments:', err.message);
 });

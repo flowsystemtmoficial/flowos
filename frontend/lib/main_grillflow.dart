@@ -53,7 +53,7 @@ Future<void> main(List<String> args) async {
       final grillConfig = AppConfig(
         flavor: Flavor.grillflow,
         appName: ClientConfig.appName,
-        initialRoute: '/grillflow/command-center',
+        initialRoute: '/grillflow/mesas',
         primaryColor: ClientConfig.primaryColor,
         isWhiteLabel: ClientConfig.isCustomClient,
         orgSlug: ClientConfig.isCustomClient ? ClientConfig.orgSlug : null,

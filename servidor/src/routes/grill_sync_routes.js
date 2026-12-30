@@ -1,5 +1,6 @@
 import { grillPool } from '../db_grill.js';
 import { unauthorizedError } from '../grill/auth_error.js';
+import { assertCashier } from '../grill/cashier_rules.js';
 import { toConvex, getGrillUserFromRequest } from './convex_emu_core.js';
 import { parseLoggedResult } from './grill_sync_log_result.js';
 import {
@@ -193,6 +194,7 @@ export const grillSyncMutations = {
         delete payload.deviceId;
 
         if (path === 'grill:removeOrderItem' && payload.lineId) {
+          assertCashier(grillUser); // este atalho não passa pelo handler
           await applyRemoveByLineId(orgSlug, payload);
           const result = { success: true };
           await logMutation({ orgSlug, deviceId, clientMutationId, path, result });
@@ -248,8 +250,11 @@ async function applyRemoveByLineId(orgSlug, args) {
     }
     if (foundIndex === -1) continue;
 
-    if (items[foundIndex].qtd > 1) {
-      items[foundIndex].qtd -= 1;
+    // O PDV envia `quantidade` e `qtd`: os dois precisam andar juntos.
+    const qty = Number(items[foundIndex].qtd ?? items[foundIndex].quantidade) || 1;
+    if (qty > 1) {
+      items[foundIndex].qtd = qty - 1;
+      items[foundIndex].quantidade = qty - 1;
     } else {
       items.splice(foundIndex, 1);
     }

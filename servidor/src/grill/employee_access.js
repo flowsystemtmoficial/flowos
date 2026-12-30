@@ -28,6 +28,34 @@ export function isGrillOrgAdmin(role) {
   return ORG_ADMIN_ROLES.has(role);
 }
 
+/** Handlers de gestão da loja: garçom, caixa e cozinha recebem 403 (o app só escondia as telas). */
+export const GRILL_ADMIN_ONLY_PATHS = [
+  'grill:createMenuItem', 'grill:updateMenuItem', 'grill:removeMenuItem', 'grill:toggleMenuItemStatus',
+  'grill:saveOptionGroup', 'grill:removeOptionGroup',
+  'grill:createMenuCategory', 'grill:updateMenuCategory', 'grill:removeMenuCategory',
+  'grill:setMenuCategoryActive', 'grill:reorderMenuCategories',
+  'adminAuth:createEmployeeAccount', 'grill:createEmployee', 'grill:editEmployee', 'grill:removeEmployee', 'grill:toggleEmployeeStatus',
+  'grill:getEmployeeDetail', 'grill:addTransaction', 'grill:getFinanceData', 'grill:getStrategicData',
+];
+
+/** Envolve os handlers da lista (no próprio mapa). Sem usuário, quem responde é o handler original. */
+export function restrictToOrgAdmin(handlers, getUser, paths = GRILL_ADMIN_ONLY_PATHS) {
+  for (const path of paths) {
+    const handler = handlers[path];
+    if (!handler) continue;
+    handlers[path] = async (req, args) => {
+      const user = await getUser(req);
+      if (user && !isGrillOrgAdmin(user.role)) {
+        const err = new Error('Apenas administradores podem fazer isso.');
+        err.statusCode = 403;
+        throw err;
+      }
+      return handler(req, args);
+    };
+  }
+  return handlers;
+}
+
 /** `null`/`undefined` → null (padrão do cargo). Lista → lista única só com chaves conhecidas. */
 export function normalizePermissions(input) {
   if (input == null) return null;

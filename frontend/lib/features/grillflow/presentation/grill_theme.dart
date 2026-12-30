@@ -27,6 +27,6 @@ void grillPopOrHome(BuildContext context, {String? homeRoute}) {
   if (context.canPop()) {
     context.pop();
   } else {
-    context.go(homeRoute ?? '/grillflow/command-center');
+    context.go(homeRoute ?? '/grillflow/mesas');
   }
 }

@@ -166,7 +166,9 @@ export const organizationsQueries = {
       'SELECT * FROM organizations WHERE id = $1 LIMIT 1',
       [user.organization_id]
     );
-    return toConvex(ctRes.rows[0]);
+    if (!ctRes.rows[0]) return null;
+    const { mercadopago_access_token: _segredo, mercadopago_refresh_token: _renovacao, ...ct } = ctRes.rows[0];
+    return toConvex(ct);
   },
 
 

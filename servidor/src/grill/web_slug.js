@@ -4,7 +4,7 @@ import { resolvePublicAssetUrl } from '../fitflow/pwa_manifest.js';
 
 export const GRILL_RESERVED_SLUGS = new Set([
   'www', 'api', 'sites', 'triforce', 'sentinela', 'fitflow', 'agenda', 'grillflow', 'autoflow',
-  'admin', 'corretorlink', 'imobgrowth', 'app', 'mail', 'smtp', 'ftp', 'cdn', 'static', 'assets',
+  'admin', 'corretorlink', 'imobgrowth', 'fightgrowth', 'app', 'mail', 'smtp', 'ftp', 'cdn', 'static', 'assets',
   'download', 'downloads', 'status', 'blog', 'docs', 'help', 'suporte', 'painel', 'dashboard',
 ]);
 

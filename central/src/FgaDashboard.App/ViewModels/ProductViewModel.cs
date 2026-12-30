@@ -76,6 +76,7 @@ public sealed partial class RunningBarVm : ObservableObject
     public required bool IsMine { get; init; }
     public required bool CanSendStdin { get; init; }
     public bool PodeRecarregar => IsMine && CanSendStdin;
+    public bool PodeReiniciarLimpo => IsMine && Job.ModuleKey == "pagina" && Job.ActionKey is "dev" or "dev-clean";
 }
 
 /// <summary>Página do produto — porta renderProductPage em dashboard/public/index.html:722-756.</summary>
@@ -318,6 +319,33 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
     private void KillRunning()
     {
         if (RunningBar is { IsMine: true } bar) _jobs.Kill(bar.Job.Id);
+    }
+
+    /// <summary>Para o dev server, espera o processo sair e sobe de novo apagando a .next.</summary>
+    [RelayCommand]
+    private async Task RestartCleanAsync()
+    {
+        if (RunningBar is not { PodeReiniciarLimpo: true } bar) return;
+
+        var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnExited(JobRecord job)
+        {
+            if (job.Id == bar.Job.Id) exited.TrySetResult();
+        }
+
+        _jobs.JobExited += OnExited;
+        try
+        {
+            if (bar.Job.Status != JobStatus.Running) return;
+            _jobs.Kill(bar.Job.Id);
+            await exited.Task;
+        }
+        finally
+        {
+            _jobs.JobExited -= OnExited;
+        }
+
+        Execute("dev-clean", null);
     }
 
     [RelayCommand]

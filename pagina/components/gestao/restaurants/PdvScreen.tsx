@@ -1,6 +1,6 @@
 "use client";
 
-// Torre de Controle do PDV: saúde dos caixas, próximas jogadas e diagnóstico (`grill:adminPdvOverview`).
+// Sala de Controle do PDV: saúde dos caixas, próximas jogadas e diagnóstico (`grill:adminPdvOverview`).
 import { useQuery } from "@tanstack/react-query";
 import { Empty, Page, QueryState } from "@/components/imobgrowth/app/ui";
 import { query } from "@/lib/imob-app/api";
@@ -21,7 +21,7 @@ export function PdvScreen() {
   const data = q.data;
   const problems = data ? incidents(data) : [];
   return (
-    <Page title="Torre de Controle" subtitle="ChefGrowth PDV: os caixas estão de pé, o que fazer agora e o que está quebrando.">
+    <Page title="Sala de Controle" subtitle="ChefGrowth PDV: os caixas estão de pé, o que fazer agora e o que está quebrando.">
       {/* Falha numa atualização não apaga a tela: o hero avisa que parou de atualizar. */}
       {!data && <QueryState q={q} />}
       {data && (

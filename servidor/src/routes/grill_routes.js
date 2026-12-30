@@ -1,5 +1,6 @@
 import { grillPool } from '../db_grill.js';
 import { unauthorizedError } from '../grill/auth_error.js';
+import { assertCashier } from '../grill/cashier_rules.js';
 import { normalizeCancelReasonText } from '../grill/store_catalogs.js';
 import { pool } from '../db.js';
 import { toConvex, getGrillUserFromRequest, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
@@ -33,6 +34,7 @@ import {
   normalizePermissions,
   parseStoredPermissions,
   validateNewPassword,
+  restrictToOrgAdmin,
 } from '../grill/employee_access.js';
 
 // ─── Helpers de billing para GrillFlow ────────────────────────────────────────
@@ -1155,6 +1157,7 @@ export const grillMutations = {
   'grill:cancelTable': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
+    assertCashier(grillUser);
     await ensureGrillPdvSchema();
     await requireOpenCaixa(grillUser.orgSlug);
 
@@ -1199,6 +1202,7 @@ export const grillMutations = {
   'grill:closeTable': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
+    assertCashier(grillUser);
     await ensureGrillPdvSchema();
     await requireOpenCaixa(grillUser.orgSlug);
 
@@ -1360,6 +1364,7 @@ export const grillMutations = {
   'grill:removeOrderItem': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
+    assertCashier(grillUser);
     await requireOpenCaixa(grillUser.orgSlug);
     const { tableNumber, itemName, itemPrice, lineId } = args;
     
@@ -1387,8 +1392,11 @@ export const grillMutations = {
       }
       
       if (foundIndex !== -1) {
-        if (items[foundIndex].qtd > 1) {
-          items[foundIndex].qtd -= 1;
+        // O PDV envia `quantidade` e `qtd`: os dois precisam andar juntos.
+        const qty = Number(items[foundIndex].qtd ?? items[foundIndex].quantidade) || 1;
+        if (qty > 1) {
+          items[foundIndex].qtd = qty - 1;
+          items[foundIndex].quantidade = qty - 1;
         } else {
           items.splice(foundIndex, 1);
         }
@@ -2140,3 +2148,8 @@ export const grillActions = {
     return { email: account.email };
   },
 };
+
+// Gestão da loja: barrada aqui para garçom, caixa e cozinha.
+restrictToOrgAdmin(grillQueries, getGrillUserFromRequest);
+restrictToOrgAdmin(grillMutations, getGrillUserFromRequest);
+restrictToOrgAdmin(grillActions, getGrillUserFromRequest);

@@ -1,20 +1,43 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/auth/auth_provider.dart';
 import '../../../core/providers/training_goal_provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/config/client_config.dart';
 
-class WeeklyGoalCard extends ConsumerWidget {
-  final int classesAttendedThisWeek;
+/// Dias com check-in na semana atual (a partir de segunda) do aluno logado.
+final _weeklyAttendanceProvider = FutureProvider.autoDispose<int>((ref) async {
+  final authService = ref.read(authNotifierProvider.notifier).authService;
+  final token = await authService.getToken();
+  if (token == null) throw Exception('Sessão expirada.');
 
-  const WeeklyGoalCard({super.key, required this.classesAttendedThisWeek});
+  final data = await authService.client.query('attendance:getMyAttendance', {'token': token});
+
+  final now = DateTime.now();
+  final weekStart = DateTime(now.year, now.month, now.day - (now.weekday - 1));
+  final days = <DateTime>{};
+  for (final item in (data as List? ?? const [])) {
+    final ts = item['timestamp'];
+    if (ts is! num) continue;
+    final date = DateTime.fromMillisecondsSinceEpoch(ts.toInt());
+    if (!date.isBefore(weekStart)) {
+      days.add(DateTime(date.year, date.month, date.day));
+    }
+  }
+  return days.length;
+});
+
+class WeeklyGoalCard extends ConsumerWidget {
+  const WeeklyGoalCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final goalProvider = ref.watch(trainingGoalProvider.notifier);
-    final progress = goalProvider.calculateProgress(classesAttendedThisWeek);
-    final isGoalReached = classesAttendedThisWeek >= goalProvider.weeklyGoal;
+    final attendance = ref.watch(_weeklyAttendanceProvider);
+    final daysTrained = attendance.valueOrNull;
+    final progress = goalProvider.calculateProgress(daysTrained ?? 0);
+    final isGoalReached = daysTrained != null && daysTrained >= goalProvider.weeklyGoal;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
@@ -90,7 +113,11 @@ class WeeklyGoalCard extends ConsumerWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Você treinou $classesAttendedThisWeek de ${goalProvider.weeklyGoal} dias',
+                          daysTrained != null
+                              ? 'Você treinou $daysTrained de ${goalProvider.weeklyGoal} dias'
+                              : attendance.hasError
+                                  ? 'Não foi possível carregar sua presença'
+                                  : 'Carregando sua presença...',
                           style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 13),
                         ),
                       ],

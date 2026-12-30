@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../core/grill_date_utils.dart';
 import '../data/models/caixa_model.dart';
+import '../../../core/screens/screen_access.dart';
 import '../../../core/widgets/flow_header.dart';
 import 'providers/grill_caixa_provider.dart';
 import 'widgets/grill_caixa_dialogs.dart';
@@ -68,10 +69,11 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
     final caixaAsync = ref.watch(grillCaixaProvider);
     final primary = grillPrimary(context);
     final secondary = grillSecondary(context);
+    final balcao = ref.watch(screenGateProvider)('/grillflow/balcao');
 
     return GrillPageScaffold(
       appBar: FlowHeader(
-        title: 'Caixa & Balcão',
+        title: balcao ? 'Caixa & Balcão' : 'Caixa',
         icon: Icons.point_of_sale,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -96,7 +98,7 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
                   secondary: secondary,
                   currency: _currencyFormat,
                 ),
-                Padding(
+                if (balcao) Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                   child: _ComandaRapidaShortcut(
                     primary: primary,
@@ -150,7 +152,7 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Abra o caixa para liberar vendas no balcão, mesas, comandas e delivery.',
+                  'Abra o caixa para liberar as vendas.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 15, height: 1.45),
                 ),

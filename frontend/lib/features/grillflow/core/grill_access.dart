@@ -4,8 +4,14 @@ import '../../../core/auth/auth_provider.dart';
 import '../../../core/auth/auth_service.dart';
 
 /// Controle de acesso por perfil no GrillFlow.
+///
+/// O app é só do garçom: a gestão fica no painel web e o caixa no PDV Windows.
+const grillPanelUrl = 'https://chefgrowth.fgaos.com.br/restaurante';
+const grillHomeRoute = '/grillflow/mesas';
+const grillUsePdvRoute = '/grillflow/usar-pdv';
+
 final grillGarcomModeProvider = Provider<bool>((ref) {
-  return ref.watch(currentUserProvider)?.role == 'grill_garcom';
+  return ref.watch(currentUserProvider)?.role != 'grill_caixa';
 });
 
 String formatGrillWaiterName(String? username, {String? email}) {
@@ -32,14 +38,7 @@ String grillWaiterDisplayName(WidgetRef ref) {
 }
 
 String grillHomeRouteForRole(String? role) {
-  switch (role) {
-    case 'grill_garcom':
-      return '/grillflow/mesas';
-    case 'grill_caixa':
-      return '/grillflow/caixa';
-    default:
-      return '/grillflow/command-center';
-  }
+  return role == 'grill_caixa' ? grillUsePdvRoute : grillHomeRoute;
 }
 
 bool isGrillAdminRole(String? role) {
@@ -48,36 +47,15 @@ bool isGrillAdminRole(String? role) {
 
 bool canAccessGrillRoute(String? role, String path) {
   if (role == null) return false;
-  if (isGrillAdminRole(role)) return true;
 
   final normalized = path.split('?').first;
+  if (normalized == '/change-password') return true;
+  if (role == 'grill_caixa') return normalized == grillUsePdvRoute;
 
-  switch (role) {
-    case 'grill_garcom':
-      return normalized.startsWith('/grillflow/mesas') ||
-          normalized.startsWith('/settings/profile') ||
-          normalized == '/change-password';
-    case 'grill_caixa':
-      return normalized.startsWith('/grillflow/caixa') ||
-          normalized.startsWith('/grillflow/balcao') ||
-          normalized.startsWith('/grillflow/comanda-rapida') ||
-          normalized.startsWith('/grillflow/mesas') ||
-          normalized.startsWith('/settings/profile') ||
-          normalized == '/change-password';
-    default:
-      return true;
-  }
+  return normalized.startsWith(grillHomeRoute) ||
+      normalized == '/grillflow/sync-conflicts' ||
+      normalized.startsWith('/settings/profile');
 }
 
-bool canAccessGrillModule(String? role, String route) {
-  if (isGrillAdminRole(role)) return true;
-  if (role == 'grill_garcom') {
-    return route.startsWith('/grillflow/mesas');
-  }
-  if (role == 'grill_caixa') {
-    return route.startsWith('/grillflow/caixa') ||
-        route.startsWith('/grillflow/balcao') ||
-        route.startsWith('/grillflow/mesas');
-  }
-  return true;
-}
+bool canAccessGrillModule(String? role, String route) =>
+    canAccessGrillRoute(role, route);

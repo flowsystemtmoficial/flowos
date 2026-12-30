@@ -1989,6 +1989,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           categoryTitle: _memberIsInstructor() ? 'Turmas que ministra' : 'Turma',
           planName: planName,
           partnershipApprovalStatus: partnershipApprovalStatus,
+          graduation: _graduationLabel(),
         ),
       ],
     );
@@ -2127,6 +2128,14 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     );
   }
 
+  String? _graduationLabel() {
+    final belt = _member?['belt']?.toString().trim() ?? '';
+    if (belt.isEmpty) return null;
+    final degrees = int.tryParse(_member?['beltDegrees']?.toString() ?? '') ?? 0;
+    if (degrees == 0) return belt;
+    return '$belt · $degrees ${degrees == 1 ? 'grau' : 'graus'}';
+  }
+
   Widget _buildInfoSection({
     String? whatsapp,
     String? email,
@@ -2136,6 +2145,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     String categoryTitle = 'Turma',
     String? planName,
     String? partnershipApprovalStatus,
+    String? graduation,
   }) {
     final isPartnershipApproved = partnershipApprovalStatus == 'approved';
     final isPartnershipPending = partnershipApprovalStatus == 'pending';
@@ -2215,6 +2225,15 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                     title: categoryTitle,
                     value: categoryName,
                     emptyText: 'Sem turma',
+                  ),
+                ),
+                SizedBox(
+                  width: cardWidth,
+                  child: _buildInfoCard(
+                    icon: Icons.military_tech_outlined,
+                    title: 'Faixa',
+                    value: graduation,
+                    emptyText: 'Não registrada',
                   ),
                 ),
                 SizedBox(

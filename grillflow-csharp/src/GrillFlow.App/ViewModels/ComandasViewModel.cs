@@ -60,14 +60,19 @@ public sealed partial class ComandasViewModel : ViewModelBase
     [ObservableProperty]
     private bool hasOrderLines;
 
+    /// <summary>Falso para garçom e cozinheiro: esconde o fechamento da comanda.</summary>
+    public bool CanHandleMoney { get; }
+
     public ComandasViewModel(
         GrillApiService api,
         SyncEngineAdapter sync,
         IDialogService dialogs,
         PrintService print,
         PrinterSettingsService printSettings,
-        BrandingService branding)
+        BrandingService branding,
+        ISessionStore session)
     {
+        CanHandleMoney = GrillAccess.CanHandleMoney(session);
         _branding = branding;
         _api = api;
         _sync = sync;
@@ -317,7 +322,7 @@ public sealed partial class ComandasViewModel : ViewModelBase
     [RelayCommand]
     private async Task CloseAsync()
     {
-        if (Selected == null) return;
+        if (Selected == null || !CanHandleMoney) return;
         if (!_dialogs.Confirm($"Fechar comanda #{Selected.ComandaNumber}?")) return;
 
         PdvConfig? config;

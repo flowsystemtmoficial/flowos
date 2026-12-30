@@ -103,9 +103,12 @@ export function Sales({ lines, focus, onEdit }: ToolProps) {
   );
 }
 
-const CALC = P.id === "chefgrowth"
-  ? { count: "Pedidos perdidos no mês", value: "Ticket médio (R$)", unit: "pedidos a mais por mês", start: ["14", "60", "40"] }
-  : { count: "Negócios perdidos no mês", value: "Comissão média (R$)", unit: "negócios a mais por mês", start: ["1", "8000", "100"] };
+const CALCS: Record<ProductId, { count: string; value: string; unit: string; start: string[] }> = {
+  imobgrowth: { count: "Negócios perdidos no mês", value: "Comissão média (R$)", unit: "negócios a mais por mês", start: ["1", "8000", "100"] },
+  chefgrowth: { count: "Pedidos perdidos no mês", value: "Ticket médio (R$)", unit: "pedidos a mais por mês", start: ["14", "60", "40"] },
+  fightgrowth: { count: "Alunos perdidos no mês", value: "Mensalidade média (R$)", unit: "alunos retidos por mês", start: ["6", "150", "60"] },
+};
+const CALC = CALCS[P.id];
 
 /** A conta feita na frente do cliente, com os números dele. Nada é salvo. */
 function GainCalculator() {

@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Link2,
   Layers,
+  Swords,
 } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -90,6 +91,15 @@ const PLATFORMS: PlatformCard[] = [
     icon: <BrainCircuit className="w-6 h-6" />,
     themeColor: "from-violet-500 to-fuchsia-600",
     glowColor: "rgba(139, 92, 246, 0.28)",
+  },
+  {
+    title: "FightGrowth",
+    description: "Infraestrutura de IA para academias de artes marciais: alunos, mensalidades e retenção.",
+    host: "fightgrowth.fgaos.com.br",
+    badge: "IA",
+    icon: <Swords className="w-6 h-6" />,
+    themeColor: "from-rose-600 to-red-700",
+    glowColor: "rgba(225, 29, 72, 0.25)",
   },
   {
     title: "CorretorLink",

@@ -124,6 +124,7 @@ import {
   applyActingOrganization,
   requirePaymentAccess,
   getFitflowUser,
+  assertStaffModule,
   resolveMemberBillingAmounts,
   ensureInitialMonthlyPayment,
   formatDateOnly,
@@ -266,7 +267,7 @@ export const storeMutations = {
   'store:upsertProduct': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
-    assertMemberWriteAccess(user);
+    assertStaffModule(user, 'store', 'Você não tem permissão para gerenciar a loja.');
 
     const {
       id,

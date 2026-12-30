@@ -108,7 +108,7 @@ class GrillSalaoHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(appConfigProvider);
     final userRole = ref.watch(currentUserProvider)?.role;
-    final isGarcom = userRole == 'grill_garcom';
+    final isGarcom = ref.watch(grillGarcomModeProvider);
     final waiterName = isGarcom ? grillWaiterDisplayName(ref) : null;
     final userContext = ref.watch(userContextProvider).valueOrNull;
     final establishmentName = _resolveEstablishmentName(config, userContext);

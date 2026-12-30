@@ -26,8 +26,8 @@ export function useUnit() {
   const [picked, setPlanId] = useState("");
 
   const niche = currentNiche(nichesOf(ws.data?.market));
-  // No ChefGrowth, antes da primeira publicação vale o rascunho: são os preços que o site já mostra.
-  const source = catalog.data?.published ?? (P.id === "chefgrowth" ? catalog.data?.draft : null);
+  // No ChefGrowth e no FightGrowth, antes da primeira publicação vale o rascunho: são os preços que o site já mostra.
+  const source = catalog.data?.published ?? (P.id === "imobgrowth" ? null : catalog.data?.draft);
   const live = source ? normalize(source) : null;
   const plan = live?.plans.find((p) => p.id === picked) ?? mainPlan(live);
   const unit: Unit | null = niche && plan && plan.monthlyPrice > 0

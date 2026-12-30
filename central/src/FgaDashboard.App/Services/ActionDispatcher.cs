@@ -71,6 +71,7 @@ public sealed class ActionDispatcher
             return actionKey switch
             {
                 "dev" => ctx => _vercel.RunPaginaDevAsync(ctx),
+                "dev-clean" => ctx => _vercel.RunPaginaDevAsync(ctx, clean: true),
                 "deploy" => ctx => _vercel.DeployPaginaAsync(ctx),
                 _ => throw new InvalidOperationException($"Ação inválida para pagina: {actionKey}"),
             };

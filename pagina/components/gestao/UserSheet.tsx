@@ -11,6 +11,7 @@ import { MANAGER, MEMBER, ROLES, USAGE, linkUser, roleLabel, seenLabel, updateUs
 import { Btn, Field, Modal, Pill, Select, inputClass } from "@/components/imobgrowth/app/ui";
 import { Avatar } from "./parts";
 import { P } from "@/lib/gestao/product";
+import { SCREENS } from "@/lib/gestao/screens";
 
 const date = (at: number | null) => (at ? new Date(at).toLocaleDateString("pt-BR") : "—");
 
@@ -33,8 +34,8 @@ export function UserSheet({ user: u, now, tenants, tenant, logoUrl, whatsapp, la
   const { busy, run } = useAction();
   const self = u.email.toLowerCase() === getSession()?.email.toLowerCase();
   const usage = USAGE[usageOf(u, now)];
-  // Conta que é de outro produto: no ChefGrowth o vínculo dela se mexe no produto de origem.
-  const foreign = P.id === "chefgrowth" && u.extraOnly;
+  // Conta que é de outro produto: fora do ImobGrowth o vínculo dela se mexe no produto de origem.
+  const foreign = P.id !== "imobgrowth" && u.extraOnly;
 
   const remove = () => {
     const warn = [
@@ -92,7 +93,7 @@ export function UserSheet({ user: u, now, tenants, tenant, logoUrl, whatsapp, la
                 </a>
               )}
               <Btn variant="ghost" onClick={onEdit}><Pencil className="size-4" /> Editar dados e senha</Btn>
-              <Btn variant="ghost" onClick={onScreens}><SlidersHorizontal className="size-4" /> Telas deste usuário</Btn>
+              {SCREENS.length > 0 && <Btn variant="ghost" onClick={onScreens}><SlidersHorizontal className="size-4" /> Telas deste usuário</Btn>}
               <Btn variant="ghost" loading={busy}
                 onClick={() => {
                   const elsewhere = !(u.mainRole in ROLES) || u.extraOnly;
@@ -129,9 +130,9 @@ function LinkSection({ user: u, tenants, tenant, lastManager }: { user: User; te
       losesManager ? "É o único gestor deste cliente, que ficará sem gestor." : "",
     ].filter(Boolean).join("\n\n");
     if (warn && !window.confirm(`${target ? "Alterar vínculo?" : "Desvincular?"}\n\n${warn}`)) return;
-    // No ChefGrowth o cliente é o próprio slug: o vínculo é o cadastro da conta.
+    // Fora do ImobGrowth o cliente é o próprio slug: o vínculo é o cadastro da conta.
     void run(
-      () => (P.id === "chefgrowth" ? updateUser(u, { organizationSlug: target, role }) : linkUser({ userId: u.id, tenantId: target, role })),
+      () => (P.id === "imobgrowth" ? linkUser({ userId: u.id, tenantId: target, role }) : updateUser(u, { organizationSlug: target, role })),
       target ? "Vínculo salvo." : "Usuário desvinculado.",
     );
   };

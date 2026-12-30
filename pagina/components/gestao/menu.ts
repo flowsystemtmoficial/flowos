@@ -4,7 +4,7 @@ import { P } from "@/lib/gestao/product";
 
 /** `exact`: não fica marcado nas rotas filhas (quando elas têm item próprio). */
 export type Zone = "empresa" | "operar" | "crescer" | "construir";
-export type MenuItem = { label: string; icon: LucideIcon; href?: string; exact?: boolean; zone?: Zone; children?: MenuItem[]; /** Nome do subgrupo fora da árvore (busca e cabeçalho). */ groupLabel?: string; /** Item de um produto: clicar o seleciona. */ productId?: string };
+export type MenuItem = { label: string; icon: LucideIcon; href?: string; exact?: boolean; zone?: Zone; children?: MenuItem[]; /** Nome do grupo fora da árvore (busca e cabeçalho). */ groupLabel?: string; /** Item de um produto: clicar o seleciona. */ productId?: string };
 
 /** Zonas do ciclo do negócio, na ordem em que aparecem. Classes inteiras para o Tailwind enxergar. */
 export const ZONES: Record<Zone, { label: string; hint: string; text: string; bar: string; active: string }> = {
@@ -13,6 +13,12 @@ export const ZONES: Record<Zone, { label: string; hint: string; text: string; ba
   crescer: { label: "Crescer", hint: "mercado", text: "text-violet-500", bar: "bg-violet-500 shadow-violet-500/70", active: "from-violet-500/20" },
   construir: { label: "Construir", hint: "base", text: "text-sky-500", bar: "bg-sky-500 shadow-sky-500/70", active: "from-sky-500/20" },
 };
+
+/** Salas de Controle: no ChefGrowth, cada uma fica dentro do seu produto (achado pelo nome). */
+const CONTROL_ROOMS: { name: RegExp; item: MenuItem }[] = P.id === "chefgrowth" ? [
+  { name: /\bpdv\b/i, item: { label: "Sala de Controle", groupLabel: "Produto · PDV", href: "/gestao/pdv", icon: Monitor } },
+  { name: /\bapp\b/i, item: { label: "Sala de Controle", groupLabel: "Produto · App", href: "/gestao/app", icon: Smartphone } },
+] : [];
 
 /** Só o que já foi portado do app Flutter. Cada fase acrescenta os seus itens (e grupos com `children`). */
 const ALL: MenuItem[] = [
@@ -110,6 +116,7 @@ const ALL: MenuItem[] = [
     zone: "construir",
     icon: Package,
     children: [
+      ...CONTROL_ROOMS.map((r) => r.item),
       {
         label: "Mapeamento",
         groupLabel: "Produto · Mapeamento",
@@ -149,8 +156,7 @@ const ALL: MenuItem[] = [
     zone: "construir",
     icon: AppWindow,
     children: [
-      ...(P.id === "chefgrowth" ? [{ label: `${P.name} PDV`, href: "/gestao/pdv", icon: Monitor }] : []),
-      { label: `${P.name} App`, href: "/gestao/app", icon: Smartphone },
+      ...(P.id === "chefgrowth" ? [] : [{ label: `${P.name} App`, href: "/gestao/app", icon: Smartphone }]),
       { label: `${P.name} Web`, href: "/gestao/web", icon: Monitor },
       { label: `${P.name} Sites`, href: "/gestao/sites", icon: Globe },
       { label: "Logs de erros", href: "/gestao/logs-erros", icon: TriangleAlert },
@@ -215,14 +221,18 @@ const ofProduct = (item: MenuItem, productId: string): MenuItem =>
 /** O grupo "Produto" reorganizado: um subgrupo por produto cadastrado. */
 export function productMenu(group: MenuItem, products: { id: string; nome: string }[]): MenuItem {
   const screens = group.children!.filter((c) => c.children && c.label !== "Funcionalidades");
-  const rest = group.children!.filter((c) => !c.children);
+  // Sem produto com o nome esperado, a Sala de Controle continua solta em "Produto".
+  const rooms = CONTROL_ROOMS.map((r) => ({ item: r.item, productId: products.find((p) => r.name.test(p.nome))?.id }));
+  const moved = new Set(rooms.filter((r) => r.productId).map((r) => r.item.href));
+  const rest = group.children!.filter((c) => !c.children && !moved.has(c.href));
   return {
     ...group,
     children: [
       ...products.map((p): MenuItem => {
         const href = FEATURES.find(([name]) => name.test(p.nome))?.[1];
         const features: MenuItem[] = href ? [{ label: "Funcionalidades", href, exact: true, icon: ListChecks }] : [];
-        return { label: p.nome, icon: Package, productId: p.id, children: [...screens.map((s) => ofProduct(s, p.id)), ...features] };
+        const control = rooms.filter((r) => r.productId === p.id).map((r) => r.item);
+        return { label: p.nome, icon: Package, productId: p.id, children: [...control, ...screens.map((s) => ofProduct(s, p.id)), ...features] };
       }),
       ...rest,
     ],
@@ -232,5 +242,5 @@ export function productMenu(group: MenuItem, products: { id: string; nome: strin
 /** Telas do menu (sem os grupos), com o grupo imediato e a zona de cada uma. */
 export type Screen = MenuItem & { href: string; group?: string };
 const screensOf = (items: MenuItem[], zone?: Zone, group?: string): Screen[] =>
-  items.flatMap((i) => (i.children ? screensOf(i.children, i.zone ?? zone, i.groupLabel ?? i.label) : [{ ...i, href: i.href!, group, zone: i.zone ?? zone }]));
+  items.flatMap((i) => (i.children ? screensOf(i.children, i.zone ?? zone, i.groupLabel ?? i.label) : [{ ...i, href: i.href!, group: i.groupLabel ?? group, zone: i.zone ?? zone }]));
 export const SCREENS: Screen[] = screensOf(MENU);

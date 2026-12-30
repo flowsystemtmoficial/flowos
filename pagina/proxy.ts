@@ -3,11 +3,12 @@ import type { NextRequest } from "next/server";
 
 // ── Painel /gestao: um código, vários produtos (lib/gestao/product.ts) ──
 const MANIFEST_PATH = "/gestao/manifest.webmanifest";
+const GESTAO_PRODUCTS = ["chefgrowth", "fightgrowth"];
 
 /** Produto diferente do padrão pedido por domínio (local: chefgrowth.localhost) ou pela Vercel, na query. */
 function gestaoProduct(request: NextRequest, host: string): string | null {
-  const asked = request.nextUrl.searchParams.get("__produto") === "chefgrowth" || host.toLowerCase().startsWith("chefgrowth.");
-  return asked ? "chefgrowth" : null;
+  const asked = request.nextUrl.searchParams.get("__produto");
+  return GESTAO_PRODUCTS.find((p) => asked === p || host.toLowerCase().startsWith(`${p}.`)) ?? null;
 }
 
 const OPEM_PREFIX = "/on-itapipoca";
@@ -144,7 +145,7 @@ export async function proxy(request: NextRequest) {
       headers.set("x-gestao-produto", product);
       return NextResponse.next({ request: { headers } });
     }
-    // Só entrou no matcher pelo ChefGrowth: nos demais domínios segue como arquivo, sem reescrita.
+    // Só entrou no matcher pelos outros produtos: nos demais domínios segue como arquivo, sem reescrita.
     if (pathname === MANIFEST_PATH) return NextResponse.next();
   }
 

@@ -38,6 +38,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   late final TextEditingController _cpfController;
   late final TextEditingController _birthDateController;
   late final TextEditingController _instagramController;
+  late final TextEditingController _beltController;
+  late final TextEditingController _beltDegreesController;
   late final TextEditingController _passwordController;
   TextEditingController? _usernameControllerInstance;
 
@@ -272,6 +274,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _cpfController = TextEditingController(text: m?['cpf'] ?? '');
     _birthDateController = TextEditingController(text: _formatBirthDateForDisplay(m?['birthDate']));
     _instagramController = TextEditingController(text: m?['instagram'] ?? '');
+    _beltController = TextEditingController(text: m?['belt']?.toString() ?? '');
+    _beltDegreesController = TextEditingController(text: m?['beltDegrees']?.toString() ?? '');
     _passwordController = TextEditingController();
     final rawCategoryIds = m?['categoryIds'];
     if (rawCategoryIds is List) {
@@ -349,6 +353,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _cpfController.dispose();
     _birthDateController.dispose();
     _instagramController.dispose();
+    _beltController.dispose();
+    _beltDegreesController.dispose();
     _passwordController.dispose();
     _usernameDebounce?.cancel();
     _usernameControllerInstance?.dispose();
@@ -1028,6 +1034,14 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       }
       
       args['roles'] = [_selectedRole ?? 'student'];
+
+      // Só envia a graduação quando muda, para não apagar a de um cadastro aberto sem esse dado.
+      final belt = _beltController.text.trim();
+      if (belt != (widget.member?['belt']?.toString() ?? '')) args['belt'] = belt;
+      final degrees = _beltDegreesController.text.trim();
+      if (degrees != (widget.member?['beltDegrees']?.toString() ?? '')) {
+        args['beltDegrees'] = int.tryParse(degrees);
+      }
 
       if (_imageStorageId != null) {
         args['imageStorageId'] = _imageStorageId;
@@ -1959,6 +1973,10 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
           const SizedBox(height: 12),
           _buildGlassCard(child: _buildCategorySelector(multiSelect: false)),
           const SizedBox(height: 24),
+          _buildSectionHeader('GRADUAÇÃO (OPCIONAL)'),
+          const SizedBox(height: 12),
+          _buildGlassCard(child: _buildBeltFields()),
+          const SizedBox(height: 24),
           _buildSectionHeader('MODALIDADES PRATICADAS'),
           const SizedBox(height: 12),
           _buildGlassCard(
@@ -2442,6 +2460,44 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       ),
       filled: false,
       contentPadding: const EdgeInsets.symmetric(vertical: 12),
+    );
+  }
+
+  Widget _buildBeltFields() {
+    const belts = ['Branca', 'Cinza', 'Amarela', 'Laranja', 'Verde', 'Azul', 'Roxa', 'Marrom', 'Preta'];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final belt in belts)
+              ChoiceChip(
+                label: Text(belt),
+                selected: _beltController.text.trim() == belt,
+                onSelected: (selected) => setState(() => _beltController.text = selected ? belt : ''),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: _beltController,
+          maxLength: 30,
+          style: const TextStyle(color: Colors.white),
+          decoration: _inputDecoration('Faixa ou graduação', Icons.military_tech_outlined),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: _beltDegreesController,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          style: const TextStyle(color: Colors.white),
+          decoration: _inputDecoration('Graus (0 a 10)', Icons.linear_scale_rounded),
+          validator: (value) => (int.tryParse(value ?? '') ?? 0) > 10 ? 'Use de 0 a 10' : null,
+        ),
+      ],
     );
   }
 

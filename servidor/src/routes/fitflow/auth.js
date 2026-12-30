@@ -790,6 +790,20 @@ export const authMutations = {
       throw err;
     }
 
+    // E-mail de alguém da equipe sem login não pode ser reivindicado pelo cadastro público.
+    const staffEmail = await fitflowPool.query(
+      `SELECT 1 FROM members
+       WHERE organization_id = $1 AND LOWER(email) = $2
+         AND roles::text[] && ARRAY['admin','owner','dono','instructor','instrutor','professor']::text[]
+       LIMIT 1`,
+      [org.id, normalizedEmail]
+    );
+    if (staffEmail.rows.length > 0) {
+      const err = new Error('Este e-mail já está cadastrado nesta academia. Fale com a secretaria.');
+      err.statusCode = 409;
+      throw err;
+    }
+
     // Telefone já matriculado neste CT?
     const phoneTaken = await fitflowPool.query(
       `SELECT 1 FROM members

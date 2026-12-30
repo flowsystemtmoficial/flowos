@@ -245,6 +245,7 @@ public static class CatalogService
             Actions =
             [
                 Act("dev", "Dev server"),
+                Act("dev-clean", "Dev server (limpar .next)"),
                 Act("deploy", "Deploy Vercel"),
             ],
         },

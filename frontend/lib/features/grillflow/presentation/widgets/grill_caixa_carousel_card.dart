@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/screens/screen_access.dart';
 import '../../core/grill_date_utils.dart';
 import '../../data/models/caixa_model.dart';
 import '../providers/grill_caixa_provider.dart';
@@ -158,6 +159,7 @@ class _GrillCaixaCarouselCardState extends ConsumerState<GrillCaixaCarouselCard>
           Row(
             children: [
               if (isOpen) ...[
+                if (ref.watch(screenGateProvider)('/grillflow/balcao')) ...[
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => context.go('/grillflow/balcao'),
@@ -174,6 +176,7 @@ class _GrillCaixaCarouselCardState extends ConsumerState<GrillCaixaCarouselCard>
                   ),
                 ),
                 const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: caixa == null

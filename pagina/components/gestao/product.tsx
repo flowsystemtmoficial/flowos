@@ -7,12 +7,14 @@ import { useState, type ReactNode } from "react";
 import { query } from "@/lib/imob-app/api";
 import { cn } from "@/lib/utils";
 import { Card, Page } from "@/components/imobgrowth/app/ui";
-import { P } from "@/lib/gestao/product";
+import { P, type ProductId } from "@/lib/gestao/product";
 
-export const SOURCES: Record<string, string> =
-  P.id === "chefgrowth"
-    ? { grillflow: "GrillFlow" }
-    : { imobgrowth: `${P.name} App`, imobgrowth_web: `${P.name} Web`, imobgrowth_site: `${P.name} Sites` };
+const SOURCES_BY_PRODUCT: Record<ProductId, Record<string, string>> = {
+  imobgrowth: { imobgrowth: `${P.name} App`, imobgrowth_web: `${P.name} Web`, imobgrowth_site: `${P.name} Sites` },
+  chefgrowth: { grillflow: "GrillFlow" },
+  fightgrowth: { fitflow: "FitFlow" },
+};
+export const SOURCES: Record<string, string> = SOURCES_BY_PRODUCT[P.id];
 
 export type ErrorLog = {
   _id: string; message?: string; stack?: string; breadcrumbs?: unknown; errorType?: string; status?: string;

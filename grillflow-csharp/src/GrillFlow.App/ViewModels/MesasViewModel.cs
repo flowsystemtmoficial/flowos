@@ -139,6 +139,9 @@ public sealed partial class MesasViewModel : ViewModelBase
     private int? _infoTableNumber;
     private bool _loadingInfo;
 
+    /// <summary>Falso para garçom e cozinheiro: esconde fechar, cancelar e remover item.</summary>
+    public bool CanHandleMoney { get; }
+
     public MesasViewModel(
         GrillApiService api,
         SyncEngineAdapter sync,
@@ -147,8 +150,10 @@ public sealed partial class MesasViewModel : ViewModelBase
         PrintService print,
         OrgSettingsService orgSettings,
         PrinterSettingsService printSettings,
-        BrandingService branding)
+        BrandingService branding,
+        ISessionStore session)
     {
+        CanHandleMoney = GrillAccess.CanHandleMoney(session);
         _api = api;
         _sync = sync;
         _dialogs = dialogs;

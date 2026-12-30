@@ -80,7 +80,8 @@
                        Foreground="{StaticResource AccentAmberBrush}" HorizontalAlignment="Right" />
           </DockPanel>
           <Button Content="FECHAR PEDIDO" Style="{StaticResource PrimaryButton}" Height="46" FontWeight="Bold"
-                  Command="{Binding CloseCommand}" IsEnabled="{Binding HasSelection}" />
+                  Command="{Binding CloseCommand}" IsEnabled="{Binding HasSelection}"
+                  Visibility="{Binding CanHandleMoney, Converter={StaticResource BoolToVis}}" />
         </StackPanel>
 
         <TextBlock DockPanel.Dock="Top" Text="Nenhum item adicionado"

@@ -86,6 +86,15 @@ public static class GrillAccess
     public static bool IsAdmin(string? role) =>
         role is RoleAdmin or RoleFlowOsAdmin or "admin";
 
+    /// <summary>
+    /// Receber, dar desconto, cancelar mesa e remover item enviado. Garçom e cozinheiro não podem
+    /// (mesma regra do servidor: grill/cashier_rules.js).
+    /// </summary>
+    public static bool CanHandleMoney(string? role) => role is not (RoleGarcom or RoleCozinheiro);
+
+    public static bool CanHandleMoney(ISessionStore session) =>
+        CanHandleMoney(session.User?.Role ?? session.Context?.User?.Role);
+
     public static bool IsPrimaryModule(string moduleKey) =>
         PrimaryModules.Contains(moduleKey, StringComparer.OrdinalIgnoreCase);
 

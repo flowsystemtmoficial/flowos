@@ -592,8 +592,38 @@ export function assertModuleAccess(user, moduleId) {
   }
 }
 
-export function assertRestrictedWriteAccess(user, message) {
+const FITFLOW_MANAGER_ROLES = /^(admin|manager|fitflow_admin|fitflow_manager|owner|dono)$/i;
+
+/** Dono/gestor da academia (ou admin da plataforma). Aluno e instrutor não entram. */
+export function isFitflowManager(user) {
+  return Boolean(
+    user?.isGlobalAdmin || user?.isOrgAdminMember || FITFLOW_MANAGER_ROLES.test(String(user?.role || '')),
+  );
+}
+
+/** Qualquer pessoa da equipe (gestor ou instrutor com módulos). Aluno não entra. */
+export function isFitflowStaff(user) {
+  return isFitflowManager(user) || hasRestrictedAdminAccess(user);
+}
+
+/** Dono/gestor, ou equipe com o módulo liberado em `admin_modules`. */
+export function canUseStaffModule(user, moduleId) {
   if (hasRestrictedAdminAccess(user)) {
+    const modules = getAdminModules(user);
+    return modules.includes(moduleId) || modules.includes('*');
+  }
+  return isFitflowManager(user);
+}
+
+export function assertStaffModule(user, moduleId, message) {
+  if (!canUseStaffModule(user, moduleId)) {
+    throw new Error(message || 'Você não tem permissão para esta ação.');
+  }
+}
+
+/** Escrita reservada a dono/gestor sem restrição de módulos. */
+export function assertRestrictedWriteAccess(user, message) {
+  if (hasRestrictedAdminAccess(user) || !isFitflowManager(user)) {
     throw new Error(message || 'Você não tem permissão para esta ação.');
   }
 }
@@ -990,6 +1020,90 @@ export function assertCanManageEventLifecycle(user) {
   assertEventsWriteAccess(user);
 }
 
+const ACCOUNT_NOT_MANAGEABLE =
+  'Esta conta de acesso não é exclusiva desta academia. Peça ao próprio usuário para redefinir a senha.';
+
+/**
+ * `auth_users` é compartilhada por todos os produtos: a academia só pode mexer no
+ * login (senha, username) de uma conta FitFlow que não tenha vínculo fora dela.
+ */
+export async function isAuthAccountOwnedByOrg(authUser, organizationId) {
+  if (!authUser?.id || !organizationId) return false;
+  if (!/^fitflow/i.test(String(authUser.role || ''))) return false;
+  if (authUser.app && authUser.app !== 'fitflow') return false;
+
+  const orgRes = await fitflowPool.query(
+    'SELECT slug, subdomain FROM organizations WHERE id = $1 LIMIT 1',
+    [organizationId],
+  );
+  const slugs = [orgRes.rows[0]?.slug, orgRes.rows[0]?.subdomain]
+    .filter(Boolean)
+    .map((s) => String(s).trim().toLowerCase());
+  const foreignSlug = (slug) => Boolean(slug) && !slugs.includes(String(slug).trim().toLowerCase());
+
+  if (foreignSlug(authUser.organization_slug)) return false;
+
+  const access = await pool.query(
+    'SELECT app, organization_slug FROM user_app_access WHERE user_id = $1',
+    [authUser.id],
+  );
+  if (access.rows.some((r) => r.app !== 'fitflow' || foreignSlug(r.organization_slug))) return false;
+
+  const email = String(authUser.email || '').trim().toLowerCase();
+  const elsewhere = await fitflowPool.query(
+    `SELECT 1 FROM members WHERE LOWER(email) = $1 AND organization_id <> $2
+     UNION ALL
+     SELECT 1 FROM users WHERE (LOWER(email) = $1 OR token_identifier = $3) AND organization_id <> $2
+     LIMIT 1`,
+    [email, organizationId, String(authUser.id)],
+  );
+  return elsewhere.rows.length === 0;
+}
+
+export async function findAuthAccountByEmail(email) {
+  const res = await pool.query(
+    'SELECT id, email, username, role, app, organization_slug FROM auth_users WHERE LOWER(email) = $1 LIMIT 1',
+    [String(email || '').trim().toLowerCase()],
+  );
+  return res.rows[0] || null;
+}
+
+/**
+ * Quem pode trocar a senha de `email` em nome da academia. Devolve a conta (ou null
+ * se o e-mail não tem login). Sem `actor` só vale o vínculo da conta com a academia.
+ */
+export async function assertCanSetMemberPassword(email, { organizationId, actor = null } = {}) {
+  const account = await findAuthAccountByEmail(email);
+  if (!account) return null;
+  if (actor?.isGlobalAdmin) return account;
+
+  const normalizedEmail = String(account.email || '').trim().toLowerCase();
+  if (actor && normalizedEmail === String(actor.email || '').trim().toLowerCase()) return account;
+
+  if (!(await isAuthAccountOwnedByOrg(account, organizationId))) {
+    throw new Error(ACCOUNT_NOT_MANAGEABLE);
+  }
+
+  // Instrutor redefine senha de aluno, nunca de gestor ou de outro instrutor.
+  if (actor && !isFitflowManager(actor)) {
+    const staff = await fitflowPool.query(
+      `SELECT 1 FROM members
+        WHERE organization_id = $1 AND LOWER(email) = $2
+          AND roles::text[] && ARRAY['admin','owner','dono','instructor','instrutor','professor']::text[]
+       UNION ALL
+       SELECT 1 FROM users
+        WHERE organization_id = $1 AND LOWER(email) = $2
+          AND (role::text ILIKE 'admin' OR role::text ILIKE 'manager')
+       LIMIT 1`,
+      [organizationId, normalizedEmail],
+    );
+    if (account.role !== 'fitflow_user' || staff.rows.length > 0) {
+      throw new Error('Você não tem permissão para alterar a senha deste usuário.');
+    }
+  }
+  return account;
+}
+
 export async function ensureMemberAppAccess({ email, name, password, organizationId, memberRoles, orgSubdomain, username, photoUrl }) {
   const resolvedUsername = String(username || '').trim().toLowerCase();
   const normalizedEmail = email && String(email).trim()
@@ -1006,6 +1120,8 @@ export async function ensureMemberAppAccess({ email, name, password, organizatio
   if (usernameTaken) {
     throw new Error('Este nome de usuário (username) já está em uso.');
   }
+
+  await assertCanSetMemberPassword(normalizedEmail, { organizationId });
 
   const existingAuth = await pool.query(
     'SELECT id FROM auth_users WHERE email = $1 LIMIT 1',
@@ -1080,10 +1196,14 @@ export async function syncMemberUsername({ email, organizationId, username, memb
     throw new Error('Este nome de usuário (username) já está em uso.');
   }
 
-  const authRes = await pool.query(
-    'SELECT id FROM auth_users WHERE LOWER(email) = $1 LIMIT 1',
-    [normalizedEmail]
-  );
+  const account = await findAuthAccountByEmail(normalizedEmail);
+  if (account && !(await isAuthAccountOwnedByOrg(account, organizationId))) {
+    // Reenviar o mesmo username ao salvar o cadastro não é uma troca.
+    if (String(account.username || '').toLowerCase() === uTrim) return;
+    throw new Error(ACCOUNT_NOT_MANAGEABLE);
+  }
+
+  const authRes = { rows: account ? [account] : [] };
   if (authRes.rows.length === 0) {
     const orgRes = await fitflowPool.query(
       'SELECT subdomain, slug FROM organizations WHERE id = $1 LIMIT 1',
@@ -1136,15 +1256,18 @@ export async function syncMemberUsername({ email, organizationId, username, memb
   }
 }
 
-export async function updateMemberPassword(email, password, { requireChange = false } = {}) {
+export async function updateMemberPassword(email, password, { requireChange = false, organizationId, actor } = {}) {
+  if (!actor) throw new Error('Não autorizado.');
+  const account = await assertCanSetMemberPassword(email, { organizationId, actor });
+  if (!account) throw new Error('Este membro não possui conta de acesso ao app.');
   const normalizedEmail = String(email).toLowerCase().trim();
   const passwordHash = await bcrypt.hash(String(password).trim(), 12);
   const result = await pool.query(
     `UPDATE auth_users
      SET password_hash = $1, needs_password_change = $2, updated_at = NOW()
-     WHERE email = $3
+     WHERE id = $3
      RETURNING id`,
-    [passwordHash, requireChange, normalizedEmail]
+    [passwordHash, requireChange, account.id]
   );
   if (result.rowCount === 0) {
     throw new Error('Este membro não possui conta de acesso ao app.');
@@ -1209,7 +1332,7 @@ export async function getFitflowUser(req) {
 
   // 1. Busca na tabela local do Fitflow
   const result = await fitflowPool.query(
-    'SELECT * FROM users WHERE email = $1 LIMIT 1',
+    'SELECT * FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
     [email]
   );
   let user = result.rows[0];
@@ -1218,7 +1341,7 @@ export async function getFitflowUser(req) {
   if (!user) {
     try {
       const authUserRes = await pool.query(
-        'SELECT id FROM auth_users WHERE email = $1 LIMIT 1',
+        'SELECT id, username, role, app, organization_slug FROM auth_users WHERE email = $1 LIMIT 1',
         [email]
       );
       const authUser = authUserRes.rows[0];
@@ -1229,7 +1352,10 @@ export async function getFitflowUser(req) {
           "SELECT role, organization_slug FROM user_app_access WHERE user_id = $1 AND app = 'fitflow' LIMIT 1",
           [authUser.id]
         );
-        const access = accessRes.rows[0];
+        const access = accessRes.rows[0]
+          || (authUser.app === 'fitflow' && authUser.organization_slug
+            ? { role: authUser.role, organization_slug: authUser.organization_slug }
+            : null);
         
         if (access && access.organization_slug) {
           // Busca a organização correspondente no banco do FitFlow usando o slug/subdomínio
@@ -1257,7 +1383,7 @@ export async function getFitflowUser(req) {
               `INSERT INTO users (id, token_identifier, name, email, role, organization_id, created_at)
                VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, NOW())
                RETURNING *`,
-              [authUser.id.toString(), email.split('@')[0], email, access.role === 'fitflow_admin' ? 'Admin' : 'Employee', org.id]
+              [authUser.id.toString(), email.split('@')[0], email, access.role === 'fitflow_admin' ? 'Admin' : access.role === 'fitflow_manager' ? 'Manager' : 'Employee', org.id]
             );
             user = insertRes.rows[0];
             console.log(`[FitFlow] Usuário ${email} sincronizado com a organização ${access.organization_slug} no banco do Fitflow.`);
@@ -1269,41 +1395,46 @@ export async function getFitflowUser(req) {
     }
   }
 
-  // 3. Fallback resiliente: se após a busca ele ainda for nulo ou não possuir organização
-  if (!user || !user.organization_id) {
-    try {
-      const slugOrgId = isGlobalAdmin ? await resolveOrgIdFromSlug(orgSlugFromHeader) : null;
-      let fallbackOrgId = slugOrgId;
-
-      if (!fallbackOrgId && !isGlobalAdmin) {
-        const orgRes = await fitflowPool.query('SELECT id FROM organizations LIMIT 1');
-        fallbackOrgId = orgRes.rows[0]?.id || null;
-
-        if (!fallbackOrgId) {
-          const insertOrgRes = await fitflowPool.query(
-            `INSERT INTO organizations (id, name, slug, owner_name, subdomain, status, ct_code, created_at)
-             VALUES (uuid_generate_v4(), 'Academia Padrão', 'padrao', 'Administrador', 'padrao', 'active', '9999', NOW())
-             RETURNING id`
-          );
-          fallbackOrgId = insertOrgRes.rows[0].id;
-          console.log('[FitFlow] Organização padrão de teste criada no Fitflow.');
-        }
+  // 3. Cadastro de membro em uma única academia também é vínculo (entra sem papel de gestor,
+  // a não ser que o próprio cadastro diga que é admin).
+  if (!user && !isGlobalAdmin) {
+    const links = await fitflowPool.query(
+      'SELECT DISTINCT organization_id FROM members WHERE LOWER(email) = LOWER($1) LIMIT 2',
+      [email]
+    );
+    if (links.rows.length === 1) {
+      const authUser = (await pool.query(
+        'SELECT id, username FROM auth_users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+        [email]
+      )).rows[0];
+      if (authUser) {
+        user = await syncLocalUserForOrganization({
+          authUser,
+          normalizedEmail: email.toLowerCase(),
+          organizationId: links.rows[0].organization_id,
+        });
       }
-
-      if (!user) {
-        user = {
-          id: isGlobalAdmin ? 'flowos-admin' : 'fallback-user-id',
-          name: email.split('@')[0],
-          email,
-          organization_id: fallbackOrgId,
-          role: 'Admin',
-        };
-      } else if (!user.organization_id && fallbackOrgId) {
-        user.organization_id = fallbackOrgId;
-      }
-    } catch (e) {
-      console.error('[FitFlow] Erro ao buscar/criar organização de fallback:', e.message);
     }
+  }
+
+  // O admin da plataforma atua na academia enviada em X-Org-Slug.
+  if (isGlobalAdmin) {
+    const slugOrgId = await resolveOrgIdFromSlug(orgSlugFromHeader);
+    if (!user) {
+      user = {
+        id: 'flowos-admin',
+        name: email.split('@')[0],
+        email,
+        organization_id: slugOrgId,
+        role: 'Admin',
+      };
+    } else if (!user.organization_id) {
+      user.organization_id = slugOrgId;
+    }
+    user.isGlobalAdmin = true;
+  } else if (!user?.organization_id) {
+    // Sem usuário/vínculo FitFlow: acesso negado.
+    return null;
   }
 
   user = await applyActingOrganization(req, user, isGlobalAdmin);
@@ -1330,6 +1461,21 @@ export async function getFitflowUser(req) {
         console.warn(`[FitFlow Auth] Bloqueando getFitflowUser de ${user.email} (Org: ${ct.slug}) na White Label: ${orgSlugFromHeader}`);
         return null;
       }
+    }
+  }
+
+  if (user && !isFitflowManager(user) && user.organization_id) {
+    const staffMember = await fitflowPool.query(
+      `SELECT roles FROM members
+        WHERE organization_id = $1 AND LOWER(email) = LOWER($2)
+        LIMIT 1`,
+      [user.organization_id, user.email]
+    );
+    const roles = staffMember.rows[0]?.roles;
+    if (roles && memberIsAdmin(roles)) {
+      user.isOrgAdminMember = true;
+    } else if (roles && memberIsInstructor(roles) && !hasRestrictedAdminAccess(user)) {
+      user.admin_modules = [...INSTRUCTOR_ADMIN_MODULES];
     }
   }
 
