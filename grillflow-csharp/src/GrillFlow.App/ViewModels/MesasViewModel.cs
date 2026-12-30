@@ -11,20 +11,19 @@ using GrillFlow.Core.Services;
 
 namespace GrillFlow.App.ViewModels;
 
-public sealed partial class MesasViewModel : ViewModelBase
+public sealed partial class MesasViewModel : OrderPadViewModel
 {
-    private readonly GrillApiService _api;
-    private readonly SyncEngineAdapter _sync;
-    private readonly IDialogService _dialogs;
     private readonly INavigationService _nav;
-    private readonly PrintService _print;
     private readonly OrgSettingsService _orgSettings;
-    private readonly PrinterSettingsService _printSettings;
     private readonly BrandingService _branding;
     private DispatcherTimer? _liveTimer;
     private DispatcherTimer? _toastTimer;
     private bool _silentRefreshing;
-    private bool _menuLoaded;
+    private readonly ISessionStore _session;
+    /// <summary>Login do garçom que está operando; null para os demais cargos.</summary>
+    private string? _myWaiterName;
+    /// <summary>Garçom escolhido numa mesa que ainda não foi aberta.</summary>
+    private string? _pendingWaiter;
     private bool _suppressWaiterSync;
     private bool _restoringSelection;
     /// <summary>Última mesa escolhida pelo usuário — sobrevive a Clear() do ListBox no refresh.</summary>
@@ -35,23 +34,13 @@ public sealed partial class MesasViewModel : ViewModelBase
     public ObservableCollection<GrillTable> FilteredTables { get; } = new();
     public ObservableCollection<GrillOrder> Orders { get; } = new();
     public ObservableCollection<GrillOrder> FilteredOrders { get; } = new();
-    public ObservableCollection<MesaOrderLine> OrderLines { get; } = new();
-    public ObservableCollection<MenuItem> Menu { get; } = new();
-    public ObservableCollection<MenuItem> FilteredMenu { get; } = new();
-    public ObservableCollection<string> Categories { get; } = new();
     public ObservableCollection<string> WaiterOptions { get; } = new();
 
     [ObservableProperty]
     private GrillTable? selectedTable;
 
     [ObservableProperty]
-    private MenuItem? selectedMenuItem;
-
-    [ObservableProperty]
     private string selectedWaiter = SemGarcom;
-
-    [ObservableProperty]
-    private int quantity = 1;
 
     [ObservableProperty]
     private int tableCount = 12;
@@ -66,16 +55,7 @@ public sealed partial class MesasViewModel : ViewModelBase
     private bool showSelectedTotal;
 
     [ObservableProperty]
-    private string menuSearch = "";
-
-    [ObservableProperty]
-    private string selectedCategory = "Todos";
-
-    [ObservableProperty]
     private string? statusFilter;
-
-    [ObservableProperty]
-    private bool canOpenTable;
 
     [ObservableProperty]
     private bool canCloseTable;
@@ -88,9 +68,6 @@ public sealed partial class MesasViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool canMergeTables;
-
-    [ObservableProperty]
-    private bool canLaunchItems;
 
     [ObservableProperty]
     private string actionHint = "Selecione uma mesa no mapa";
@@ -139,9 +116,6 @@ public sealed partial class MesasViewModel : ViewModelBase
     private int? _infoTableNumber;
     private bool _loadingInfo;
 
-    /// <summary>Falso para garçom e cozinheiro: esconde fechar, cancelar e remover item.</summary>
-    public bool CanHandleMoney { get; }
-
     public MesasViewModel(
         GrillApiService api,
         SyncEngineAdapter sync,
@@ -152,15 +126,11 @@ public sealed partial class MesasViewModel : ViewModelBase
         PrinterSettingsService printSettings,
         BrandingService branding,
         ISessionStore session)
+        : base(api, sync, dialogs, print, printSettings, session)
     {
-        CanHandleMoney = GrillAccess.CanHandleMoney(session);
-        _api = api;
-        _sync = sync;
-        _dialogs = dialogs;
+        _session = session;
         _nav = nav;
-        _print = print;
         _orgSettings = orgSettings;
-        _printSettings = printSettings;
         _branding = branding;
         TableCount = _orgSettings.TableCount;
         _sync.SnapshotUpdated += OnSnapshotUpdated;
@@ -192,11 +162,14 @@ public sealed partial class MesasViewModel : ViewModelBase
         _liveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _liveTimer.Tick += LiveTimer_OnTick;
         _liveTimer.Start();
+        _nav.LeaveGuard = ConfirmLeaveAsync;
     }
 
     public void StopLiveRefresh()
     {
         _orgSettings.Changed -= OnOrgSettingsChanged;
+        // Só solta a própria guarda: outra tela de mesas pode já ter registrado a dela.
+        if (_nav.LeaveGuard == (Func<Task<bool>>)ConfirmLeaveAsync) _nav.LeaveGuard = null;
         if (_liveTimer == null) return;
         _liveTimer.Tick -= LiveTimer_OnTick;
         _liveTimer.Stop();
@@ -228,7 +201,7 @@ public sealed partial class MesasViewModel : ViewModelBase
         _silentRefreshing = true;
         try
         {
-            await RefreshCoreAsync(reloadMenu: !_menuLoaded);
+            await RefreshCoreAsync(reloadMenu: !MenuLoaded);
         }
         finally
         {
@@ -271,6 +244,7 @@ public sealed partial class MesasViewModel : ViewModelBase
         if (reloadMenu)
         {
             await LoadWaitersAsync();
+            await LoadMenuCategoriesAsync();
             var menu = await _sync.GetMenuItemsAsync();
             void ApplyMenu() => ApplyMenuItems(menu);
             if (dispatcher != null && !dispatcher.CheckAccess())

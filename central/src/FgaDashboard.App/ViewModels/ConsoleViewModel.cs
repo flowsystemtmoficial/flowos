@@ -21,11 +21,14 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _statusDot = "muted";
     [ObservableProperty] private bool _isRunning = true;
     [ObservableProperty] private bool _canSendStdin;
+    [ObservableProperty] private bool _canRestart;
 
     [ObservableProperty] private bool _canReopenBrowser;
     private string? _browserUrl;
 
     public event Action? RequestClose;
+    /// <summary>O processo foi reiniciado: id do novo job, para o console ser trocado.</summary>
+    public event Action<string>? Restarted;
 
     /// <summary>Reabre a aba do app no navegador (modo "PC no seu navegador"), sem reiniciar o Flutter.</summary>
     [RelayCommand]
@@ -78,6 +81,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     {
         IsRunning = record.Status == JobStatus.Running;
         CanSendStdin = record.CanSendStdin && IsRunning;
+        CanRestart = CanSendStdin || ProcessJobRunner.CanRestartProcess(record);
         if (record is { Device: "webserver", ActionKey: "run" })
         {
             _browserUrl = $"http://localhost:{FlutterRunWorkspace.WebPort(record.ModuleKey)}";
@@ -102,10 +106,26 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task ReloadAsync() => await _jobs.SendStdinAsync(_jobId, "r");
 
-    /// <summary>Hot restart ("R"): recria o app. No Chrome, cada restart prende um contexto WebGL —
+    /// <summary>No PDV fecha, recompila e abre de novo. No Flutter é o hot restart ("R"): recria o app. No Chrome, cada restart prende um contexto WebGL —
     /// depois de muitos a tela começa a piscar ("Too many active WebGL contexts"); aí feche a aba e rode de novo.</summary>
     [RelayCommand]
-    private async Task RestartAsync() => await _jobs.SendStdinAsync(_jobId, "R");
+    private async Task RestartAsync()
+    {
+        if (_jobs.TryGet(_jobId) is not { } record || !ProcessJobRunner.CanRestartProcess(record))
+        {
+            await _jobs.SendStdinAsync(_jobId, "R");
+            return;
+        }
+
+        try
+        {
+            if (await _jobs.RestartProcessAsync(_jobId) is { } job) Restarted?.Invoke(job.Id);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Erro ao reiniciar: {ex.Message}", "FGA OS Dashboard", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     /// <summary>Copia o log inteiro (sem códigos de cor ANSI) — pra colar num chat/issue.</summary>
     [RelayCommand]

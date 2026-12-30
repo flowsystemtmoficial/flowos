@@ -12,13 +12,13 @@ export function featureSheets(market: Market) {
   return [PDV_CATALOG, APP_CATALOG, WEB_CATALOG, SITE_CATALOG].map((catalog) => {
     const board = boardOf(catalog);
     const marks = obj(maps[catalog.storeKey]);
-    const get: Get = (id) => read(marks, id);
+    const get: Get = (id) => read(marks, id, board.parked);
     const s = stats(board.items, get);
     return {
       surface: board.surface,
       summary: `Dá para vender hoje? ${verdict(board, get).title}. Essenciais provadas: ${s.criticalWorks} de ${s.critical}. No total: ${s.works} funcionam, ${s.broken} com problema e ${s.untested} sem teste.`,
       body: exportOf(board.items, get).body,
-      brief: briefOf(visible(board.items), get),
+      brief: briefOf(visible(board.items, get), get),
     };
   });
 }

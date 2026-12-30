@@ -19,11 +19,13 @@ public sealed partial class MesasViewModel
         try
         {
             var employees = await _api.GetEmployeesAsync();
+            _myWaiterName = FindMyWaiterName(employees);
             ApplyWaiterOptions(employees.Where(e => e.Active).Select(e => e.Name));
         }
         catch
         {
             var cached = _sync.GetCachedEmployees();
+            _myWaiterName = FindMyWaiterName(cached);
             if (cached.Count > 0)
                 ApplyWaiterOptions(cached.Where(e => e.Active).Select(e => e.Name));
             else if (WaiterOptions.Count == 0)
@@ -70,7 +72,9 @@ public sealed partial class MesasViewModel
         _suppressWaiterSync = true;
         try
         {
-            var name = SelectedTable?.WaiterName?.Trim();
+            var name = NormalizeWaiterName(SelectedTable?.WaiterName)
+                       ?? NormalizeWaiterName(_pendingWaiter)
+                       ?? _myWaiterName;
             if (string.IsNullOrWhiteSpace(name))
             {
                 SelectedWaiter = SemGarcom;
@@ -95,10 +99,74 @@ public sealed partial class MesasViewModel
     partial void OnSelectedWaiterChanged(string value)
     {
         if (_suppressWaiterSync || SelectedTable == null) return;
-        // Mesa livre: só prepara o nome; grava ao abrir.
-        if (CanOpenTable) return;
+        // Mesa livre: só guarda o nome; grava no primeiro envio.
+        if (SelectedTable.StatusKey == "livre")
+        {
+            _pendingWaiter = value;
+            return;
+        }
         if (SelectedTable.StatusKey is not ("ocupada" or "fechando")) return;
         _ = AssignWaiterAsync();
+    }
+
+    /// <summary>Colaborador do login atual, só quando quem opera é garçom.</summary>
+    private string? FindMyWaiterName(IEnumerable<Employee> employees)
+    {
+        var info = _session.Context?.User;
+        if ((_session.User?.Role ?? info?.Role) != GrillAccess.RoleGarcom) return null;
+
+        var email = _session.User?.Email ?? info?.Email ?? "";
+        var login = email.Split('@')[0];
+        var username = info?.Username;
+        bool Same(string? a, string? b) =>
+            !string.IsNullOrWhiteSpace(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+        var active = employees.Where(e => e.Active).ToList();
+        var mine = active.FirstOrDefault(e => Same(e.LoginEmail, email) || Same(e.Email, email))
+                   ?? active.FirstOrDefault(e => Same(e.Username, username) || Same(e.Username, login))
+                   // Contas antigas: login derivado do nome, como no servidor.
+                   ?? active.FirstOrDefault(e => Same(LoginFromName(e.Name), login));
+        return mine?.Name.Trim();
+    }
+
+    private static string LoginFromName(string name)
+    {
+        static string Clean(string part) => new(part
+            .Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => char.IsAsciiLetterOrDigit(c))
+            .ToArray());
+
+        var parts = name.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return "";
+        return parts.Length == 1 ? Clean(parts[0]) : $"{Clean(parts[0])}.{Clean(parts[^1])}";
+    }
+
+    /// <summary>
+    /// Garçom do envio. Sem nenhum definido, pede a escolha; false = não enviar.
+    /// Loja sem garçom cadastrado não é bloqueada.
+    /// </summary>
+    private bool TryResolveWaiter(GrillTable table, out string? waiter)
+    {
+        waiter = NormalizeWaiterName(table.WaiterName) ?? NormalizeWaiterName(SelectedWaiter);
+        var names = WaiterOptions.Where(w => w != SemGarcom).ToList();
+        if (waiter != null || names.Count == 0) return true;
+
+        var picked = _dialogs.PickOrType($"Quem está atendendo a mesa {table.TableNumber}?", "Garçom", names, "");
+        if (picked == null) return false;
+
+        var match = names.FirstOrDefault(n => string.Equals(n, picked.Trim(), StringComparison.CurrentCultureIgnoreCase));
+        if (match == null)
+        {
+            ErrorMessage = "Escolha um garçom da lista para enviar.";
+            return false;
+        }
+
+        waiter = match;
+        _pendingWaiter = match;
+        _suppressWaiterSync = true;
+        try { SelectedWaiter = match; }
+        finally { _suppressWaiterSync = false; }
+        return true;
     }
 
     private async Task AssignWaiterAsync()

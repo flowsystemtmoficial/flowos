@@ -8,6 +8,9 @@ public static class GrillAccess
     public const string RoleCaixa = "grill_caixa";
     public const string RoleCozinheiro = "grill_cozinheiro";
 
+    /// <summary>Permissão avulsa (não é tela): liberar desconto a quem não é administrador.</summary>
+    public const string GiveDiscountKey = "DarDesconto";
+
     public static readonly string[] PrimaryModules =
         ["Caixa", "Mesas", "Comandas", "Delivery"];
 
@@ -35,9 +38,25 @@ public static class GrillAccess
         "Cupons", "RelCupons",
         // Assinatura
         "Plans",
+        // Escondidas por enquanto: o restaurante ainda não usa (financeiro fica no painel web).
+        // "Comandas" da gaveta não entra aqui: é a mesma chave da aba de operação.
+        "Variacoes", "Opcoes", "PrecosLote", "CanaisVenda", "DadosFiscais", "StatusVenda",
+        "AcertoGarcons", "Contas", "CategoriasFin", "Lancamentos", "Fornecedores", "MetodosPagamento",
+        "RelFluxoCaixa",
     };
 
     public static bool IsHidden(string moduleKey) => HiddenModules.Contains(moduleKey);
+
+    /// <summary>
+    /// Telas só do administrador da plataforma (<see cref="RoleFlowOsAdmin"/>): nem o gerente da loja
+    /// nem permissão marcada liberam. "Retaguarda" é a mesma tela de "Configuracoes".
+    /// </summary>
+    public static readonly IReadOnlySet<string> PlatformOnlyModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "DadosLoja", "Configuracoes", "Retaguarda", "MotivosCancelamento", "Turnos",
+    };
+
+    public static bool IsPlatformOnly(string moduleKey) => PlatformOnlyModules.Contains(moduleKey);
 
     /// <summary>Telas de catálogo e configuração da loja (gaveta lateral): só administradores.</summary>
     public static readonly string[] StoreAdminModules =
@@ -59,7 +78,7 @@ public static class GrillAccess
     /// <summary>Catálogo da tela de permissões (mesmas chaves do servidor: grill/employee_access.js).</summary>
     public static readonly IReadOnlyList<PermissionGroup> PermissionGroups =
     [
-        new("Vendas", [("Caixa", "Caixa & Balcão"), ("Mesas", "Mesas"), ("Comandas", "Comandas"), ("Delivery", "Delivery"), ("Clientes", "Clientes")]),
+        new("Vendas", [("Caixa", "Caixa & Balcão"), ("Mesas", "Mesas"), ("Comandas", "Comandas"), ("Delivery", "Delivery"), ("Clientes", "Clientes"), (GiveDiscountKey, "Dar desconto")]),
         new("Produtos", [("Categorias", "Categorias"), ("Variacoes", "Variações & Tamanhos"), ("Opcoes", "Opções"), ("Produtos", "Produtos"), ("PrecosLote", "Alteração rápida de preços")]),
         new("Financeiro", [
             ("AcertoEntregadores", "Acerto de entregadores"), ("AcertoGarcons", "Acerto de garçons"), ("Contas", "Contas"),
@@ -95,6 +114,17 @@ public static class GrillAccess
     public static bool CanHandleMoney(ISessionStore session) =>
         CanHandleMoney(session.User?.Role ?? session.Context?.User?.Role);
 
+    /// <summary>
+    /// Administrador sempre; os demais só com a permissão marcada (mesma regra do servidor:
+    /// grill/employee_access.js).
+    /// </summary>
+    public static bool CanGiveDiscount(string? role, IReadOnlyCollection<string>? permissions) =>
+        IsAdmin(role) ||
+        (CanHandleMoney(role) && permissions?.Contains(GiveDiscountKey, StringComparer.OrdinalIgnoreCase) == true);
+
+    public static bool CanGiveDiscount(ISessionStore session) =>
+        CanGiveDiscount(session.User?.Role ?? session.Context?.User?.Role, session.Context?.User?.Permissions);
+
     public static bool IsPrimaryModule(string moduleKey) =>
         PrimaryModules.Contains(moduleKey, StringComparer.OrdinalIgnoreCase);
 
@@ -120,6 +150,7 @@ public static class GrillAccess
     public static bool CanAccessModule(string? role, string moduleKey)
     {
         if (IsHidden(moduleKey)) return false;
+        if (IsPlatformOnly(moduleKey)) return role == RoleFlowOsAdmin;
 
         if (string.Equals(moduleKey, "CommandCenter", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(moduleKey, "Login", StringComparison.OrdinalIgnoreCase) ||
@@ -146,7 +177,7 @@ public static class GrillAccess
     public static bool CanAccessModule(string? role, string moduleKey, IReadOnlyCollection<string>? permissions)
     {
         if (permissions == null || IsAdmin(role)) return CanAccessModule(role, moduleKey);
-        if (IsHidden(moduleKey)) return false;
+        if (IsHidden(moduleKey) || IsPlatformOnly(moduleKey)) return false;
         if (IsAlwaysAllowed(moduleKey)) return true;
         return permissions.Contains(moduleKey, StringComparer.OrdinalIgnoreCase);
     }

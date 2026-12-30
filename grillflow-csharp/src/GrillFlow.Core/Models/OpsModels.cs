@@ -123,6 +123,25 @@ public sealed class Comanda
 
     [JsonIgnore]
     public string StatusLabel => IsOpen ? "ABERTA" : "FECHADA";
+
+    /// <summary>Mesa para onde o pedido é levado; a comanda não ocupa a mesa.</summary>
+    [JsonPropertyName("tableNumber")]
+    public int? TableNumber { get; set; }
+
+    /// <summary>"Comanda 12 · João · Mesa 4".</summary>
+    [JsonIgnore]
+    public string Title => Describe(" · ");
+
+    /// <summary>Como <see cref="Title"/>, só com caracteres que a impressora térmica tem.</summary>
+    [JsonIgnore]
+    public string PrintTitle => Describe(" - ");
+
+    private string Describe(string separator) => string.Join(separator, new[]
+    {
+        $"Comanda {ComandaNumber}",
+        CustomerName?.Trim(),
+        TableNumber is int table ? $"Mesa {table}" : null,
+    }.Where(p => !string.IsNullOrWhiteSpace(p)));
 }
 
 public sealed class DeliveryOrder
@@ -303,6 +322,10 @@ public sealed class Employee
 
     [JsonPropertyName("username")]
     public string? Username { get; set; }
+
+    /// <summary>Login como vem na linha do cadastro (usuários sem acesso de administrador).</summary>
+    [JsonPropertyName("loginEmail")]
+    public string? LoginEmail { get; set; }
 
     [JsonPropertyName("hasAccount")]
     public bool HasAccount { get; set; }

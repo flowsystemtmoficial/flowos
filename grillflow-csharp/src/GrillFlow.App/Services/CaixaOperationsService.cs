@@ -150,8 +150,16 @@ public sealed class CaixaOperationsService
                 new { id = caixaId, counted = closing.Counted, notes = closing.Notes },
                 ct => _api.FecharCaixaAsync(caixaId, closing.Counted, closing.Notes, ct));
 
-            _print.PrintReceipt("Fechamento de Caixa", BuildReceipt(opening, caixa.OpeningDifference, balance, closing, result.QueuedOffline));
-            await _state.RefreshAsync();
+            var receipt = BuildReceipt(opening, caixa.OpeningDifference, balance, closing, result.QueuedOffline);
+            try
+            {
+                // Atualiza a tela antes: a prévia fica aberta até o operador decidir.
+                await _state.RefreshAsync();
+            }
+            finally
+            {
+                _print.PrintReceipt("Fechamento de Caixa", receipt, preview: true);
+            }
             return result.QueuedOffline ? result.Message : null;
         }
         catch (Exception ex)

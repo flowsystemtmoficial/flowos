@@ -650,7 +650,31 @@ public sealed class SyncEngine
         if (src is null || dst is null) return;
         var source = snap.Tables.FirstOrDefault(x => x.TableNumber == src);
         var target = snap.Tables.FirstOrDefault(x => x.TableNumber == dst);
-        if (source == null || target == null) return;
+        if (source == null) return;
+        var move = root.TryGetProperty("moveIfFree", out var m) && m.ValueKind == JsonValueKind.True
+                   && (target == null || target.StatusKey == "livre");
+        if (move)
+        {
+            if (target == null)
+            {
+                target = new GrillTable { TableNumber = dst.Value };
+                snap.Tables.Add(target);
+            }
+            target.Status = source.Status;
+            target.CurrentTotal = source.Total;
+            target.WaiterName = source.WaiterName;
+            target.Ident = source.Ident;
+            target.GuestCount = source.GuestCount;
+            source.Status = "livre";
+            source.CurrentTotal = 0;
+            source.WaiterName = null;
+            source.Ident = null;
+            source.GuestCount = 0;
+            foreach (var o in snap.Orders.Where(o => o.TableNumber == src))
+                o.TableNumber = dst.Value;
+            return;
+        }
+        if (target == null) return;
         target.CurrentTotal += source.Total;
         target.Status = "ocupada";
         if (string.IsNullOrWhiteSpace(target.WaiterName) && !string.IsNullOrWhiteSpace(source.WaiterName))

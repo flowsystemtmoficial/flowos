@@ -280,13 +280,12 @@ public sealed partial class ShellViewModel : ViewModelBase
             },
             new NavGroup
             {
-                Title = "Opções da loja", Icon = "\uE713",
+                Title = "Loja", Icon = "\uE713",
                 Items =
                 [
                     Item("AreasEntrega", "Áreas de entrega", "\uE707"),
                     Item("CanaisVenda", "Canais de venda", "\uE8D4"),
                     Item("Clientes", "Clientes", "\uE716"),
-                    Item("Comandas", "Comandas", "\uE8A5"),
                     Item("Configuracoes", "Configurações", "\uE713"),
                     Item("Cupons", "Cupons de desconto", "\uE8EF"),
                     Item("DadosLoja", "Dados da loja", "\uE80F"),
@@ -302,7 +301,7 @@ public sealed partial class ShellViewModel : ViewModelBase
             },
             new NavGroup
             {
-                Title = "Financeiro", Icon = "\uE825",
+                Title = "Caixa", Icon = "\uE825",
                 Items =
                 [
                     Item("AcertoEntregadores", "Acerto de entregadores", "\uE7EE"),
@@ -363,8 +362,8 @@ public sealed partial class ShellViewModel : ViewModelBase
             group.Items.RemoveAll(i => !GrillAccess.CanAccessModule(_auth.Session, i.Key) ||
                                        (i.Key == "Clientes" && !_orgSettings.DeliveryEnabled));
             if (group.Items.Count == 0) continue;
-            // Financeiro, Estoque e Relatórios começam recolhidos (a gaveta fica longa), exceto se a tela atual é de um deles.
-            if (group.Title is "Financeiro" or "Estoque" or "Relatórios" or "Dashboard Franquia") group.IsExpanded = group.Items.Any(i => i.IsActive);
+            // Estoque, Relatórios e Franquia começam recolhidos (a gaveta fica longa), exceto se a tela atual é de um deles.
+            if (group.Title is "Estoque" or "Relatórios" or "Dashboard Franquia") group.IsExpanded = group.Items.Any(i => i.IsActive);
             DrawerGroups.Add(group);
         }
     }
@@ -398,8 +397,10 @@ public sealed partial class ShellViewModel : ViewModelBase
         if (url == _userPhotoUrl) UserPhoto = downloaded;
     }
 
+    private async Task<bool> CanLeaveScreenAsync() => _nav.LeaveGuard is not { } guard || await guard();
+
     [RelayCommand]
-    private void Navigate(string key)
+    private async Task NavigateAsync(string key)
     {
         IsDrawerOpen = false;
         if (GrillAccess.NeedsPasswordChange(_auth.Session) &&
@@ -421,6 +422,7 @@ public sealed partial class ShellViewModel : ViewModelBase
             ErrorMessage = "Sem permissão para este módulo.";
             return;
         }
+        if (!await CanLeaveScreenAsync()) return;
         _nav.Navigate(key);
     }
 
@@ -435,6 +437,8 @@ public sealed partial class ShellViewModel : ViewModelBase
     [RelayCommand]
     private async Task LogoutAsync()
     {
+        if (!await CanLeaveScreenAsync()) return;
+
         // Antes de trocar de operador, envia o que está na fila para sair no nome de quem fez.
         if (_sync.PendingCount > 0 && _auth.PinOperators.Count > 0)
         {

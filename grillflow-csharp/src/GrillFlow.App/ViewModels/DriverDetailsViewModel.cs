@@ -256,7 +256,7 @@ public sealed partial class DriverDetailsViewModel : ViewModelBase
             lines.Add($"#{e.NumberText} {e.DayText} {e.Neighborhood}  {DriverSettlementRules.Money(e.Commission)}  {e.StatusText}");
         lines.Add(new string('-', 32));
         lines.Add($"A pagar: {PendingText}");
-        _print.PrintReceipt($"Acerto — {_driver}", lines);
+        _print.PrintReceipt($"Acerto — {_driver}", lines, preview: true);
     }
 
     [RelayCommand]

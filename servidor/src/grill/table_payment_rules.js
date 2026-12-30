@@ -51,7 +51,10 @@ export function normalizeTablePayment(args = {}) {
         .slice(0, 200)
     : [];
 
+  const customerId = String(args.customerId || '').trim();
+
   return {
+    ...(customerId && { customerId }),
     paymentMethodId: args.paymentMethodId || null,
     paymentMethodName: name || null,
     paymentType: type || null,
@@ -76,6 +79,8 @@ export function assertPaymentFitsBalance(amount, balance) {
 export function settleTableClose({ subtotal, serviceFee = 0, discount = 0, partials = [], finalPayment = null }) {
   const { total, paid } = computeTableBalance({ subtotal, serviceFee, discount, payments: partials });
   const asPayment = (p, amount) => ({
+    ...(p.customerId && { customerId: p.customerId }),
+    ...(p.createdBy && { createdBy: p.createdBy }),
     paymentMethodId: p.paymentMethodId || null,
     paymentMethodName: p.paymentMethodName || null,
     paymentType: p.paymentType || null,
@@ -104,6 +109,15 @@ export function settleTableClose({ subtotal, serviceFee = 0, discount = 0, parti
     payments.push(asPayment(finalPayment, remaining));
   }
   return { total, payments, remaining };
+}
+
+/** Quem já autorizou este mesmo desconto num pagamento parcial da mesa (ou null). */
+export function approvedDiscount(partials, discount) {
+  const value = roundMoney(discount);
+  if (!(value > 0)) return null;
+  const row = [...(partials || [])].reverse()
+    .find((p) => p.discountBy && Math.abs(roundMoney(p.discount) - value) <= EPS);
+  return row ? { by: row.discountBy, reason: row.discountReason || null } : null;
 }
 
 /** Rótulo da venda no resumo: forma única ou "Múltiplos". */

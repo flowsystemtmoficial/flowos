@@ -49,7 +49,19 @@ public class GrillAccessTests
     public void Admin_CanAccessStoreAdminModules()
     {
         foreach (var key in GrillAccess.StoreAdminModules)
-            Assert.Equal(!GrillAccess.IsHidden(key), GrillAccess.CanAccessModule("grill_admin", key));
+            Assert.Equal(!GrillAccess.IsHidden(key) && !GrillAccess.IsPlatformOnly(key),
+                GrillAccess.CanAccessModule("grill_admin", key));
+    }
+
+    [Fact]
+    public void Platform_only_modules_are_exclusive_to_flowos_admin()
+    {
+        foreach (var key in GrillAccess.PlatformOnlyModules)
+        {
+            Assert.True(GrillAccess.CanAccessModule(GrillAccess.RoleFlowOsAdmin, key), key);
+            Assert.False(GrillAccess.CanAccessModule(GrillAccess.RoleAdmin, key), key);
+            Assert.False(GrillAccess.CanAccessModule(GrillAccess.RoleCaixa, key, [key]), key);
+        }
     }
 
     [Fact]
@@ -360,8 +372,7 @@ public class OrderItemsParseTests
 public sealed class GrillAccessFinanceStockTests
 {
     [Theory]
-    [InlineData("AcertoGarcons")]
-    [InlineData("Fornecedores")]
+    [InlineData("FormasPagamento")]
     [InlineData("FrentesCaixa")]
     public void Finance_and_stock_drawer_modules_are_admin_only(string key)
     {

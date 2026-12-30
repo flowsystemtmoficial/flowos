@@ -22,7 +22,8 @@ public sealed record DeliveryEditorContext(
     CustomerAddress? Address = null,
     IReadOnlyList<PaymentMethod>? PaymentMethods = null,
     string? OperatorName = null,
-    IReadOnlyList<DeliveryArea>? Areas = null);
+    IReadOnlyList<DeliveryArea>? Areas = null,
+    IReadOnlyList<MenuCategory>? Categories = null);
 
 /// <summary>Acesso do pedido aos canais de venda do restaurante (servidor) e aos diálogos de texto.</summary>
 public sealed record OrderChannelGateway(
@@ -141,12 +142,12 @@ public sealed partial class OrderScreenViewModel : ObservableObject
         }
 
         Categories.Add(AllCategories);
-        foreach (var category in _menu
-                     .Select(m => m.Categoria?.Trim())
-                     .Where(x => !string.IsNullOrWhiteSpace(x))
-                     .Distinct(StringComparer.OrdinalIgnoreCase)
-                     .OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
-            Categories.Add(category!);
+        foreach (var category in CategoryOrder.Sort(
+                     _menu.Select(m => m.Categoria?.Trim() ?? "")
+                         .Where(x => x.Length > 0)
+                         .Distinct(StringComparer.OrdinalIgnoreCase),
+                     context.Categories ?? []))
+            Categories.Add(category);
         selectedCategory = AllCategories;
 
         Lines.CollectionChanged += (_, _) => RefreshTotals();

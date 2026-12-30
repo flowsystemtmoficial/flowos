@@ -1,0 +1,137 @@
+<UserControl x:Class="GrillFlow.App.Views.OrderPanelView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Itens não enviados, itens já enviados e "Enviar para a cozinha": usado em Mesas e Comandas. -->
+  <DockPanel>
+    <Button DockPanel.Dock="Bottom" Content="Enviar para a cozinha" Style="{StaticResource PrimaryButton}"
+            Command="{Binding SendCartCommand}" Height="44" FontSize="15" Margin="12,4,12,4"
+            Visibility="{Binding HasCart, Converter={StaticResource BoolToVis}}" />
+
+    <ScrollViewer Style="{StaticResource DarkScrollViewer}" Padding="16,8">
+      <StackPanel>
+        <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
+                   TextWrapping="Wrap" Margin="0,0,0,8"
+                   Visibility="{Binding ErrorMessage, Converter={StaticResource NullToVis}}" />
+
+        <DockPanel Margin="0,4,0,6">
+          <TextBlock DockPanel.Dock="Right" Text="{Binding CartTotalText}" FontWeight="Bold"
+                     Foreground="{StaticResource AccentAmberBrush}"
+                     Visibility="{Binding HasCart, Converter={StaticResource BoolToVis}}" />
+          <TextBlock Text="Itens não enviados" FontWeight="SemiBold" Foreground="#FFFFB300" />
+        </DockPanel>
+
+        <TextBlock Text="Nenhum item novo adicionado" FontSize="12" Foreground="#99A8B0"
+                   HorizontalAlignment="Center" Margin="0,4,0,8"
+                   Visibility="{Binding HasCart, Converter={StaticResource InvBoolToVis}}" />
+
+        <ItemsControl ItemsSource="{Binding CartLines}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Background="#1AFFFFFF" BorderBrush="#33FF6A00" BorderThickness="1"
+                      CornerRadius="10" Padding="8,6" Margin="0,0,0,6">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="−" Style="{StaticResource QtyStepButton}"
+                            Command="{Binding DataContext.DecrementCartLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}" />
+                    <TextBlock Text="{Binding Qtd}" Width="26" TextAlignment="Center" FontWeight="Bold"
+                               Foreground="White" VerticalAlignment="Center" />
+                    <Button Content="+" Style="{StaticResource QtyStepButton}"
+                            Command="{Binding DataContext.IncrementCartLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Nome}" FontWeight="SemiBold" Foreground="White"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="#FFFFB300"
+                               TextTrimming="CharacterEllipsis"
+                               Visibility="{Binding HasDetail, Converter={StaticResource BoolToVis}}" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding LineTotalText}" FontWeight="Bold"
+                             Foreground="{StaticResource AccentAmberBrush}" VerticalAlignment="Center"
+                             Margin="0,0,6,0" />
+                  <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="✎" Style="{StaticResource QtyStepButton}" ToolTip="Observação"
+                            Command="{Binding DataContext.EditCartNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}" />
+                    <Button Content="✕" Style="{StaticResource QtyStepButton}" ToolTip="Remover item"
+                            Command="{Binding DataContext.RemoveCartLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Button Content="Limpar" Style="{StaticResource GhostButton}" HorizontalAlignment="Left"
+                Command="{Binding ClearCartCommand}" Height="32" MinWidth="70" Margin="0,2,0,0"
+                Visibility="{Binding HasCart, Converter={StaticResource BoolToVis}}" />
+
+        <DockPanel Margin="0,18,0,6">
+          <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ShowSentItems}"
+                    Content="Mostrar" FontSize="12" Foreground="#99A8B0"
+                    VerticalAlignment="Center" ToolTip="Mostrar/ocultar itens enviados" />
+          <TextBlock Text="Itens já enviados para a cozinha" FontWeight="SemiBold" Foreground="#FFFFB300" />
+        </DockPanel>
+
+        <ItemsControl ItemsSource="{Binding SentGroups}"
+                      Visibility="{Binding ShowSentItems, Converter={StaticResource BoolToVis}}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Margin="0,0,0,10">
+                <TextBlock Text="{Binding Header}" FontSize="11" Foreground="#99A8B0" Margin="0,0,0,4" />
+                <ItemsControl ItemsSource="{Binding Lines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderBrush="#18FFFFFF" BorderThickness="0,0,0,1" Padding="0,6">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="26" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Grid.Column="0" Text="{Binding Quantidade}" Foreground="#99A8B0"
+                                     VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Nome}" Foreground="White" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Note, StringFormat=+ {0}}" FontSize="11"
+                                       Foreground="#FFFFB300" TextWrapping="Wrap"
+                                       Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="2" Text="{Binding LineTotal, Converter={StaticResource Currency}}"
+                                     Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center"
+                                     Margin="8,0" />
+                          <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="🖨" Style="{StaticResource QtyStepButton}" ToolTip="Reimprimir na cozinha"
+                                    Command="{Binding DataContext.PrintSentLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" />
+                            <Button Content="✎" Style="{StaticResource QtyStepButton}" ToolTip="Editar observação"
+                                    IsEnabled="{Binding CanEdit}"
+                                    Command="{Binding DataContext.EditSentLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" />
+                            <Button Content="✕" Style="{StaticResource QtyStepButton}" ToolTip="Remover 1 unidade"
+                                    Visibility="{Binding DataContext.CanHandleMoney, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                    Command="{Binding DataContext.RemoveOrderLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

@@ -66,6 +66,9 @@ export function normalizeOptionGroupDef(raw) {
     preco: money(o.preco),
     ativo: o.ativo !== false,
   }));
+  // Na variação o preço substitui o do produto: vazio ou zerado não salva.
+  const semPreco = base.tipo === 'variacao' && opcoes.find((o) => o.preco <= 0);
+  if (semPreco) throw new Error(`Informe o preço de "${semPreco.nome}". O preço da variação substitui o do produto.`);
   const produtoIds = [...new Set((Array.isArray(raw.produtoIds) ? raw.produtoIds : [])
     .map((id) => String(id ?? '').trim()).filter(Boolean))].slice(0, MAX_PRODUCTS_PER_GROUP);
 

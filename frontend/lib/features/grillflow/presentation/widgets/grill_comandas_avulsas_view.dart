@@ -29,29 +29,51 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
   Future<void> _novaComanda() async {
     if (!guardGrillCaixaOpen(ref, context)) return;
 
+    final tables = await ref.read(grillComandasProvider.notifier).tableNumbers();
+    if (!mounted) return;
     final nameCtrl = TextEditingController();
+    int? tableNumber;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1F2833),
-        title: const Text('Nova Comanda', style: TextStyle(color: Colors.white)),
-        content: TextField(
-          controller: nameCtrl,
-          style: const TextStyle(color: Colors.white),
-          decoration: const InputDecoration(
-            labelText: 'Nome do cliente (opcional)',
-            labelStyle: TextStyle(color: _kTextSec),
-          ),
+        title: const Text('Nova comanda', style: TextStyle(color: Colors.white)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                labelText: 'Nome do cliente (opcional)',
+                labelStyle: TextStyle(color: _kTextSec),
+              ),
+            ),
+            DropdownButtonFormField<int?>(
+              dropdownColor: const Color(0xFF1F2833),
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                labelText: 'Mesa (opcional)',
+                labelStyle: TextStyle(color: _kTextSec),
+              ),
+              items: [
+                const DropdownMenuItem<int?>(value: null, child: Text('Sem mesa')),
+                for (final n in tables) DropdownMenuItem<int?>(value: n, child: Text('Mesa $n')),
+              ],
+              onChanged: (value) => tableNumber = value,
+            ),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Abrir')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Abrir comanda')),
         ],
       ),
     );
     if (ok == true && mounted) {
       final comanda = await ref.read(grillComandasProvider.notifier).openComanda(
-            customerName: nameCtrl.text.isEmpty ? null : nameCtrl.text,
+            customerName: nameCtrl.text.trim().isEmpty ? null : nameCtrl.text.trim(),
+            tableNumber: tableNumber,
           );
       setState(() => _selectedId = comanda.id);
     }
@@ -77,12 +99,33 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
     );
     if (selected == null || selected.isEmpty) return;
 
-    final items = selected.entries.map((e) {
+    final items = selected.entries.where((e) => e.value > 0).map((e) {
       final p = produtos.firstWhere((x) => x.id == e.key);
       return {'id': p.id, 'nome': p.nome, 'qtd': e.value, 'preco': p.preco, 'custo': p.custo};
     }).toList();
 
+    if (items.isEmpty) return;
     await ref.read(grillComandasProvider.notifier).addItems(comanda.id, items);
+  }
+
+  /// PDF de conferência com número, nome, mesa e o que já foi enviado.
+  Future<void> _imprimir(ComandaModel comanda) async {
+    final orders = await ref.read(grillComandasProvider.notifier).getOrders(comanda.id);
+    await GrillPrintService.shareBillPdf(BillData(
+      title: 'Conferência de Conta',
+      subtitle: comanda.title,
+      items: [
+        for (final item in _sentItems(orders))
+          BillItem(
+            name: '${item['nome'] ?? 'Item'}',
+            qty: _qtyOf(item),
+            unitPrice: (item['preco'] as num?)?.toDouble() ?? 0,
+            observation: item['observacao'] as String?,
+          ),
+      ],
+      subtotal: comanda.currentTotal,
+      total: comanda.currentTotal,
+    ));
   }
 
   Future<void> _fecharComanda(ComandaModel comanda) async {
@@ -96,8 +139,8 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
     final payment = await showDialog<PaymentSelection>(
       context: context,
       builder: (_) => GrillPaymentDialog(
-        title: 'Fechar Comanda #${comanda.comandaNumber}',
-        subtitle: comanda.customerName ?? 'Cliente avulso',
+        title: 'Fechar conta',
+        subtitle: comanda.title,
         subtotal: comanda.currentTotal,
         serviceFee: serviceFee,
         paymentMethods: config.paymentMethods,
@@ -171,11 +214,7 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
                           color: const Color(0xFF1F2833),
                           margin: const EdgeInsets.only(bottom: 8),
                           child: ListTile(
-                            title: Text(
-                              '#${c.comandaNumber}',
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                            ),
-                            subtitle: Text(c.customerName ?? 'Avulso', style: const TextStyle(color: _kTextSec)),
+                            title: Text(c.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                             trailing: Text(_currency.format(c.currentTotal), style: TextStyle(color: primary)),
                             onTap: () => setState(() => _selectedId = c.id),
                           ),
@@ -198,15 +237,7 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
                           comanda: comanda,
                           onAddItems: _addItems,
                           onClose: _fecharComanda,
-                          onPrint: (c) async {
-                            await GrillPrintService.shareBillPdf(BillData(
-                              title: 'Conferência de Conta',
-                              subtitle: 'Comanda #${c.comandaNumber}',
-                              items: [],
-                              subtotal: c.currentTotal,
-                              total: c.currentTotal,
-                            ));
-                          },
+                          onPrint: _imprimir,
                         ),
                       ),
                     ],
@@ -226,11 +257,7 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
                           return Card(
                             color: selected ? primary.withValues(alpha: 0.2) : const Color(0xFF1F2833),
                             child: ListTile(
-                              title: Text(
-                                '#${c.comandaNumber}',
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                              ),
-                              subtitle: Text(c.customerName ?? 'Avulso', style: const TextStyle(color: _kTextSec)),
+                              title: Text(c.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                               trailing: Text(_currency.format(c.currentTotal), style: TextStyle(color: primary)),
                               onTap: () => setState(() => _selectedId = c.id),
                             ),
@@ -245,15 +272,7 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
                               comanda: comandas.firstWhere((c) => c.id == _selectedId),
                               onAddItems: _addItems,
                               onClose: _fecharComanda,
-                              onPrint: (c) async {
-                                await GrillPrintService.shareBillPdf(BillData(
-                                  title: 'Conferência de Conta',
-                                  subtitle: 'Comanda #${c.comandaNumber}',
-                                  items: [],
-                                  subtotal: c.currentTotal,
-                                  total: c.currentTotal,
-                                ));
-                              },
+                              onPrint: _imprimir,
                             ),
                     ),
                   ],
@@ -304,16 +323,17 @@ class _ComandaDetail extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Comanda #${comanda.comandaNumber}',
+            comanda.title,
             style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
           ),
-          Text(comanda.customerName ?? 'Cliente avulso', style: const TextStyle(color: _kTextSec)),
           const SizedBox(height: 16),
           Text(
             'Total: ${currency.format(comanda.currentTotal)}',
             style: TextStyle(color: grillPrimary(context), fontSize: 28, fontWeight: FontWeight.w900),
           ),
-          const Spacer(),
+          const SizedBox(height: 16),
+          const Text('Itens já enviados para a cozinha', style: TextStyle(color: _kTextSec)),
+          Expanded(child: _SentItems(comanda: comanda)),
           Row(
             children: [
               OutlinedButton.icon(
@@ -343,6 +363,48 @@ class _ComandaDetail extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+int _qtyOf(Map<String, dynamic> item) => (item['qtd'] as num? ?? item['quantidade'] as num?)?.toInt() ?? 1;
+
+/// Junta os itens de todas as rodadas (o servidor pode devolver `items` como texto ou lista).
+List<Map<String, dynamic>> _sentItems(List<Map<String, dynamic>> orders) => [
+      for (final order in orders)
+        for (final item in (order['items'] as List<dynamic>? ?? const []))
+          Map<String, dynamic>.from(item as Map),
+    ];
+
+class _SentItems extends ConsumerWidget {
+  final ComandaModel comanda;
+  const _SentItems({required this.comanda});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: ref.read(grillComandasProvider.notifier).getOrders(comanda.id),
+      builder: (context, snapshot) {
+        final items = _sentItems(snapshot.data ?? const []);
+        if (items.isEmpty) {
+          return const Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Nada enviado ainda', style: TextStyle(color: Colors.white38)),
+            ),
+          );
+        }
+        return ListView(
+          children: [
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text('${_qtyOf(item)}× ${item['nome'] ?? 'Item'}', style: const TextStyle(color: Colors.white)),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -404,7 +466,7 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
             padding: const EdgeInsets.all(16),
             child: ElevatedButton(
               onPressed: () => Navigator.pop(context, _qty),
-              child: const Text('Confirmar'),
+              child: const Text('Enviar para a cozinha'),
             ),
           ),
         ],

@@ -29,6 +29,14 @@ public sealed class TablePaymentRecord
     [JsonConverter(typeof(FlexibleDecimalConverter))]
     public decimal Amount { get; set; }
 
+    /// <summary>Desconto da conta no momento deste pagamento.</summary>
+    [JsonPropertyName("discount")]
+    [JsonConverter(typeof(FlexibleDecimalConverter))]
+    public decimal Discount { get; set; }
+
+    [JsonPropertyName("discountReason")]
+    public string? DiscountReason { get; set; }
+
     [JsonPropertyName("allocations")]
     public List<PaymentAllocation> Allocations { get; set; } = [];
 }

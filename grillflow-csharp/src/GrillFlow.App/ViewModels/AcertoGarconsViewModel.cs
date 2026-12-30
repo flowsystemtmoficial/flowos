@@ -148,6 +148,6 @@ public sealed partial class AcertoGarconsViewModel : ViewModelBase
             lines.Add($"{r.Waiter}: {r.SalesCountText} mesas, taxa {r.TotalText} (pago {r.PaidText}, saldo {r.BalanceText})");
         lines.Add(new string('-', 32));
         lines.Add($"A pagar: {DriverSettlementRules.Money(Rows.Sum(r => r.Row.Balance))}");
-        _print.PrintReceipt("Acerto de garçons", lines);
+        _print.PrintReceipt("Acerto de garçons", lines, preview: true);
     }
 }

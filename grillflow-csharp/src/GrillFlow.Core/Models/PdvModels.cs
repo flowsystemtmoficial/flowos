@@ -329,6 +329,8 @@ public sealed class MesaOrderLine
     public string Status { get; init; } = "";
     public long SortKey { get; init; }
     public string? Note { get; init; }
+    /// <summary>Só a observação digitada (<see cref="Note"/> junta as opções escolhidas).</summary>
+    public string? Observacao { get; init; }
 
     public string Title => $"{Quantidade}× {Nome}";
     public string StatusLabel => string.IsNullOrWhiteSpace(Status) ? "" : Status;

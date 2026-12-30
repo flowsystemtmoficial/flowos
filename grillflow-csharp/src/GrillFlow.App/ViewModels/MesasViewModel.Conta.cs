@@ -18,27 +18,6 @@ public sealed partial class MesasViewModel
     private void GoToCaixa() => _nav.Navigate("Caixa");
 
     [RelayCommand]
-    private async Task OpenTableAsync()
-    {
-        if (IsCaixaBlocked || SelectedTable == null) return;
-        var tableNo = SelectedTable.TableNumber;
-        var waiter = NormalizeWaiterName(SelectedWaiter);
-        var payload = new { tableNumber = tableNo, waiterName = waiter };
-        await RunBusyAsync(async () =>
-        {
-            var result = await _sync.MutateAsync(
-                "grill:openTable",
-                payload,
-                ct => _api.OpenTableAsync(tableNo, waiter, ct));
-            await RefreshCoreAsync(reloadMenu: false);
-            if (result.QueuedOffline)
-                ShowToast(result.Message ?? "Mesa aberta offline");
-            else if (waiter != null)
-                ShowToast($"Mesa {tableNo} · {waiter}");
-        });
-    }
-
-    [RelayCommand]
     private async Task RequestBillAsync()
     {
         if (SelectedTable == null) return;
@@ -119,6 +98,9 @@ public sealed partial class MesasViewModel
                     }
                 });
 
+            // Venda cancelada: o que não foi enviado cai junto.
+            CartLines.Clear();
+            RefreshCartTotals();
             await RefreshCoreAsync(reloadMenu: false);
             ShowToast(result.QueuedOffline
                 ? $"Mesa {tableNo} cancelada (offline)"
@@ -134,8 +116,21 @@ public sealed partial class MesasViewModel
 
         if (CartLines.Count > 0)
         {
-            _dialogs.Info("Envie ou descarte os itens não enviados antes de fechar a conta.");
-            return;
+            switch (_dialogs.AskUnsentItems(
+                        $"A mesa {SelectedTable.TableNumber} tem itens que ainda não foram para a cozinha.",
+                        "Enviar e fechar", "Descartar e fechar", "Continuar na mesa"))
+            {
+                case UnsentChoice.Send:
+                    if (!await SendCartCoreAsync()) return;
+                    break;
+                case UnsentChoice.Discard:
+                    EmptyCart();
+                    break;
+                default:
+                    return;
+            }
+            // Mesa que continuou livre (nada enviado antes) não tem conta para fechar.
+            if (SelectedTable == null || SelectedTable.StatusKey == "livre") return;
         }
 
         if (OrderLines.Count == 0)
@@ -212,9 +207,15 @@ public sealed partial class MesasViewModel
     private async Task MergeAsync()
     {
         if (SelectedTable == null) return;
-        var targetText = _dialogs.Prompt("Número da mesa destino:", "Fundir mesas");
-        if (!int.TryParse(targetText, out var target)) return;
+        if (CartLines.Count > 0)
+        {
+            _dialogs.Info("Envie ou descarte os itens não enviados antes de trocar de mesa.");
+            return;
+        }
+        var targetText = _dialogs.Prompt("Número da nova mesa:", "Trocar mesa");
+        if (!int.TryParse(targetText, out var target) || target <= 0) return;
         var source = SelectedTable.TableNumber;
+        if (target == source) return;
         await RunBusyAsync(async () =>
         {
             var result = await _sync.MutateAsync(
@@ -225,11 +226,15 @@ public sealed partial class MesasViewModel
                     targetTableNumber = target,
                     sourceTable = source,
                     targetTable = target,
+                    moveIfFree = true,
                 },
-                ct => _api.MergeTablesAsync(source, target, ct));
+                ct => _api.MergeTablesAsync(source, target, moveIfFree: true, ct));
+            // A tela segue o pedido para a nova mesa.
+            _userSelectedTableNumber = target;
             await RefreshCoreAsync(reloadMenu: false);
-            if (result.QueuedOffline)
-                ShowToast(result.Message ?? "Fusão salva offline");
+            ShowToast(result.QueuedOffline
+                ? $"Troca para a mesa {target} salva offline"
+                : $"Agora na mesa {target}");
         });
     }
 }

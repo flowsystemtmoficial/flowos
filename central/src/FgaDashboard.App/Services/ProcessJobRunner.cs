@@ -23,6 +23,12 @@ public sealed class ProcessJobRunner
         public required JobRecord Record { get; init; }
         public required CancellationTokenSource Cts { get; init; }
         public required JobContext Context { get; init; }
+        /// <summary>Guardados para <see cref="RestartProcessAsync"/> repetir a mesma execução.</summary>
+        public required Func<JobContext, Task<int>> Body { get; init; }
+        public required bool CanSendStdin { get; init; }
+        public bool Restarting;
+        /// <summary>Completa quando o processo saiu e os recursos já estão livres.</summary>
+        public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public System.Text.StringBuilder Buffer { get; } = new();
         public readonly object Lock = new();
         public bool LogWriteFailed;
@@ -94,6 +100,8 @@ public sealed class ProcessJobRunner
             Record = record,
             Cts = cts,
             Context = ctx,
+            Body = body,
+            CanSendStdin = canSendStdin,
         };
         _jobs[id] = state;
         ctx.StdinReadyChanged += ready =>
@@ -176,6 +184,7 @@ public sealed class ProcessJobRunner
             }
         }
 
+        state.Done.TrySetResult();
         JobExited?.Invoke(record);
     }
 
@@ -229,6 +238,32 @@ public sealed class ProcessJobRunner
         if (!_jobs.TryGetValue(jobId, out var state)) return;
         state.Record.KilledByUser = true;
         state.Cts.Cancel();
+    }
+
+    /// <summary>Jobs sem stdin que "reiniciam" matando o processo e rodando de novo (o PDV é recompilado).</summary>
+    public static bool CanRestartProcess(JobRecord record) =>
+        record is { Status: JobStatus.Running, ModuleKey: "grillflow-pdv", ActionKey: "run" };
+
+    /// <summary>
+    /// Para o job, espera o processo sair e sobe a mesma execução de novo.
+    /// Devolve o novo job, ou null se não há o que reiniciar (ou já está reiniciando).
+    /// </summary>
+    public async Task<JobRecord?> RestartProcessAsync(string jobId)
+    {
+        if (!_jobs.TryGetValue(jobId, out var state)) return null;
+        var record = state.Record;
+        lock (state.Lock)
+        {
+            if (state.Restarting || !CanRestartProcess(record)) return null;
+            state.Restarting = true;
+        }
+
+        Emit(jobId, "\n[dashboard] Reiniciando: fechando para compilar e abrir de novo...\n");
+        Kill(jobId);
+        await state.Done.Task;
+
+        return Start(record.ModuleKey, record.ActionKey, record.Label, record.Resources,
+            record.Slug, state.CanSendStdin, state.Body, record.Device);
     }
 
     public async Task SendStdinAsync(string jobId, string text)

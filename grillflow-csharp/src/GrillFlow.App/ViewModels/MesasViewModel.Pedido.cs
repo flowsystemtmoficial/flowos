@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -15,176 +14,83 @@ namespace GrillFlow.App.ViewModels;
 /// <summary>Mesas: pedido da mesa (carrinho "não enviados", envio à cozinha, itens enviados).</summary>
 public sealed partial class MesasViewModel
 {
-    private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
+    protected override bool HasTarget => SelectedTable != null;
 
-    /// <summary>Itens escolhidos e ainda não enviados à cozinha.</summary>
-    public ObservableCollection<CartLineViewModel> CartLines { get; } = new();
-
-    /// <summary>Itens já enviados, agrupados pelo horário do pedido.</summary>
-    public ObservableCollection<SentOrderGroup> SentGroups { get; } = new();
-
-    [ObservableProperty]
-    private bool showSentItems = true;
-
-    [ObservableProperty]
-    private bool hasCart;
-
-    [ObservableProperty]
-    private string cartTotalText = "";
+    protected override void OnCartChanged() => UpdateCanCloseTable();
 
     private void RefreshOrderPanel()
     {
         FilteredOrders.Clear();
-        OrderLines.Clear();
-        SentGroups.Clear();
-        if (SelectedTable == null) return;
-
-        var tableOrders = Orders
-            .Where(o => o.TableNumber == SelectedTable.TableNumber)
-            .OrderBy(o => o.CreatedAt ?? 0)
-            .ToList();
+        var tableOrders = SelectedTable == null
+            ? []
+            : Orders
+                .Where(o => o.TableNumber == SelectedTable.TableNumber)
+                .OrderBy(o => o.CreatedAt ?? 0)
+                .ToList();
 
         foreach (var o in tableOrders)
             FilteredOrders.Add(o);
 
-        foreach (var o in tableOrders)
-        {
-            var items = o.ParsedItems();
-            // Pedidos com items[] vazio (após remoção) não devem virar linha fantasma "Pedido R$ 0,00"
-            if (items.Count == 0)
-                continue;
-
-            var group = new List<MesaOrderLine>();
-            foreach (var item in items)
-            {
-                var line = new MesaOrderLine
-                {
-                    OrderId = o.Id,
-                    LineId = item.LineId,
-                    Nome = string.IsNullOrWhiteSpace(item.Nome) ? "Item" : item.Nome,
-                    Quantidade = item.EffectiveQty,
-                    UnitPrice = item.Preco,
-                    LineTotal = item.LineTotal,
-                    Status = o.Status,
-                    SortKey = o.CreatedAt ?? 0,
-                    Note = string.IsNullOrWhiteSpace(item.Observacao) ? null : item.Observacao.Trim(),
-                };
-                group.Add(line);
-                OrderLines.Add(line);
-            }
-            SentGroups.Add(new SentOrderGroup(FormatOrderTime(o.CreatedAt), group));
-        }
+        ShowSentOrders(tableOrders);
+        UpdateCanCloseTable();
 
         // Fechamento aberto: o refresh de 3 s pode ter trazido itens novos.
         if (IsCheckoutOpen) RebuildCheckoutItems();
     }
 
-    private static string FormatOrderTime(long? createdAt)
+    /// <summary>Envia o carrinho num único pedido, abrindo a mesa se ainda estiver livre.</summary>
+    protected override async Task<bool> SendCartCoreAsync()
     {
-        if (createdAt is not long ms || ms <= 0) return "";
-        var dt = ms > 10_000_000_000L
-            ? DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime
-            : DateTimeOffset.FromUnixTimeSeconds(ms).LocalDateTime;
-        return dt.ToString("dd/MM/yyyy 'às' HH:mm", Pt);
-    }
+        if (!CanLaunchItems || SelectedTable == null || CartLines.Count == 0 || IsBusy) return false;
 
-    // ── Carrinho ────────────────────────────────────────────────────────────────
+        var table = SelectedTable;
+        var tableNo = table.TableNumber;
+        if (!TryResolveWaiter(table, out var waiter)) return false;
 
-    [RelayCommand]
-    private void AddMenuItem(MenuItem? item)
-    {
-        if (!CanLaunchItems || item == null || SelectedTable == null) return;
-        SelectedMenuItem = item;
-        var qty = Math.Max(1, Quantity);
-
-        var existing = CartLines.FirstOrDefault(l =>
-            l.MenuItemId != null && l.MenuItemId == item.Id && !l.HasNote);
-        if (existing != null)
-            existing.Qtd = Math.Min(999, existing.Qtd + qty);
-        else
-            CartLines.Add(new CartLineViewModel(item, qty));
-
-        Quantity = 1;
-        RefreshCartTotals();
-    }
-
-    [RelayCommand]
-    private void IncrementCartLine(CartLineViewModel? line)
-    {
-        if (line == null) return;
-        line.Qtd = Math.Min(999, line.Qtd + 1);
-        RefreshCartTotals();
-    }
-
-    [RelayCommand]
-    private void DecrementCartLine(CartLineViewModel? line)
-    {
-        if (line == null) return;
-        if (line.Qtd <= 1) CartLines.Remove(line);
-        else line.Qtd -= 1;
-        RefreshCartTotals();
-    }
-
-    [RelayCommand]
-    private void RemoveCartLine(CartLineViewModel? line)
-    {
-        if (line == null) return;
-        CartLines.Remove(line);
-        RefreshCartTotals();
-    }
-
-    [RelayCommand]
-    private void EditCartNote(CartLineViewModel? line)
-    {
-        if (line == null) return;
-        var note = _dialogs.Prompt($"Observação para {line.Nome}:", "Observação do item", line.Note ?? "");
-        if (note == null) return;
-        line.Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
-    }
-
-    [RelayCommand]
-    private void ClearCart()
-    {
-        CartLines.Clear();
-        RefreshCartTotals();
-    }
-
-    private void RefreshCartTotals()
-    {
-        HasCart = CartLines.Count > 0;
-        CartTotalText = CartLines.Sum(l => l.LineTotal).ToString("C", Pt);
-    }
-
-    /// <summary>Manda todo o carrinho para a cozinha em um único pedido.</summary>
-    [RelayCommand]
-    private async Task SendCartAsync()
-    {
-        if (!CanLaunchItems || SelectedTable == null || CartLines.Count == 0) return;
-
-        var tableNo = SelectedTable.TableNumber;
+        var wasFree = table.StatusKey == "livre";
+        var setWaiter = !wasFree && waiter != null && NormalizeWaiterName(table.WaiterName) == null;
+        var ident = string.IsNullOrWhiteSpace(TableIdent) ? null : TableIdent.Trim();
+        var guests = Math.Clamp(GuestCount, 0, 99);
+        var sent = false;
         var lines = CartLines.ToList();
-        var items = lines
-            .Select(l => (object)new
-            {
-                lineId = l.LineId,
-                menuItemId = l.MenuItemId,
-                nome = l.Nome,
-                quantidade = l.Qtd,
-                qtd = l.Qtd,
-                preco = l.Preco,
-                observacao = l.Note,
-                imageUrl = l.ImageUrl,
-            })
-            .ToArray();
+        var items = CartPayload(lines);
         var payload = new { tableNumber = tableNo, items };
 
         await RunBusyAsync(async () =>
         {
+            if (wasFree)
+            {
+                await _sync.MutateAsync(
+                    "grill:openTable",
+                    new { tableNumber = tableNo, waiterName = waiter },
+                    ct => _api.OpenTableAsync(tableNo, waiter, ct));
+                try
+                {
+                    await _sync.MutateAsync(
+                        "grill:setTableInfo",
+                        new { tableNumber = tableNo, ident, guestCount = guests },
+                        ct => _api.SetTableInfoAsync(tableNo, ident, guests, ct));
+                }
+                catch (Exception ex)
+                {
+                    // nome/pessoas não podem segurar o pedido
+                    GrillFlow.Core.Logging.AppLog.Warn("Mesas", $"Nome/pessoas da mesa {tableNo} não gravados", ex);
+                }
+            }
+            else if (setWaiter)
+            {
+                await _sync.MutateAsync(
+                    "grill:setTableWaiter",
+                    new { tableNumber = tableNo, waiterName = waiter },
+                    ct => _api.SetTableWaiterAsync(tableNo, waiter, ct));
+            }
+
             var result = await _sync.MutateAsync(
                 "grill:placeOrder",
                 payload,
                 ct => _api.PlaceOrderAsync(tableNo, items, ct));
 
+            sent = true;
             CartLines.Clear();
             RefreshCartTotals();
             await RefreshCoreAsync(reloadMenu: false);
@@ -198,10 +104,11 @@ public sealed partial class MesasViewModel
             {
                 _print.PrintKitchenTicket(
                     $"Mesa {tableNo}",
-                    lines.Select(l => new KitchenTicketLine(l.Nome, l.Qtd, l.Note)).ToList(),
-                    SelectedWaiter);
+                    KitchenLines(lines),
+                    waiter ?? SemGarcom);
             }
         });
+        return sent;
     }
 
     // ── Itens já enviados ───────────────────────────────────────────────────────
@@ -239,7 +146,7 @@ public sealed partial class MesasViewModel
     private async Task EditSentLineAsync(MesaOrderLine? line)
     {
         if (line == null || !line.CanEdit || SelectedTable == null || !CanLaunchItems) return;
-        var note = _dialogs.Prompt($"Observação para {line.Nome}:", "Editar item", line.Note ?? "");
+        var note = _dialogs.Prompt($"Observação para {line.Nome}:", "Editar item", line.Observacao ?? "");
         if (note == null) return;
 
         var tableNo = SelectedTable.TableNumber;
@@ -265,11 +172,12 @@ public sealed partial class MesasViewModel
         if (line == null || SelectedTable == null) return;
         try
         {
-            _print.PrintKitchenTicket(
-                $"Mesa {SelectedTable.TableNumber} (2ª via)",
-                [new KitchenTicketLine(line.Nome, line.Quantidade, line.Note)],
-                SelectedWaiter);
-            ShowToast($"{line.Nome} enviado para impressão");
+            if (_print.PrintKitchenTicket(
+                    $"Mesa {SelectedTable.TableNumber} (2ª via)",
+                    [new KitchenTicketLine(line.Nome, line.Quantidade, line.Note)],
+                    SelectedWaiter,
+                    preview: true))
+                ShowToast($"{line.Nome} enviado para impressão");
         }
         catch (Exception ex)
         {

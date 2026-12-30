@@ -15,11 +15,13 @@ public sealed partial class RunningItemVm : ObservableObject
     public string ModuleKey => Job.ModuleKey;
     [ObservableProperty] private string _elapsed = "";
     [ObservableProperty] private bool _canHot;
+    [ObservableProperty] private bool _canRestart;
 
     public void Tick()
     {
         Elapsed = HotOpTracker.FormatDuration(DateTimeOffset.Now - Job.StartedAt);
         CanHot = Job.Status == JobStatus.Running && Job.CanSendStdin;
+        CanRestart = CanHot || ProcessJobRunner.CanRestartProcess(Job);
     }
 }
 
@@ -73,7 +75,26 @@ public sealed partial class RunningSidebarViewModel : ObservableObject, IDisposa
     [RelayCommand] private void OpenProduct(RunningItemVm item) => _openModule(item.ModuleKey);
     [RelayCommand] private void Stop(RunningItemVm item) => _jobs.Kill(item.Job.Id);
     [RelayCommand] private async Task Reload_(RunningItemVm item) => await _jobs.SendStdinAsync(item.Job.Id, "r");
-    [RelayCommand] private async Task Restart(RunningItemVm item) => await _jobs.SendStdinAsync(item.Job.Id, "R");
+
+    [RelayCommand]
+    private async Task Restart(RunningItemVm item)
+    {
+        if (!ProcessJobRunner.CanRestartProcess(item.Job))
+        {
+            await _jobs.SendStdinAsync(item.Job.Id, "R");
+            return;
+        }
+
+        try
+        {
+            if (await _jobs.RestartProcessAsync(item.Job.Id) is { } job && _dialogs.AutoOpenConsole)
+                _dialogs.ShowConsole(job.Id);
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Alert($"Erro ao reiniciar: {ex.Message}");
+        }
+    }
 
     public void Dispose()
     {

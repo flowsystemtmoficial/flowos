@@ -50,8 +50,9 @@ public static class DeliveryTicketFormatter
             foreach (var item in items)
             {
                 lines.Add(Pad($"{item.EffectiveQty}x {item.Nome}", Money(item.LineTotal)));
-                if (!string.IsNullOrWhiteSpace(item.Observacao))
-                    lines.Add("   obs: " + item.Observacao!.Trim());
+                // Opções escolhidas (tamanho, ponto da carne) e observação digitada.
+                if (MenuOptionRules.KitchenNote(item.Opcoes, item.Observacao) is { } note)
+                    lines.AddRange(Wrap(note, Width - 8).Select((l, i) => (i == 0 ? "   obs: " : "        ") + l));
             }
         }
 

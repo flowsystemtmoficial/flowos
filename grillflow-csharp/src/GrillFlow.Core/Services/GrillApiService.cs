@@ -63,6 +63,8 @@ public sealed class GrillApiService : IGrillSyncApi
         IEnumerable<ChargeEntry> allocations,
         decimal serviceFee,
         decimal discount,
+        string? discountReason = null,
+        string? customerId = null,
         CancellationToken ct = default) =>
         _client.MutationAsync("grill:addTablePayment", new
         {
@@ -75,16 +77,20 @@ public sealed class GrillApiService : IGrillSyncApi
             allocations = allocations.Select(a => new { lineId = a.LineId, name = a.Name, amount = a.Amount }).ToList(),
             serviceFee,
             discount,
+            discountReason,
+            customerId,
         }, ct);
 
     public Task RemoveTablePaymentAsync(int tableNumber, string paymentId, CancellationToken ct = default) =>
         _client.MutationAsync("grill:removeTablePayment", new { tableNumber, paymentId }, ct);
 
-    public Task MergeTablesAsync(int sourceTable, int targetTable, CancellationToken ct = default) =>
+    /// <param name="moveIfFree">Destino livre: muda a mesa e libera a origem, em vez de agrupar.</param>
+    public Task MergeTablesAsync(int sourceTable, int targetTable, bool moveIfFree = false, CancellationToken ct = default) =>
         _client.MutationAsync("grill:mergeTables", new
         {
             sourceTableNumber = sourceTable,
             targetTableNumber = targetTable,
+            moveIfFree,
             sourceTable,
             targetTable,
         }, ct);
@@ -269,8 +275,15 @@ public sealed class GrillApiService : IGrillSyncApi
     public Task<List<Comanda>> GetComandasAsync(CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<Comanda>>("grill:comandas:list", new { }, ct));
 
-    public Task OpenComandaAsync(string? customerName = null, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:comandas:open", new { customerName }, ct);
+    public Task OpenComandaAsync(string? customerName = null, int? tableNumber = null, string? localComandaId = null,
+        CancellationToken ct = default) =>
+        _client.MutationAsync("grill:comandas:open", new { customerName, tableNumber, localComandaId }, ct);
+
+    public Task RemoveComandaOrderItemAsync(string comandaId, string? lineId, string itemName, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:comandas:removeOrderItem", new { comandaId, lineId, itemName }, ct);
+
+    public Task SetComandaOrderItemNoteAsync(string comandaId, string lineId, string? note, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:comandas:setOrderItemNote", new { comandaId, lineId, note }, ct);
 
     public Task AddComandaItemsAsync(string comandaId, IEnumerable<object> items, CancellationToken ct = default) =>
         _client.MutationAsync("grill:comandas:addItems", new { comandaId, items }, ct);

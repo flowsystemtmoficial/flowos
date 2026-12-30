@@ -104,6 +104,11 @@ public sealed class UiDialogService : IUiDialogService
         var vm = new ConsoleViewModel(_jobs, jobId);
         var window = new ConsoleWindow(vm, jobId) { Owner = Owner };
         window.Closed += (_, _) => _openConsoles.Remove(jobId);
+        vm.Restarted += newJobId =>
+        {
+            window.Close();
+            ShowConsole(newJobId);
+        };
         _openConsoles[jobId] = window;
         window.Show();
     }

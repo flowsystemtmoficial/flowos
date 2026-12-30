@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GrillFlow.App.Services;
@@ -9,173 +10,112 @@ using GrillFlow.Offline;
 
 namespace GrillFlow.App.ViewModels;
 
-public sealed partial class ComandasViewModel : ViewModelBase
+public sealed partial class ComandasViewModel : OrderPadViewModel
 {
-    private readonly GrillApiService _api;
-    private readonly SyncEngineAdapter _sync;
-    private readonly IDialogService _dialogs;
-    private readonly PrintService _print;
-    private readonly PrinterSettingsService _printSettings;
     private readonly BrandingService _branding;
-    private readonly System.Globalization.CultureInfo _pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
-    private const string AllCategories = "Todos";
+    private readonly INavigationService _nav;
+
+    /// <summary>Recarregando a lista: a seleção some e volta sozinha, sem perguntar pelo carrinho.</summary>
+    private bool _reloading;
+    /// <summary>Comanda dona dos itens não enviados.</summary>
+    private Comanda? _cartOwner;
 
     public ObservableCollection<Comanda> Comandas { get; } = new();
-    public ObservableCollection<MenuItem> Menu { get; } = new();
-    public ObservableCollection<MenuItem> FilteredMenu { get; } = new();
-    public ObservableCollection<string> Categories { get; } = new();
-    public ObservableCollection<GrillOrder> Orders { get; } = new();
-    public ObservableCollection<MesaOrderLine> OrderLines { get; } = new();
 
     [ObservableProperty]
     private Comanda? selected;
 
     [ObservableProperty]
-    private string menuSearch = "";
-
-    [ObservableProperty]
-    private string selectedCategory = AllCategories;
-
-    [ObservableProperty]
-    private string openCountText = "0";
-
-    [ObservableProperty]
-    private string openTotalText = "R$ 0,00";
-
-    [ObservableProperty]
-    private string selectedTitle = "Selecione uma comanda";
-
-    [ObservableProperty]
     private string selectedTotalText = "R$ 0,00";
 
     [ObservableProperty]
-    private string selectedHint = "Abra ou escolha uma comanda à esquerda";
-
-    [ObservableProperty]
-    private bool hasComandas;
-
-    [ObservableProperty]
     private bool hasSelection;
-
-    [ObservableProperty]
-    private bool hasOrderLines;
-
-    /// <summary>Falso para garçom e cozinheiro: esconde o fechamento da comanda.</summary>
-    public bool CanHandleMoney { get; }
 
     public ComandasViewModel(
         GrillApiService api,
         SyncEngineAdapter sync,
         IDialogService dialogs,
+        INavigationService nav,
         PrintService print,
         PrinterSettingsService printSettings,
         BrandingService branding,
         ISessionStore session)
+        : base(api, sync, dialogs, print, printSettings, session)
     {
-        CanHandleMoney = GrillAccess.CanHandleMoney(session);
+        _nav = nav;
         _branding = branding;
-        _api = api;
-        _sync = sync;
-        _dialogs = dialogs;
-        _print = print;
-        _printSettings = printSettings;
+    }
+
+    protected override bool HasTarget => Selected != null;
+
+    protected override void OnNoTarget() => ErrorMessage = "Abra ou selecione uma comanda para lançar itens.";
+
+    protected override void OnCartChanged() => _cartOwner = CartLines.Count > 0 ? _cartOwner ?? Selected : null;
+
+    public void Attach() => _nav.LeaveGuard = ConfirmLeaveAsync;
+
+    public void Detach()
+    {
+        if (_nav.LeaveGuard == (Func<Task<bool>>)ConfirmLeaveAsync) _nav.LeaveGuard = null;
     }
 
     partial void OnSelectedChanged(Comanda? value)
     {
         RefreshSelectedUi();
+        if (_reloading) return;
+
+        if (_cartOwner != null && value != null && value.Id != _cartOwner.Id)
+        {
+            // Depois que o seletor terminar de trocar: perguntar aqui dentro briga com o binding.
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(async () => await SwitchWithCartAsync(value.Id)));
+            return;
+        }
+
         // Evita RunBusyAsync aninhado (ex.: LoadCore setando Selected) — senão pedidos nunca carregam
         if (!IsBusy)
             _ = RunBusyAsync(ReloadOrdersCoreAsync);
     }
 
-    partial void OnMenuSearchChanged(string value) => ApplyMenuFilter();
+    private async Task SwitchWithCartAsync(string targetId)
+    {
+        SelectSilently(_cartOwner?.Id);
+        if (!await ConfirmLeaveAsync()) return;
+        Selected = Comandas.FirstOrDefault(c => c.Id == targetId);
+    }
 
-    partial void OnSelectedCategoryChanged(string value) => ApplyMenuFilter();
+    private void SelectSilently(string? comandaId)
+    {
+        _reloading = true;
+        Selected = Comandas.FirstOrDefault(c => c.Id == comandaId);
+        _reloading = false;
+    }
+
+    /// <summary>Trocar de comanda ou de tela com itens pendentes. False = ficar.</summary>
+    private async Task<bool> ConfirmLeaveAsync()
+    {
+        if (CartLines.Count == 0 || Selected == null) return true;
+
+        switch (_dialogs.AskUnsentItems(
+                    $"{Selected.Title}: {CartLines.Sum(l => l.Qtd)} item(ns) ainda não foram para a cozinha.",
+                    "Enviar para a cozinha", "Descartar", "Continuar na comanda"))
+        {
+            case UnsentChoice.Send:
+                return await SendCartCoreAsync();
+            case UnsentChoice.Discard:
+                EmptyCart();
+                return true;
+            default:
+                return false;
+        }
+    }
 
     private void RefreshSelectedUi()
     {
         HasSelection = Selected != null;
-        if (Selected == null)
-        {
-            SelectedTitle = "Selecione uma comanda";
-            SelectedTotalText = "R$ 0,00";
-            SelectedHint = "Abra ou escolha uma comanda à esquerda";
-            return;
-        }
-
-        SelectedTitle = $"Comanda #{Selected.ComandaNumber}";
-        var linesTotal = OrderLines.Sum(l => l.LineTotal);
-        var total = linesTotal > 0 ? linesTotal : Selected.Total;
-        SelectedTotalText = total.ToString("C", _pt);
-        SelectedHint = Selected.DisplayName;
-    }
-
-    private void RefreshKpis()
-    {
-        OpenCountText = Comandas.Count.ToString();
-        OpenTotalText = Comandas.Sum(c => c.Total).ToString("C", _pt);
-        HasComandas = Comandas.Count > 0;
-    }
-
-    private void RebuildOrderLines()
-    {
-        OrderLines.Clear();
-        foreach (var order in Orders)
-        {
-            foreach (var item in order.ParsedItems())
-            {
-                OrderLines.Add(new MesaOrderLine
-                {
-                    OrderId = order.Id,
-                    LineId = item.LineId,
-                    Nome = item.Nome,
-                    Quantidade = item.EffectiveQty,
-                    UnitPrice = item.Preco,
-                    LineTotal = item.LineTotal,
-                    Status = order.Status,
-                    Note = MenuOptionRules.KitchenNote(item.Opcoes, item.Observacao),
-                    SortKey = order.CreatedAt ?? 0,
-                });
-            }
-        }
-        HasOrderLines = OrderLines.Count > 0;
-
-        if (Selected != null)
-        {
-            var sum = OrderLines.Sum(l => l.LineTotal);
-            if (sum > 0 || HasOrderLines)
-                Selected.CurrentTotal = sum;
-            RefreshSelectedUi();
-            RefreshKpis();
-        }
-    }
-
-    private void RebuildCategories()
-    {
-        var keep = SelectedCategory;
-        Categories.Clear();
-        Categories.Add(AllCategories);
-        foreach (var c in Menu.Select(m => m.Categoria).Where(c => !string.IsNullOrWhiteSpace(c))
-                     .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
-            Categories.Add(c);
-        SelectedCategory = Categories.Contains(keep) ? keep : AllCategories;
-    }
-
-    private void ApplyMenuFilter()
-    {
-        var q = MenuSearch?.Trim() ?? "";
-        IEnumerable<MenuItem> src = Menu;
-        if (!string.IsNullOrWhiteSpace(SelectedCategory) &&
-            !string.Equals(SelectedCategory, AllCategories, StringComparison.OrdinalIgnoreCase))
-            src = src.Where(m => string.Equals(m.Categoria, SelectedCategory, StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(q))
-            src = src.Where(m =>
-                TextSearch.ContainsIgnoreDiacritics(m.Nome, q) ||
-                TextSearch.ContainsIgnoreDiacritics(m.Categoria, q));
-
-        FilteredMenu.Clear();
-        foreach (var item in src) FilteredMenu.Add(item);
+        CanLaunchItems = Selected != null;
+        var sent = OrderLines.Sum(l => l.LineTotal);
+        var total = Selected == null ? 0m : sent > 0 ? sent : Selected.Total;
+        SelectedTotalText = total.ToString("C", Pt);
     }
 
     [RelayCommand]
@@ -184,146 +124,207 @@ public sealed partial class ComandasViewModel : ViewModelBase
     private async Task LoadCoreAsync()
     {
         var keepId = Selected?.Id;
-        Comandas.Clear();
+        List<Comanda> loaded;
         try
         {
-            foreach (var c in await _api.GetComandasAsync()) Comandas.Add(c);
+            loaded = await _api.GetComandasAsync();
         }
         catch (Exception ex) when (NetworkErrors.IsTransient(ex))
         {
-            foreach (var c in _sync.GetCachedComandas()) Comandas.Add(c);
+            loaded = _sync.GetCachedComandas();
             ErrorMessage = "Comandas offline — último sync";
         }
 
-        RefreshKpis();
-        if (keepId != null)
-            Selected = Comandas.FirstOrDefault(c => c.Id == keepId);
-        else if (Selected == null && Comandas.Count > 0)
-            Selected = Comandas[0];
-        RefreshSelectedUi();
+        _reloading = true;
+        Comandas.Clear();
+        foreach (var c in loaded) Comandas.Add(c);
+        Selected = keepId == null
+            ? Comandas.FirstOrDefault()
+            : Comandas.FirstOrDefault(c => c.Id == keepId);
+        _reloading = false;
 
-        Menu.Clear();
-        foreach (var m in await _sync.GetMenuItemsAsync()) Menu.Add(m);
-        RebuildCategories();
-        ApplyMenuFilter();
+        // A comanda dos itens pendentes foi recebida em outro caixa.
+        if (_cartOwner != null && Comandas.All(c => c.Id != _cartOwner.Id))
+        {
+            ErrorMessage = $"{_cartOwner.Title} não está mais aberta: os itens não enviados foram descartados.";
+            EmptyCart();
+        }
 
+        await LoadMenuCategoriesAsync();
+        ApplyMenuItems(await _sync.GetMenuItemsAsync());
         await ReloadOrdersCoreAsync();
+    }
+
+    private async Task ReloadOrdersCoreAsync()
+    {
+        var orders = new List<GrillOrder>();
+        if (Selected != null && !string.IsNullOrWhiteSpace(Selected.Id))
+        {
+            try
+            {
+                orders = await _api.GetComandaOrdersAsync(Selected.Id);
+            }
+            catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+            {
+                ErrorMessage = "Pedidos da comanda indisponíveis offline";
+            }
+        }
+
+        ShowSentOrders(orders);
+        if (Selected != null && OrderLines.Count > 0)
+            Selected.CurrentTotal = OrderLines.Sum(l => l.LineTotal);
+        RefreshSelectedUi();
     }
 
     [RelayCommand]
     private async Task OpenAsync()
     {
-        var name = _dialogs.Prompt("Nome do cliente (opcional):", defaultValue: "");
-        var customerName = string.IsNullOrWhiteSpace(name) ? null : name;
+        if (!await ConfirmLeaveAsync()) return;
+
+        var tables = new List<int>();
+        try
+        {
+            tables = (await _sync.GetTablesAsync()).Select(t => t.TableNumber).Order().ToList();
+        }
+        catch (Exception ex)
+        {
+            // sem a lista de mesas a comanda ainda pode ser aberta
+            GrillFlow.Core.Logging.AppLog.Warn("Comandas", "Mesas indisponíveis para a nova comanda", ex);
+        }
+
+        var draft = _dialogs.AskNewComanda(tables);
+        if (draft == null) return;
+
+        // Id gerado aqui: reenviar a mesma abertura não cria duas comandas.
+        var localId = Guid.NewGuid().ToString();
         await RunBusyAsync(async () =>
         {
             var result = await _sync.MutateAsync(
                 "grill:comandas:open",
-                new { customerName },
-                ct => _api.OpenComandaAsync(customerName, ct));
-            if (result.QueuedOffline)
-                ErrorMessage = result.Message;
+                new { customerName = draft.CustomerName, tableNumber = draft.TableNumber, localComandaId = localId },
+                ct => _api.OpenComandaAsync(draft.CustomerName, draft.TableNumber, localId, ct));
             await LoadCoreAsync();
+            if (result.QueuedOffline)
+            {
+                ErrorMessage = result.Message;
+                return;
+            }
+
+            var opened = Comandas.FirstOrDefault(c => c.Id == localId) ?? Comandas.LastOrDefault();
+            if (opened == null) return;
+            SelectSilently(opened.Id);
+            await ReloadOrdersCoreAsync();
         });
     }
 
-    private async Task ReloadOrdersCoreAsync()
+    protected override async Task<bool> SendCartCoreAsync()
     {
-        Orders.Clear();
-        OrderLines.Clear();
-        HasOrderLines = false;
-        if (Selected == null || string.IsNullOrWhiteSpace(Selected.Id))
-        {
-            RefreshSelectedUi();
-            return;
-        }
+        if (Selected == null || CartLines.Count == 0 || IsBusy) return false;
 
-        try
-        {
-            foreach (var o in await _api.GetComandaOrdersAsync(Selected.Id)) Orders.Add(o);
-            RebuildOrderLines();
-        }
-        catch (Exception ex) when (NetworkErrors.IsTransient(ex))
-        {
-            ErrorMessage = "Pedidos da comanda indisponíveis offline";
-            RefreshSelectedUi();
-        }
-    }
+        var comanda = Selected;
+        var lines = CartLines.ToList();
+        var items = CartPayload(lines);
+        var sent = false;
 
-    [RelayCommand]
-    private Task AddItemAsync(MenuItem? menuItem) => AddLineAsync(menuItem, 1, null, null);
-
-    /// <summary>Botão "opções" do card: variações, adicionais, observação e quantidade.</summary>
-    [RelayCommand]
-    private async Task AddItemWithNoteAsync(MenuItem? menuItem)
-    {
-        if (Selected == null || menuItem == null) return;
-        var picked = _dialogs.PickItemOptions(menuItem);
-        if (picked == null) return;
-        await AddLineAsync(menuItem, picked.Qty, picked.Note, picked.Options);
-    }
-
-    private async Task AddLineAsync(MenuItem? menuItem, int qty, string? note, IReadOnlyList<ChosenOption>? options)
-    {
-        if (Selected == null || menuItem == null) return;
-        var comandaId = Selected.Id;
-        if (string.IsNullOrWhiteSpace(comandaId))
-        {
-            ErrorMessage = "Comanda sem identificador — atualize a lista e tente de novo.";
-            return;
-        }
-
-        qty = Math.Clamp(qty, 1, 99);
-        var cleanNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
-        var unit = MenuOptionRules.UnitPrice(menuItem.Preco, options);
-        if (unit <= 0)
-        {
-            ErrorMessage = "Item sem preço válido.";
-            return;
-        }
-
-        var line = new Dictionary<string, object?>
-        {
-            ["id"] = menuItem.Id,
-            ["menuItemId"] = menuItem.Id,
-            ["nome"] = menuItem.Nome,
-            ["quantidade"] = qty,
-            ["qtd"] = qty,
-            ["preco"] = unit,
-        };
-        if (cleanNote != null) line["observacao"] = cleanNote;
-        if (options is { Count: > 0 })
-            line["opcoes"] = options.Select(o => new Dictionary<string, object?>
-            {
-                ["grupo"] = o.Grupo,
-                ["nome"] = o.Nome,
-                ["preco"] = o.Preco,
-                ["tipo"] = o.Tipo,
-            }).ToList();
-        var items = new[] { line };
         await RunBusyAsync(async () =>
         {
             var result = await _sync.MutateAsync(
                 "grill:comandas:addItems",
-                new { comandaId, items },
-                ct => _api.AddComandaItemsAsync(comandaId, items, ct));
-            if (result.QueuedOffline)
-                ErrorMessage = result.Message;
-            else if (_printSettings.Settings.AutoPrintKitchen)
-            {
-                _print.PrintKitchenTicket(
-                    $"Comanda #{Selected?.ComandaNumber}",
-                    [new KitchenTicketLine(menuItem.Nome, qty, MenuOptionRules.KitchenNote(options, cleanNote))]);
-            }
+                new { comandaId = comanda.Id, items },
+                ct => _api.AddComandaItemsAsync(comanda.Id, items, ct));
+
+            sent = true;
+            EmptyCart();
+            if (!result.QueuedOffline && _printSettings.Settings.AutoPrintKitchen)
+                _print.PrintKitchenTicket(comanda.PrintTitle, KitchenLines(lines));
             await LoadCoreAsync();
+            if (result.QueuedOffline) ErrorMessage = result.Message;
         });
+        return sent;
+    }
+
+    [RelayCommand]
+    private async Task RemoveOrderLineAsync(MesaOrderLine? line)
+    {
+        if (line == null || !line.CanRemove || Selected == null || !CanHandleMoney) return;
+        if (!_dialogs.Confirm($"Remover 1× {line.Nome}?")) return;
+
+        var comandaId = Selected.Id;
+        await RunBusyAsync(async () =>
+        {
+            var result = await _sync.MutateAsync(
+                "grill:comandas:removeOrderItem",
+                new { comandaId, lineId = line.LineId, itemName = line.Nome },
+                ct => _api.RemoveComandaOrderItemAsync(comandaId, line.LineId, line.Nome, ct));
+            await LoadCoreAsync();
+            if (result.QueuedOffline) ErrorMessage = result.Message;
+        });
+    }
+
+    [RelayCommand]
+    private async Task EditSentLineAsync(MesaOrderLine? line)
+    {
+        if (line == null || !line.CanEdit || Selected == null) return;
+        var note = _dialogs.Prompt($"Observação para {line.Nome}:", "Editar item", line.Observacao ?? "");
+        if (note == null) return;
+
+        var comandaId = Selected.Id;
+        var lineId = line.LineId!;
+        var clean = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        await RunBusyAsync(async () =>
+        {
+            var result = await _sync.MutateAsync(
+                "grill:comandas:setOrderItemNote",
+                new { comandaId, lineId, note = clean },
+                ct => _api.SetComandaOrderItemNoteAsync(comandaId, lineId, clean, ct));
+            await ReloadOrdersCoreAsync();
+            if (result.QueuedOffline) ErrorMessage = result.Message;
+        });
+    }
+
+    /// <summary>Reimprime o item na cozinha (2ª via).</summary>
+    [RelayCommand]
+    private void PrintSentLine(MesaOrderLine? line)
+    {
+        if (line == null || Selected == null) return;
+        try
+        {
+            _print.PrintKitchenTicket(
+                $"{Selected.PrintTitle} (2ª via)",
+                [new KitchenTicketLine(line.Nome, line.Quantidade, line.Note)],
+                preview: true);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(ex.Message);
+        }
     }
 
     [RelayCommand]
     private async Task CloseAsync()
     {
         if (Selected == null || !CanHandleMoney) return;
-        if (!_dialogs.Confirm($"Fechar comanda #{Selected.ComandaNumber}?")) return;
+
+        if (CartLines.Count > 0)
+        {
+            switch (_dialogs.AskUnsentItems(
+                        $"{Selected.Title} tem itens que ainda não foram para a cozinha.",
+                        "Enviar e fechar", "Descartar e fechar", "Continuar na comanda"))
+            {
+                case UnsentChoice.Send:
+                    if (!await SendCartCoreAsync()) return;
+                    break;
+                case UnsentChoice.Discard:
+                    EmptyCart();
+                    break;
+                default:
+                    return;
+            }
+        }
+
+        if (Selected == null) return;
+        var comanda = Selected;
+        if (!_dialogs.Confirm($"Fechar a conta da {comanda.Title}?")) return;
 
         PdvConfig? config;
         try
@@ -336,10 +337,10 @@ public sealed partial class ComandasViewModel : ViewModelBase
             return;
         }
 
-        var payment = _dialogs.PickPayment(config?.PaymentMethods ?? [], $"Pagamento — Comanda #{Selected.ComandaNumber}");
+        var payment = _dialogs.PickPayment(config?.PaymentMethods ?? [], $"Pagamento — {comanda.Title}");
         if (payment == null) return;
 
-        var comandaId = Selected.Id;
+        var comandaId = comanda.Id;
         if (string.IsNullOrWhiteSpace(comandaId))
         {
             ErrorMessage = "Comanda sem identificador — atualize a lista e tente de novo.";
@@ -358,13 +359,11 @@ public sealed partial class ComandasViewModel : ViewModelBase
         };
 
         // Snapshot antes de fechar: depois disso a seleção e as linhas são limpas.
-        var number = Selected.ComandaNumber;
-        var customer = string.IsNullOrWhiteSpace(Selected.CustomerName) ? null : Selected.CustomerName!.Trim();
         var receiptLines = OrderLines
             .Select(l => new ConsumptionLine(l.Nome, l.Quantidade, l.UnitPrice, l.LineTotal))
             .ToList();
         var subtotal = receiptLines.Sum(l => l.LineTotal);
-        if (subtotal <= 0) subtotal = Selected.Total;
+        if (subtotal <= 0) subtotal = comanda.Total;
 
         var closed = false;
         var queuedOffline = false;
@@ -374,14 +373,11 @@ public sealed partial class ComandasViewModel : ViewModelBase
                 "grill:comandas:close",
                 paymentPayload,
                 ct => _api.CloseComandaAsync(comandaId, paymentPayload, ct));
-            if (result.QueuedOffline)
-                ErrorMessage = result.Message;
-            else
-                ErrorMessage = null;
             closed = true;
             queuedOffline = result.QueuedOffline;
-            Selected = null;
+            SelectSilently(null);
             await LoadCoreAsync();
+            if (result.QueuedOffline) ErrorMessage = result.Message;
         });
 
         if (!closed) return;
@@ -390,8 +386,10 @@ public sealed partial class ComandasViewModel : ViewModelBase
         AskAndPrintClosedComanda(new ConsumptionReceipt
         {
             StoreName = string.IsNullOrWhiteSpace(_branding.AppName) ? "GrillFlow" : _branding.AppName,
-            Label = $"Comanda #{number}",
-            CustomerName = customer,
+            Label = comanda.TableNumber is int table
+                ? $"Comanda {comanda.ComandaNumber} - Mesa {table}"
+                : $"Comanda {comanda.ComandaNumber}",
+            CustomerName = string.IsNullOrWhiteSpace(comanda.CustomerName) ? null : comanda.CustomerName!.Trim(),
             ClosedAt = DateTime.Now,
             GuestCount = 1,
             Lines = receiptLines,
@@ -401,7 +399,7 @@ public sealed partial class ComandasViewModel : ViewModelBase
             Total = Math.Max(0m, subtotal + fee - discount),
             PaymentMethodName = payment.PaymentMethodName,
             OfflinePending = queuedOffline,
-        }, number);
+        }, comanda.ComandaNumber);
     }
 
     /// <summary>"Comanda fechada! Deseja imprimir?" — respeita a escolha salva em <c>PrintOrderOnClose</c>.</summary>
@@ -409,9 +407,11 @@ public sealed partial class ComandasViewModel : ViewModelBase
     {
         var settings = _printSettings.Settings;
         var print = settings.PrintOrderOnClose;
-        if (print == null)
+        // "Imprimir sempre" é automático; a prévia só aparece quando o operador respondeu à pergunta.
+        var asked = print == null;
+        if (asked)
         {
-            var choice = _dialogs.AskPrintOrder("Comanda Fechada!", $"Comanda: #{number}");
+            var choice = _dialogs.AskPrintOrder("Comanda Fechada!", $"Comanda: {number}");
             print = choice?.Print ?? false;
             if (choice is { Remember: true })
             {
@@ -424,7 +424,7 @@ public sealed partial class ComandasViewModel : ViewModelBase
 
         try
         {
-            _print.PrintConsumptionReceipt(receipt);
+            _print.PrintConsumptionReceipt(receipt, preview: asked);
         }
         catch (Exception ex)
         {

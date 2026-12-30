@@ -36,7 +36,12 @@ class GrillLocalDatabase {
     final path = p.join(dir.path, 'grillflow_offline.db');
     final db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE local_comandas ADD COLUMN table_number INTEGER');
+        }
+      },
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE local_tables (
@@ -70,6 +75,7 @@ class GrillLocalDatabase {
             status TEXT NOT NULL,
             customer_name TEXT,
             customer_id TEXT,
+            table_number INTEGER,
             current_total REAL NOT NULL DEFAULT 0,
             opened_by TEXT,
             orders_json TEXT NOT NULL DEFAULT '[]',
@@ -304,6 +310,7 @@ class GrillLocalDatabase {
         'status': c['status'] ?? 'aberta',
         'customer_name': c['customerName'],
         'customer_id': c['customerId'],
+        'table_number': c['tableNumber'],
         'current_total': (c['currentTotal'] as num?)?.toDouble() ?? 0,
         'opened_by': c['openedBy'],
         'orders_json': jsonEncode(c['orders'] ?? []),

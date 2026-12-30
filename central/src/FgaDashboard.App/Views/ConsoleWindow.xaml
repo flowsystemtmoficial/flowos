@@ -40,8 +40,8 @@
                         IsEnabled="{Binding CanSendStdin}" Margin="8,0,0,0"
                         ToolTip="Hot reload: aplica a mudança sem recriar o app (use este no dia a dia)" />
                 <Button Grid.Column="5" Content="⟲ Restart (R)" Style="{StaticResource ActionButton}" Command="{Binding RestartCommand}"
-                        IsEnabled="{Binding CanSendStdin}" Margin="8,0,0,0"
-                        ToolTip="Hot restart: recria o app. No Chrome, muitos restarts fazem a tela piscar — aí feche a aba e rode de novo" />
+                        IsEnabled="{Binding CanRestart}" Margin="8,0,0,0"
+                        ToolTip="Flutter: hot restart (no Chrome, muitos restarts fazem a tela piscar). PDV: fecha, recompila e abre de novo" />
                 <Button Grid.Column="6" Content="■ Parar" Style="{StaticResource DangerActionButton}" Command="{Binding KillCommand}"
                         IsEnabled="{Binding IsRunning}" Margin="8,0,0,0" />
                 <Button Grid.Column="7" Content="✕ Fechar" Style="{StaticResource ActionButton}" Command="{Binding CloseCommand}" Margin="8,0,0,0" />

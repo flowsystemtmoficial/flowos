@@ -136,15 +136,7 @@ public sealed partial class CaixaViewModel : ViewModelBase
     {
         _menu = items.Where(m => m.Ativo).ToList();
 
-        // Espetinhos primeiro; o resto na ordem do cadastro.
-        var order = _menuCategories.GroupBy(c => c.Nome, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.Min(c => c.Ordem), StringComparer.OrdinalIgnoreCase);
-        var names = _menu.Select(m => m.Categoria).Distinct()
-            .OrderBy(n => n.Equals("Espetinhos", StringComparison.OrdinalIgnoreCase) ? 0
-                : n.StartsWith("Espetinho", StringComparison.OrdinalIgnoreCase) ? 1 : 2)
-            .ThenBy(n => order.TryGetValue(n, out var position) ? position : int.MaxValue)
-            .ThenBy(n => n, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
+        var names = CategoryOrder.Sort(_menu.Select(m => m.Categoria).Distinct(), _menuCategories);
 
         var selected = SelectedCategory;
         if (!names.SequenceEqual(Categories))

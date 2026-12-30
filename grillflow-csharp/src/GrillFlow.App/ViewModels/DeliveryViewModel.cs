@@ -498,10 +498,21 @@ public sealed partial class DeliveryViewModel : ViewModelBase
             GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Áreas de entrega indisponíveis", ex);
         }
 
+        IReadOnlyList<MenuCategory> categories = [];
+        try
+        {
+            categories = await _api.GetMenuCategoriesAsync();
+        }
+        catch (Exception ex)
+        {
+            // Sem rede: categorias em ordem alfabética, ainda com Espetinhos primeiro.
+            GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Ordem das categorias indisponível", ex);
+        }
+
         var screen = new OrderScreenViewModel(
             new DeliveryEditorContext(
                 kind, menu, comandas, customer, prefillName, prefillPhone, address,
-                config?.PaymentMethods, GetOperatorName(), areas),
+                config?.PaymentMethods, GetOperatorName(), areas, categories),
             pickOptions: item => _dialogs.PickItemOptions(item),
             loadHistory: async (id, phone) => await _api.GetCustomerOrdersAsync(id, phone),
             validateCoupon: (code, subtotal) => _api.ValidateCouponAsync(code, subtotal),
@@ -580,7 +591,9 @@ public sealed partial class DeliveryViewModel : ViewModelBase
     {
         var settings = _printSettings.Settings;
         var print = settings.PrintOrderOnClose;
-        if (print == null)
+        // "Imprimir sempre" é automático; a prévia só aparece quando o operador respondeu à pergunta.
+        var asked = print == null;
+        if (asked)
         {
             var choice = _dialogs.AskPrintOrder();
             print = choice?.Print ?? false;
@@ -597,7 +610,7 @@ public sealed partial class DeliveryViewModel : ViewModelBase
         {
             var created = FindCreatedOrder(request) ?? BuildOrderFromRequest(request);
             var lines = DeliveryTicketFormatter.BuildLines(created, request.DriverName, DateTime.Now);
-            _print.PrintDeliveryTicket(lines, created.DisplayNumber);
+            _print.PrintDeliveryTicket(lines, created.DisplayNumber, preview: asked);
         }
         catch (Exception ex)
         {
@@ -635,7 +648,7 @@ public sealed partial class DeliveryViewModel : ViewModelBase
         ChangeFor = r.ChangeFor,
         SalesChannelName = r.SalesChannelName,
         Items = System.Text.Json.JsonSerializer.SerializeToElement(
-            r.Items.Select(i => new { nome = i.Nome, preco = i.Preco, qtd = i.Qtd, observacao = i.Observacao })),
+            r.Items.Select(i => new { nome = i.Nome, preco = i.Preco, qtd = i.Qtd, observacao = i.Observacao, opcoes = i.Opcoes })),
     };
 
     private string? GetOperatorName() =>
@@ -767,7 +780,7 @@ public sealed partial class DeliveryViewModel : ViewModelBase
                 try
                 {
                     var lines = DeliveryTicketFormatter.BuildLines(card.Order, driver, DateTime.Now);
-                    _print.PrintDeliveryTicket(lines, card.Number);
+                    _print.PrintDeliveryTicket(lines, card.Number, preview: true);
                 }
                 catch (Exception ex)
                 {

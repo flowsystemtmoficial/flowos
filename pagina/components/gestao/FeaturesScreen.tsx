@@ -33,7 +33,7 @@ export function FeaturesScreen({ surface }: { surface: keyof typeof CATALOGS }) 
 
 function Body({ market, board }: { market: Market; board: Board }) {
   // Chaves reservadas em `product_maps_json` (as outras são ids de produto); a API já aceita esse campo.
-  const { storeKey, surface } = board;
+  const { storeKey, surface, parked } = board;
   const { busy, save } = useSave();
   const client = useQueryClient();
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -42,10 +42,10 @@ function Body({ market, board }: { market: Market; board: Board }) {
   const [queue, setQueue] = useState<Item[] | null>(null);
   const maps = obj(market.details?.product_maps_json);
   const marks = obj(maps[storeKey]);
-  const get: Get = (id) => read(marks, id);
+  const get: Get = (id) => read(marks, id, parked);
 
   const patch = async (changes: Changes) => {
-    const ok = await save(() => saveDetails(market, { product_maps_json: JSON.stringify({ ...maps, [storeKey]: apply(marks, changes) }) }));
+    const ok = await save(() => saveDetails(market, { product_maps_json: JSON.stringify({ ...maps, [storeKey]: apply(marks, changes, parked) }) }));
     // Se a revisão ficou velha, recarrega para a próxima tentativa passar.
     if (!ok) await client.invalidateQueries();
     return ok;

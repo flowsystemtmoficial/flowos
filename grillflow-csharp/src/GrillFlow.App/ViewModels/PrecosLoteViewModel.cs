@@ -52,8 +52,11 @@ public sealed partial class PriceRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(NovoPreco), nameof(IsChanged), nameof(IsInvalid))]
     private string novoPrecoText = "";
 
+    /// <summary>Nulo se vazio ou inválido. Variação não aceita zero (o preço dela substitui o do produto).</summary>
     public decimal? NovoPreco =>
-        PriceAdjustment.TryParseAmount(NovoPrecoText, out var v) && v >= 0 ? Math.Round(v, 2) : null;
+        PriceAdjustment.TryParseAmount(NovoPrecoText, out var v) && v >= 0 && (!IsOption || Math.Round(v, 2) > 0)
+            ? Math.Round(v, 2)
+            : null;
 
     public bool IsChanged => NovoPreco is { } n && n != PrecoAtual;
     public bool IsInvalid => !string.IsNullOrWhiteSpace(NovoPrecoText) && NovoPreco is null;

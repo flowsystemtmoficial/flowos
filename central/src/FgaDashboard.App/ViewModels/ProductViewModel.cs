@@ -76,6 +76,7 @@ public sealed partial class RunningBarVm : ObservableObject
     public required bool IsMine { get; init; }
     public required bool CanSendStdin { get; init; }
     public bool PodeRecarregar => IsMine && CanSendStdin;
+    public bool PodeReiniciarProcesso => IsMine && ProcessJobRunner.CanRestartProcess(Job);
     public bool PodeReiniciarLimpo => IsMine && Job.ModuleKey == "pagina" && Job.ActionKey is "dev" or "dev-clean";
 }
 
@@ -360,6 +361,22 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
     {
         if (RunningBar is { IsMine: true, CanSendStdin: true } bar)
             await _jobs.SendStdinAsync(bar.Job.Id, "R");
+    }
+
+    /// <summary>PDV: fecha, recompila e abre de novo com o mesmo restaurante.</summary>
+    [RelayCommand]
+    private async Task RestartProcessAsync()
+    {
+        if (RunningBar is not { PodeReiniciarProcesso: true } bar) return;
+        try
+        {
+            if (await _jobs.RestartProcessAsync(bar.Job.Id) is { } job && _dialogs.AutoOpenConsole)
+                _dialogs.ShowConsole(job.Id);
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Alert($"Erro ao reiniciar: {ex.Message}");
+        }
     }
 
     [RelayCommand]

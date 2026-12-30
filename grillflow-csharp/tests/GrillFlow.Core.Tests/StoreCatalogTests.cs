@@ -11,13 +11,12 @@ public sealed class StoreCatalogTests
     [InlineData("Garcons")]
     [InlineData("MesasCadastro")]
     [InlineData("MotivosCancelamento")]
-    [InlineData("StatusVenda")]
     [InlineData("Turnos")]
     [InlineData("Usuarios")]
     public void New_store_options_are_admin_only(string key)
     {
         Assert.True(GrillAccess.IsStoreAdminModule(key));
-        Assert.True(GrillAccess.CanAccessModule(GrillAccess.RoleAdmin, key));
+        Assert.Equal(!GrillAccess.IsPlatformOnly(key), GrillAccess.CanAccessModule(GrillAccess.RoleAdmin, key));
         Assert.False(GrillAccess.CanAccessModule(GrillAccess.RoleCaixa, key));
         Assert.False(GrillAccess.CanAccessModule(GrillAccess.RoleGarcom, key));
         Assert.False(GrillAccess.CanAccessModule(GrillAccess.RoleCozinheiro, key));

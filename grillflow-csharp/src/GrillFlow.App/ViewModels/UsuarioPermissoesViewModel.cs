@@ -96,13 +96,20 @@ public sealed partial class UsuarioPermissoesViewModel : ViewModelBase
 
         foreach (var group in GrillAccess.PermissionGroups)
         {
-            Groups.Add(new PermissionGroupVm(group.Title, group.Items.Select(i =>
+            var items = group.Items.Where(i => !IsNotGrantable(i.Key)).ToList();
+            if (items.Count == 0) continue;
+            Groups.Add(new PermissionGroupVm(group.Title, items.Select(i =>
                 new PermissionItemVm(i.Key, i.Label, IsGranted(role, i.Key)))));
         }
     }
 
+    /// <summary>Escondidas ou só do administrador da plataforma: não dá para liberar a um usuário da loja.</summary>
+    private static bool IsNotGrantable(string key) => GrillAccess.IsHidden(key) || GrillAccess.IsPlatformOnly(key);
+
     private bool IsGranted(string role, string key) =>
-        _employee?.Permissions != null
+        key == GrillAccess.GiveDiscountKey
+            ? GrillAccess.CanGiveDiscount(role, _employee?.Permissions)
+            : _employee?.Permissions != null
             ? _employee.Permissions.Contains(key, StringComparer.OrdinalIgnoreCase)
             : GrillAccess.CanAccessModule(role, key);
 
@@ -121,6 +128,8 @@ public sealed partial class UsuarioPermissoesViewModel : ViewModelBase
     {
         if (_employee == null || !IsEditable) return;
         var keys = Groups.SelectMany(g => g.Items).Where(i => i.IsChecked).Select(i => i.Key).ToList();
+        // Telas fora da lista: mantém o que o usuário já tinha, para quando voltarem.
+        keys.AddRange((_employee.Permissions ?? []).Where(IsNotGrantable));
         await RunBusyAsync(async () =>
         {
             await _api.SetEmployeePermissionsAsync(_employee.Id, keys);

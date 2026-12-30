@@ -111,6 +111,13 @@ public partial class OptionGroupEditorWindow : Window
         if (choices.Count == 0) { ErrorText.Text = "Adicione pelo menos um item."; return; }
 
         var variation = IsVariation;
+        // Na variação o preço substitui o do produto: vazio ou zerado não salva.
+        if (variation && choices.FirstOrDefault(c => Math.Round(c.Preco, 2) <= 0) is { } semPreco)
+        {
+            ErrorText.Text = $"Informe o preço de \"{semPreco.Nome}\". O preço da variação substitui o do produto.";
+            return;
+        }
+
         int.TryParse(MinBox.Text.Trim(), out var min);
         int.TryParse(MaxBox.Text.Trim(), out var max);
         var obrigatorio = ObrigatorioBox.IsChecked == true;

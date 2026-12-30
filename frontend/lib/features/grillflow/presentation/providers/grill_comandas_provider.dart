@@ -19,6 +19,7 @@ class ComandaModel {
   final String? customerName;
   final double currentTotal;
   final String? openedBy;
+  final int? tableNumber;
 
   const ComandaModel({
     required this.id,
@@ -27,7 +28,15 @@ class ComandaModel {
     this.customerName,
     required this.currentTotal,
     this.openedBy,
+    this.tableNumber,
   });
+
+  /// "Comanda 12 · João · Mesa 4". Sem número até o servidor confirmar: um provisório poderia mudar.
+  String get title => [
+        comandaNumber > 0 ? 'Comanda $comandaNumber' : 'Comanda nova',
+        if (customerName?.trim().isNotEmpty ?? false) customerName!.trim(),
+        if (tableNumber != null) 'Mesa $tableNumber',
+      ].join(' · ');
 
   factory ComandaModel.fromMap(Map<String, dynamic> m) => ComandaModel(
         id: m['_id'] as String? ?? m['id'] as String? ?? '',
@@ -40,6 +49,7 @@ class ComandaModel {
             (m['current_total'] as num?)?.toDouble() ??
             0,
         openedBy: m['openedBy'] as String? ?? m['opened_by'] as String?,
+        tableNumber: (m['tableNumber'] as num?)?.toInt() ?? (m['table_number'] as num?)?.toInt(),
       );
 
   factory ComandaModel.fromLocalRow(Map<String, dynamic> row) => ComandaModel(
@@ -49,6 +59,7 @@ class ComandaModel {
         customerName: row['customer_name'] as String?,
         currentTotal: (row['current_total'] as num?)?.toDouble() ?? 0,
         openedBy: row['opened_by'] as String?,
+        tableNumber: (row['table_number'] as num?)?.toInt(),
       );
 }
 
@@ -86,22 +97,29 @@ class GrillComandasNotifier extends AutoDisposeAsyncNotifier<List<ComandaModel>>
     );
   }
 
-  Future<ComandaModel> openComanda({String? customerName, String? customerId}) async {
+  /// Mesas do salão para ligar a comanda (lista local, funciona sem rede).
+  Future<List<int>> tableNumbers() async {
+    final orgSlug = await ref.read(grillOrgSlugProvider.future);
+    if (orgSlug == null) return [];
+    final db = await ref.read(grillLocalDatabaseProvider.future);
+    final rows = await db.getTables(orgSlug);
+    return rows.map((r) => (r['table_number'] as num).toInt()).toList()..sort();
+  }
+
+  Future<ComandaModel> openComanda({String? customerName, String? customerId, int? tableNumber}) async {
     final orgSlug = await ref.read(grillOrgSlugProvider.future);
     if (orgSlug == null) throw Exception('Org não configurada');
     final db = await ref.read(grillLocalDatabaseProvider.future);
-    final existing = await db.getOpenComandas(orgSlug);
-    final nextNumber = existing.isEmpty
-        ? 1
-        : existing.map((e) => (e['comanda_number'] as num).toInt()).reduce((a, b) => a > b ? a : b) + 1;
     final id = const Uuid().v4();
     await db.raw.insert('local_comandas', {
       'id': id,
       'org_slug': orgSlug,
-      'comanda_number': nextNumber,
+      // 0 = ainda sem número; o servidor gera e o próximo pull traz.
+      'comanda_number': 0,
       'status': 'aberta',
       'customer_name': customerName,
       'customer_id': customerId,
+      'table_number': tableNumber,
       'current_total': 0,
       'opened_by': null,
       'orders_json': '[]',
@@ -112,14 +130,16 @@ class GrillComandasNotifier extends AutoDisposeAsyncNotifier<List<ComandaModel>>
     await repo?.enqueue('grill:comandas:open', {
       if (customerName != null) 'customerName': customerName,
       if (customerId != null) 'customerId': customerId,
+      if (tableNumber != null) 'tableNumber': tableNumber,
       'localComandaId': id,
     });
     ref.invalidateSelf();
     return ComandaModel(
       id: id,
-      comandaNumber: nextNumber,
+      comandaNumber: 0,
       status: 'aberta',
       customerName: customerName,
+      tableNumber: tableNumber,
       currentTotal: 0,
     );
   }
@@ -194,9 +214,14 @@ class GrillComandasNotifier extends AutoDisposeAsyncNotifier<List<ComandaModel>>
   Future<List<Map<String, dynamic>>> getOrders(String comandaId) async {
     final isOnline = ref.read(grillIsOnlineProvider).maybeWhen(data: (v) => v, orElse: () => true);
     if (isOnline) {
-      final convex = ref.read(convexClientProvider);
-      final result = await convex.query('grill:comandas:getOrders', {'comandaId': comandaId});
-      return (result as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+      try {
+        final convex = ref.read(convexClientProvider);
+        final result = await convex.query('grill:comandas:getOrders', {'comandaId': comandaId});
+        final sent = (result as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+        if (sent.isNotEmpty) return sent;
+      } catch (_) {
+        // sem resposta do servidor: mostra o que está guardado no aparelho
+      }
     }
     final orgSlug = await ref.read(grillOrgSlugProvider.future);
     if (orgSlug == null) return [];

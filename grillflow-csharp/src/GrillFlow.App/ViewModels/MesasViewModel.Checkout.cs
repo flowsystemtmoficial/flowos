@@ -28,18 +28,18 @@ public sealed partial class CheckoutItemVm : ObservableObject
     public decimal Total { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Available), nameof(AvailableText))]
+    [NotifyPropertyChangedFor(nameof(Available), nameof(RemainingText))]
     private decimal remaining;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Available), nameof(AvailableText))]
+    [NotifyPropertyChangedFor(nameof(Available))]
     private decimal pending;
 
     /// <summary>O que ainda pode entrar na cobrança (restante − já escolhido).</summary>
     public decimal Available => TableCheckoutMath.Round(Remaining - Pending);
 
-    public string QtyText => Qty.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
-    public string AvailableText => Available.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+    public string QtyText => Qty.ToString(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+    public string RemainingText => Remaining.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
 }
 
 /// <summary>Linha da cobrança que está sendo montada (item ou parte dele).</summary>
@@ -83,6 +83,12 @@ public sealed partial class MesasViewModel
     private decimal _checkoutDiscount;
     private decimal _checkoutSubtotal;
     private decimal _checkoutPaid;
+    private string? _discountReason;
+    /// <summary>A seleção é a automática ("tudo"): o primeiro toque num item recomeça só por ele.</summary>
+    private bool _autoSelection;
+    /// <summary>O operador escolheu o valor (digitado ou parcela): um refresh não sobrescreve.</summary>
+    private bool _amountTyped;
+    private bool _settingAmount;
 
     public ObservableCollection<CheckoutItemVm> CheckoutItems { get; } = new();
     public ObservableCollection<ChargeRowVm> ChargeRows { get; } = new();
@@ -107,6 +113,54 @@ public sealed partial class MesasViewModel
 
     [ObservableProperty]
     private string chargeTotalText = "";
+
+    [ObservableProperty]
+    private string receiveButtonText = "RECEBER";
+
+    [ObservableProperty]
+    private bool isChangeVisible;
+
+    [ObservableProperty]
+    private string receivedText = "";
+
+    [ObservableProperty]
+    private string changeLabel = "Troco";
+
+    [ObservableProperty]
+    private string changeText = "";
+
+    /// <summary>Troco do último recebimento: continua na tela depois de gravar.</summary>
+    [ObservableProperty]
+    private string lastChangeText = "";
+
+    partial void OnPayAmountTextChanged(string value)
+    {
+        if (!_settingAmount) _amountTyped = true;
+        RefreshAmountTexts();
+    }
+
+    partial void OnReceivedTextChanged(string value) => RefreshAmountTexts();
+
+    private void SetPayAmount(string text)
+    {
+        _settingAmount = true;
+        PayAmountText = text;
+        _settingAmount = false;
+    }
+
+    private void RefreshAmountTexts()
+    {
+        var amount = TableCheckoutMath.ParseMoney(PayAmountText) ?? 0m;
+        ReceiveButtonText = amount > Eps ? $"RECEBER {amount.ToString("C", Pt)}" : "RECEBER";
+        var charge = TableCheckoutMath.Round(ChargeRows.Sum(r => r.Entry.Amount));
+        ChargeTotalText = (amount > Eps ? amount : charge).ToString("C", Pt);
+
+        // "Recebido" em branco = o cliente entregou o valor exato.
+        var received = string.IsNullOrWhiteSpace(ReceivedText) ? amount : TableCheckoutMath.ParseMoney(ReceivedText) ?? 0m;
+        var change = TableCheckoutMath.Round(received - amount);
+        ChangeLabel = change < -Eps ? "Falta" : "Troco";
+        ChangeText = Math.Abs(change).ToString("C", Pt);
+    }
 
     [ObservableProperty]
     private bool hasCharge;
@@ -173,10 +227,15 @@ public sealed partial class MesasViewModel
 
             _serviceOverridden = false;
             _checkoutSurcharge = 0;
-            _checkoutDiscount = 0;
-            ChargeRows.Clear();
-            PayAmountText = "";
+            // Desconto já aplicado num pagamento parcial volta junto com a conta.
+            var discounted = payments.LastOrDefault(p => p.Discount > 0);
+            _checkoutDiscount = discounted?.Discount ?? 0m;
+            _discountReason = discounted?.DiscountReason;
+            ReceivedText = "";
+            LastChangeText = "";
+            IsChangeVisible = false;
             ShowPaymentsModal = false;
+            ResetSelection();
             ApplyPayments(payments);
             IsCheckoutOpen = true;
         });
@@ -273,7 +332,8 @@ public sealed partial class MesasViewModel
                 ? TableCheckoutMath.Round(_checkoutSubtotal * _orgSettings.ServiceFeePercent / 100m)
                 : 0m;
         }
-        RecalcCheckoutTotals();
+        if (_autoSelection) SelectEverything();
+        else RecalcCheckoutTotals();
     }
 
     private decimal CheckoutTotal =>
@@ -305,9 +365,8 @@ public sealed partial class MesasViewModel
         HasCheckoutItems = CheckoutItems.Count > 0;
         IsAccountPaid = CheckoutPayments.Count > 0 && balance <= Eps;
 
-        var charge = TableCheckoutMath.Round(ChargeRows.Sum(r => r.Entry.Amount));
-        HasCharge = charge > 0;
-        ChargeTotalText = charge.ToString("C", Pt);
+        HasCharge = ChargeRows.Count > 0;
+        RefreshAmountTexts();
     }
 
     // ── Cobrança atual (centro) ─────────────────────────────────────────────────
@@ -335,13 +394,43 @@ public sealed partial class MesasViewModel
     private void SyncPayAmountToCharge()
     {
         var charge = TableCheckoutMath.Round(ChargeRows.Sum(r => r.Entry.Amount));
-        PayAmountText = charge > 0 ? charge.ToString("N2", Pt) : "";
+        SetPayAmount(charge > 0 ? charge.ToString("N2", Pt) : "");
+    }
+
+    /// <summary>Volta ao padrão: tudo o que falta selecionado, com o saldo como valor.</summary>
+    private void ResetSelection()
+    {
+        _autoSelection = true;
+        _amountTyped = false;
+        ClearCharge();
+        SetPayAmount("");
+    }
+
+    private void SelectEverything()
+    {
+        var typed = _amountTyped ? PayAmountText : null;
+        ClearCharge();
+        foreach (var item in CheckoutItems.ToList())
+            AddToCharge(item, item.Available);
+        var balance = CheckoutBalance;
+        SetPayAmount(typed ?? (balance > Eps ? balance.ToString("N2", Pt) : ""));
+        RecalcCheckoutTotals();
+    }
+
+    private void BeginManualSelection()
+    {
+        if (!_autoSelection) return;
+        _autoSelection = false;
+        ClearCharge();
+        SetPayAmount("");
+        RecalcCheckoutTotals();
     }
 
     [RelayCommand]
     private void AddOneToCharge(CheckoutItemVm? item)
     {
         if (item == null) return;
+        BeginManualSelection();
         AddToCharge(item, item.UnitPrice);
     }
 
@@ -349,6 +438,7 @@ public sealed partial class MesasViewModel
     private void AddAllToCharge(CheckoutItemVm? item)
     {
         if (item == null) return;
+        BeginManualSelection();
         AddToCharge(item, item.Available);
     }
 
@@ -356,6 +446,7 @@ public sealed partial class MesasViewModel
     private void RemoveChargeRow(ChargeRowVm? row)
     {
         if (row == null) return;
+        _autoSelection = false;
         ChargeRows.Remove(row);
         var item = CheckoutItems.FirstOrDefault(i => i.LineId == row.Entry.LineId);
         if (item != null) item.Pending = Math.Max(0m, item.Pending - row.Entry.Amount);
@@ -373,11 +464,8 @@ public sealed partial class MesasViewModel
     [RelayCommand]
     private void PayAll()
     {
-        ClearCharge();
-        foreach (var item in CheckoutItems.ToList())
-            AddToCharge(item, item.Available);
-        PayAmountText = CheckoutBalance.ToString("N2", Pt);
-        RecalcCheckoutTotals();
+        ResetSelection();
+        SelectEverything();
     }
 
     // ── Dividir (modal Quantidade / Valor) ──────────────────────────────────────
@@ -484,9 +572,11 @@ public sealed partial class MesasViewModel
     [RelayCommand]
     private void DivideItem(CheckoutItemVm? item)
     {
-        if (item == null || item.Available <= Eps) return;
+        if (item == null) return;
+        var free = _autoSelection ? item.Remaining : item.Available;
+        if (free <= Eps) return;
         OpenSplit($"Dividir {item.Nome}", item.Total, TableCheckoutMath.Round(item.Total - item.Remaining),
-            item.Available, item);
+            free, item);
     }
 
     [RelayCommand]
@@ -519,10 +609,12 @@ public sealed partial class MesasViewModel
 
         if (_splitItem != null)
         {
+            BeginManualSelection();
             AddToCharge(_splitItem, amount);
         }
         else
         {
+            _autoSelection = false;
             ClearCharge();
             PayAmountText = amount.ToString("N2", Pt);
             RecalcCheckoutTotals();
@@ -535,10 +627,27 @@ public sealed partial class MesasViewModel
     [RelayCommand]
     private void SetDiscount()
     {
+        if (!GrillAccess.CanGiveDiscount(_session))
+        {
+            _dialogs.Info("Você não tem permissão para dar desconto. Peça a um administrador.");
+            return;
+        }
         var v = AskMoney("Desconto (R$ ou %):", _checkoutDiscount);
         if (v is not decimal d) return;
+        string? reason = null;
+        if (d > 0)
+        {
+            reason = _dialogs.Prompt("Motivo do desconto:", "Desconto", _discountReason ?? "")?.Trim();
+            if (reason == null) return;
+            if (reason.Length == 0)
+            {
+                _dialogs.Info("Informe o motivo para dar o desconto.");
+                return;
+            }
+        }
         _checkoutDiscount = d;
-        RecalcCheckoutTotals();
+        _discountReason = reason;
+        RecalcAfterAdjust();
     }
 
     [RelayCommand]
@@ -547,7 +656,7 @@ public sealed partial class MesasViewModel
         var v = AskMoney("Acréscimo (R$ ou %):", _checkoutSurcharge);
         if (v is not decimal d) return;
         _checkoutSurcharge = d;
-        RecalcCheckoutTotals();
+        RecalcAfterAdjust();
     }
 
     [RelayCommand]
@@ -557,7 +666,20 @@ public sealed partial class MesasViewModel
         if (v is not decimal d) return;
         _checkoutService = d;
         _serviceOverridden = true;
+        RecalcAfterAdjust();
+    }
+
+    /// <summary>O total mudou: com "tudo" selecionado, o valor a receber acompanha.</summary>
+    private void RecalcAfterAdjust()
+    {
+        if (!_autoSelection)
+        {
+            RecalcCheckoutTotals();
+            return;
+        }
+        _amountTyped = false;
         RecalcCheckoutTotals();
+        SelectEverything();
     }
 
     private decimal? AskMoney(string message, decimal current)
@@ -580,6 +702,24 @@ public sealed partial class MesasViewModel
     {
         if (method == null) return;
         foreach (var m in _allMethods) m.IsSelected = ReferenceEquals(m, method);
+        ReceivedText = "";
+        IsChangeVisible = method.Method.AllowsChange;
+    }
+
+    /// <summary>Fiado exige cliente: escolhe um cadastrado ou cria pelo nome. Null = desistiu.</summary>
+    private async Task<string?> AskCreditCustomerAsync()
+    {
+        var customers = await _api.GetCustomersAsync();
+        var names = customers.Select(c => c.Name).Distinct().ToList();
+        var name = _dialogs.PickOrType("Nome do cliente do fiado:", "Fiado", names, TableIdent?.Trim() ?? "")?.Trim();
+        if (name == null) return null;
+        if (name.Length == 0)
+        {
+            _dialogs.Info("Informe o nome do cliente para vender fiado.");
+            return null;
+        }
+        var existing = customers.FirstOrDefault(c => string.Equals(c.Name.Trim(), name, StringComparison.CurrentCultureIgnoreCase));
+        return existing?.Id ?? await _api.CreateCustomerAsync(new CustomerDraft(name, "").ToPayload());
     }
 
     [RelayCommand]
@@ -607,6 +747,17 @@ public sealed partial class MesasViewModel
             return;
         }
 
+        var change = 0m;
+        if (method.AllowsChange && !string.IsNullOrWhiteSpace(ReceivedText))
+        {
+            if (TableCheckoutMath.ParseMoney(ReceivedText) is not decimal received || received < value - Eps)
+            {
+                ShowToast("O valor recebido é menor que o valor a pagar");
+                return;
+            }
+            change = TableCheckoutMath.Round(received - value);
+        }
+
         var tableNo = SelectedTable.TableNumber;
         // Os itens quitados nunca passam do que foi escolhido (o que sobra do valor é serviço/valor livre).
         var chargeSum = TableCheckoutMath.Round(ChargeRows.Sum(r => r.Entry.Amount));
@@ -615,15 +766,27 @@ public sealed partial class MesasViewModel
             : [];
         var serviceAndSurcharge = _checkoutService + _checkoutSurcharge;
         var discount = _checkoutDiscount;
+        var discountReason = discount > 0 ? _discountReason : null;
 
         await RunBusyAsync(async () =>
         {
-            await _api.AddTablePaymentAsync(tableNo, method, value, entries, serviceAndSurcharge, discount);
+            string? customerId = null;
+            if (method.IsOnCredit)
+            {
+                customerId = await AskCreditCustomerAsync();
+                if (customerId == null) return;
+            }
+
+            await _api.AddTablePaymentAsync(tableNo, method, value, entries, serviceAndSurcharge, discount,
+                discountReason, customerId);
             var payments = await _api.GetTablePaymentsAsync(tableNo);
-            ChargeRows.Clear();
-            PayAmountText = "";
+            foreach (var m in _allMethods) m.IsSelected = false;
+            IsChangeVisible = false;
+            ReceivedText = "";
+            LastChangeText = change > 0 ? $"Troco {change.ToString("C", Pt)}" : "";
+            ResetSelection();
             ApplyPayments(payments);
-            ShowToast($"Pagamento de {value.ToString("C", Pt)} adicionado");
+            ShowToast(change > 0 ? LastChangeText : $"Recebido {value.ToString("C", Pt)}");
             await RefreshCoreAsync(reloadMenu: false);
         });
     }
@@ -685,7 +848,7 @@ public sealed partial class MesasViewModel
         try
         {
             var lines = await BuildConsumptionLinesAsync(SelectedTable.TableNumber);
-            _print.PrintConsumptionReceipt(BuildCheckoutReceipt(lines, offlinePending: false));
+            _print.PrintConsumptionReceipt(BuildCheckoutReceipt(lines, offlinePending: false), preview: true);
         }
         catch (Exception ex)
         {
@@ -710,6 +873,7 @@ public sealed partial class MesasViewModel
             tableNumber = tableNo,
             serviceFee = _checkoutService + _checkoutSurcharge,
             discount = _checkoutDiscount,
+            discountReason = _checkoutDiscount > 0 ? _discountReason : null,
         };
 
         await RunBusyAsync(async () =>

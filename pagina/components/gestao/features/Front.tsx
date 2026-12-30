@@ -11,7 +11,7 @@ import { visible, type Board, type Get, type Item } from "./model";
 
 export function Front({ board, get, busy, onTask }: { board: Board; get: Get; busy: boolean; onTask: (item: Item) => void }) {
   const [tab, setTab] = useState<"fix" | "show">("fix");
-  const items = visible(board.items);
+  const items = visible(board.items, get);
   const broken = items.filter((i) => get(i.id).status === "problema").sort((a, b) => Number(b.critical) - Number(a.critical));
   const ready = items.filter((i) => get(i.id).status === "funciona");
   const groups = [...new Set(ready.map((i) => i.module))].map((module) => ({ module, items: ready.filter((i) => i.module === module) }));

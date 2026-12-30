@@ -182,6 +182,8 @@ export async function ensureGrillPdvSchema() {
       created_at TIMESTAMP DEFAULT NOW(),
       updated_at TIMESTAMP DEFAULT NOW()
     )`,
+    // Mesa da comanda: só referência para levar o pedido; não muda o status da mesa.
+    `ALTER TABLE grill_comandas ADD COLUMN IF NOT EXISTS table_number INTEGER`,
     // Cliente com vários endereços (lista JSON) e documento. Só adiciona colunas, com default.
     `ALTER TABLE grill_customers ADD COLUMN IF NOT EXISTS addresses JSONB NOT NULL DEFAULT '[]'::jsonb`,
     `ALTER TABLE grill_customers ADD COLUMN IF NOT EXISTS document VARCHAR(30)`,
@@ -575,6 +577,14 @@ export async function ensureGrillPdvSchema() {
       created_at TIMESTAMP DEFAULT NOW()
     )`,
     `CREATE INDEX IF NOT EXISTS idx_grill_table_payments_table ON grill_table_payments(table_id)`,
+    // Autoria de fiado e desconto (aditivo).
+    `ALTER TABLE grill_table_payments ADD COLUMN IF NOT EXISTS customer_id UUID`,
+    `ALTER TABLE grill_table_payments ADD COLUMN IF NOT EXISTS discount DECIMAL(10,2) DEFAULT 0`,
+    `ALTER TABLE grill_table_payments ADD COLUMN IF NOT EXISTS discount_reason VARCHAR(200)`,
+    `ALTER TABLE grill_table_payments ADD COLUMN IF NOT EXISTS discount_by VARCHAR(255)`,
+    `ALTER TABLE grill_sales ADD COLUMN IF NOT EXISTS discount_reason VARCHAR(200)`,
+    `ALTER TABLE grill_sales ADD COLUMN IF NOT EXISTS discount_by VARCHAR(255)`,
+    `ALTER TABLE grill_accounts_receivable ADD COLUMN IF NOT EXISTS created_by VARCHAR(255)`,
     `CREATE TABLE IF NOT EXISTS grill_sale_payments (
       id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
       sale_id UUID NOT NULL,
@@ -743,13 +753,19 @@ export async function listTablePaymentRows(tableId) {
   if (!tableId) return [];
   await ensureGrillPdvSchema();
   const { rows } = await grillPool.query(
-    `SELECT id, payment_method_id, payment_method_name, payment_type, is_on_credit, amount, allocations, created_at
+    `SELECT id, payment_method_id, payment_method_name, payment_type, is_on_credit, amount, allocations, created_at,
+            customer_id, discount, discount_reason, discount_by, created_by
      FROM grill_table_payments WHERE table_id = $1 ORDER BY created_at ASC`,
     [tableId]
   );
   return rows.map((r) => ({
     id: r.id,
     paymentMethodId: r.payment_method_id,
+    customerId: r.customer_id,
+    discount: Number(r.discount) || 0,
+    discountReason: r.discount_reason,
+    discountBy: r.discount_by,
+    createdBy: r.created_by,
     paymentMethodName: r.payment_method_name,
     paymentType: r.payment_type,
     isOnCredit: r.is_on_credit === true,
@@ -779,6 +795,8 @@ export async function recordSaleAndCaixa({
   notes,
   payments,
   waiterName,
+  discountReason,
+  discountBy,
 }) {
   await ensureGrillPdvSchema();
   const caixa = await requireOpenCaixa(orgSlug, closedBy);
@@ -797,14 +815,15 @@ export async function recordSaleAndCaixa({
     `INSERT INTO grill_sales (
       organization_slug, modality, reference_id, table_number, comanda_number, customer_id,
       subtotal, service_fee, discount, total, payment_method_id, payment_method_name,
-      payment_type, is_on_credit, caixa_id, closed_by, notes, status, waiter_name
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'closed',$18)
+      payment_type, is_on_credit, caixa_id, closed_by, notes, status, waiter_name, discount_reason, discount_by
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'closed',$18,$19,$20)
     RETURNING id`,
     [
       orgSlug, modality, referenceId || null, tableNumber || null, comandaNumber || null,
       customerId || null, subtotal, serviceFee, discount, total,
       paymentMethodId || null, paymentMethodName || null, paymentType || null,
       isOnCredit || false, caixa?.id || null, closedBy || null, notes || null, waiterName || null,
+      discountReason || null, discountBy || null,
     ]
   );
   const saleId = saleRes.rows[0].id;
@@ -857,16 +876,17 @@ export async function recordSaleAndCaixa({
   if (pays) {
     for (const p of pays.filter((x) => x.isOnCredit)) {
       await grillPool.query(
-        `INSERT INTO grill_accounts_receivable (organization_slug, customer_id, sale_id, amount, status)
-         VALUES ($1,$2,$3,$4,'open')`,
-        [orgSlug, customerId || null, saleId, p.amount]
+        `INSERT INTO grill_accounts_receivable (organization_slug, customer_id, sale_id, amount, status, created_by, customer_name)
+         VALUES ($1,$2,$3,$4,'open',$5,
+           (SELECT name FROM grill_customers WHERE id = $2 AND organization_slug = $1))`,
+        [orgSlug, p.customerId || customerId || null, saleId, p.amount, p.createdBy || closedBy || null]
       );
     }
   } else if (isOnCredit) {
     await grillPool.query(
-      `INSERT INTO grill_accounts_receivable (organization_slug, customer_id, sale_id, amount, status)
-       VALUES ($1,$2,$3,$4,'open')`,
-      [orgSlug, customerId || null, saleId, total]
+      `INSERT INTO grill_accounts_receivable (organization_slug, customer_id, sale_id, amount, status, created_by)
+       VALUES ($1,$2,$3,$4,'open',$5)`,
+      [orgSlug, customerId || null, saleId, total, closedBy || null]
     );
   }
 

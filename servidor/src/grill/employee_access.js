@@ -2,7 +2,7 @@
 // As chaves espelham GrillAccess.PermissionGroups no desktop (grillflow-csharp).
 
 export const GRILL_PERMISSION_GROUPS = {
-  Vendas: ['Caixa', 'Mesas', 'Comandas', 'Delivery', 'Clientes'],
+  Vendas: ['Caixa', 'Mesas', 'Comandas', 'Delivery', 'Clientes', 'DarDesconto'],
   Produtos: ['Categorias', 'Variacoes', 'Opcoes', 'Produtos', 'PrecosLote'],
   'Opções da loja': [
     'AreasEntrega', 'CanaisVenda', 'Configuracoes', 'Cupons', 'DadosLoja', 'DadosFiscais',
@@ -26,6 +26,13 @@ const ORG_ADMIN_ROLES = new Set(['grill_admin', 'flowos_admin', 'admin']);
 
 export function isGrillOrgAdmin(role) {
   return ORG_ADMIN_ROLES.has(role);
+}
+
+/** Desconto: administrador sempre; os demais só com "DarDesconto" marcado (lista nula = não). */
+export function canGiveDiscount(role, permissions) {
+  if (isGrillOrgAdmin(role)) return true;
+  if (role === 'grill_garcom' || role === 'grill_cozinheiro') return false;
+  return Array.isArray(permissions) && permissions.includes('DarDesconto');
 }
 
 /** Handlers de gestão da loja: garçom, caixa e cozinha recebem 403 (o app só escondia as telas). */

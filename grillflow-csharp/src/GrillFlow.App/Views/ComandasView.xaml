@@ -1,176 +1,49 @@
 <UserControl x:Class="GrillFlow.App.Views.ComandasView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Name="Root">
-  <UserControl.Resources>
-    <Style x:Key="ChipListBoxItem" TargetType="ListBoxItem">
-      <Setter Property="Margin" Value="0,0,8,8" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Foreground" Value="#FFF5F5F5" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ListBoxItem">
-            <Border x:Name="Chrome" CornerRadius="8" Padding="16,9" Background="#FF1A1B22"
-                    BorderThickness="1.5" BorderBrush="#33FFFFFF">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Chrome" Property="BorderBrush" Value="#88FF6A00" />
-              </Trigger>
-              <Trigger Property="IsSelected" Value="True">
-                <Setter TargetName="Chrome" Property="Background" Value="#FFFF6A00" />
-                <Setter TargetName="Chrome" Property="BorderBrush" Value="#FFFFB300" />
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="ChipListBox" TargetType="ListBox">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
-      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
-      <Setter Property="ItemContainerStyle" Value="{StaticResource ChipListBoxItem}" />
-      <Setter Property="ItemsPanel">
-        <Setter.Value>
-          <ItemsPanelTemplate>
-            <WrapPanel />
-          </ItemsPanelTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-  </UserControl.Resources>
-
+             xmlns:local="clr-namespace:GrillFlow.App.Views">
   <Grid Margin="8,4,8,8">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="380" MinWidth="300" />
-      <ColumnDefinition Width="12" />
+      <ColumnDefinition Width="400" />
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
 
-    <!-- Esquerda: comanda, itens, fechar -->
-    <Border Style="{StaticResource DashGlassCard}">
+    <!-- Esquerda: comanda, itens (mesmo painel de Mesas) e fechamento -->
+    <Border Margin="0,0,10,0" CornerRadius="16" BorderBrush="#33FF4500" BorderThickness="1"
+            Background="#F00E0F14" ClipToBounds="True">
       <DockPanel>
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-          <Button DockPanel.Dock="Right" Content="+ Nova" Style="{StaticResource PrimaryButton}"
-                  Command="{Binding OpenCommand}" Padding="12,8" Margin="8,0,0,0" />
-          <TextBlock DockPanel.Dock="Left" Text="Comanda:" FontWeight="SemiBold" VerticalAlignment="Center"
-                     Margin="0,0,8,0" />
-          <ComboBox ItemsSource="{Binding Comandas}" SelectedItem="{Binding Selected}" MinHeight="34"
-                    VerticalContentAlignment="Center">
-            <ComboBox.ItemTemplate>
-              <DataTemplate>
-                <TextBlock>
-                  <Run Text="{Binding ComandaNumber, Mode=OneWay, StringFormat=#{0}}" FontWeight="Bold" />
-                  <Run Text="{Binding DisplayName, Mode=OneWay}" />
-                </TextBlock>
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-        </DockPanel>
+        <Border DockPanel.Dock="Top" Padding="16,14,16,10" BorderBrush="#22FFFFFF" BorderThickness="0,0,0,1">
+          <StackPanel>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="+ Nova comanda" Style="{StaticResource PrimaryButton}"
+                      Command="{Binding OpenCommand}" Padding="12,8" Margin="8,0,0,0" />
+              <ComboBox ItemsSource="{Binding Comandas}" SelectedItem="{Binding Selected}" MinHeight="34"
+                        VerticalContentAlignment="Center" DisplayMemberPath="Title" />
+            </DockPanel>
+            <TextBlock Text="{Binding Selected.Title}" FontSize="15" FontWeight="SemiBold" Foreground="White"
+                       TextWrapping="Wrap" Margin="0,10,0,0"
+                       Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </Border>
 
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-          <DockPanel Margin="0,0,0,8">
-            <TextBlock Text="Total:" FontSize="13" Foreground="{StaticResource TextMutedBrush}" />
-            <TextBlock Text="{Binding SelectedTotalText}" FontSize="22" FontWeight="Bold"
-                       Foreground="{StaticResource AccentAmberBrush}" HorizontalAlignment="Right" />
-          </DockPanel>
-          <Button Content="FECHAR PEDIDO" Style="{StaticResource PrimaryButton}" Height="46" FontWeight="Bold"
-                  Command="{Binding CloseCommand}" IsEnabled="{Binding HasSelection}"
-                  Visibility="{Binding CanHandleMoney, Converter={StaticResource BoolToVis}}" />
-        </StackPanel>
+        <Border DockPanel.Dock="Bottom" Padding="12" BorderBrush="#22FFFFFF" BorderThickness="0,1,0,0">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,8">
+              <TextBlock Text="Total:" FontSize="13" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding SelectedTotalText}" FontSize="22" FontWeight="Bold"
+                         Foreground="{StaticResource AccentAmberBrush}" HorizontalAlignment="Right" />
+            </DockPanel>
+            <Button Content="Fechar conta" Style="{StaticResource GhostButton}" Height="40"
+                    Command="{Binding CloseCommand}" IsEnabled="{Binding HasSelection}"
+                    Visibility="{Binding CanHandleMoney, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </Border>
 
-        <TextBlock DockPanel.Dock="Top" Text="Nenhum item adicionado"
-                   Foreground="{StaticResource TextMutedBrush}" FontSize="12"
-                   HorizontalAlignment="Center" Margin="0,30,0,0"
-                   Visibility="{Binding HasOrderLines, Converter={StaticResource InvBoolToVis}}" />
-        <ScrollViewer VerticalScrollBarVisibility="Auto"
-                      Visibility="{Binding HasOrderLines, Converter={StaticResource BoolToVis}}">
-          <ItemsControl ItemsSource="{Binding OrderLines}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Border Padding="4,8" BorderBrush="#22FFFFFF" BorderThickness="0,0,0,1">
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="36" />
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Quantidade}" VerticalAlignment="Top" FontWeight="Bold" />
-                    <StackPanel Grid.Column="1">
-                      <TextBlock Text="{Binding Nome}" TextWrapping="Wrap" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding Note}" FontSize="11" Foreground="#FFFFB300" TextWrapping="Wrap"
-                                 Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
-                      <TextBlock Text="{Binding StatusLabel}" FontSize="11" Foreground="#99A8B0" />
-                    </StackPanel>
-                    <TextBlock Grid.Column="2" Text="{Binding LineTotal, Converter={StaticResource Currency}}"
-                               Foreground="{StaticResource AccentAmberBrush}" FontWeight="Bold" Margin="8,0,0,0" />
-                  </Grid>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </ScrollViewer>
+        <local:OrderPanelView />
       </DockPanel>
     </Border>
 
-    <!-- Direita: busca, categorias, grade de produtos -->
-    <DockPanel Grid.Column="2" IsEnabled="{Binding HasSelection}">
-      <TextBox DockPanel.Dock="Top" Text="{Binding MenuSearch, UpdateSourceTrigger=PropertyChanged}"
-               Style="{StaticResource CompactSearchBox}" Margin="0,0,0,10" />
-      <ListBox DockPanel.Dock="Top" Style="{StaticResource ChipListBox}" ItemsSource="{Binding Categories}"
-               SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" />
-      <TextBlock DockPanel.Dock="Top" Text="Abra ou selecione uma comanda para lançar itens"
-                 Foreground="{StaticResource AccentAmberBrush}" FontSize="12" Margin="0,0,0,8"
-                 Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <ItemsControl ItemsSource="{Binding FilteredMenu}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Border Width="158" Margin="0,0,10,10" Background="#FF1A1B22" BorderBrush="#33FFFFFF"
-                      BorderThickness="1" CornerRadius="10" ClipToBounds="True">
-                <StackPanel>
-                  <Border Height="86" Background="#FF121218">
-                    <Image Source="{Binding ImagemUrl, Converter={StaticResource UrlToImage}, ConverterParameter=160}"
-                           Stretch="UniformToFill" RenderOptions.BitmapScalingMode="LowQuality" />
-                  </Border>
-                  <StackPanel Margin="8,6,8,8">
-                    <TextBlock Text="{Binding Nome}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"
-                               MinHeight="32" MaxHeight="34" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding Preco, Converter={StaticResource Currency}}" FontWeight="Bold"
-                               Foreground="#FFFFB300" Margin="0,2,0,8" />
-                    <UniformGrid Rows="1">
-                      <Button Style="{StaticResource BlueButton}" Height="30" Margin="0,0,3,0" ToolTip="Adicionar à comanda"
-                              Command="{Binding DataContext.AddItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                              CommandParameter="{Binding}">
-                        <TextBlock Text="&#xE7BF;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White" />
-                      </Button>
-                      <Button Style="{StaticResource BlueButton}" Height="30" Margin="3,0,0,0" ToolTip="Variações, adicionais e observação"
-                              Command="{Binding DataContext.AddItemWithNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                              CommandParameter="{Binding}">
-                        <TextBlock Text="&#xE8FD;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White" />
-                      </Button>
-                    </UniformGrid>
-                  </StackPanel>
-                </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
-    </DockPanel>
-
-    <TextBlock Grid.ColumnSpan="3" Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
-               VerticalAlignment="Bottom" Margin="8,0,8,4" TextWrapping="Wrap"
-               Visibility="{Binding ErrorMessage, Converter={StaticResource NullToVis}}" />
+    <!-- Direita: busca, categorias e produtos (mesmo painel de Mesas) -->
+    <local:ProductGridView Grid.Column="1" />
   </Grid>
 </UserControl>

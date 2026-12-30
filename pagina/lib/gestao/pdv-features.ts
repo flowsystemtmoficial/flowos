@@ -1,6 +1,6 @@
 // O que o PDV desktop (grillflow-csharp) oferece, tela por tela. Ao mudar o PDV, atualize aqui.
 // O `id` é a chave do status salvo: não renomeie nem reaproveite.
-// Só entra o que aparece no PDV: os módulos escondidos ficam em `GrillAccess.HiddenModules`.
+// O que está escondido no PDV (`GrillAccess.HiddenModules`) também entra, com o id em `PARKED`.
 
 /** [id, funcionalidade, onde fica no PDV] */
 export type Feature = [string, string, string];
@@ -12,8 +12,8 @@ export type FeatureCatalog = {
   /** Chave reservada em `product_maps_json`, onde fica o "funciona hoje". */
   storeKey: string;
   modules: FeatureModule[];
-  /** Módulos escondidos no produto: ficam no inventário, fora da prova e das contagens. */
-  hidden?: Set<string>;
+  /** Ids que começam como "Fora por enquanto"; a tela deixa mudar. */
+  parked?: Set<string>;
   /** O que trava uma venda real se não funcionar: decide o veredito da tela. */
   critical: Set<string>;
   /** Um dia de restaurante, na ordem em que se prova. `modules` usa os nomes de `modules` do catálogo. */
@@ -35,11 +35,25 @@ const CRITICAL = new Set([
   "sistema.offline", "sistema.impressao_cozinha", "sistema.impressao_conta",
 ]);
 
+// Escondidas no PDV: começam como "Fora por enquanto".
+const PARKED = new Set([
+  "cardapio.variacoes", "cardapio.opcoes", "cardapio.precos_lote",
+  "loja.canais", "loja.dados_fiscais", "loja.status",
+  "fin.acerto_garcons", "fin.bancos", "fin.contas", "fin.categorias", "fin.lancamentos", "fin.fornecedores",
+  "rel.fluxo_caixa", "rel.dre",
+  "delivery.pedidos", "delivery.clientes", "delivery.entregadores", "delivery.areas", "delivery.acerto", "delivery.relatorio",
+  "cupons.cadastro", "cupons.relatorio",
+  "estoque.grupos", "estoque.ingredientes", "estoque.movimentacoes", "estoque.ficha_tecnica", "estoque.notas_entrada",
+  "estoque.ordem_compra", "estoque.posicao", "estoque.lista_compras", "estoque.consumidos",
+  "franquia.faturamento", "franquia.canais",
+  "assinatura.planos",
+]);
+
 const STATIONS = [
   { name: "Abrir a loja", modules: ["Acesso e usuários", "Início", "Cardápio", "Cadastros da loja"] },
-  { name: "Vender no salão", modules: ["Caixa e balcão", "Mesas", "Comandas"] },
-  { name: "Fechar as contas", modules: ["Financeiro", "Relatórios"] },
-  { name: "Nunca parar", modules: ["Sistema"] },
+  { name: "Vender no salão", modules: ["Caixa e balcão", "Mesas", "Comandas", "Delivery", "Cupons"] },
+  { name: "Fechar as contas", modules: ["Financeiro", "Relatórios", "Estoque", "Franquia"] },
+  { name: "Nunca parar", modules: ["Sistema", "Assinatura"] },
 ];
 
 const PDV_MODULES: FeatureModule[] = [
@@ -84,6 +98,18 @@ const PDV_MODULES: FeatureModule[] = [
     ["comandas.lancar", "Lançar itens com variações, adicionais e observação", "Comandas"],
     ["comandas.fechar", "Fechar o pedido da comanda", "Comandas"],
   ]),
+  m("Delivery", [
+    ["delivery.pedidos", "Pedidos de delivery", "Delivery"],
+    ["delivery.clientes", "Cadastro de clientes", "Clientes"],
+    ["delivery.entregadores", "Entregadores", "Opções da loja"],
+    ["delivery.areas", "Áreas de entrega", "Opções da loja"],
+    ["delivery.acerto", "Acerto de entregadores", "Financeiro"],
+    ["delivery.relatorio", "Vendas por área de entrega", "Relatórios"],
+  ]),
+  m("Cupons", [
+    ["cupons.cadastro", "Cupons de desconto", "Opções da loja"],
+    ["cupons.relatorio", "Cupons gerados", "Relatórios"],
+  ]),
   m("Cardápio", [
     ["cardapio.categorias", "Categorias: criar, ordenar e ativar", "Produtos › Categorias"],
     ["cardapio.variacoes", "Variações e tamanhos", "Produtos › Variações & Tamanhos"],
@@ -118,6 +144,22 @@ const PDV_MODULES: FeatureModule[] = [
     ["rel.vendas_pagamento", "Vendas por forma de pagamento", "Relatórios"],
     ["rel.itens_vendidos", "Itens vendidos, com exportação para Excel", "Relatórios"],
     ["rel.fluxo_caixa", "Fluxo de caixa", "Relatórios"],
+    ["rel.dre", "DRE", "Relatórios"],
+  ]),
+  m("Estoque", [
+    ["estoque.grupos", "Grupos de ingrediente", "Estoque"],
+    ["estoque.ingredientes", "Ingredientes e insumos", "Estoque"],
+    ["estoque.movimentacoes", "Movimentações de estoque", "Estoque"],
+    ["estoque.ficha_tecnica", "Ficha técnica", "Estoque"],
+    ["estoque.notas_entrada", "Notas de entrada", "Estoque"],
+    ["estoque.ordem_compra", "Ordem de compra", "Estoque"],
+    ["estoque.posicao", "Posição de estoque", "Relatórios"],
+    ["estoque.lista_compras", "Lista de compras", "Relatórios"],
+    ["estoque.consumidos", "Itens consumidos", "Relatórios"],
+  ]),
+  m("Franquia", [
+    ["franquia.faturamento", "Faturamento das franquias", "Dashboard Franquia"],
+    ["franquia.canais", "Canais das franquias", "Dashboard Franquia"],
   ]),
   m("Sistema", [
     ["sistema.offline", "Vender sem internet e sincronizar depois", "Todo o PDV"],
@@ -131,8 +173,11 @@ const PDV_MODULES: FeatureModule[] = [
     ["sistema.atalhos", "Atalhos de teclado (F2 a F4)", "Todo o PDV"],
     ["sistema.suporte", "Falar com o suporte", "Configurações › Suporte"],
   ]),
+  m("Assinatura", [
+    ["assinatura.planos", "Planos e assinatura do sistema", "Configurações › Planos"],
+  ]),
 ];
 
 export const PDV_CATALOG: FeatureCatalog = {
-  surface: "PDV", storeKey: "pdv_funcionalidades", modules: PDV_MODULES, critical: CRITICAL, stations: STATIONS,
+  surface: "PDV", storeKey: "pdv_funcionalidades", modules: PDV_MODULES, critical: CRITICAL, parked: PARKED, stations: STATIONS,
 };

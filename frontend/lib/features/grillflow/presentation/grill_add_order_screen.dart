@@ -185,7 +185,13 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
                     final cat = p.categoria.isNotEmpty ? p.categoria : 'Sem Categoria';
                     grouped.putIfAbsent(cat, () => []).add(p);
                   }
-                  final categorias = grouped.keys.toList()..sort();
+                  // Espetinhos primeiro, como no PDV.
+                  final categorias = grouped.keys.toList()
+                    ..sort((a, b) {
+                      int rank(String c) => c.toLowerCase().startsWith('espetinho') ? 0 : 1;
+                      final byRank = rank(a).compareTo(rank(b));
+                      return byRank != 0 ? byRank : a.compareTo(b);
+                    });
                   if (categorias.isEmpty) {
                     return const Center(
                       child: Text('Nenhum produto no cardápio', style: TextStyle(color: Colors.white54)),

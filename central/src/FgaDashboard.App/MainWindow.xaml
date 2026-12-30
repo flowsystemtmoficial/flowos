@@ -71,8 +71,8 @@
                                                 <Button Content="⚡ r" Style="{StaticResource ActionButton}" Padding="8,4" ToolTip="Hot reload"
                                                         Visibility="{Binding CanHot, Converter={StaticResource BoolToVis}}"
                                                         Command="{Binding DataContext.Reload_Command, ElementName=RunningList}" CommandParameter="{Binding}" />
-                                                <Button Content="⟲ R" Style="{StaticResource ActionButton}" Padding="8,4" ToolTip="Hot restart"
-                                                        Visibility="{Binding CanHot, Converter={StaticResource BoolToVis}}"
+                                                <Button Content="⟲ R" Style="{StaticResource ActionButton}" Padding="8,4" ToolTip="Reiniciar (Flutter: hot restart; PDV: recompila e reabre)"
+                                                        Visibility="{Binding CanRestart, Converter={StaticResource BoolToVis}}"
                                                         Command="{Binding DataContext.RestartCommand, ElementName=RunningList}" CommandParameter="{Binding}" />
                                                 <Button Content="Abrir" Style="{StaticResource ActionButton}" Padding="8,4"
                                                         Command="{Binding DataContext.OpenProductCommand, ElementName=RunningList}" CommandParameter="{Binding}" />

@@ -14,6 +14,9 @@ public interface INavigationService
     string CurrentKey { get; }
     void Navigate(string key, object? parameter = null);
     object? Parameter { get; }
+
+    /// <summary>Tela com trabalho não salvo se registra aqui; devolve false para ficar onde está.</summary>
+    Func<Task<bool>>? LeaveGuard { get; set; }
 }
 
 public sealed class NavigationService : INavigationService
@@ -21,6 +24,7 @@ public sealed class NavigationService : INavigationService
     public event Action<string>? Navigated;
     public string CurrentKey { get; private set; } = "Login";
     public object? Parameter { get; private set; }
+    public Func<Task<bool>>? LeaveGuard { get; set; }
 
     public void Navigate(string key, object? parameter = null)
     {
@@ -30,15 +34,21 @@ public sealed class NavigationService : INavigationService
     }
 }
 
+public sealed record NewComandaDraft(string? CustomerName, int? TableNumber);
+
 public interface IDialogService
 {
     void Info(string message, string title = "GrillFlow");
     bool Confirm(string message, string title = "Confirmar");
+
+    /// <summary>Itens não enviados: enviar, descartar ou continuar (também ao fechar a janela do aviso).</summary>
+    UnsentChoice AskUnsentItems(string message, string sendLabel, string discardLabel, string keepLabel);
     string? Prompt(string message, string title = "Entrada", string defaultValue = "", string confirmLabel = "OK");
 
     /// <summary>Escolhe uma opção da lista ou digita outra (combo editável); null se cancelou.</summary>
     string? PickOrType(string message, string title, IReadOnlyList<string> options, string? defaultValue = null);
-    void ShowReceiptPreview(string title, IEnumerable<string> lines);
+    /// <summary>Prévia do cupom. Com <paramref name="canPrint"/>, mostra "Imprimir" e devolve true se for para imprimir.</summary>
+    bool ShowReceiptPreview(string title, IEnumerable<string> lines, bool canPrint = false);
     PaymentSelection? PickPayment(IReadOnlyList<PaymentMethod> methods, string title = "Pagamento");
     MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item, IReadOnlyList<string> categorias,
         Func<byte[], string, Task<string>> uploadPhoto, IReadOnlyList<OptionGroupDef> grupos,
@@ -65,6 +75,9 @@ public interface IDialogService
     /// <summary>Janela de variações, adicionais, observação e quantidade do item; null se cancelou.</summary>
     ItemOptionsResult? PickItemOptions(GrillFlow.Core.Models.MenuItem item, string? note = null);
 
+    /// <summary>"Nova comanda": nome e mesa opcionais; null se cancelou.</summary>
+    NewComandaDraft? AskNewComanda(IReadOnlyList<int> tables);
+
     /// <summary>"Venda registrada! Deseja imprimir?"; ESC conta como não imprimir.</summary>
     OrderPrintChoice? AskPrintOrder(string title = "Venda Registrada!", string? subtitle = null);
     EmployeeEditorResult? EditEmployee(Employee? employee = null);
@@ -83,6 +96,8 @@ public interface IDialogService
     /// <summary>Conferência por forma de pagamento + observação; null se cancelou.</summary>
     CaixaClosingResult? EditCaixaClosing(string? operatorName, CaixaClosingPreview preview);
 }
+
+public enum UnsentChoice { Keep, Send, Discard }
 
 public sealed record PaymentSelection(
     string PaymentMethodId,
@@ -108,6 +123,52 @@ public sealed class DialogService : IDialogService
     public bool Confirm(string message, string title = "Confirmar") =>
         MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question)
         == MessageBoxResult.Yes;
+
+    public UnsentChoice AskUnsentItems(string message, string sendLabel, string discardLabel, string keepLabel)
+    {
+        var window = new Window
+        {
+            Title = "Itens não enviados",
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            Owner = Application.Current?.MainWindow,
+            Background = new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x16)),
+        };
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = message,
+            Foreground = Brushes.White,
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 12),
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var result = UnsentChoice.Keep;
+        Button Add(string label, string style, UnsentChoice choice)
+        {
+            var button = new Button
+            {
+                Style = (Style)Application.Current.FindResource(style),
+                Content = label,
+                Height = 40,
+                Margin = new Thickness(0, 0, 0, 8),
+            };
+            button.Click += (_, _) => { result = choice; window.DialogResult = true; };
+            panel.Children.Add(button);
+            return button;
+        }
+
+        Add(sendLabel, "PrimaryButton", UnsentChoice.Send).IsDefault = true;
+        Add(discardLabel, "GhostButton", UnsentChoice.Discard);
+        Add(keepLabel, "GhostButton", UnsentChoice.Keep).IsCancel = true;
+
+        window.Content = panel;
+        window.ShowDialog();
+        return result;
+    }
 
     public string? PickOrType(string message, string title, IReadOnlyList<string> options, string? defaultValue = null)
     {
@@ -186,7 +247,52 @@ public sealed class DialogService : IDialogService
         return window.ShowDialog() == true ? result : null;
     }
 
-    public void ShowReceiptPreview(string title, IEnumerable<string> lines)
+    public NewComandaDraft? AskNewComanda(IReadOnlyList<int> tables)
+    {
+        var window = new Window
+        {
+            Title = "Nova comanda",
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            Owner = Application.Current?.MainWindow,
+            Background = new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x16)),
+        };
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        TextBlock Caption(string text) => new() { Text = text, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 6) };
+
+        panel.Children.Add(Caption("Nome do cliente (opcional)"));
+        var name = new TextBox { MaxLength = 120, Margin = new Thickness(0, 0, 0, 12) };
+        name.Loaded += (_, _) => name.Focus();
+        panel.Children.Add(name);
+
+        panel.Children.Add(Caption("Mesa (opcional)"));
+        var table = new ComboBox { Margin = new Thickness(0, 0, 0, 16), MinHeight = 32 };
+        table.Items.Add("Sem mesa");
+        foreach (var number in tables) table.Items.Add($"Mesa {number}");
+        table.SelectedIndex = 0;
+        panel.Children.Add(table);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        NewComandaDraft? result = null;
+        var ok = new Button { Style = (Style)Application.Current.FindResource("PrimaryButton"), Content = "Abrir comanda", MinWidth = 120, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        var cancel = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Cancelar", Width = 90, IsCancel = true };
+        ok.Click += (_, _) =>
+        {
+            result = new NewComandaDraft(
+                string.IsNullOrWhiteSpace(name.Text) ? null : name.Text.Trim(),
+                table.SelectedIndex > 0 ? tables[table.SelectedIndex - 1] : null);
+            window.DialogResult = true;
+        };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        panel.Children.Add(buttons);
+        window.Content = panel;
+        return window.ShowDialog() == true ? result : null;
+    }
+
+    public bool ShowReceiptPreview(string title, IEnumerable<string> lines, bool canPrint = false)
     {
         var body = string.Join(Environment.NewLine, lines);
         var window = new Window
@@ -196,7 +302,9 @@ public sealed class DialogService : IDialogService
             Height = 640,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ResizeMode = ResizeMode.CanResize,
-            Owner = Application.Current?.MainWindow,
+            // Sobre a janela ativa: os detalhes de garçom/entregador são janelas próprias.
+            Owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
+                    ?? Application.Current?.MainWindow,
             Background = new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x16)),
             MinWidth = 360,
             MinHeight = 420,
@@ -235,14 +343,33 @@ public sealed class DialogService : IDialogService
             Style = (Style)Application.Current.FindResource("GhostButton"),
             Content = "Fechar",
             Width = 100,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 12, 0, 0),
             IsCancel = true,
-            IsDefault = true,
+            IsDefault = !canPrint,
         };
         close.Click += (_, _) => window.Close();
-        DockPanel.SetDock(close, Dock.Bottom);
-        root.Children.Add(close);
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 12, 0, 0),
+        };
+        var confirmed = false;
+        if (canPrint)
+        {
+            var print = new Button
+            {
+                Style = (Style)Application.Current.FindResource("PrimaryButton"),
+                Content = "Imprimir",
+                Width = 120,
+                IsDefault = true,
+            };
+            print.Click += (_, _) => { confirmed = true; window.Close(); };
+            window.Loaded += (_, _) => print.Focus();
+            actions.Children.Add(print);
+        }
+        actions.Children.Add(close);
+        DockPanel.SetDock(actions, Dock.Bottom);
+        root.Children.Add(actions);
 
         var ticketBorder = new Border
         {
@@ -273,6 +400,7 @@ public sealed class DialogService : IDialogService
         root.Children.Add(ticketBorder);
         window.Content = root;
         window.ShowDialog();
+        return confirmed;
     }
 
     public PaymentSelection? PickPayment(IReadOnlyList<PaymentMethod> methods, string title = "Pagamento")

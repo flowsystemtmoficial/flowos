@@ -98,7 +98,7 @@ public sealed partial class WaiterDetailsViewModel : ViewModelBase
             lines.Add($"Mesa {s.TableText} {s.DayText}  venda {s.TotalText}  taxa {s.FeeText}  {s.StatusText}");
         lines.Add(new string('-', 32));
         lines.Add($"A pagar: {PendingText}");
-        _print.PrintReceipt($"Acerto — {_waiter}", lines);
+        _print.PrintReceipt($"Acerto — {_waiter}", lines, preview: true);
     }
 
     [RelayCommand]

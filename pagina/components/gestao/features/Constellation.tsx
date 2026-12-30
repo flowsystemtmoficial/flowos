@@ -7,7 +7,7 @@ import { STATUS, visible, type Board, type Get } from "./model";
 /** O produto inteiro de relance: um ponto por funcionalidade. */
 export function Constellation({ board, get, onPick }: { board: Board; get: Get; onPick: (id: string) => void }) {
   const { surface } = board;
-  const items = visible(board.items);
+  const items = visible(board.items, get);
   const modules = [...new Set(items.map((i) => i.module))];
   return (
     <Card className="space-y-4">
@@ -17,7 +17,7 @@ export function Constellation({ board, get, onPick }: { board: Board; get: Get; 
           <p className="text-xs text-muted-foreground">Cada ponto é uma funcionalidade. Os contornados são essenciais. Clique para abrir.</p>
         </div>
         <ul className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-          {Object.values(STATUS).map((s) => (
+          {Object.values(STATUS).filter((s) => s !== STATUS.fora).map((s) => (
             <li key={s.label} className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ backgroundColor: s.color }} />{s.label}</li>
           ))}
         </ul>

@@ -156,7 +156,7 @@ public sealed partial class MesasViewModel
         ShowSelectedTotal = SelectedTable.StatusKey is "ocupada" or "fechando";
         SelectedTotalText = ShowSelectedTotal ? (total + fee).ToString("C", Pt) : "";
 
-        var opened = ResolveOpenedAt(SelectedTable);
+        var opened = SelectedTable.StatusKey == "livre" ? null : ResolveOpenedAt(SelectedTable);
         if (opened is DateTime od)
         {
             var el = DateTime.Now - od;
@@ -172,13 +172,17 @@ public sealed partial class MesasViewModel
     /// <summary>Carrega ident/pessoas só ao trocar de mesa: o refresh de 3 s não apaga o que está sendo digitado.</summary>
     private void LoadTableInfo(GrillTable? table)
     {
+        if (table == null && IsTableScreenOpen) return;
         if (table?.TableNumber == _infoTableNumber) return;
         _infoTableNumber = table?.TableNumber;
+        _pendingWaiter = null;
+        // Mesa livre começa em branco: não herda nome/pessoas do atendimento anterior.
+        var free = table?.StatusKey == "livre";
         _loadingInfo = true;
         try
         {
-            TableIdent = table?.Ident ?? "";
-            GuestCount = table?.GuestCount ?? 0;
+            TableIdent = free ? "" : table?.Ident ?? "";
+            GuestCount = free ? 0 : table?.GuestCount ?? 0;
         }
         finally
         {
@@ -189,7 +193,8 @@ public sealed partial class MesasViewModel
     [RelayCommand]
     private async Task SaveTableInfoAsync()
     {
-        if (_loadingInfo || SelectedTable == null) return;
+        // Mesa livre: nome e pessoas ficam na tela e são gravados no primeiro envio.
+        if (_loadingInfo || SelectedTable == null || SelectedTable.StatusKey == "livre") return;
         var tableNo = SelectedTable.TableNumber;
         var ident = string.IsNullOrWhiteSpace(TableIdent) ? null : TableIdent.Trim();
         var guests = Math.Clamp(GuestCount, 0, 99);
@@ -224,26 +229,26 @@ public sealed partial class MesasViewModel
     {
         if (IsCaixaBlocked)
         {
-            CanOpenTable = false;
             CanCloseTable = false;
             CanCancelTable = false;
             CanRequestBill = false;
             CanMergeTables = false;
             CanLaunchItems = false;
+            UpdateCanCloseTable();
             ActionHint = "Caixa fechado — abra o turno em Caixa & Balcão para operar as mesas";
             return;
         }
 
         var key = SelectedTable?.StatusKey;
-        CanOpenTable = key == "livre";
-        CanCloseTable = CanHandleMoney && key is "ocupada" or "fechando";
+        UpdateCanCloseTable();
         CanCancelTable = CanHandleMoney && key is "ocupada" or "fechando";
         CanRequestBill = key == "ocupada";
         CanMergeTables = key is "ocupada" or "fechando";
-        CanLaunchItems = key is "ocupada" or "fechando";
+        // Mesa livre também recebe itens: ela só é aberta no primeiro envio.
+        CanLaunchItems = key is "livre" or "ocupada" or "fechando";
         ActionHint = key switch
         {
-            "livre" => "Mesa disponível — abra para lançar pedidos",
+            "livre" => "Mesa disponível — lance os itens e envie para abrir",
             "ocupada" => CanHandleMoney ? "Em consumo — lance itens, cancele ou peça a conta" : "Em consumo — lance itens ou peça a conta",
             "fechando" => CanHandleMoney ? "Em pagamento — feche ao receber ou cancele a mesa" : "Em pagamento — o caixa vai receber",
             "agrupada" => "Mesa em consumo (agrupada)",
@@ -254,10 +259,20 @@ public sealed partial class MesasViewModel
         {
             if (key is "ocupada" or "fechando" or "agrupada")
                 _tableScreenSawActive = true;
+            else if (_tableScreenSawActive && key == "livre" && CartLines.Count > 0)
+            {
+                _tableScreenSawActive = false;
+                ErrorMessage = "A mesa foi fechada em outro lugar. Os itens não enviados continuam aqui.";
+            }
             else if (_tableScreenSawActive)
                 CloseTableScreen(); // mesa foi fechada/cancelada: volta ao mapa
         }
     }
+
+    /// <summary>"Fechar conta" só liga quando há o que cobrar (enviado ou pendente).</summary>
+    private void UpdateCanCloseTable() =>
+        CanCloseTable = !IsCaixaBlocked && CanHandleMoney && SelectedTable != null &&
+                        (OrderLines.Count > 0 || CartLines.Count > 0);
 
     [RelayCommand]
     private void FilterStatus(string? key)
@@ -268,51 +283,54 @@ public sealed partial class MesasViewModel
             StatusFilter = key;
     }
 
-    /// <summary>Clique na mesa do mapa: abre a mesa (se disponível) e entra na tela da mesa.</summary>
+    /// <summary>Clique na mesa do mapa: entra na tela da mesa. Mesa livre segue livre até o primeiro envio.</summary>
     [RelayCommand]
-    private async Task OpenTableScreenAsync(GrillTable? table)
+    private Task OpenTableScreenAsync(GrillTable? table)
     {
-        if (IsCaixaBlocked) return;
-        if (table == null || !table.CanSelect) return;
-        if (SelectedTable?.TableNumber != table.TableNumber)
-        {
-            CartLines.Clear();
-            RefreshCartTotals();
-        }
+        if (IsCaixaBlocked || table == null || !table.CanSelect) return Task.CompletedTask;
+        CartLines.Clear();
+        RefreshCartTotals();
+        Quantity = 1;
+        MenuSearch = "";
+        SelectedCategory = DefaultCategory();
+        _infoTableNumber = null;
         _userSelectedTableNumber = table.TableNumber;
         SelectedTable = table;
         _tableScreenSawActive = table.StatusKey != "livre";
-
-        if (table.StatusKey == "livre")
-        {
-            await OpenTableAsync();
-            // Falhou (erro/sem rede): continua no mapa.
-            if (SelectedTable == null || SelectedTable.TableNumber != table.TableNumber ||
-                SelectedTable.StatusKey == "livre")
-            {
-                _userSelectedTableNumber = null;
-                SetSelectedTablePreservingPin(null);
-                return;
-            }
-            _tableScreenSawActive = true;
-        }
-
         IsTableScreenOpen = true;
+        return Task.CompletedTask;
     }
 
     [RelayCommand]
-    private void BackToMap()
+    private async Task BackToMapAsync()
     {
-        if (CartLines.Count > 0 &&
-            !_dialogs.Confirm("Há itens não enviados à cozinha. Descartar e voltar ao mapa?", "Itens não enviados"))
-            return;
-        CloseTableScreen();
+        if (await ConfirmLeaveAsync()) CloseTableScreen();
+    }
+
+    /// <summary>Sair da tela da mesa: com itens pendentes pergunta antes. False = ficar.</summary>
+    private async Task<bool> ConfirmLeaveAsync()
+    {
+        if (!IsTableScreenOpen || CartLines.Count == 0 || SelectedTable == null) return true;
+
+        switch (_dialogs.AskUnsentItems(
+                    $"Mesa {SelectedTable.TableNumber}: {CartLines.Sum(l => l.Qtd)} item(ns) ainda não foram para a cozinha.",
+                    "Enviar para a cozinha", "Descartar", "Continuar na mesa"))
+        {
+            case UnsentChoice.Send:
+                return await SendCartCoreAsync();
+            case UnsentChoice.Discard:
+                EmptyCart();
+                return true;
+            default:
+                return false;
+        }
     }
 
     private void CloseTableScreen()
     {
         CartLines.Clear();
         RefreshCartTotals();
+        Quantity = 1;
         ChargeRows.Clear();
         ShowPaymentsModal = false;
         ShowSplitModal = false;

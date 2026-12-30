@@ -12,7 +12,8 @@ export function canBulkEditPrices(role) {
  * Valida a lista enviada pelo app. Dois formatos:
  *  - { id, preco }: preço-base de um produto;
  *  - { groupId, optionNome, preco }: preço de uma opção (variação) de um grupo global.
- * Preço precisa ser número finito >= 0 (arredondado a centavos); repetidos valem pelo último.
+ * Preço precisa ser número finito, >= 0 no produto e > 0 na variação (arredondado a centavos);
+ * repetidos valem pelo último.
  * Retorna os itens de produto primeiro e depois as opções de grupo.
  */
 export function normalizeBulkPrices(input) {
@@ -27,7 +28,8 @@ export function normalizeBulkPrices(input) {
     if (groupId) {
       const optionNome = typeof raw?.optionNome === 'string' ? raw.optionNome.trim() : '';
       if (!optionNome) throw new Error('Variação inválida');
-      if (!Number.isFinite(preco) || preco < 0) throw new Error('Preço inválido');
+      // Variação substitui o preço do produto, então zero não vale.
+      if (!Number.isFinite(preco) || Math.round(preco * 100) <= 0) throw new Error('Preço inválido');
       byOption.set(JSON.stringify([groupId, optionNome.toLowerCase()]), {
         groupId,
         optionNome,

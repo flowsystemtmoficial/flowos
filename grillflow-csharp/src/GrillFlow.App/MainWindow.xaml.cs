@@ -17,6 +17,30 @@ public partial class MainWindow : Window
         UpdateWindowState();
     }
 
+    private bool _closeConfirmed;
+
+    // Fechar a janela também passa pela guarda da tela (itens não enviados).
+    protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        var nav = (Application.Current as App)?.Services.GetService<INavigationService>();
+        if (e.Cancel || _closeConfirmed || nav?.LeaveGuard is not { } guard) return;
+
+        var leaving = guard();
+        if (leaving.IsCompletedSuccessfully && leaving.Result) return;
+
+        e.Cancel = true;
+        if (await leaving)
+        {
+            // Só fecha depois que este Closing terminou.
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                _closeConfirmed = true;
+                Close();
+            });
+        }
+    }
+
     // Com WindowChrome, maximizada a janela "vaza" a borda de redimensionamento para fora da tela.
     private void UpdateWindowState()
     {

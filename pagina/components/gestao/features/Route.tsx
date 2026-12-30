@@ -5,7 +5,7 @@ import { Card } from "@/components/imobgrowth/app/ui";
 import { AMBER, GREEN, RED } from "@/lib/gestao/product-insights";
 import { cn } from "@/lib/utils";
 import { Bar } from "../product-room/parts";
-import { stats, type Board, type Get } from "./model";
+import { stats, visible, type Board, type Get } from "./model";
 
 /** As estações de um dia de restaurante. Clicar filtra o inventário. */
 export function Route({ board, get, active, onSelect, onProve }: {
@@ -34,7 +34,7 @@ export function Route({ board, get, active, onSelect, onProve }: {
                     </span>
                   </span>
                   <span className="block font-bold">{name}</span>
-                  <span className="block text-xs text-muted-foreground">{modules.join(" · ")}</span>
+                  <span className="block text-xs text-muted-foreground">{modules.filter((m) => visible(board.items, get).some((item) => item.module === m)).join(" · ")}</span>
                 </button>
                 <Bar value={s.total ? (s.works / s.total) * 100 : 0} color={seal.color} />
                 <div className="flex items-center justify-between gap-2">

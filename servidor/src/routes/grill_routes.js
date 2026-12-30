@@ -1364,8 +1364,9 @@ export const grillMutations = {
       throw new Error('Escolha uma mesa destino diferente da origem');
     }
 
+    await ensureGrillPdvSchema(); // colunas ident e guest_count
     const sourceRes = await grillPool.query(
-      'SELECT id, current_total, waiter_name, status FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
+      'SELECT id, current_total, waiter_name, status, ident, guest_count FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
       [grillUser.orgSlug, sourceTableNumber]
     );
     if (sourceRes.rows.length === 0) throw new Error('Mesa origem não encontrada');
@@ -1376,6 +1377,45 @@ export const grillMutations = {
     }
     if ((await listTablePaymentRows(source.id)).length > 0) {
       throw new Error('A mesa origem tem pagamentos parciais. Finalize ou remova os pagamentos antes de fundir.');
+    }
+
+    // "Trocar mesa": destino livre recebe o atendimento inteiro e a origem fica livre.
+    // Sem o argumento (ou destino ocupado), segue agrupando as duas.
+    if (args.moveIfFree === true) {
+      const existing = await grillPool.query(
+        'SELECT status::text AS status FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
+        [grillUser.orgSlug, targetTableNumber]
+      );
+      if (existing.rows.length === 0 || existing.rows[0].status === 'livre') {
+        const moved = await grillPool.query(
+          `INSERT INTO grill_tables (id, organization_slug, table_number, status, current_total, waiter_name, ident, guest_count, created_at, updated_at)
+           VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+           ON CONFLICT (organization_slug, table_number)
+           DO UPDATE SET status = EXCLUDED.status, current_total = EXCLUDED.current_total,
+             waiter_name = EXCLUDED.waiter_name, ident = EXCLUDED.ident, guest_count = EXCLUDED.guest_count,
+             updated_at = NOW()
+           RETURNING id`,
+          [grillUser.orgSlug, targetTableNumber, source.status, Number(source.current_total) || 0,
+            source.waiter_name || null, source.ident || null, source.guest_count || 0]
+        );
+        await grillPool.query(
+          `UPDATE grill_orders SET table_id = $1 WHERE table_id = $2 AND status IN ('preparando', 'entregue')`,
+          [moved.rows[0].id, source.id]
+        );
+        await grillPool.query(
+          `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL, ident = NULL,
+             guest_count = 0, updated_at = NOW(), version = COALESCE(version, 0) + 1
+           WHERE id = $1`,
+          [source.id]
+        );
+        // Mesas que estavam agrupadas na origem passam a apontar para a nova.
+        await grillPool.query(
+          `UPDATE grill_tables SET status = $3, updated_at = NOW()
+           WHERE organization_slug = $1 AND status::text = $2`,
+          [grillUser.orgSlug, 'agrupada_' + sourceTableNumber, 'agrupada_' + targetTableNumber]
+        );
+        return true;
+      }
     }
 
     const targetRes = await grillPool.query(

@@ -166,6 +166,6 @@ public sealed partial class AcertoEntregadoresViewModel : ViewModelBase
             lines.Add($"{r.Driver}: {r.DeliveriesCountText} ent. {r.DeliveriesTotalText} + {r.DailiesCountText} diár. {r.DailiesTotalText} = {r.TotalText} (pago {r.PaidText}, saldo {r.BalanceText})");
         lines.Add(new string('-', 32));
         lines.Add($"A pagar: {DriverSettlementRules.Money(Rows.Sum(r => r.Row.Balance))}");
-        _print.PrintReceipt("Acerto de entregadores", lines);
+        _print.PrintReceipt("Acerto de entregadores", lines, preview: true);
     }
 }

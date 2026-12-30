@@ -16,25 +16,52 @@ public sealed class PrintService
 {
     private readonly PrinterSettingsService _printerSettings;
 
-    public PrintService(PrinterSettingsService printerSettings) =>
+    private readonly IDialogService _dialogs;
+
+    public PrintService(PrinterSettingsService printerSettings, IDialogService dialogs)
+    {
         _printerSettings = printerSettings;
+        _dialogs = dialogs;
+    }
 
-    public void PrintReceipt(string title, IEnumerable<string> lines) =>
-        // Sem diálogo: neste PC muitas vezes não há impressora e o Windows abre tela vazia.
-        PrintViaWindows(title, lines, showDialog: false);
+    // Os métodos Print* com preview: true (cliques de "Imprimir") mostram antes o que vai sair e devolvem
+    // false se o operador cancelou ou se nada saiu. Sem preview são as impressões automáticas.
 
-    public void PrintConsumptionReceipt(ConsumptionReceipt receipt)
+    private bool Confirmed(string title, IEnumerable<string> paper) =>
+        _dialogs.ShowReceiptPreview(title, paper, canPrint: true);
+
+    /// <summary>Impressora Windows; numa impressão pedida pelo operador, avisa se não saiu.</summary>
+    private bool PrintOnWindows(string title, IEnumerable<string> lines, string? printer, bool preview)
+    {
+        // Sem diálogo do Windows: neste PC muitas vezes não há impressora e ele abre tela vazia.
+        var printed = TryPrintSilent(title, lines, printer);
+        if (!printed && preview)
+            _dialogs.Info("Nada foi impresso: nenhuma impressora disponível neste computador.", "Impressão");
+        return printed;
+    }
+
+    public bool PrintReceipt(string title, IEnumerable<string> lines, bool preview = false)
+    {
+        var body = lines.ToList();
+        if (preview && !Confirmed(title, body.Prepend(title))) return false;
+        return PrintOnWindows(title, body, null, preview);
+    }
+
+    public bool PrintConsumptionReceipt(ConsumptionReceipt receipt, bool preview = false)
     {
         var body = ConsumptionReceiptFormatter.BuildLines(receipt);
         var title = $"Consumo — {receipt.Label ?? $"Mesa {receipt.TableNumber:00}"}";
         var settings = _printerSettings.Settings;
+
+        if (preview && !Confirmed(title, settings.Mode == PrinterMode.EscPosTcp ? body : body.Prepend(title)))
+            return false;
 
         if (settings.Mode == PrinterMode.EscPosTcp)
         {
             try
             {
                 SendEscPosText(settings.TcpHost, settings.TcpPort, body, bigHeader: true);
-                return;
+                return true;
             }
             catch (Exception ex)
             {
@@ -43,20 +70,23 @@ public sealed class PrintService
             }
         }
 
-        PrintViaWindows(title, body, settings.WindowsPrinterName, showDialog: false);
+        return PrintOnWindows(title, body, settings.WindowsPrinterName, preview);
     }
 
     /// <summary>Comanda de entrega (cliente, endereço, itens, total e entregador).</summary>
-    public void PrintDeliveryTicket(IReadOnlyList<string> body, string number)
+    public bool PrintDeliveryTicket(IReadOnlyList<string> body, string number, bool preview = false)
     {
         var settings = _printerSettings.Settings;
+        var title = $"Entrega {number}";
+        if (preview && !Confirmed(title, settings.Mode == PrinterMode.EscPosTcp ? body : body.Prepend(title)))
+            return false;
 
         if (settings.Mode == PrinterMode.EscPosTcp)
         {
             try
             {
                 SendEscPosText(settings.TcpHost, settings.TcpPort, body);
-                return;
+                return true;
             }
             catch (Exception ex)
             {
@@ -64,21 +94,30 @@ public sealed class PrintService
             }
         }
 
-        if (!TryPrintSilent($"Entrega {number}", body, settings.WindowsPrinterName))
+        if (!TryPrintSilent(title, body, settings.WindowsPrinterName))
             throw new InvalidOperationException("Nenhuma impressora disponível para a comanda de entrega.");
+        return true;
     }
 
-    public void PrintKitchenTicket(string header, IEnumerable<KitchenTicketLine> lines, string? waiter = null)
+    public bool PrintKitchenTicket(string header, IEnumerable<KitchenTicketLine> lines, string? waiter = null,
+        bool preview = false)
     {
         var settings = _printerSettings.Settings;
-        var body = BuildKitchenLines(header, lines, waiter);
+        var items = lines.ToList();
+        var now = DateTime.Now;
+        var escPos = settings.Mode == PrinterMode.EscPosTcp;
+        var title = $"COZINHA — {header}";
+        var body = BuildKitchenLines(header, items, waiter, now).ToList();
+        var escPosLines = BuildEscPosKitchenLines(header, items, waiter, now).ToList();
 
-        if (settings.Mode == PrinterMode.EscPosTcp)
+        if (preview && !Confirmed(title, escPos ? escPosLines : body.Prepend(title))) return false;
+
+        if (escPos)
         {
             try
             {
-                SendEscPosTcp(settings.TcpHost, settings.TcpPort, header, lines, waiter);
-                return;
+                SendEscPosTcp(settings.TcpHost, settings.TcpPort, escPosLines);
+                return true;
             }
             catch (Exception ex)
             {
@@ -87,23 +126,26 @@ public sealed class PrintService
             }
         }
 
-        PrintViaWindows($"COZINHA — {header}", body, settings.WindowsPrinterName, showDialog: false);
+        return PrintOnWindows(title, body, settings.WindowsPrinterName, preview);
     }
 
     public void TestPrint()
     {
         var settings = _printerSettings.Settings;
-        var lines = BuildKitchenLines(
-            "TESTE",
-            [new KitchenTicketLine("Item teste", 1, "config ok")],
-            "Sistema");
+        var escPos = settings.Mode == PrinterMode.EscPosTcp;
+        var now = DateTime.Now;
+        KitchenTicketLine[] items = [new KitchenTicketLine("Item teste", 1, "config ok")];
+        var lines = BuildKitchenLines("TESTE", items, "Sistema", now).ToList();
+        var escPosLines = BuildEscPosKitchenLines("TESTE", items, "Sistema", now).ToList();
+        const string title = "COZINHA — TESTE";
 
-        if (settings.Mode == PrinterMode.EscPosTcp)
+        if (!Confirmed(title, escPos ? escPosLines : lines.Prepend(title))) return;
+
+        if (escPos)
         {
             try
             {
-                SendEscPosTcp(settings.TcpHost, settings.TcpPort, "TESTE",
-                    [new KitchenTicketLine("Item teste", 1, "config ok")], "Sistema");
+                SendEscPosTcp(settings.TcpHost, settings.TcpPort, escPosLines);
                 MessageBox.Show("Teste enviado para a impressora ESC/POS.", "Impressão",
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
@@ -115,7 +157,7 @@ public sealed class PrintService
             }
         }
 
-        if (!TryPrintSilent("COZINHA — TESTE", lines, settings.WindowsPrinterName))
+        if (!TryPrintSilent(title, lines, settings.WindowsPrinterName))
         {
             MessageBox.Show(
                 "Nenhuma impressora encontrada neste Windows.\n\n" +
@@ -136,7 +178,7 @@ public sealed class PrintService
         string header,
         IEnumerable<KitchenTicketLine> lines,
         string? waiter = null) =>
-        BuildKitchenLines(header, lines, waiter).ToList();
+        BuildKitchenLines(header, lines, waiter, DateTime.Now).ToList();
 
     public static IReadOnlyList<string> SampleKitchenTicket() =>
         FormatKitchenTicket(
@@ -182,10 +224,11 @@ public sealed class PrintService
     private static IEnumerable<string> BuildKitchenLines(
         string header,
         IEnumerable<KitchenTicketLine> lines,
-        string? waiter)
+        string? waiter,
+        DateTime now)
     {
         yield return header;
-        yield return DateTime.Now.ToString("g");
+        yield return now.ToString("g");
         if (!string.IsNullOrWhiteSpace(waiter))
             yield return $"Garçom: {waiter}";
         yield return new string('-', 32);
@@ -196,16 +239,6 @@ public sealed class PrintService
                 yield return $"  obs: {line.Obs}";
         }
         yield return new string('-', 32);
-    }
-
-    private static void PrintViaWindows(
-        string title,
-        IEnumerable<string> lines,
-        string? preferredPrinter = null,
-        bool showDialog = false)
-    {
-        _ = showDialog; // mantido por compatibilidade; nunca abre diálogo vazio do Windows
-        TryPrintSilent(title, lines, preferredPrinter);
     }
 
     private static bool TryPrintSilent(string title, IEnumerable<string> lines, string? preferredPrinter = null)
@@ -303,14 +336,9 @@ public sealed class PrintService
         stream.Flush();
     }
 
-    private static void SendEscPosTcp(
-        string host,
-        int port,
-        string header,
-        IEnumerable<KitchenTicketLine> lines,
-        string? waiter)
+    private static void SendEscPosTcp(string host, int port, IReadOnlyList<string> lines)
     {
-        var bytes = BuildEscPosBytes(header, lines, waiter);
+        var bytes = BuildEscPosBytes(lines);
         using var client = new TcpClient();
         client.Connect(host, port);
         using var stream = client.GetStream();
@@ -318,10 +346,28 @@ public sealed class PrintService
         stream.Flush();
     }
 
-    private static byte[] BuildEscPosBytes(
+    /// <summary>Texto da comanda de cozinha em ESC/POS; a primeira linha sai em corpo duplo.</summary>
+    private static IEnumerable<string> BuildEscPosKitchenLines(
         string header,
         IEnumerable<KitchenTicketLine> lines,
-        string? waiter)
+        string? waiter,
+        DateTime now)
+    {
+        yield return $"COZINHA {header}";
+        yield return now.ToString("g");
+        if (!string.IsNullOrWhiteSpace(waiter))
+            yield return $"Garcom: {waiter}";
+        yield return new string('-', 32);
+        foreach (var line in lines)
+        {
+            yield return $"{line.Qty}x {line.Name}";
+            if (!string.IsNullOrWhiteSpace(line.Obs))
+                yield return $"  obs: {line.Obs}";
+        }
+        yield return new string('-', 32);
+    }
+
+    private static byte[] BuildEscPosBytes(IReadOnlyList<string> lines)
     {
         var ms = new MemoryStream();
         void WriteRaw(params byte[] data) => ms.Write(data, 0, data.Length);
@@ -333,19 +379,10 @@ public sealed class PrintService
 
         WriteRaw(0x1B, 0x40);
         WriteRaw(0x1B, 0x21, 0x30);
-        WriteText($"COZINHA {header}");
+        WriteText(lines[0]);
         WriteRaw(0x1B, 0x21, 0x00);
-        WriteText(DateTime.Now.ToString("g"));
-        if (!string.IsNullOrWhiteSpace(waiter))
-            WriteText($"Garcom: {waiter}");
-        WriteText(new string('-', 32));
-        foreach (var line in lines)
-        {
-            WriteText($"{line.Qty}x {line.Name}");
-            if (!string.IsNullOrWhiteSpace(line.Obs))
-                WriteText($"  obs: {line.Obs}");
-        }
-        WriteText(new string('-', 32));
+        foreach (var line in lines.Skip(1))
+            WriteText(line);
         WriteText("");
         WriteRaw(0x1D, 0x56, 0x00);
         return ms.ToArray();

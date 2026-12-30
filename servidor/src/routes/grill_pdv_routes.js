@@ -1,4 +1,6 @@
 import { grillPool } from '../db_grill.js';
+import { pool } from '../db.js';
+import { canGiveDiscount, isGrillOrgAdmin, parseStoredPermissions } from '../grill/employee_access.js';
 import { unauthorizedError } from '../grill/auth_error.js';
 import { assertCashier } from '../grill/cashier_rules.js';
 import { toConvex, getGrillUserFromRequest } from './convex_emu_core.js';
@@ -19,6 +21,7 @@ import { cashPortion, isCashPayment } from '../grill/drawer.js';
 import { operatorName } from '../grill/operator_name.js';
 import { deleteClosedCaixa } from '../grill/caixa_delete.js';
 import {
+  approvedDiscount,
   assertPaymentFitsBalance,
   computeTableBalance,
   normalizeTablePayment,
@@ -59,6 +62,31 @@ import { normalizeBankAccount, DEFAULT_BANK_ACCOUNT } from '../grill/bank_accoun
 import { matchesPayableFilter, normalizePayable, payableStatus, remaining, validatePayment } from '../grill/payables.js';
 import { brazilToday } from '../grill/coupon_rules.js';
 import { grillCatalogMutations, grillCatalogQueries } from './grill_pdv_catalogs.js';
+
+/**
+ * Autor do desconto da mesa: quem já o autorizou num parcial, ou o usuário logado se tiver permissão.
+ * Nunca vem do app. O motivo é exigido pelo PDV desktop (o app Flutter ainda não envia).
+ */
+async function resolveDiscount(grillUser, partials, args) {
+  if (!(Number(args.discount) > 0)) return { by: null, reason: null };
+  const approved = approvedDiscount(partials, args.discount);
+  if (approved) return approved;
+
+  let permissions = null;
+  if (!isGrillOrgAdmin(grillUser.role)) {
+    const { rows } = await pool.query(
+      'SELECT grill_permissions FROM auth_users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+      [grillUser.email]
+    );
+    permissions = parseStoredPermissions(rows[0]?.grill_permissions);
+  }
+  if (!canGiveDiscount(grillUser.role, permissions)) {
+    const err = new Error('Você não tem permissão para dar desconto.');
+    err.statusCode = 403;
+    throw err;
+  }
+  return { by: grillUser.email, reason: String(args.discountReason || '').trim().slice(0, 200) || null };
+}
 
 /** Valida categoria (do tipo certo) e conta bancária (da loja) de um lançamento. */
 async function assertLedgerRefs(orgSlug, e) {
@@ -1492,7 +1520,8 @@ export const grillPdvQueries = {
     const { rows } = await grillPool.query(
       `SELECT o.* FROM grill_comanda_orders o
        JOIN grill_comandas c ON c.id = o.comanda_id
-       WHERE c.id = $1 AND c.organization_slug = $2 AND o.status IN ('preparando','entregue')`,
+       WHERE c.id = $1 AND c.organization_slug = $2 AND o.status IN ('preparando','entregue')
+       ORDER BY o.created_at ASC`,
       [comandaId, orgSlug]
     );
     return rows.map((r) => ({
@@ -2024,6 +2053,35 @@ export const grillPdvQueries = {
     }));
   },
 };
+
+const COMANDA_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Altera uma linha já enviada da comanda. `change` devolve quanto sai do total. */
+async function editComandaLine(orgSlug, comandaId, lineId, itemName, change) {
+  const { rows } = await grillPool.query(
+    `SELECT o.id, o.items FROM grill_comanda_orders o
+     JOIN grill_comandas c ON c.id = o.comanda_id
+     WHERE c.id = $1 AND c.organization_slug = $2 AND c.status = 'aberta'
+       AND o.status IN ('preparando','entregue')
+     ORDER BY o.created_at DESC`,
+    [comandaId, orgSlug]
+  );
+  for (const row of rows) {
+    const items = typeof row.items === 'string' ? JSON.parse(row.items) : row.items;
+    const index = (items || []).findIndex((i) => (lineId ? i.lineId === lineId : i.nome === itemName));
+    if (index === -1) continue;
+    const removed = change(items, index);
+    await grillPool.query('UPDATE grill_comanda_orders SET items = $1 WHERE id = $2', [JSON.stringify(items), row.id]);
+    if (removed > 0) {
+      await grillPool.query(
+        'UPDATE grill_comandas SET current_total = GREATEST(current_total - $1, 0), updated_at = NOW() WHERE id = $2',
+        [removed, comandaId]
+      );
+    }
+    return;
+  }
+  throw new Error('Item não encontrado na comanda.');
+}
 
 export const grillPdvMutations = {
   ...grillCatalogMutations,
@@ -3462,15 +3520,26 @@ export const grillPdvMutations = {
     });
     assertPaymentFitsBalance(payment.amount, balance);
 
+    if (payment.customerId) {
+      const customer = await grillPool.query(
+        'SELECT 1 FROM grill_customers WHERE id = $1 AND organization_slug = $2',
+        [payment.customerId, orgSlug]
+      );
+      if (customer.rows.length === 0) throw new Error('Cliente não encontrado.');
+    }
+    const discount = await resolveDiscount(grillUser, partials, args);
+
     const ins = await grillPool.query(
       `INSERT INTO grill_table_payments
          (organization_slug, table_id, table_number, payment_method_id, payment_method_name,
-          payment_type, is_on_credit, amount, allocations, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10) RETURNING id`,
+          payment_type, is_on_credit, amount, allocations, created_by,
+          customer_id, discount, discount_reason, discount_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14) RETURNING id`,
       [
         orgSlug, tableId, args.tableNumber, payment.paymentMethodId, payment.paymentMethodName,
         payment.paymentType, payment.isOnCredit, payment.amount,
         JSON.stringify(payment.allocations), grillUser.email || null,
+        payment.customerId || null, Number(args.discount) || 0, discount.reason, discount.by,
       ]
     );
     // Mesa com pagamento em andamento aparece como "Em pagamento".
@@ -3526,18 +3595,79 @@ export const grillPdvMutations = {
     await requireOpenCaixa(orgSlug, grillUser.email);
     const { customerName, customerId } = args;
 
-    const maxRes = await grillPool.query(
-      'SELECT COALESCE(MAX(comanda_number), 0) + 1 as next FROM grill_comandas WHERE organization_slug = $1',
-      [orgSlug]
-    );
-    const comandaNumber = maxRes.rows[0].next;
+    // O app abre a comanda offline com um id próprio e já lança itens nele: o servidor precisa usar o mesmo.
+    const localId = COMANDA_UUID_RE.test(args.localComandaId || '') ? args.localComandaId : null;
+    if (localId) {
+      const existing = await grillPool.query(
+        'SELECT * FROM grill_comandas WHERE id = $1 AND organization_slug = $2',
+        [localId, orgSlug]
+      );
+      if (existing.rows.length > 0) return toConvex(existing.rows[0]);
+    }
 
-    const res = await grillPool.query(
-      `INSERT INTO grill_comandas (organization_slug, comanda_number, status, customer_id, customer_name, opened_by)
-       VALUES ($1,$2,'aberta',$3,$4,$5) RETURNING *`,
-      [orgSlug, comandaNumber, customerId || null, customerName || null, grillUser.email]
-    );
-    return toConvex(res.rows[0]);
+    const tableNumber = Number(args.tableNumber) || null;
+    if (tableNumber) {
+      const table = await grillPool.query(
+        'SELECT 1 FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
+        [orgSlug, tableNumber]
+      );
+      if (table.rows.length === 0) throw new Error('Mesa não encontrada');
+    }
+
+    // Duas aberturas ao mesmo tempo disputam o número: o UNIQUE recusa e tentamos o próximo.
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const res = await grillPool.query(
+          `INSERT INTO grill_comandas
+             (id, organization_slug, comanda_number, status, customer_id, customer_name, table_number, opened_by)
+           SELECT COALESCE($1::uuid, uuid_generate_v4()), $2::varchar, COALESCE(MAX(comanda_number), 0) + 1,
+                  'aberta', $3::uuid, $4::varchar, $5::int, $6::varchar
+             FROM grill_comandas WHERE organization_slug = $2::varchar
+           RETURNING *`,
+          [localId, orgSlug, customerId || null, customerName || null, tableNumber, grillUser.email]
+        );
+        return toConvex(res.rows[0]);
+      } catch (err) {
+        if (err.code !== '23505' || attempt >= 5) throw err;
+      }
+    }
+  },
+
+  'grill:comandas:removeOrderItem': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    assertCashier(grillUser);
+    await requireOpenCaixa(orgSlug, grillUser.email);
+    const { comandaId, lineId, itemName } = args;
+
+    await editComandaLine(orgSlug, comandaId, lineId, itemName, (items, index) => {
+      const item = items[index];
+      const qty = Number(item.qtd ?? item.quantidade) || 1;
+      if (qty > 1) {
+        item.qtd = qty - 1;
+        item.quantidade = qty - 1;
+      } else {
+        items.splice(index, 1);
+      }
+      return Number(item.preco) || 0;
+    });
+    return true;
+  },
+
+  'grill:comandas:setOrderItemNote': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    await requireOpenCaixa(orgSlug, grillUser.email);
+    const { comandaId, lineId } = args;
+    if (!lineId) throw new Error('Item sem identificador: remova e lance novamente para editar.');
+    const note = typeof args.note === 'string' && args.note.trim() ? args.note.trim().slice(0, 300) : null;
+
+    await editComandaLine(orgSlug, comandaId, lineId, null, (items, index) => {
+      if (note) items[index].observacao = note;
+      else delete items[index].observacao;
+      return 0;
+    });
+    return true;
   },
 
   'grill:comandas:addItems': async (req, args) => {
@@ -3574,11 +3704,13 @@ export const grillPdvMutations = {
       serviceFee, discount, isOnCredit, customerId,
     } = args;
 
+    // Reserva a comanda antes de gravar a venda: receber duas vezes duplicaria o caixa.
     const comRes = await grillPool.query(
-      'SELECT * FROM grill_comandas WHERE id = $1 AND organization_slug = $2',
+      `UPDATE grill_comandas SET status = 'fechada', updated_at = NOW()
+       WHERE id = $1 AND organization_slug = $2 AND status = 'aberta' RETURNING *`,
       [comandaId, orgSlug]
     );
-    if (comRes.rows.length === 0) throw new Error('Comanda não encontrada');
+    if (comRes.rows.length === 0) throw new Error('Comanda não encontrada ou já recebida.');
     const comanda = comRes.rows[0];
 
     const ordersRes = await grillPool.query(
@@ -3590,7 +3722,7 @@ export const grillPdvMutations = {
       const parsed = typeof row.items === 'string' ? JSON.parse(row.items) : row.items;
       for (const item of parsed || []) {
         items.push({
-          menuItemId: item.id || null,
+          menuItemId: item.id || item.menuItemId || null,
           productName: item.nome,
           quantity: item.qtd || 1,
           unitPrice: Number(item.preco) || 0,
@@ -3607,30 +3739,36 @@ export const grillPdvMutations = {
     const total = subtotal + fee - disc;
     const isCredit = isOnCredit || paymentType === 'credit_account';
 
-    const saleId = await recordSaleAndCaixa({
-      orgSlug,
-      modality: 'comanda',
-      referenceId: String(comanda.comanda_number),
-      comandaNumber: comanda.comanda_number,
-      customerId: customerId || comanda.customer_id,
-      items,
-      subtotal,
-      serviceFee: fee,
-      discount: disc,
-      total,
-      paymentMethodId,
-      paymentMethodName,
-      paymentType,
-      isOnCredit: isCredit,
-      closedBy: grillUser.email,
-    });
+    let saleId;
+    try {
+      saleId = await recordSaleAndCaixa({
+        orgSlug,
+        modality: 'comanda',
+        referenceId: String(comanda.comanda_number),
+        comandaNumber: comanda.comanda_number,
+        customerId: customerId || comanda.customer_id,
+        items,
+        subtotal,
+        serviceFee: fee,
+        discount: disc,
+        total,
+        paymentMethodId,
+        paymentMethodName,
+        paymentType,
+        isOnCredit: isCredit,
+        closedBy: grillUser.email,
+      });
+    } catch (err) {
+      await grillPool.query(`UPDATE grill_comandas SET status = 'aberta' WHERE id = $1`, [comandaId]);
+      throw err;
+    }
 
     await grillPool.query(
       `UPDATE grill_comanda_orders SET status = 'pago' WHERE comanda_id = $1`,
       [comandaId]
     );
     await grillPool.query(
-      `UPDATE grill_comandas SET status = 'fechada', current_total = 0, updated_at = NOW() WHERE id = $1`,
+      `UPDATE grill_comandas SET current_total = 0, updated_at = NOW() WHERE id = $1`,
       [comandaId]
     );
     return { saleId, total };
@@ -4167,6 +4305,7 @@ export async function closeTableWithSale(grillUser, args) {
     finalPayment: { paymentMethodId, paymentMethodName, paymentType, isOnCredit },
   });
   const total = settlement.total;
+  const discountAuthor = await resolveDiscount(grillUser, partials, args);
 
   const saleId = await recordSaleAndCaixa({
     orgSlug,
@@ -4181,6 +4320,8 @@ export async function closeTableWithSale(grillUser, args) {
     total,
     payments: settlement.payments,
     closedBy: grillUser.email,
+    discountReason: discountAuthor.reason,
+    discountBy: discountAuthor.by,
     notes: notes || `Garçom: ${waiterName}`,
     waiterName,
   });
