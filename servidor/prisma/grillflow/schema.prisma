@@ -376,6 +376,7 @@ enum OrderStatus {
   preparando
   entregue
   pago
+  cancelado
 }
 
 enum UserRole {

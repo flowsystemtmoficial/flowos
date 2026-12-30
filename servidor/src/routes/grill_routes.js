@@ -576,6 +576,7 @@ export const grillQueries = {
     if (!grillUser?.orgSlug) return [];
     const days = Math.min(Math.max(Number(args?.days) || 1, 1), 90);
     const limit = Math.min(Math.max(Number(args?.limit) || 200, 1), 500);
+    await ensureGrillPdvSchema(); // garante o valor 'cancelado' no enum OrderStatus
     const result = await grillPool.query(
       `SELECT o.id, o.items, o.created_at, o.updated_at, o.cancel_reason, t.table_number, t.ident, t.waiter_name
        FROM grill_orders o
@@ -1250,14 +1251,14 @@ export const grillMutations = {
     if (partials.length > 0 && args.discardPayments !== true) {
       throw new Error('Esta mesa tem pagamentos parciais registrados. Confirme o descarte para cancelar.');
     }
-    await grillPool.query('DELETE FROM grill_table_payments WHERE table_id = $1', [tableId]);
-
     const cancelReason = normalizeCancelReasonText(args.reason);
     await grillPool.query(
       `UPDATE grill_orders SET status = 'cancelado', updated_at = NOW(), cancel_reason = $2
        WHERE table_id = $1 AND status IN ('preparando', 'entregue')`,
       [tableId, cancelReason]
     );
+    // Só descarta os pagamentos depois que os pedidos foram cancelados.
+    await grillPool.query('DELETE FROM grill_table_payments WHERE table_id = $1', [tableId]);
     await grillPool.query(
       `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL,
          guest_count = 0, ident = NULL, updated_at = NOW(),

@@ -537,6 +537,7 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_tables ADD COLUMN IF NOT EXISTS version INTEGER DEFAULT 0`,
     `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()`,
     `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS cancel_reason VARCHAR(200)`,
+    `ALTER TYPE "OrderStatus" ADD VALUE IF NOT EXISTS 'cancelado'`,
     `CREATE TABLE IF NOT EXISTS grill_print_jobs (
       id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
       organization_slug VARCHAR(100) NOT NULL,
