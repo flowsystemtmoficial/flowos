@@ -34,13 +34,15 @@ public interface IDialogService
 {
     void Info(string message, string title = "GrillFlow");
     bool Confirm(string message, string title = "Confirmar");
-    string? Prompt(string message, string title = "Entrada", string defaultValue = "");
+    string? Prompt(string message, string title = "Entrada", string defaultValue = "", string confirmLabel = "OK");
 
     /// <summary>Escolhe uma opção da lista ou digita outra (combo editável); null se cancelou.</summary>
     string? PickOrType(string message, string title, IReadOnlyList<string> options, string? defaultValue = null);
     void ShowReceiptPreview(string title, IEnumerable<string> lines);
     PaymentSelection? PickPayment(IReadOnlyList<PaymentMethod> methods, string title = "Pagamento");
-    MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item = null);
+    MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item, IReadOnlyList<string> categorias,
+        Func<byte[], string, Task<string>> uploadPhoto, IReadOnlyList<OptionGroupDef> grupos,
+        IReadOnlyList<GrillFlow.Core.Models.MenuItem> products, Func<OptionGroupDef, Task<string>> saveGroup);
 
     /// <summary>Editor de grupo de opções global; devolve null se cancelado.</summary>
     OptionGroupDef? EditOptionGroup(OptionGroupDef? existing, string defaultTipo, IReadOnlyList<GrillFlow.Core.Models.MenuItem> products);
@@ -69,7 +71,7 @@ public interface IDialogService
     Customer? PickCustomer(IReadOnlyList<Customer> customers);
     CustomerDraft? EditCustomer(string? prefillName, string? prefillPhone, CustomerDraft? existing = null);
     CustomerAddress? EditAddress(string? customerName = null);
-    CaixaOpeningResult? EditCaixaOpening(string? operatorName, decimal? lastBalance, decimal defaultBalance = 100m);
+    CaixaOpeningResult? EditCaixaOpening(string? operatorName, decimal? lastBalance);
 
     /// <summary>Pede um PIN de 4 a 6 números, digitado duas vezes; null se pulou.</summary>
     string? CreatePin(string operatorName);
@@ -143,7 +145,7 @@ public sealed class DialogService : IDialogService
         return window.ShowDialog() == true ? result : null;
     }
 
-    public string? Prompt(string message, string title = "Entrada", string defaultValue = "")
+    public string? Prompt(string message, string title = "Entrada", string defaultValue = "", string confirmLabel = "OK")
     {
         var window = new Window
         {
@@ -165,9 +167,15 @@ public sealed class DialogService : IDialogService
         });
         var box = new TextBox { Text = defaultValue, Margin = new Thickness(0, 0, 0, 12) };
         panel.Children.Add(box);
+        // Cursor já no campo, com a sugestão selecionada: Enter confirma, digitar substitui.
+        box.Loaded += (_, _) =>
+        {
+            box.Focus();
+            box.SelectAll();
+        };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         string? result = null;
-        var ok = new Button { Style = (Style)Application.Current.FindResource("PrimaryButton"), Content = "OK", Width = 80, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        var ok = new Button { Style = (Style)Application.Current.FindResource("PrimaryButton"), Content = confirmLabel, MinWidth = 80, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
         var cancel = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Cancelar", Width = 90, IsCancel = true };
         ok.Click += (_, _) => { result = box.Text; window.DialogResult = true; };
         cancel.Click += (_, _) => { window.DialogResult = false; };
@@ -506,9 +514,11 @@ public sealed class DialogService : IDialogService
         return window.ShowDialog() == true ? window.Result : null;
     }
 
-    public MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item = null)
+    public MenuItemEditorResult? EditMenuItem(GrillFlow.Core.Models.MenuItem? item, IReadOnlyList<string> categorias,
+        Func<byte[], string, Task<string>> uploadPhoto, IReadOnlyList<OptionGroupDef> grupos,
+        IReadOnlyList<GrillFlow.Core.Models.MenuItem> products, Func<OptionGroupDef, Task<string>> saveGroup)
     {
-        var window = new MenuItemEditorWindow(item)
+        var window = new MenuItemEditorWindow(item, categorias, uploadPhoto, grupos, products, saveGroup)
         {
             Owner = Application.Current?.MainWindow,
         };
@@ -592,9 +602,9 @@ public sealed class DialogService : IDialogService
         return window.ShowDialog() == true ? window.Pin : null;
     }
 
-    public CaixaOpeningResult? EditCaixaOpening(string? operatorName, decimal? lastBalance, decimal defaultBalance = 100m)
+    public CaixaOpeningResult? EditCaixaOpening(string? operatorName, decimal? lastBalance)
     {
-        var window = new OpenCaixaWindow(operatorName, lastBalance, defaultBalance)
+        var window = new OpenCaixaWindow(operatorName, lastBalance)
         {
             Owner = Application.Current?.MainWindow,
         };

@@ -248,20 +248,13 @@ public sealed class SyncEngine
 
     public async Task PullAndCacheAsync(CancellationToken ct = default)
     {
-        var sinceMeta = _db.GetMeta("last_pull_cursor");
-        object sinceArg = 0;
-        if (!string.IsNullOrWhiteSpace(sinceMeta) &&
-            DateTimeOffset.TryParse(sinceMeta, out var dto))
-        {
-            sinceArg = dto.UtcDateTime.ToString("O");
-        }
-
         try
         {
             var pull = await _api.SyncPullAsync(new
             {
                 deviceId = _deviceId,
-                since = sinceArg,
+                // Sempre completo: a resposta substitui o cache, e um delta apagaria as mesas sem alteração.
+                since = 0,
             }, ct).ConfigureAwait(false);
 
             if (pull == null) return;
@@ -272,9 +265,17 @@ public sealed class SyncEngine
             else
                 json = JsonSerializer.Serialize(pull, ConvexClient.CreateJsonOptions());
 
-            _db.SetCache("last_pull", json);
-
             var snap = SyncPullSnapshot.FromJson(json);
+            lock (_cacheLock)
+            {
+                if (snap != null && HasPendingCaixaMutation())
+                {
+                    snap.Caixa = GetSnapshotUnlocked()?.Caixa;
+                    json = snap.ToJson();
+                }
+                _db.SetCache("last_pull", json);
+            }
+
             if (!string.IsNullOrWhiteSpace(snap?.Cursor))
                 _db.SetMeta("last_pull_cursor", snap!.Cursor!);
             if (snap?.Version is long v)
@@ -300,6 +301,32 @@ public sealed class SyncEngine
     public List<Comanda> GetCachedComandas() => GetSnapshot()?.Comandas ?? [];
     public List<DeliveryOrder> GetCachedDeliveries() => GetSnapshot()?.Delivery ?? [];
     public CaixaSession? GetCachedCaixa() => GetSnapshot()?.Caixa;
+
+    private const string CaixaOpenPath = "grill:abrirCaixa";
+    private const string CaixaClosePath = "grill:fecharCaixa";
+    private const string CaixaWithdrawPath = "grill:caixa:sangria";
+    private const string CaixaDepositPath = "grill:caixa:suprimento";
+
+    /// <summary>Há operação de caixa que o servidor ainda não recebeu: o cache local vale mais que a resposta dele.</summary>
+    private bool HasPendingCaixaMutation() =>
+        _db.GetPendingMutations().Any(m =>
+            m.Path is CaixaOpenPath or CaixaClosePath or CaixaWithdrawPath or CaixaDepositPath);
+
+    /// <summary>
+    /// Recebe o caixa lido do servidor, grava no disco (para sobreviver a um fechamento forçado sem rede)
+    /// e devolve o que o PDV deve mostrar.
+    /// </summary>
+    public CaixaSession? ResolveCaixa(CaixaSession? server)
+    {
+        lock (_cacheLock)
+        {
+            var snap = GetSnapshotUnlocked() ?? new SyncPullSnapshot();
+            if (HasPendingCaixaMutation()) return snap.Caixa;
+            snap.Caixa = server;
+            SaveSnapshotUnlocked(snap);
+            return server;
+        }
+    }
     public List<Employee> GetCachedEmployees() => GetSnapshot()?.Employees ?? [];
 
     public async Task<List<GrillTable>> GetTablesAsync(CancellationToken ct = default)
@@ -389,6 +416,18 @@ public sealed class SyncEngine
                 var snap = GetSnapshotUnlocked() ?? new SyncPullSnapshot();
                 switch (path)
                 {
+                    case CaixaOpenPath:
+                        OptimisticOpenCaixa(snap, root);
+                        break;
+                    case CaixaClosePath:
+                        snap.Caixa = null;
+                        break;
+                    case CaixaWithdrawPath:
+                        OptimisticCaixaMovement(snap, root, -1);
+                        break;
+                    case CaixaDepositPath:
+                        OptimisticCaixaMovement(snap, root, 1);
+                        break;
                     case "grill:openTable":
                         OptimisticOpenTable(snap, root);
                         break;
@@ -424,6 +463,32 @@ public sealed class SyncEngine
             AppLog.Warn("Sync", $"Cache otimista falhou para {path}", ex);
         }
     }
+
+    private static void OptimisticOpenCaixa(SyncPullSnapshot snap, JsonElement root)
+    {
+        var balance = root.TryGetProperty("openingBalance", out var b) ? b.GetDecimal() : 0m;
+        snap.Caixa = new CaixaSession
+        {
+            Id = ReadString(root, "id") ?? "",
+            Status = "aberto",
+            OpeningBalance = balance,
+            CurrentBalance = balance,
+            OpenedBy = ReadString(root, "openedBy"),
+            OpeningNotes = ReadString(root, "notes"),
+            OpenedAt = root.TryGetProperty("openedAt", out var at) && at.ValueKind == JsonValueKind.Number
+                ? at.GetInt64()
+                : null,
+        };
+    }
+
+    private static void OptimisticCaixaMovement(SyncPullSnapshot snap, JsonElement root, int sign)
+    {
+        if (snap.Caixa == null || !root.TryGetProperty("amount", out var amount)) return;
+        snap.Caixa.CurrentBalance += sign * amount.GetDecimal();
+    }
+
+    private static string? ReadString(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
 
     private static void OptimisticOpenTable(SyncPullSnapshot snap, JsonElement root)
     {

@@ -26,23 +26,6 @@ public sealed partial class CardapioViewModel : ViewModelBase
     [ObservableProperty]
     private string searchText = "";
 
-    [ObservableProperty]
-    private bool showInactive;
-
-    [ObservableProperty]
-    private int inactiveCount;
-
-    public string InactiveToggleText => ShowInactive ? "Ocultar inativos" : "visualizá-los?";
-
-    partial void OnShowInactiveChanged(bool value)
-    {
-        OnPropertyChanged(nameof(InactiveToggleText));
-        ApplyFilters();
-    }
-
-    [RelayCommand]
-    private void ToggleShowInactive() => ShowInactive = !ShowInactive;
-
     private bool _suppressFilterReload;
 
     partial void OnFilterCategoriaChanged(string value)
@@ -60,12 +43,53 @@ public sealed partial class CardapioViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task LoadAsync() => await RunBusyAsync(async () =>
+    private async Task LoadAsync() => await RunBusyAsync(ReloadAsync);
+
+    // RunBusyAsync ignora chamadas com a tela ocupada: quem já está dentro dele recarrega por aqui.
+    private async Task ReloadAsync()
     {
-        var selectedFilter = string.IsNullOrWhiteSpace(FilterCategoria) ? "Todos" : FilterCategoria;
+        _listVersion++;
         var categories = await _api.GetMenuCategoriesAsync();
         // Sempre carrega o cardápio completo — filtro de categoria/busca é local e instantâneo.
-        var items = await _api.GetMenuItemsAsync(includeInactive: true);
+        var items = await _api.GetMenuItemsAdminAsync();
+        Show(categories, items);
+    }
+
+    /// <summary>Sobe a cada recarga feita pelo usuário; descarta respostas antigas da atualização automática.</summary>
+    private int _listVersion;
+
+    /// <summary>Janela do produto aberta: a lista fica parada.</summary>
+    private bool _isEditing;
+
+    /// <summary>Atualização automática: não mexe em mensagens nem recria a lista se nada mudou.</summary>
+    [RelayCommand]
+    private async Task RefreshAsync()
+    {
+        if (IsBusy || _isEditing) return;
+        var version = _listVersion;
+        try
+        {
+            var categories = await _api.GetMenuCategoriesAsync();
+            var items = await _api.GetMenuItemsAdminAsync();
+            if (IsBusy || _isEditing || version != _listVersion) return;
+            var sameCategories = categories.Select(c => (c.Id, c.Nome))
+                .SequenceEqual(Categories.Where(c => c.Id != "").Select(c => (c.Id, c.Nome)));
+            if (sameCategories && items.Select(Snapshot).SequenceEqual(_allItems.Select(Snapshot))) return;
+            Show(categories, items);
+        }
+        catch (Exception)
+        {
+            // Sem rede: mantém a lista atual e tenta de novo no próximo intervalo.
+        }
+    }
+
+    private static (string, string, string, string?, decimal, string?, bool, bool) Snapshot(MenuItem i) =>
+        (i.Id, i.Nome, i.Categoria, i.Descricao, i.Preco, i.ImagemUrl, i.Ativo, i.Vendido);
+
+    private void Show(List<MenuCategory> categories, List<MenuItem> items)
+    {
+        var selectedFilter = string.IsNullOrWhiteSpace(FilterCategoria) ? "Todos" : FilterCategoria;
+        var selectedId = SelectedItem?.Id;
 
         _suppressFilterReload = true;
         try
@@ -77,18 +101,17 @@ public sealed partial class CardapioViewModel : ViewModelBase
 
             _allItems = items;
             ApplyFilters();
+            SelectedItem = Items.FirstOrDefault(i => i.Id == selectedId);
         }
         finally
         {
             _suppressFilterReload = false;
         }
-    });
+    }
 
     private void ApplyFilters()
     {
-        InactiveCount = _allItems.Count(i => !i.Ativo);
         IEnumerable<MenuItem> query = _allItems;
-        if (!ShowInactive) query = query.Where(i => i.Ativo);
         if (!string.IsNullOrWhiteSpace(FilterCategoria) &&
             !string.Equals(FilterCategoria, "Todos", StringComparison.OrdinalIgnoreCase))
         {
@@ -112,24 +135,17 @@ public sealed partial class CardapioViewModel : ViewModelBase
     [RelayCommand]
     private async Task NewItemAsync()
     {
-        var result = _dialogs.EditMenuItem(null);
-        if (result is null) return;
-        if (!result.Saved) return;
-
-        await RunBusyAsync(async () =>
+        _isEditing = true;
+        try
         {
-            await _api.CreateMenuItemAsync(new
-            {
-                nome = result.Nome,
-                categoria = result.Categoria,
-                descricao = result.Descricao,
-                preco = result.Preco,
-                imageUrl = result.ImagemUrl,
-                ativo = result.Ativo,
-            });
-            await LoadAsync();
-            _dialogs.Info("Item salvo.");
-        });
+            var result = await EditItemAsync(null);
+            if (result is null || !result.Saved) return;
+            await SaveItemAsync(null, result);
+        }
+        finally
+        {
+            _isEditing = false;
+        }
     }
 
     [RelayCommand]
@@ -137,44 +153,116 @@ public sealed partial class CardapioViewModel : ViewModelBase
     {
         if (item is null) return;
         SelectedItem = item;
-        var result = _dialogs.EditMenuItem(item);
-        if (result is null) return;
-
-        await RunBusyAsync(async () =>
+        _isEditing = true;
+        try
         {
-            if (result.Deleted)
-            {
-                await _api.RemoveMenuItemAsync(item.Id);
-                await LoadAsync();
-                return;
-            }
-
-            if (!result.Saved) return;
-
-            await _api.UpdateMenuItemAsync(new
-            {
-                id = item.Id,
-                nome = result.Nome,
-                categoria = result.Categoria,
-                descricao = result.Descricao,
-                preco = result.Preco,
-                imageUrl = result.ImagemUrl,
-                ativo = result.Ativo,
-            });
-            await LoadAsync();
-            _dialogs.Info("Item salvo.");
-        });
+            var result = await EditItemAsync(item);
+            if (result is null) return;
+            if (result.Deleted) await DeleteItemAsync(item);
+            else if (result.Saved) await SaveItemAsync(item.Id, result);
+        }
+        finally
+        {
+            _isEditing = false;
+        }
     }
 
+    private async Task SaveItemAsync(string? id, Views.MenuItemEditorResult result) => await RunBusyAsync(async () =>
+    {
+        var data = new Dictionary<string, object?>
+        {
+            ["nome"] = result.Nome,
+            ["categoria"] = result.Categoria,
+            ["descricao"] = result.Descricao,
+            ["preco"] = result.Preco,
+            ["imageUrl"] = result.ImagemUrl,
+            ["ativo"] = result.Ativo,
+        };
+        if (id is null)
+        {
+            id = await _api.CreateMenuItemAsync(data);
+        }
+        else
+        {
+            data["id"] = id;
+            await _api.UpdateMenuItemAsync(data);
+        }
+
+        // O produto já está salvo: falha no vínculo não pode parecer que nada foi gravado.
+        string? linkError = null;
+        try { await LinkGroupsAsync(id, result.Grupos); }
+        catch (Exception ex) { linkError = GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(ex.Message); }
+
+        await ReloadAsync();
+        if (linkError is null) _dialogs.Info("Item salvo.");
+        else ErrorMessage = $"Produto salvo, mas as variações e adicionais não: {linkError} Abra o produto e marque de novo.";
+    });
+
+    private async Task LinkGroupsAsync(string productId, IReadOnlyDictionary<string, bool> wanted)
+    {
+        if (productId.Length == 0 || wanted.Count == 0) return;
+        foreach (var group in await _api.GetOptionGroupsAsync())
+        {
+            if (!wanted.TryGetValue(group.Id, out var link) || link == group.ProdutoIds.Contains(productId)) continue;
+            if (link) group.ProdutoIds.Add(productId);
+            else group.ProdutoIds.Remove(productId);
+            await _api.SaveOptionGroupAsync(group);
+        }
+    }
+
+    private async Task<Views.MenuItemEditorResult?> EditItemAsync(MenuItem? item)
+    {
+        List<OptionGroupDef>? groups = null;
+        await RunBusyAsync(async () => groups = await _api.GetOptionGroupsAsync());
+        return groups is null ? null : EditItem(item, groups);
+    }
+
+    private Views.MenuItemEditorResult? EditItem(MenuItem? item, List<OptionGroupDef> groups) => _dialogs.EditMenuItem(
+        item,
+        Categories.Where(c => c.Id != "").Select(c => c.Nome).ToList(),
+        (bytes, type) => _api.UploadImageAsync(bytes, type),
+        groups,
+        _allItems,
+        group => _api.SaveOptionGroupAsync(group));
+
+    [RelayCommand]
+    private async Task ToggleActiveAsync(MenuItem? item)
+    {
+        if (item is null) return;
+        if (item.Ativo && !_dialogs.Confirm(
+                $"Desativar \"{item.Nome}\"? Ele deixa de aparecer nas vendas; o cadastro e o histórico continuam.",
+                "Desativar produto")) return;
+        await SetActiveAsync(item);
+    }
+
+    private async Task SetActiveAsync(MenuItem item) => await RunBusyAsync(async () =>
+    {
+        await _api.ToggleMenuItemStatusAsync(item.Id);
+        await ReloadAsync();
+    });
+
+    /// <summary>Produto já vendido só pode ser desativado; o servidor também recusa a exclusão.</summary>
     [RelayCommand]
     private async Task DeleteItemAsync(MenuItem? item)
     {
         if (item is null) return;
-        if (!_dialogs.Confirm($"Excluir \"{item.Nome}\"?", "Excluir produto")) return;
+
+        if (item.Vendido)
+        {
+            var reason = $"\"{item.Nome}\" já foi vendido e não pode ser excluído.";
+            if (!item.Ativo) { _dialogs.Info($"{reason} Ele já está desativado.", "Excluir produto"); return; }
+            if (!_dialogs.Confirm(
+                    $"{reason} Deseja desativar? Ele deixa de aparecer nas vendas e o histórico continua.",
+                    "Excluir produto")) return;
+            await SetActiveAsync(item);
+            return;
+        }
+
+        if (!_dialogs.Confirm($"Excluir \"{item.Nome}\"? Não dá para desfazer.", "Excluir produto")) return;
         await RunBusyAsync(async () =>
         {
             await _api.RemoveMenuItemAsync(item.Id);
-            await LoadAsync();
+            await ReloadAsync();
         });
     }
 
@@ -186,7 +274,7 @@ public sealed partial class CardapioViewModel : ViewModelBase
         await RunBusyAsync(async () =>
         {
             await _api.CreateMenuCategoryAsync(nome);
-            await LoadAsync();
+            await ReloadAsync();
         });
     }
 }

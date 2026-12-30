@@ -8,7 +8,7 @@
                 Command="{Binding AddCommand}" />
         <TextBlock Text="Mesas" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
       </DockPanel>
-      <TextBlock Text="Números das mesas do salão. Alterar o número renomeia a mesa também nos pedidos em aberto."
+      <TextBlock Text="Números das mesas do salão. Mesa ocupada não pode ser alterada nem removida."
                  FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
       <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
                  TextWrapping="Wrap" Margin="0,8,0,0" />

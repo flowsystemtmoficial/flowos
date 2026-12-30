@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using GrillFlow.Core.Services;
 
@@ -11,27 +13,28 @@ public partial class OpenCaixaWindow : Window
 
     public CaixaOpeningResult? Result { get; private set; }
 
-    public OpenCaixaWindow(string? operatorName, decimal? lastBalance, decimal defaultBalance = 100m)
+    public OpenCaixaWindow(string? operatorName, decimal? lastBalance)
     {
         InitializeComponent();
         _lastBalance = lastBalance;
 
-        if (!string.IsNullOrWhiteSpace(operatorName))
-            TitleText.Text = $"Abertura de caixa - {operatorName}";
-
-        BalanceBox.Text = CaixaOpeningDraft.FormatBalance(defaultBalance);
+        var who = string.IsNullOrWhiteSpace(operatorName) ? "" : $"Operador: {operatorName} · ";
+        ContextText.Text = $"{who}{DateTime.Now.ToString("dd/MM/yyyy 'às' HH:mm", CultureInfo.GetCultureInfo("pt-BR"))}";
 
         if (lastBalance.HasValue)
         {
-            LastBalanceLink.Text = $"Usar valor do último caixa de R$ {CaixaOpeningDraft.FormatBalance(lastBalance.Value)}";
+            LastBalanceLink.Text = $"Usar valor do último caixa: R$ {CaixaOpeningDraft.FormatBalance(lastBalance.Value)}";
             LastBalanceLink.Visibility = Visibility.Visible;
         }
 
-        Loaded += (_, _) =>
-        {
-            BalanceBox.Focus();
-            BalanceBox.SelectAll();
-        };
+        Loaded += (_, _) => BalanceBox.Focus();
+    }
+
+    private void Balance_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var text = CaixaOpeningDraft.DifferenceText(BalanceBox.Text, _lastBalance);
+        DifferenceText.Text = text ?? "";
+        DifferenceText.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void LastBalance_Click(object sender, MouseButtonEventArgs e)

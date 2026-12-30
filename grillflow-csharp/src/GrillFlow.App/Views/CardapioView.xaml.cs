@@ -1,13 +1,29 @@
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using GrillFlow.App.ViewModels;
 using GrillFlow.Core.Models;
 
 namespace GrillFlow.App.Views;
 
+/// <summary>Cadastro de produtos. A tela se atualiza sozinha enquanto está visível.</summary>
 public partial class CardapioView : UserControl
 {
-    public CardapioView() => InitializeComponent();
+    private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(20);
+
+    private readonly DispatcherTimer _refresh = new() { Interval = RefreshEvery };
+
+    public CardapioView()
+    {
+        InitializeComponent();
+        _refresh.Tick += (_, _) =>
+        {
+            if (DataContext is CardapioViewModel vm && IsVisible)
+                vm.RefreshCommand.Execute(null);
+        };
+        Loaded += (_, _) => _refresh.Start();
+        Unloaded += (_, _) => _refresh.Stop();
+    }
 
     private void Grid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {

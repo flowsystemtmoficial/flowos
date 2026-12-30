@@ -21,8 +21,8 @@ public static class CaixaMovementDraft
     public static string Title(CaixaMovementKind kind) =>
         kind switch
         {
-            CaixaMovementKind.Retirada => "Retirada de frente de caixa",
-            CaixaMovementKind.Reforco => "Reforço de frente de caixa",
+            CaixaMovementKind.Retirada => "Sangria",
+            CaixaMovementKind.Reforco => "Suprimento",
             _ => "Transferência entre frentes de caixa",
         };
 

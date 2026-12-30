@@ -24,11 +24,14 @@ public sealed partial class FiadoViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task LoadAsync() => await RunBusyAsync(async () =>
+    private async Task LoadAsync() => await RunBusyAsync(ReloadAsync);
+
+    // RunBusyAsync ignora chamadas com a tela ocupada: quem já está dentro dele recarrega por aqui.
+    private async Task ReloadAsync()
     {
         Items.Clear();
         foreach (var i in await _api.GetAccountsReceivableAsync()) Items.Add(i);
-    });
+    }
 
     [RelayCommand]
     private async Task PayAsync()
@@ -39,7 +42,7 @@ public sealed partial class FiadoViewModel : ViewModelBase
         await RunBusyAsync(async () =>
         {
             await _api.PayReceivableAsync(Selected.Id, amount);
-            await LoadAsync();
+            await ReloadAsync();
         });
     }
 }

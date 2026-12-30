@@ -1,5 +1,13 @@
 import { grillPool } from '../db_grill.js';
+import {
+  CAIXA_JA_ABERTO_MSG,
+  normalizeCaixaId,
+  normalizeOpenedAt,
+  openingComparison,
+  translateOpenCaixaError,
+} from '../grill/caixa_opening.js';
 import { unauthorizedError } from '../grill/auth_error.js';
+import { operatorName } from '../grill/operator_name.js';
 import { assertCashier } from '../grill/cashier_rules.js';
 import { normalizeCancelReasonText } from '../grill/store_catalogs.js';
 import { pool } from '../db.js';
@@ -110,6 +118,31 @@ async function fetchGrillAuthRow(email) {
     }
   }
   return row;
+}
+
+// Foto cadastrada no funcionário, para quem não tem foto na conta. Nunca derruba o login.
+async function fetchEmployeeAvatar(orgSlug, email) {
+  try {
+    const result = await grillPool.query(
+      `SELECT nome, login_email, avatar_url FROM grill_employees
+        WHERE organization_slug = $1 AND COALESCE(avatar_url, '') <> ''`,
+      [orgSlug]
+    );
+    const target = String(email || '').toLowerCase();
+    const slugLower = orgSlug.toLowerCase();
+    // Mesmo critério de grill:getEmployees: login_email, ou e-mail derivado do nome nas contas antigas.
+    const match = result.rows.find((r) => {
+      if (r.login_email) return String(r.login_email).toLowerCase() === target;
+      const guess = generateUsernameFromName(r.nome);
+      return !!guess && `${guess}@${slugLower}.com` === target;
+    });
+    const url = match?.avatar_url || null;
+    // Placeholder gravado pelo app web quando não há foto.
+    return url && !url.includes('i.pravatar.cc') ? url : null;
+  } catch (err) {
+    console.error('[GrillFlow Server] Erro ao buscar foto do funcionário:', err.message);
+    return null;
+  }
 }
 
 function buildGrillUserProfile(grillUser, authRow, planFields) {
@@ -328,6 +361,23 @@ async function reprojectOptionGroups(client, orgSlug, productIds) {
 
 // Tabela de categorias do cardápio. Aditivo e idempotente: `ordem` é a posição escolhida na tela de cadastro.
 let menuCategoriesReady = null;
+/** Produtos que já aparecem em alguma venda da loja: pelo id ou, em vendas sem id, pelo nome. */
+async function soldMenuItems(orgSlug) {
+  const { rows } = await grillPool.query(
+    `SELECT DISTINCT si.menu_item_id::text AS id,
+            CASE WHEN si.menu_item_id IS NULL THEN lower(trim(si.product_name)) END AS nome
+       FROM grill_sale_items si
+       JOIN grill_sales s ON s.id = si.sale_id
+      WHERE s.organization_slug = $1`,
+    [orgSlug]
+  );
+  const ids = new Set(rows.map((r) => r.id).filter(Boolean));
+  const names = new Set(rows.map((r) => r.nome).filter(Boolean));
+  return {
+    has: (item) => ids.has(String(item.id)) || names.has(String(item.nome ?? '').trim().toLowerCase()),
+  };
+}
+
 function ensureMenuCategoriesTable() {
   if (!menuCategoriesReady) {
     menuCategoriesReady = (async () => {
@@ -410,8 +460,12 @@ export const grillQueries = {
       err.statusCode = 403;
       throw err;
     }
+    const profile = buildGrillUserProfile(grillUser, authRow, planFields);
+    if (!profile.photoUrl) {
+      profile.photoUrl = await fetchEmployeeAvatar(grillUser.orgSlug, grillUser.email);
+    }
     return {
-      user: buildGrillUserProfile(grillUser, authRow, planFields),
+      user: profile,
       orgSlug: grillUser.orgSlug,
       organization: org
         ? { _id: org.id, name: org.name, slug: org.slug }
@@ -562,9 +616,12 @@ export const grillQueries = {
       params = [grillUser.orgSlug];
     }
     const result = await grillPool.query(query, params);
+    // Só o cadastro pede (includeSales): marca quem já foi vendido e, por isso, não pode ser excluído.
+    const sold = args?.includeSales === true ? await soldMenuItems(grillUser.orgSlug) : null;
     return result.rows.map(r => {
       const item = toConvex(r);
       item.optionGroups = parseOptionGroups(r.option_groups);
+      if (sold) item.vendido = sold.has(r);
       return item;
     });
   },
@@ -696,7 +753,7 @@ export const grillQueries = {
     const { nome } = args;
     await grillPool.query(
       `INSERT INTO grill_menu_categories (organization_slug, nome, ordem)
-       VALUES ($1, $2, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM grill_menu_categories WHERE organization_slug = $1))`,
+       VALUES ($1::varchar, $2, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM grill_menu_categories WHERE organization_slug = $1::varchar))`,
       [grillUser.orgSlug, nome]
     );
     return null;
@@ -1618,6 +1675,16 @@ export const grillMutations = {
   'grill:removeMenuItem': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
+    await ensureGrillPdvSchema();
+    const found = await grillPool.query(
+      'SELECT id, nome FROM grill_menu_items WHERE id = $1 AND organization_slug = $2',
+      [args.id, grillUser.orgSlug]
+    );
+    if (found.rows.length > 0 && (await soldMenuItems(grillUser.orgSlug)).has(found.rows[0])) {
+      const err = new Error('Produto já vendido não pode ser excluído. Desative-o.');
+      err.statusCode = 409;
+      throw err;
+    }
     await grillPool.query(
       'DELETE FROM grill_menu_items WHERE id = $1 AND organization_slug = $2',
       [args.id, grillUser.orgSlug]
@@ -1760,20 +1827,44 @@ export const grillMutations = {
 
     await ensureGrillPdvSchema(); // garante a coluna opening_notes antes do INSERT
 
+    // Reenvio da mesma abertura (resposta perdida e fila offline): devolve o caixa já criado.
+    const clientId = normalizeCaixaId(args.id);
+    if (clientId) {
+      const same = await grillPool.query(
+        'SELECT * FROM grill_caixas WHERE id = $1 AND organization_slug = $2',
+        [clientId, grillUser.orgSlug]
+      );
+      if (same.rowCount > 0) return toConvex(same.rows[0]);
+    }
+
     if (openedBy) {
       const mine = await grillPool.query(
         `SELECT 1 FROM grill_caixas WHERE organization_slug = $1 AND status = 'aberto' AND LOWER(opened_by) = LOWER($2) LIMIT 1`,
         [grillUser.orgSlug, openedBy]
       );
-      if (mine.rowCount > 0) throw new Error('Você já tem uma frente de caixa aberta.');
+      if (mine.rowCount > 0) throw new Error(CAIXA_JA_ABERTO_MSG);
     }
 
-    const result = await grillPool.query(
-      `INSERT INTO grill_caixas (id, organization_slug, status, opened_by, opened_at, initial_balance, current_balance, opening_notes)
-       VALUES (uuid_generate_v4(), $1, 'aberto', $2, NOW(), $3, $3, $4)
-       RETURNING *`,
-      [grillUser.orgSlug, openedBy, Number(initialBalance) || 0, openingNotes]
+    const amount = Number(initialBalance) || 0;
+    const last = await grillPool.query(
+      `SELECT current_balance, closing_counted FROM grill_caixas
+       WHERE organization_slug = $1 AND status = 'fechado' ORDER BY closed_at DESC LIMIT 1`,
+      [grillUser.orgSlug]
     );
+    const { previousBalance, openingDifference } = openingComparison(amount, last.rows[0]);
+    const openedAt = normalizeOpenedAt(args.openedAt);
+
+    const result = await grillPool.query(
+      `INSERT INTO grill_caixas (id, organization_slug, status, opened_by, opened_at, initial_balance, current_balance,
+                                 opening_notes, previous_balance, opening_difference, opened_by_name)
+       VALUES (COALESCE($5::uuid, uuid_generate_v4()), $1, 'aberto', $2,
+               COALESCE(to_timestamp($6::double precision / 1000.0), NOW()), $3, $3, $4, $7, $8, $9)
+       RETURNING *`,
+      [grillUser.orgSlug, openedBy, amount, openingNotes, clientId, openedAt, previousBalance, openingDifference,
+        await operatorName(openedBy)]
+    ).catch((err) => {
+      throw translateOpenCaixaError(err);
+    });
     return toConvex(result.rows[0]);
   },
 

@@ -15,9 +15,11 @@ public sealed class CaixaStateService
 
     private readonly GrillApiService _api;
     private readonly SyncEngineAdapter _sync;
+    private readonly AuthService _auth;
 
-    public CaixaStateService(GrillApiService api, SyncEngineAdapter sync)
+    public CaixaStateService(GrillApiService api, SyncEngineAdapter sync, AuthService auth)
     {
+        _auth = auth;
         _api = api;
         _sync = sync;
     }
@@ -61,7 +63,7 @@ public sealed class CaixaStateService
     {
         try
         {
-            var current = await _api.GetCaixaAsync(ct);
+            var current = _sync.ResolveCaixa(await _api.GetCaixaAsync(ct));
             await LoadOpenCaixasAsync(ct);
             Publish(current);
         }
@@ -101,23 +103,23 @@ public sealed class CaixaStateService
     public async Task<string?> OpenAsync(decimal openingBalance, string? notes = null, CancellationToken ct = default)
     {
         notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+
+        await RefreshAsync(ct);
+        if (CaixaRules.OpenBlocker(Current) is { } blocker)
+            throw new InvalidOperationException(blocker);
+
+        var id = Guid.NewGuid().ToString("D");
+        var openedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var openedBy = _auth.Session.User?.Email ?? _auth.Session.Context?.User?.Email;
         var result = await _sync.MutateAsync(
             "grill:abrirCaixa",
-            new { openingBalance, initialBalance = openingBalance, notes },
-            c => _api.AbrirCaixaAsync(openingBalance, notes: notes, ct: c),
+            new { id, openingBalance, initialBalance = openingBalance, openedAt, openedBy, notes },
+            c => _api.AbrirCaixaAsync(openingBalance, id, openedAt, notes, c),
             ct);
 
         if (result.QueuedOffline)
         {
-            Publish(new CaixaSession
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Status = "aberto",
-                OpeningBalance = openingBalance,
-                OpeningNotes = notes,
-                CurrentBalance = openingBalance,
-                OpenedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-            });
+            Publish(_sync.GetCachedCaixa());
             return result.Message;
         }
 

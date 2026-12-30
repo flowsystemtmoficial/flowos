@@ -94,7 +94,10 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task LoadAsync() => await RunBusyAsync(async () =>
+    private async Task LoadAsync() => await RunBusyAsync(ReloadAsync);
+
+    // RunBusyAsync ignora chamadas com a tela ocupada: quem já está dentro dele recarrega por aqui.
+    private async Task ReloadAsync()
     {
         var cfg = await _api.GetConfigAsync();
         if (cfg != null)
@@ -126,7 +129,7 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
             false => PrintOrderNever,
             _ => PrintOrderAsk,
         };
-    });
+    }
 
     private void ReplaceTableLayout(IEnumerable<int> numbers)
     {
@@ -149,7 +152,7 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
         }
         if (TableLayout.Any(t => t.Number == n))
         {
-            ErrorMessage = $"A mesa {n} já está no layout.";
+            ErrorMessage = $"A mesa {n} já existe.";
             return;
         }
         TableLayout.Add(new TableNumberItem(n));
@@ -159,7 +162,7 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void RemoveTableNumber(TableNumberItem? item)
+    private async Task RemoveTableNumberAsync(TableNumberItem? item)
     {
         if (item == null) return;
         if (TableLayout.Count <= 1)
@@ -167,47 +170,46 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
             ErrorMessage = "Mantenha ao menos uma mesa no salão.";
             return;
         }
-        TableLayout.Remove(item);
-        TableCount = TableLayout.Count;
+        await RunBusyAsync(async () =>
+        {
+            if (await _api.IsTableBusyAsync(item.Number))
+            {
+                ErrorMessage = $"A mesa {item.Number} está ocupada. Feche a conta antes de remover.";
+                return;
+            }
+            if (!_dialogs.Confirm($"Remover a mesa {item.Number} do salão?", "Remover mesa")) return;
+            TableLayout.Remove(item);
+            TableCount = TableLayout.Count;
+        });
     }
 
     [RelayCommand]
     private async Task EditTableNumberAsync(TableNumberItem? item)
     {
         if (item == null) return;
-        var text = _dialogs.Prompt(
-            $"Novo número para a mesa {item.Number}:",
-            "Alterar número da mesa",
-            item.Number.ToString());
-        if (string.IsNullOrWhiteSpace(text)) return;
-        if (!int.TryParse(text.Trim(), out var to) || to < 1 || to > 999)
-        {
-            ErrorMessage = "Número inválido (use 1–999).";
-            return;
-        }
-        if (to == item.Number) return;
-        if (TableLayout.Any(t => t.Number == to))
-        {
-            ErrorMessage = $"Já existe mesa {to} no layout.";
-            return;
-        }
-
         var from = item.Number;
         await RunBusyAsync(async () =>
         {
-            try
+            if (await _api.IsTableBusyAsync(from))
             {
-                await _api.RenumberTableAsync(from, to);
+                ErrorMessage = $"A mesa {from} está ocupada. Feche a conta antes de alterar o número.";
+                return;
             }
-            catch (Exception ex)
+            var text = _dialogs.Prompt(
+                $"Novo número para a mesa {from}:",
+                "Alterar número da mesa",
+                from.ToString());
+            if (string.IsNullOrWhiteSpace(text)) return;
+            if (!int.TryParse(text.Trim(), out var to) || to < 1 || to > 999)
             {
-                var msg = GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(ex.Message);
-                if (msg.Contains("Já existe", StringComparison.OrdinalIgnoreCase))
-                {
-                    ErrorMessage = msg;
-                    return;
-                }
-                // Mesa ainda não existe no banco (nunca aberta) — só atualiza o layout
+                ErrorMessage = "Número inválido (use 1–999).";
+                return;
+            }
+            if (to == from) return;
+            if (TableLayout.Any(t => t.Number == to))
+            {
+                ErrorMessage = $"A mesa {to} já existe.";
+                return;
             }
 
             item.Number = to;
@@ -311,7 +313,7 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
         await RunBusyAsync(async () =>
         {
             await _api.CreateCustomerAsync(new { name, phone });
-            await LoadAsync();
+            await ReloadAsync();
         });
     }
 
@@ -323,7 +325,7 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
         await RunBusyAsync(async () =>
         {
             await _api.CreatePaymentMethodAsync(name);
-            await LoadAsync();
+            await ReloadAsync();
         });
     }
 
@@ -335,7 +337,7 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
         await RunBusyAsync(async () =>
         {
             await _api.CreateSectorAsync(name);
-            await LoadAsync();
+            await ReloadAsync();
         });
     }
 }

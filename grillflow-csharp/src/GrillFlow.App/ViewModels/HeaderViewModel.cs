@@ -42,7 +42,10 @@ public sealed partial class HeaderViewModel : ViewModelBase
     private bool isCaixaKnown;
 
     [ObservableProperty]
-    private string caixaBalanceText = "R$ 0,00";
+    private string caixaDrawerText = "";
+
+    [ObservableProperty]
+    private bool isCaixaBalanceStale;
 
     [ObservableProperty]
     private bool isCaixaMenuOpen;
@@ -262,7 +265,8 @@ public sealed partial class HeaderViewModel : ViewModelBase
     {
         IsCaixaKnown = _caixa.IsLoaded;
         IsCaixaOpen = _caixa.IsOpen;
-        CaixaBalanceText = _caixa.BalanceText;
+        CaixaDrawerText = $"Dinheiro na gaveta: {_caixa.BalanceText}";
+        IsCaixaBalanceStale = _sync.PendingCount > 0;
         CanTransferCaixa = _caixa.CanTransfer;
         if (!_caixa.IsOpen) IsCaixaMenuOpen = false;
         UpdateCaixaOpenedSince();
@@ -285,6 +289,7 @@ public sealed partial class HeaderViewModel : ViewModelBase
 
         var failed = _sync.FailedCount;
         var pending = _sync.PendingCount;
+        IsCaixaBalanceStale = pending > 0;
 
         if (failed > 0)
             _center.Push("sync-failed", NotificationKind.Error, "Falha na sincronização",

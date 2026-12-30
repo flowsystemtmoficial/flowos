@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using GrillFlow.App.Services;
 using GrillFlow.Core.Models;
 using GrillFlow.Core.Services;
 
@@ -11,10 +12,12 @@ namespace GrillFlow.App.ViewModels;
 public sealed partial class FrentesCaixaViewModel : ViewModelBase
 {
     private readonly GrillApiService _api;
+    private readonly IDialogService _dialogs;
 
-    public FrentesCaixaViewModel(GrillApiService api)
+    public FrentesCaixaViewModel(GrillApiService api, IDialogService dialogs)
     {
         _api = api;
+        _dialogs = dialogs;
         var pt = new CultureInfo("pt-BR");
         var today = DateTime.Today;
         fromText = today.AddDays(-6).ToString("dd/MM/yyyy", pt);
@@ -36,6 +39,22 @@ public sealed partial class FrentesCaixaViewModel : ViewModelBase
 
     [RelayCommand]
     private async Task SearchAsync() => await RunBusyAsync(SearchCoreAsync);
+
+    [RelayCommand]
+    private async Task DeleteAsync(CaixaShift? shift)
+    {
+        if (shift is null || !shift.CanDelete) return;
+        if (!_dialogs.Confirm(
+                $"Apagar o turno de {shift.OpenedText} a {shift.ClosedText}?\n\n"
+                + $"As vendas dele ({shift.SalesText}) e os movimentos saem dos relatórios. "
+                + "Use só para turnos de teste.",
+                "Apagar turno de teste")) return;
+        await RunBusyAsync(async () =>
+        {
+            await _api.DeleteCaixaShiftAsync(shift.Id);
+            await SearchCoreAsync();
+        });
+    }
 
     private async Task SearchCoreAsync()
     {

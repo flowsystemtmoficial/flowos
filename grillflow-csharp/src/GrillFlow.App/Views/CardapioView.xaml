@@ -4,50 +4,9 @@
   <DockPanel Margin="8">
     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
       <DockPanel Margin="0,0,0,10">
-        <Button DockPanel.Dock="Left" Command="{Binding NewItemCommand}" Width="40" Height="40" ToolTip="Novo produto"
-                Cursor="Hand" Focusable="False">
-          <Button.Template>
-            <ControlTemplate TargetType="Button">
-              <Border x:Name="Chrome" Background="#FFFF4500" CornerRadius="20">
-                <TextBlock Text="+" FontSize="24" FontWeight="Bold" Foreground="White"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-3,0,0" />
-              </Border>
-              <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="Chrome" Property="Background" Value="#FFFFB300" />
-                </Trigger>
-              </ControlTemplate.Triggers>
-            </ControlTemplate>
-          </Button.Template>
-        </Button>
-        <TextBlock DockPanel.Dock="Left" Text="Produto" FontSize="18" FontWeight="SemiBold"
-                   VerticalAlignment="Center" Margin="12,0,12,0" />
+        <Button DockPanel.Dock="Left" Content="+ Novo produto" Style="{StaticResource PrimaryButton}"
+                Command="{Binding NewItemCommand}" Height="40" Padding="18,0" />
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-            <StackPanel.Style>
-              <Style TargetType="StackPanel">
-                <Setter Property="Visibility" Value="Visible" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding InactiveCount}" Value="0">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </StackPanel.Style>
-            <TextBlock Text="Há " Foreground="{StaticResource TextMutedBrush}" FontSize="12" />
-            <TextBlock Text="{Binding InactiveCount}" Foreground="{StaticResource TextMutedBrush}" FontSize="12" />
-            <TextBlock Text=" itens inativos, deseja " Foreground="{StaticResource TextMutedBrush}" FontSize="12" />
-            <Button Command="{Binding ToggleShowInactiveCommand}" Background="Transparent" BorderThickness="0"
-                    Cursor="Hand" Focusable="False" Padding="0">
-              <Button.Template>
-                <ControlTemplate TargetType="Button">
-                  <ContentPresenter />
-                </ControlTemplate>
-              </Button.Template>
-              <TextBlock Text="{Binding InactiveToggleText}" FontSize="12"
-                         Foreground="{StaticResource AccentAmberBrush}" TextDecorations="Underline" />
-            </Button>
-          </StackPanel>
           <Button Content="+ Categoria" Style="{StaticResource GhostButton}" Command="{Binding AddCategoryCommand}" />
         </StackPanel>
         <Border />
@@ -114,9 +73,43 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTextColumn Header="CATEGORIA" Binding="{Binding Categoria}" Width="220" />
+        <DataGridTextColumn Header="CATEGORIA" Binding="{Binding Categoria}" Width="220">
+          <DataGridTextColumn.ElementStyle>
+            <Style TargetType="TextBlock">
+              <Setter Property="VerticalAlignment" Value="Center" />
+              <Setter Property="Margin" Value="8,0" />
+            </Style>
+          </DataGridTextColumn.ElementStyle>
+        </DataGridTextColumn>
         <DataGridTextColumn Header="PREÇO" Binding="{Binding Preco, Converter={StaticResource Currency}}"
-                            SortMemberPath="Preco" Width="130" />
+                            SortMemberPath="Preco" Width="130">
+          <DataGridTextColumn.ElementStyle>
+            <Style TargetType="TextBlock">
+              <Setter Property="VerticalAlignment" Value="Center" />
+              <Setter Property="Margin" Value="8,0" />
+            </Style>
+          </DataGridTextColumn.ElementStyle>
+        </DataGridTextColumn>
+        <DataGridTemplateColumn Header="ATIVO" Width="80" SortMemberPath="Ativo">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <!-- Botão em volta do checkbox: o estado vem sempre do modelo (recarregado após o comando) -->
+              <Button Background="Transparent" BorderThickness="0" Cursor="Hand" Focusable="False"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="Ativar / desativar"
+                      Command="{Binding DataContext.ToggleActiveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                      CommandParameter="{Binding}">
+                <Button.Template>
+                  <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" Padding="8">
+                      <ContentPresenter />
+                    </Border>
+                  </ControlTemplate>
+                </Button.Template>
+                <CheckBox IsChecked="{Binding Ativo, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" />
+              </Button>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
         <DataGridTemplateColumn Header="AÇÕES" Width="110" CanUserSort="False">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>

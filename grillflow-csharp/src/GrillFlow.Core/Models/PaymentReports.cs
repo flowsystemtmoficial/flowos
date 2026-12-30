@@ -60,8 +60,28 @@ public sealed class CaixaShift
     [JsonIgnore] public string StatusText => IsOpen ? "Aberto" : "Fechado";
     [JsonIgnore] public string OpenedText => Stamp(OpenedAt);
     [JsonIgnore] public string ClosedText => Stamp(ClosedAt);
-    [JsonIgnore] public string OperatorText => IsOpen ? OpenedBy ?? "" : ClosedBy ?? OpenedBy ?? "";
-    [JsonIgnore] public string InitialText => DriverSettlementRules.Money(InitialBalance);
+    [JsonPropertyName("openedByName")] public string? OpenedByName { get; set; }
+    [JsonPropertyName("closedByName")] public string? ClosedByName { get; set; }
+    /// <summary>Dinheiro contado − saldo do sistema no fechamento; null sem contagem.</summary>
+    [JsonPropertyName("cashDifference")] public decimal? CashDifference { get; set; }
+
+    [JsonIgnore] public string OpenedByText => Person(OpenedByName, OpenedBy);
+    [JsonIgnore] public string ClosedByText => IsOpen ? "—" : Person(ClosedByName, ClosedBy);
+    [JsonIgnore] public bool CanDelete => !IsOpen;
+    [JsonIgnore] public string CashDifferenceText => IsOpen ? "—"
+        : CashDifference is not { } d ? "não conferida"
+        : d == 0 ? "sem diferença"
+        : $"{(d > 0 ? "sobrou" : "faltou")} {DriverSettlementRules.Money(Math.Abs(d))}";
+
+    private static string Person(string? name, string? login) =>
+        !string.IsNullOrWhiteSpace(name) ? name
+        : !string.IsNullOrWhiteSpace(login) ? login
+        : "não registrado";
+    [JsonPropertyName("openingDifference")] public decimal? OpeningDifference { get; set; }
+
+    [JsonIgnore] public string InitialText => OpeningDifference is { } d && d != 0
+        ? $"{DriverSettlementRules.Money(InitialBalance)} (diferença {(d > 0 ? "+" : "-")}{DriverSettlementRules.Money(Math.Abs(d))})"
+        : DriverSettlementRules.Money(InitialBalance);
     [JsonIgnore] public string BalanceText => DriverSettlementRules.Money(CurrentBalance);
     [JsonIgnore] public string SalesText => $"{DriverSettlementRules.Money(SalesTotal)} ({SalesCount})";
 

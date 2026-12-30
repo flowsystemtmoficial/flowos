@@ -22,6 +22,12 @@ public sealed partial class ShellViewModel : ViewModelBase
     [ObservableProperty]
     private string userDisplay = "";
 
+    /// <summary>Foto do usuário logado; null = header mostra as iniciais.</summary>
+    [ObservableProperty]
+    private BitmapImage? userPhoto;
+
+    private string? _userPhotoUrl;
+
     [ObservableProperty]
     private string currentModule = "Login";
 
@@ -123,6 +129,8 @@ public sealed partial class ShellViewModel : ViewModelBase
             }
         };
         _branding.Changed += RefreshHeader;
+        // O contexto (nome, foto) é renovado em segundo plano: atualiza o header na thread da UI.
+        _auth.Session.Changed += () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(RefreshHeader);
         _orgSettings.Changed += OnOrgSettingsChanged;
         _sync.QueueChanged += OnSyncQueueChanged;
         _auth.SessionExpired += OnSessionExpired;
@@ -375,6 +383,19 @@ public sealed partial class ShellViewModel : ViewModelBase
         UserDisplay = GrillAccess.FormatDisplayName(
             ctx?.User?.Username ?? _auth.Session.User?.Email,
             _auth.Session.User?.Email ?? ctx?.User?.Email);
+        _ = RefreshUserPhotoAsync(ctx?.User?.PhotoUrl);
+    }
+
+    private async Task RefreshUserPhotoAsync(string? url)
+    {
+        if (url == _userPhotoUrl && UserPhoto != null) return;
+        _userPhotoUrl = url;
+        UserPhoto = AvatarCache.Read(url); // disco: funciona sem internet
+        if (UserPhoto != null) return;
+
+        var downloaded = await AvatarCache.DownloadAsync(url);
+        // Outro operador pode ter entrado durante o download.
+        if (url == _userPhotoUrl) UserPhoto = downloaded;
     }
 
     [RelayCommand]

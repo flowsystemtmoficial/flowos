@@ -11,7 +11,7 @@
     <DockPanel>
       <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
         <TextBlock x:Name="ErrorText" Foreground="#FFFFB300" TextWrapping="Wrap" Margin="0,0,0,8" />
-        <Button Content="Salvar" Style="{StaticResource PrimaryButton}" Click="Save_Click" Margin="0,0,0,6" Height="40" />
+        <Button x:Name="SaveButton" Content="Salvar" Style="{StaticResource PrimaryButton}" Click="Save_Click" Margin="0,0,0,6" Height="40" />
         <Button x:Name="DeleteButton" Content="Remover" Style="{StaticResource GhostButton}" Click="Delete_Click" Margin="0,0,0,6" Height="36" />
         <Button Content="Cancelar" Style="{StaticResource GhostButton}" Click="Cancel_Click" IsCancel="True" Height="36" />
       </StackPanel>
@@ -20,33 +20,51 @@
         <StackPanel>
           <TextBlock x:Name="TitleText" FontSize="20" FontWeight="Bold" Margin="0,0,0,16" />
 
-          <Border Height="180" CornerRadius="12" ClipToBounds="True"
-                  Background="#FF1F2833" Margin="0,0,0,16"
-                  BorderBrush="#33FF4500" BorderThickness="1">
-            <Grid>
-              <TextBlock x:Name="PhotoPlaceholder" Text="Sem foto" Foreground="#FF9AA0A6"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-              <Image x:Name="PhotoImage" Stretch="UniformToFill" />
-            </Grid>
-          </Border>
-
           <TextBlock Text="Nome" Margin="0,0,0,4" Foreground="#FF9AA0A6" />
           <TextBox x:Name="NomeBox" Margin="0,0,0,12" />
 
           <TextBlock Text="Categoria" Margin="0,0,0,4" Foreground="#FF9AA0A6" />
-          <TextBox x:Name="CategoriaBox" Margin="0,0,0,12" />
+          <ComboBox x:Name="CategoriaBox" Margin="0,0,0,12" />
 
           <TextBlock Text="Descrição" Margin="0,0,0,4" Foreground="#FF9AA0A6" />
           <TextBox x:Name="DescricaoBox" Margin="0,0,0,12" Height="72" TextWrapping="Wrap" AcceptsReturn="True" />
 
           <TextBlock Text="Preço" Margin="0,0,0,4" Foreground="#FF9AA0A6" />
-          <TextBox x:Name="PrecoBox" Margin="0,0,0,12" />
+          <Grid Margin="0,0,0,12">
+            <TextBox x:Name="PrecoBox" LostFocus="PrecoBox_LostFocus" TextChanged="PrecoBox_TextChanged" />
+            <TextBlock x:Name="PrecoHint" Text="R$ 0,00" Foreground="#66FFFFFF" IsHitTestVisible="False"
+                       VerticalAlignment="Center" Margin="10,0,0,0" />
+          </Grid>
+
+          <TextBlock Text="Variações e adicionais" FontWeight="SemiBold" Margin="0,4,0,6" />
+          <StackPanel x:Name="GroupsPanel" />
+          <WrapPanel Margin="0,4,0,12">
+            <Button x:Name="NewVariationButton" Content="+ Nova variação" Style="{StaticResource GhostButton}"
+                    Click="NewVariation_Click" Margin="0,0,8,0" />
+            <Button x:Name="NewAddonButton" Content="+ Novo adicional" Style="{StaticResource GhostButton}"
+                    Click="NewAddon_Click" />
+          </WrapPanel>
 
           <CheckBox x:Name="AtivoBox" Content="Ativo no cardápio (aparece nas vendas)"
                     Foreground="White" IsChecked="True" Margin="0,4,0,0" />
 
-          <TextBlock Foreground="#FF9AA0A6" FontSize="11" TextWrapping="Wrap" Margin="0,16,0,0"
-                     Text="Variações e adicionais agora são cadastrados nas telas Variações &amp; Tamanhos e Opções, onde você escolhe os produtos de cada grupo." />
+          <TextBlock Text="Foto (opcional)" Margin="0,16,0,6" Foreground="#FF9AA0A6" />
+          <StackPanel Orientation="Horizontal">
+            <Border Width="96" Height="96" CornerRadius="12" ClipToBounds="True"
+                    Background="#FF1F2833" BorderBrush="#33FF4500" BorderThickness="1">
+              <Grid>
+                <TextBlock x:Name="PhotoPlaceholder" Text="Sem foto" Foreground="#FF9AA0A6"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image x:Name="PhotoImage" Stretch="UniformToFill" />
+              </Grid>
+            </Border>
+            <StackPanel VerticalAlignment="Center" Margin="12,0,0,0">
+              <Button x:Name="PhotoButton" Content="Adicionar foto" Style="{StaticResource GhostButton}"
+                      Click="Photo_Click" Margin="0,0,0,6" />
+              <Button x:Name="RemovePhotoButton" Content="Remover foto" Style="{StaticResource GhostButton}"
+                      Click="RemovePhoto_Click" />
+            </StackPanel>
+          </StackPanel>
         </StackPanel>
       </ScrollViewer>
     </DockPanel>

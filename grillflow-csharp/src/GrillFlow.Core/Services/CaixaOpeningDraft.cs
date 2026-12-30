@@ -23,6 +23,16 @@ public static class CaixaOpeningDraft
     /// <summary>Texto do campo de valor para um saldo (ex.: 100,00).</summary>
     public static string FormatBalance(decimal balance) => balance.ToString("N2", Pt);
 
+    /// <summary>Texto da diferença entre o contado agora e o último caixa; null se o campo não é um valor ou bate.</summary>
+    public static string? DifferenceText(string? rawBalance, decimal? lastBalance)
+    {
+        if (lastBalance is not { } last || !TryParseBalance(rawBalance, out var balance)) return null;
+        var difference = balance - last;
+        if (difference == 0) return null;
+        var sign = difference > 0 ? "+" : "-";
+        return $"Diferença para o último caixa: {sign}{CaixaClosingDraft.Money(Math.Abs(difference))}";
+    }
+
     /// <summary>Observação aparada; vazia vira null e o excesso é cortado.</summary>
     public static string? NormalizeNotes(string? notes)
     {
@@ -35,7 +45,7 @@ public static class CaixaOpeningDraft
     {
         result = null;
         if (!TryParseBalance(rawBalance, out var balance))
-            return "Informe um valor válido, por exemplo 100,00.";
+            return "Conte o dinheiro e informe o valor. Se a gaveta está vazia, digite 0.";
         result = new CaixaOpeningResult(balance, NormalizeNotes(notes));
         return null;
     }

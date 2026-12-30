@@ -24,8 +24,8 @@ public partial class CaixaMovementWindow : Window
         BalanceText.Text = $"Saldo atual: {CaixaClosingDraft.Money(currentBalance)}";
         ConfirmButton.Content = kind switch
         {
-            CaixaMovementKind.Retirada => "Retirar",
-            CaixaMovementKind.Reforco => "Reforçar",
+            CaixaMovementKind.Retirada => "Confirmar sangria",
+            CaixaMovementKind.Reforco => "Confirmar suprimento",
             _ => "Transferir",
         };
         if (kind == CaixaMovementKind.Transferencia)

@@ -85,7 +85,9 @@ public sealed partial class MesasViewModel
         // Inclui mesas ocupadas que não estão no layout (não some pedido aberto)
         foreach (var n in map.Keys.OrderBy(x => x))
         {
-            if (!layout.Contains(n)) layout.Add(n);
+            // Mesa livre fora do layout foi removida ou renumerada: não volta ao mapa.
+            var busy = map[n].StatusKey != "livre" || Orders.Any(o => o.TableNumber == n);
+            if (busy && !layout.Contains(n)) layout.Add(n);
         }
 
         Tables.Clear();

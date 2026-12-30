@@ -120,14 +120,28 @@ public sealed class GrillApiService : IGrillSyncApi
                 includeInactive,
             }, ct));
 
+    /// <summary>Cadastro de produtos: inclui inativos e marca os já vendidos.</summary>
+    public Task<List<MenuItem>> GetMenuItemsAdminAsync(CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<MenuItem>>("grill:getMenuItems",
+            new { includeInactive = true, includeSales = true }, ct));
+
+    /// <summary>Envia a foto e devolve a URL pública para gravar no produto.</summary>
+    public async Task<string> UploadImageAsync(byte[] bytes, string contentType, CancellationToken ct = default)
+    {
+        var uploadUrl = await _client.MutationAsync<string>("auth:generateUploadUrl", new { }, ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(uploadUrl))
+            throw new InvalidOperationException("O servidor não liberou o envio da foto.");
+        return await _client.UploadFileAsync(uploadUrl, bytes, contentType, ct).ConfigureAwait(false);
+    }
+
     public Task ToggleMenuItemStatusAsync(string id, CancellationToken ct = default) =>
         _client.MutationAsync("grill:toggleMenuItemStatus", new { id }, ct);
 
     public Task<List<MenuCategory>> GetMenuCategoriesAsync(CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<MenuCategory>>("grill:getMenuCategories", new { }, ct));
 
-    public Task CreateMenuItemAsync(object item, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:createMenuItem", item, ct);
+    public async Task<string> CreateMenuItemAsync(object item, CancellationToken ct = default) =>
+        await _client.MutationAsync<string>("grill:createMenuItem", item, ct).ConfigureAwait(false) ?? "";
 
     public Task UpdateMenuItemAsync(object item, CancellationToken ct = default) =>
         _client.MutationAsync("grill:updateMenuItem", item, ct);
@@ -160,8 +174,8 @@ public sealed class GrillApiService : IGrillSyncApi
         ListAsync(_client.QueryAsync<List<OptionGroupDef>>("grill:getOptionGroups", new { }, ct));
 
     /// <summary>Cria (Id vazio) ou atualiza o grupo; o servidor atualiza as opções dos produtos vinculados.</summary>
-    public Task SaveOptionGroupAsync(OptionGroupDef group, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:saveOptionGroup", new
+    public async Task<string> SaveOptionGroupAsync(OptionGroupDef group, CancellationToken ct = default) =>
+        await _client.MutationAsync<string>("grill:saveOptionGroup", new
         {
             id = string.IsNullOrWhiteSpace(group.Id) ? null : group.Id,
             nome = group.Nome,
@@ -172,7 +186,7 @@ public sealed class GrillApiService : IGrillSyncApi
             ativo = group.Ativo,
             opcoes = group.Opcoes,
             produtoIds = group.ProdutoIds,
-        }, ct);
+        }, ct).ConfigureAwait(false) ?? "";
 
     public Task RemoveOptionGroupAsync(string id, CancellationToken ct = default) =>
         _client.MutationAsync("grill:removeOptionGroup", new { id }, ct);
@@ -200,10 +214,12 @@ public sealed class GrillApiService : IGrillSyncApi
     public Task<CaixaSession?> GetCaixaAsync(CancellationToken ct = default) =>
         _client.QueryAsync<CaixaSession>("grill:getCaixa", new { }, ct);
 
-    public Task AbrirCaixaAsync(decimal openingBalance, string? openedBy = null, string? notes = null, CancellationToken ct = default) =>
+    /// <param name="id">Id gerado no PDV: o mesmo caixa é reconhecido no fechamento feito offline.</param>
+    public Task AbrirCaixaAsync(decimal openingBalance, string id, long openedAt, string? notes = null, CancellationToken ct = default) =>
         _client.MutationAsync("grill:abrirCaixa", new
         {
-            openedBy,
+            id,
+            openedAt,
             initialBalance = openingBalance,
             openingBalance,
             notes,
@@ -213,7 +229,7 @@ public sealed class GrillApiService : IGrillSyncApi
     public async Task<decimal?> GetLastClosingBalanceAsync(CancellationToken ct = default)
     {
         var history = await GetCaixaHistoryAsync(ct);
-        return history.Count == 0 ? null : history[0].CurrentBalance;
+        return history.Count == 0 ? null : history[0].DrawerBalance;
     }
 
     public Task FecharCaixaAsync(string caixaId, CancellationToken ct = default) =>
@@ -678,8 +694,17 @@ public sealed class GrillApiService : IGrillSyncApi
     public Task UpdateConfigAsync(object config, CancellationToken ct = default) =>
         _client.MutationAsync("grill:config:update", config, ct);
 
-    public Task RenumberTableAsync(int from, int to, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:tables:renumber", new { from, to }, ct);
+    /// <summary>
+    /// Mesa ocupada (status diferente de livre) ou com pedido ativo: não pode ser renumerada nem removida.
+    /// Consulta direto a API, sem cache offline.
+    /// </summary>
+    public async Task<bool> IsTableBusyAsync(int tableNumber, CancellationToken ct = default)
+    {
+        var tables = await GetTablesAsync(ct);
+        if (tables.Any(t => t.TableNumber == tableNumber && t.StatusKey != "livre")) return true;
+        var orders = await GetActiveOrdersAsync(ct);
+        return orders.Any(o => o.TableNumber == tableNumber);
+    }
 
     public Task<List<Customer>> GetCustomersAsync(CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<Customer>>("grill:customers:list", new { }, ct));
@@ -783,6 +808,10 @@ public sealed class GrillApiService : IGrillSyncApi
 
     public Task<List<CaixaShift>> GetCaixaShiftsAsync(string from, string to, CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<CaixaShift>>("grill:caixa:list", new { from, to }, ct));
+
+    /// <summary>Apaga um turno fechado e as vendas dele (só administrador).</summary>
+    public Task DeleteCaixaShiftAsync(string caixaId, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:caixa:delete", new { id = caixaId }, ct);
 
     public Task RemovePaymentMethodAsync(string id, CancellationToken ct = default) =>
         _client.MutationAsync("grill:paymentMethods:remove", new { id }, ct);

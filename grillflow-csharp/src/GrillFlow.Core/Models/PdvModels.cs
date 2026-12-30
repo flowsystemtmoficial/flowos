@@ -356,6 +356,10 @@ public sealed class MenuItem
     [JsonPropertyName("ativo")]
     public bool Ativo { get; set; } = true;
 
+    /// <summary>Já aparece em alguma venda (só na listagem de cadastro).</summary>
+    [JsonPropertyName("vendido")]
+    public bool Vendido { get; set; }
+
     /// <summary>API toConvex: image_url → imageUrl (Flutter usa o mesmo nome).</summary>
     [JsonPropertyName("imageUrl")]
     public string? ImagemUrl { get; set; }

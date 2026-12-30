@@ -87,7 +87,10 @@ public sealed partial class FinanceiroViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task LoadAsync() => await RunBusyAsync(async () =>
+    private async Task LoadAsync() => await RunBusyAsync(ReloadAsync);
+
+    // RunBusyAsync ignora chamadas com a tela ocupada: quem já está dentro dele recarrega por aqui.
+    private async Task ReloadAsync()
     {
         Data = await _api.GetFinanceDataAsync();
         Transactions.Clear();
@@ -96,7 +99,7 @@ public sealed partial class FinanceiroViewModel : ViewModelBase
             foreach (var t in Data.Transactions) Transactions.Add(t);
         }
         RefreshSummary();
-    });
+    }
 
     [RelayCommand]
     private async Task AddExpenseAsync()
@@ -107,18 +110,21 @@ public sealed partial class FinanceiroViewModel : ViewModelBase
         await RunBusyAsync(async () =>
         {
             await _api.AddTransactionAsync(new { type = "expense", description = desc, amount });
-            await LoadAsync();
+            await ReloadAsync();
         });
     }
 
     [RelayCommand]
-    private async Task LoadReportAsync() => await RunBusyAsync(async () =>
+    private async Task LoadReportAsync() => await RunBusyAsync(ReloadReportAsync);
+
+    // RunBusyAsync ignora chamadas com a tela ocupada: quem já está dentro dele recarrega por aqui.
+    private async Task ReloadReportAsync()
     {
         var key = SelectedReportOption?.Key ?? "sales";
         var result = await _api.GetReportAsync(key);
         ReportResult = System.Text.Json.JsonSerializer.Serialize(result, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
         HasReport = !string.IsNullOrWhiteSpace(ReportResult);
-    });
+    }
 
     [RelayCommand]
     private async Task CancelSaleAsync()
@@ -139,7 +145,7 @@ public sealed partial class FinanceiroViewModel : ViewModelBase
         {
             await _api.CancelSaleAsync(saleId.Trim(), reason.Trim(), refund);
             SelectedReportOption = ReportOptions.FirstOrDefault(o => o.Key == "cancellations") ?? SelectedReportOption;
-            await LoadReportAsync();
+            await ReloadReportAsync();
             _dialogs.Info(refund
                 ? "Venda cancelada e estornada no caixa."
                 : "Venda cancelada.");

@@ -112,6 +112,17 @@ public sealed class CaixaOperationsService
     /// <summary>Confere por forma de pagamento e fecha o caixa. Devolve erro/aviso ou null.</summary>
     public async Task<string?> CloseAsync()
     {
+        // Envia a fila e atualiza mesas, comandas e o próprio caixa antes de conferir.
+        try
+        {
+            await _sync.SyncAsync();
+            await _state.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            return ApiErrorParser.ToUserMessage(ex.Message);
+        }
+
         var caixa = _state.Current;
         if (caixa is not { IsOpen: true }) return "Não há caixa aberto para fechar.";
         if (string.IsNullOrWhiteSpace(caixa.Id))
@@ -120,8 +131,8 @@ public sealed class CaixaOperationsService
         var blocker = await FindOpenWorkBlockerAsync();
         if (blocker != null)
         {
-            _dialogs.Info(blocker);
-            return blocker;
+            _dialogs.Info(blocker, "Caixa");
+            return null;
         }
 
         var preview = await LoadPreviewAsync(caixa);
@@ -139,7 +150,7 @@ public sealed class CaixaOperationsService
                 new { id = caixaId, counted = closing.Counted, notes = closing.Notes },
                 ct => _api.FecharCaixaAsync(caixaId, closing.Counted, closing.Notes, ct));
 
-            _print.PrintReceipt("Fechamento de Caixa", BuildReceipt(opening, balance, closing, result.QueuedOffline));
+            _print.PrintReceipt("Fechamento de Caixa", BuildReceipt(opening, caixa.OpeningDifference, balance, closing, result.QueuedOffline));
             await _state.RefreshAsync();
             return result.QueuedOffline ? result.Message : null;
         }
@@ -164,31 +175,33 @@ public sealed class CaixaOperationsService
         return CaixaClosingDraft.OfflinePreview(caixa.Id, caixa.CurrentBalance, caixa.OpeningBalance, caixa.OpenedAt, caixa.OpenedBy);
     }
 
-    /// <summary>Mesas abertas bloqueiam o fechamento (o servidor também checa comandas).</summary>
+    /// <summary>Mesa em consumo ou comanda aberta bloqueia o fechamento, também sem internet.</summary>
     private async Task<string?> FindOpenWorkBlockerAsync()
     {
         try
         {
             var tables = await _sync.GetTablesAsync();
-            var open = tables.Count(t => t.StatusKey is not "livre" and not "agrupada");
-            if (open > 0)
-                return $"Há {open} mesa(s) aberta(s). Finalize ou cancele antes de fechar o caixa.";
+            // Com fila pendente a lista de comandas em cache pode estar velha: o servidor confere no sync.
+            var comandas = _sync.PendingCount == 0 ? _sync.GetCachedComandas() : [];
+            return CaixaRules.CloseBlocker(tables, comandas);
         }
         catch
         {
             // sem lista de mesas: deixa o servidor validar
+            return null;
         }
-
-        return null;
     }
 
-    private static string[] BuildReceipt(decimal opening, decimal balance, CaixaClosingResult closing, bool offline)
+    private static string[] BuildReceipt(
+        decimal opening, decimal? openingDifference, decimal balance, CaixaClosingResult closing, bool offline)
     {
         var lines = new List<string>
         {
             $"Saldo abertura: {CaixaClosingDraft.Money(opening)}",
             $"Saldo atual: {CaixaClosingDraft.Money(balance)}",
         };
+        if (openingDifference is { } difference && difference != 0)
+            lines.Insert(1, $"Diferença na abertura: {CaixaClosingDraft.Money(difference)}");
         foreach (var c in closing.Counted)
             lines.Add($"Contado {c.Method}: {CaixaClosingDraft.Money(c.Amount)}");
         if (closing.CashDifference != 0)

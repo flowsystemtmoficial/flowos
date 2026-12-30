@@ -1,6 +1,7 @@
 import { grillPool } from '../db_grill.js';
 import { salePaymentLabel } from '../grill/table_payment_rules.js';
 import { normalizeChosenOptions } from '../grill/menu_options.js';
+import { cashPortion } from '../grill/drawer.js';
 
 let schemaReady = false;
 let ledgerColumnsReady = false;
@@ -499,6 +500,19 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_caixa_movements ADD COLUMN IF NOT EXISTS related_caixa_id UUID`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closing_notes TEXT`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closing_counted JSONB`,
+    `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS previous_balance DECIMAL(10,2)`,
+    `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS opening_difference DECIMAL(10,2)`,
+    `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS opened_by_name VARCHAR(255)`,
+    `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closed_by_name VARCHAR(255)`,
+    `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS cash_difference DECIMAL(10,2)`,
+    `CREATE TABLE IF NOT EXISTS grill_caixa_deleted (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(255) NOT NULL,
+      caixa_id UUID NOT NULL,
+      deleted_by VARCHAR(255),
+      deleted_at TIMESTAMP DEFAULT NOW(),
+      snapshot JSONB NOT NULL
+    )`,
     `CREATE INDEX IF NOT EXISTS idx_grill_sales_org_date ON grill_sales(organization_slug, created_at)`,
     `CREATE INDEX IF NOT EXISTS idx_grill_sales_modality ON grill_sales(organization_slug, modality)`,
     // Franquia: a franqueadora (organização) enxerga as unidades ligadas a ela. Cada unidade tem uma só franqueadora.
@@ -819,17 +833,18 @@ export async function recordSaleAndCaixa({
     }
   }
 
-  // Dinheiro que entra no caixa: tudo que não é fiado.
-  const cashTotal = pays ? pays.filter((p) => !p.isOnCredit).reduce((s, p) => s + p.amount, 0) : total;
-  if (caixa && (pays ? cashTotal > 0 : !isOnCredit)) {
+  // O movimento registra tudo que foi recebido; na gaveta (saldo) só entra dinheiro.
+  const received = pays ? pays.filter((p) => !p.isOnCredit).reduce((s, p) => s + p.amount, 0) : total;
+  if (caixa && (pays ? received > 0 : !isOnCredit)) {
+    const cash = cashPortion({ paymentType, paymentMethodName, isOnCredit, total }, pays || []);
     await grillPool.query(
       `UPDATE grill_caixas SET current_balance = current_balance + $1 WHERE id = $2`,
-      [cashTotal, caixa.id]
+      [cash, caixa.id]
     );
     await grillPool.query(
       `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, sale_id, created_by)
        VALUES ($1,$2,'venda',$3,$4,$5,$6)`,
-      [orgSlug, caixa.id, cashTotal, `Venda ${modality}`, saleId, closedBy || null]
+      [orgSlug, caixa.id, received, [`Venda ${modality}`, paymentMethodName].filter(Boolean).join(' · '), saleId, closedBy || null]
     );
   }
 

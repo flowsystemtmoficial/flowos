@@ -33,6 +33,11 @@
           <DataTemplate>
             <Border Background="#CC121218" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="12" Padding="14,10" Margin="0,0,0,6">
               <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Apagar turno de teste" Style="{StaticResource GhostButton}"
+                        VerticalAlignment="Center" Margin="14,0,0,0" FontSize="11"
+                        Visibility="{Binding CanDelete, Converter={StaticResource BoolToVis}}"
+                        Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
                 <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" MinWidth="170">
                   <TextBlock FontSize="11" Foreground="#FFB4B9C0" TextAlignment="Right">
                     <Run Text="Saldo " /><Run Text="{Binding BalanceText, Mode=OneWay}" FontWeight="Bold" Foreground="White" />
@@ -43,7 +48,9 @@
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding OperatorText}" FontSize="15" FontWeight="SemiBold" />
+                    <TextBlock FontSize="15" FontWeight="SemiBold">
+                      <Run Text="Abriu: " /><Run Text="{Binding OpenedByText, Mode=OneWay}" /><Run Text=" · Fechou: " /><Run Text="{Binding ClosedByText, Mode=OneWay}" />
+                    </TextBlock>
                     <TextBlock Text="{Binding StatusText}" FontSize="11" FontWeight="Bold" Margin="10,3,0,0">
                       <TextBlock.Style>
                         <Style TargetType="TextBlock">
@@ -59,6 +66,9 @@
                   </StackPanel>
                   <TextBlock FontSize="12" Foreground="#FFB4B9C0" Margin="0,3,0,0">
                     <Run Text="Abertura " /><Run Text="{Binding OpenedText, Mode=OneWay}" /><Run Text=" · Fechamento " /><Run Text="{Binding ClosedText, Mode=OneWay}" /><Run Text=" · Troco inicial " /><Run Text="{Binding InitialText, Mode=OneWay}" />
+                  </TextBlock>
+                  <TextBlock FontSize="12" Foreground="#FFB4B9C0" Margin="0,2,0,0">
+                    <Run Text="Diferença no fechamento: " /><Run Text="{Binding CashDifferenceText, Mode=OneWay}" FontWeight="Bold" />
                   </TextBlock>
                 </StackPanel>
               </DockPanel>

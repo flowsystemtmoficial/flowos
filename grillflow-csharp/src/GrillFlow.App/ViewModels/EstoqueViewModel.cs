@@ -30,11 +30,14 @@ public sealed partial class EstoqueViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task LoadAsync() => await RunBusyAsync(async () =>
+    private async Task LoadAsync() => await RunBusyAsync(ReloadAsync);
+
+    // RunBusyAsync ignora chamadas com a tela ocupada: quem já está dentro dele recarrega por aqui.
+    private async Task ReloadAsync()
     {
         Items.Clear();
         foreach (var i in await _api.GetMenuItemsAsync()) Items.Add(i);
-    });
+    }
 
     [RelayCommand]
     private async Task AdjustAsync()
@@ -44,7 +47,7 @@ public sealed partial class EstoqueViewModel : ViewModelBase
         {
             await _api.StockAdjustAsync(Selected.Id, AdjustQty, Reason);
             _dialogs.Info("Estoque ajustado.");
-            await LoadAsync();
+            await ReloadAsync();
         });
     }
 }

@@ -15,6 +15,9 @@ import {
   ensureLedgerColumns,
 } from './grill_pdv_schema.js';
 import { assertTransferAllowed } from '../grill/caixa_transfer.js';
+import { cashPortion, isCashPayment } from '../grill/drawer.js';
+import { operatorName } from '../grill/operator_name.js';
+import { deleteClosedCaixa } from '../grill/caixa_delete.js';
 import {
   assertPaymentFitsBalance,
   computeTableBalance,
@@ -360,6 +363,30 @@ async function changePurchaseOrderStatus(req, args, next) {
      WHERE id = $1 AND status = $3`, [cur.rows[0].id, next, cur.rows[0].status]);
   if (res.rowCount === 0) throw new Error('A ordem mudou de status. Atualize a lista');
   return true;
+}
+
+// Mesa ocupada não sai do layout (remover ou renumerar): o papel na brasa guarda o número atual.
+async function assertNoBusyTableRemoved(orgSlug, nextNumbers) {
+  const saved = await grillPool.query(
+    'SELECT table_numbers FROM grill_org_settings WHERE organization_slug = $1', [orgSlug]);
+  const previous = normalizeTableNumbers(saved.rows[0]?.table_numbers);
+  const busy = await grillPool.query(
+    `SELECT t.table_number FROM grill_tables t
+     WHERE t.organization_slug = $1
+       AND (lower(btrim(t.status)) IN ('ocupada', 'aberta', 'fechando')
+         OR lower(btrim(t.status)) LIKE 'agrupada%'
+         OR EXISTS (SELECT 1 FROM grill_orders o
+                    WHERE o.table_id = t.id AND o.status IN ('preparando', 'entregue')))
+     ORDER BY t.table_number`,
+    [orgSlug]
+  );
+  // Sem layout salvo, qualquer mesa ocupada precisa estar na lista nova.
+  const blocked = busy.rows
+    .map((r) => Number(r.table_number))
+    .find((n) => !nextNumbers.includes(n) && (!previous || previous.includes(n)));
+  if (blocked !== undefined) {
+    throw new Error(`A mesa ${blocked} está ocupada. Feche a conta antes de remover ou alterar o número.`);
+  }
 }
 
 export const grillPdvQueries = {
@@ -1142,7 +1169,8 @@ export const grillPdvQueries = {
       `SELECT c.id, c.status, c.opened_by, c.closed_by,
               (EXTRACT(EPOCH FROM c.opened_at) * 1000)::bigint AS opened_at,
               (EXTRACT(EPOCH FROM c.closed_at) * 1000)::bigint AS closed_at,
-              c.initial_balance, c.current_balance,
+              c.initial_balance, c.current_balance, c.opening_difference,
+              c.opened_by_name, c.closed_by_name, c.cash_difference,
               COALESCE((SELECT SUM(s.total) FROM grill_sales s WHERE s.caixa_id = c.id AND s.status = 'closed'), 0) AS sales_total,
               COALESCE((SELECT COUNT(*) FROM grill_sales s WHERE s.caixa_id = c.id AND s.status = 'closed'), 0)::int AS sales_count
        FROM grill_caixas c
@@ -1156,6 +1184,9 @@ export const grillPdvQueries = {
       closedAt: r.closed_at == null ? null : Number(r.closed_at),
       initialBalance: Number(r.initial_balance) || 0, currentBalance: Number(r.current_balance) || 0,
       salesTotal: Number(r.sales_total) || 0, salesCount: r.sales_count,
+      openingDifference: r.opening_difference == null ? null : Number(r.opening_difference),
+      openedByName: r.opened_by_name, closedByName: r.closed_by_name,
+      cashDifference: r.cash_difference == null ? null : Number(r.cash_difference),
     }));
   },
 
@@ -3257,6 +3288,20 @@ export const grillPdvMutations = {
     }
   },
 
+  // Apaga um turno fechado (de teste) com as vendas dele. Só administrador; fica cópia no banco.
+  'grill:caixa:delete': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    const client = await grillPool.connect();
+    try {
+      return await deleteClosedCaixa(client, { orgSlug, caixaId: args?.id, deletedBy: grillUser.email });
+    } finally {
+      client.release();
+    }
+  },
+
   'grill:config:update': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
@@ -3264,6 +3309,7 @@ export const grillPdvMutations = {
     const { serviceFeePercent, serviceFeeEnabled } = args;
     const deliveryEnabled = typeof args.deliveryEnabled === 'boolean' ? args.deliveryEnabled : null;
     const tableNumbers = normalizeTableNumbers(args.tableNumbers);
+    if (tableNumbers) await assertNoBusyTableRemoved(orgSlug, tableNumbers);
     await grillPool.query(
       `INSERT INTO grill_org_settings (organization_slug, service_fee_percent, service_fee_enabled, delivery_enabled, table_numbers, updated_at)
        VALUES ($1, $2, $3, COALESCE($4::boolean, true), $5::jsonb, NOW())
@@ -3884,10 +3930,12 @@ export const grillPdvMutations = {
 
     const caixa = await getOpenCaixa(orgSlug, grillUser.email);
     if (caixa) {
-      await grillPool.query(
-        'UPDATE grill_caixas SET current_balance = current_balance + $1 WHERE id = $2',
-        [amount, caixa.id]
-      );
+      if (isCashPayment({ paymentType: args.paymentType, paymentMethodName })) {
+        await grillPool.query(
+          'UPDATE grill_caixas SET current_balance = current_balance + $1 WHERE id = $2',
+          [amount, caixa.id]
+        );
+      }
       await grillPool.query(
         `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, created_by)
          VALUES ($1,$2,'recebimento',$3,$4,$5)`,
@@ -3921,9 +3969,10 @@ export const grillPdvMutations = {
     );
 
     if (refundCaixa && sale.caixa_id && !sale.is_on_credit) {
+      const paid = await grillPool.query('SELECT * FROM grill_sale_payments WHERE sale_id = $1', [saleId]);
       await grillPool.query(
         'UPDATE grill_caixas SET current_balance = current_balance - $1 WHERE id = $2',
-        [sale.total, sale.caixa_id]
+        [cashPortion(sale, paid.rows), sale.caixa_id]
       );
       await grillPool.query(
         `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, sale_id, created_by)
@@ -4018,11 +4067,21 @@ export const grillPdvMutations = {
     );
 
     const delta = total - oldTotal;
+    if (sale.caixa_id) {
+      // Gaveta: diferença entre o dinheiro de antes e o de depois (inclui troca de forma de pagamento).
+      const paid = (await grillPool.query('SELECT * FROM grill_sale_payments WHERE sale_id = $1', [saleId])).rows;
+      const before = cashPortion(sale, paid);
+      const after = paid.length > 0
+        ? (before > 0 ? before + delta : 0)
+        : cashPortion({ paymentType, paymentMethodName, isOnCredit, total });
+      if (after !== before) {
+        await grillPool.query(
+          'UPDATE grill_caixas SET current_balance = current_balance + $1 WHERE id = $2',
+          [after - before, sale.caixa_id]
+        );
+      }
+    }
     if (delta !== 0 && sale.caixa_id && !sale.is_on_credit && !isOnCredit) {
-      await grillPool.query(
-        'UPDATE grill_caixas SET current_balance = current_balance + $1 WHERE id = $2',
-        [delta, sale.caixa_id]
-      );
       await grillPool.query(
         `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, sale_id, created_by)
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
@@ -4251,11 +4310,18 @@ export async function closeCaixaWithSummary(grillUser, args) {
     initialBalance: Number(caixa.initial_balance),
   };
 
+  // Diferença em dinheiro = contado - saldo do sistema; sem contagem, fica vazia.
+  const countedCash = counted?.find((c) => c.method.toLowerCase() === 'dinheiro');
+  const cashDifference = countedCash
+    ? Math.round((countedCash.amount - Number(caixa.current_balance)) * 100) / 100
+    : null;
+
   await grillPool.query(
     `UPDATE grill_caixas SET status = 'fechado', closed_at = NOW(), closing_summary = $1, closed_by = $2,
-            closing_notes = $4, closing_counted = $5
+            closing_notes = $4, closing_counted = $5, closed_by_name = $6, cash_difference = $7
      WHERE id = $3`,
-    [JSON.stringify(summary), grillUser.email, id, closingNotes, counted ? JSON.stringify(counted) : null]
+    [JSON.stringify(summary), grillUser.email, id, closingNotes, counted ? JSON.stringify(counted) : null,
+      await operatorName(grillUser.email), cashDifference]
   );
   return summary;
 }

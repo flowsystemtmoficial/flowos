@@ -1,6 +1,6 @@
 using System.Windows;
-using System.Windows.Media.Animation;
-using GrillFlow.App.ViewModels;
+using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace GrillFlow.App.Views;
 
@@ -9,12 +9,13 @@ public partial class CaixaView : System.Windows.Controls.UserControl
     public CaixaView()
     {
         InitializeComponent();
-        Loaded += OnLoaded;
+        Loaded += (_, _) => FocusSearch();
+        IsVisibleChanged += (_, _) => { if (IsVisible) FocusSearch(); };
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        if (TryFindResource("EnterStory") is Storyboard story)
-            story.Begin(this);
-    }
+    // Depois do layout, senão o foco se perde na troca de tela.
+    private void FocusSearch() =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => Keyboard.Focus(SearchBox));
+
+    private void OnSaleClick(object sender, RoutedEventArgs e) => FocusSearch();
 }

@@ -49,6 +49,7 @@ public sealed class SyncEngineAdapter
     public List<GrillFlow.Core.Models.Comanda> GetCachedComandas() => _engine.GetCachedComandas();
     public List<GrillFlow.Core.Models.DeliveryOrder> GetCachedDeliveries() => _engine.GetCachedDeliveries();
     public GrillFlow.Core.Models.CaixaSession? GetCachedCaixa() => _engine.GetCachedCaixa();
+    public GrillFlow.Core.Models.CaixaSession? ResolveCaixa(GrillFlow.Core.Models.CaixaSession? server) => _engine.ResolveCaixa(server);
     public List<GrillFlow.Core.Models.Employee> GetCachedEmployees() => _engine.GetCachedEmployees();
 
     public void StartBackgroundSync()

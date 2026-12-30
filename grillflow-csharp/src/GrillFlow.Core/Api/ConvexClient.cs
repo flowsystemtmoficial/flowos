@@ -86,6 +86,19 @@ public sealed class ConvexClient
         return ParseJson<T>(code, payload);
     }
 
+    /// <summary>POST dos bytes na URL de upload (auth:generateUploadUrl); devolve a URL pública do arquivo.</summary>
+    public async Task<string> UploadFileAsync(string uploadUrl, byte[] bytes, string contentType, CancellationToken ct = default)
+    {
+        using var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        using var response = await _http.PostAsync(uploadUrl, content, ct).ConfigureAwait(false);
+        var payload = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        var id = ParseJson<Dictionary<string, string>>((int)response.StatusCode, payload)?.GetValueOrDefault("storageId");
+        if (string.IsNullOrWhiteSpace(id))
+            throw new ConvexApiException("O servidor não recebeu a foto.", (int)response.StatusCode);
+        return uploadUrl.Replace("/api/convex_upload", "") + "/uploads/" + id;
+    }
+
     private static T? ParseJson<T>(int code, string payload)
     {
         if (code is < 200 or >= 300)

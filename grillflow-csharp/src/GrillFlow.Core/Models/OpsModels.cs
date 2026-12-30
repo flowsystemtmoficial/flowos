@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using GrillFlow.Core.Services;
 
 namespace GrillFlow.Core.Models;
 
@@ -39,6 +40,24 @@ public sealed class CaixaSession
 
     [JsonPropertyName("openingNotes")]
     public string? OpeningNotes { get; set; }
+
+    /// <summary>Dinheiro do caixa anterior no momento da abertura (gravado pelo servidor).</summary>
+    [JsonPropertyName("previousBalance")]
+    public decimal? PreviousBalance { get; set; }
+
+    /// <summary>Valor de abertura − caixa anterior.</summary>
+    [JsonPropertyName("openingDifference")]
+    public decimal? OpeningDifference { get; set; }
+
+    /// <summary>Conferência do fechamento, por forma de pagamento.</summary>
+    [JsonPropertyName("closingCounted")]
+    public List<CaixaCountedPayment>? ClosingCounted { get; set; }
+
+    /// <summary>O que ficou na gaveta ao fechar: o dinheiro contado; sem contagem, o saldo do sistema.</summary>
+    [JsonIgnore]
+    public decimal DrawerBalance =>
+        ClosingCounted?.FirstOrDefault(c => string.Equals(c.Method, CaixaClosingDraft.CashLabel, StringComparison.OrdinalIgnoreCase))?.Amount
+        ?? CurrentBalance;
 
     /// <summary>Só vem em grill:caixa:listOpen: a frente aberta pelo operador logado.</summary>
     [JsonPropertyName("isMine")]

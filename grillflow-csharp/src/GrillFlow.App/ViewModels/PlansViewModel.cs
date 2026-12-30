@@ -27,18 +27,21 @@ public sealed partial class PlansViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task LoadAsync() => await RunBusyAsync(async () =>
+    private async Task LoadAsync() => await RunBusyAsync(ReloadAsync);
+
+    // RunBusyAsync ignora chamadas com a tela ocupada: quem já está dentro dele recarrega por aqui.
+    private async Task ReloadAsync()
     {
         Subscription = await _api.GetSubscriptionAsync();
         Invoices.Clear();
         foreach (var i in await _api.GetInvoicesAsync()) Invoices.Add(i);
-    });
+    }
 
     [RelayCommand]
     private async Task ActivateAsync(string plan) => await RunBusyAsync(async () =>
     {
         await _api.ActivatePlanAsync(plan);
-        await LoadAsync();
+        await ReloadAsync();
         _dialogs.Info($"Plano {plan} solicitado.");
     });
 
@@ -47,6 +50,6 @@ public sealed partial class PlansViewModel : ViewModelBase
     {
         var result = await _api.CreatePaymentAsync(new { plan = "premium" });
         PixPayload = System.Text.Json.JsonSerializer.Serialize(result, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-        await LoadAsync();
+        await ReloadAsync();
     });
 }

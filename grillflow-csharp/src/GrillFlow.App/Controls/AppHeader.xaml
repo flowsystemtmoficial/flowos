@@ -147,7 +147,7 @@
       <!-- Lado direito: caixa, relógio, sino, perfil -->
       <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
 
-        <!-- Caixa aberto: chip verde com saldo -->
+        <!-- Caixa aberto: sem o valor, que o cliente no balcão poderia ler -->
         <Button x:Name="CaixaChipButton" Margin="0,0,14,0" Cursor="Hand" Focusable="False"
                 Command="{Binding Header.ToggleCaixaMenuCommand}"
                 IsHitTestVisible="{Binding Header.IsCaixaMenuOpen, Converter={StaticResource InvBool}}"
@@ -166,10 +166,8 @@
                             <DropShadowEffect BlurRadius="8" ShadowDepth="0" Opacity="0.8" Color="#FF4CAF50" />
                           </Ellipse.Effect>
                         </Ellipse>
-                        <StackPanel>
-                          <TextBlock Text="CAIXA ABERTO" FontSize="10" FontWeight="Bold" Foreground="#FF81C784" />
-                          <TextBlock Text="{Binding Header.CaixaBalanceText}" FontSize="13" FontWeight="SemiBold" />
-                        </StackPanel>
+                        <TextBlock Text="Caixa aberto" FontSize="13" FontWeight="SemiBold" Foreground="#FF81C784"
+                                   VerticalAlignment="Center" />
                         <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Margin="10,0,0,0"
                                    VerticalAlignment="Center" Foreground="#FF81C784" />
                       </StackPanel>
@@ -195,7 +193,7 @@
           </Button.Style>
         </Button>
 
-        <!-- Menu do caixa aberto: tempo aberto, retirada, reforço, transferência e fechamento -->
+        <!-- Menu do caixa aberto: tempo aberto, dinheiro na gaveta, sangria, suprimento, transferência e fechamento -->
         <Popup IsOpen="{Binding Header.IsCaixaMenuOpen, Mode=TwoWay}" StaysOpen="False"
                PlacementTarget="{Binding ElementName=CaixaChipButton}" Placement="Bottom"
                HorizontalOffset="0" VerticalOffset="6"
@@ -208,20 +206,23 @@
             <StackPanel>
               <TextBlock Text="{Binding Header.CaixaOpenedSinceText}" FontWeight="SemiBold" FontSize="13"
                          Margin="12,8,12,2" />
-              <TextBlock Text="{Binding Header.CaixaBalanceText}" FontSize="11" Foreground="#FF9AA0A6"
-                         Margin="12,0,12,8" />
+              <TextBlock Text="{Binding Header.CaixaDrawerText}" FontSize="12" Margin="12,0,12,2" />
+              <TextBlock Text="Há operações a sincronizar: o valor pode estar desatualizado."
+                         FontSize="11" Foreground="#FFFFB300" TextWrapping="Wrap" Margin="12,0,12,2"
+                         Visibility="{Binding Header.IsCaixaBalanceStale, Converter={StaticResource BoolToVis}}" />
+              <Border Height="6" />
               <Border Height="1" Background="#22FFFFFF" Margin="4,0,4,4" />
 
               <Button Style="{StaticResource HeaderMenuButton}" Command="{Binding Header.RetiradaCommand}">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="&#xE738;" FontFamily="Segoe MDL2 Assets" FontSize="14" Width="26" />
-                  <TextBlock Text="Retirada de frente de caixa" />
+                  <TextBlock Text="Sangria" />
                 </StackPanel>
               </Button>
               <Button Style="{StaticResource HeaderMenuButton}" Command="{Binding Header.ReforcoCommand}">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="14" Width="26" />
-                  <TextBlock Text="Reforço de frente de caixa" />
+                  <TextBlock Text="Suprimento" />
                 </StackPanel>
               </Button>
               <Button Style="{StaticResource HeaderMenuButton}" IsEnabled="{Binding Header.CanTransferCaixa}"
@@ -229,7 +230,7 @@
                       ToolTip="{Binding Header.TransferTooltip}" ToolTipService.ShowOnDisabled="True">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="&#xE8AB;" FontFamily="Segoe MDL2 Assets" FontSize="14" Width="26" />
-                  <TextBlock Text="Transferência entre frentes de caixa" />
+                  <TextBlock Text="Transferência" />
                 </StackPanel>
               </Button>
               <Button Style="{StaticResource HeaderMenuButton}" Command="{Binding Header.FecharCaixaCommand}">
@@ -243,7 +244,7 @@
               <Button Style="{StaticResource HeaderMenuButton}" Command="{Binding Header.GoToCaixaCommand}">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="&#xE8A7;" FontFamily="Segoe MDL2 Assets" FontSize="14" Width="26" />
-                  <TextBlock Text="Abrir tela do Caixa" Foreground="#FF9AA0A6" />
+                  <TextBlock Text="Abrir tela do Caixa" />
                 </StackPanel>
               </Button>
             </StackPanel>
@@ -371,9 +372,17 @@
                   <GradientStop Color="#FFFF4500" Offset="1" />
                 </LinearGradientBrush>
               </Border.Background>
-              <TextBlock Text="{Binding UserDisplay, Converter={StaticResource Initials}}" FontSize="12"
-                         FontWeight="Bold" Foreground="White"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <!-- Iniciais por baixo, foto por cima quando houver -->
+              <Grid>
+                <TextBlock Text="{Binding UserDisplay, Converter={StaticResource Initials}}" FontSize="12"
+                           FontWeight="Bold" Foreground="White"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Ellipse Visibility="{Binding UserPhoto, Converter={StaticResource NullToVis}}">
+                  <Ellipse.Fill>
+                    <ImageBrush ImageSource="{Binding UserPhoto}" Stretch="UniformToFill" />
+                  </Ellipse.Fill>
+                </Ellipse>
+              </Grid>
             </Border>
             <TextBlock Text="{Binding UserDisplay}" FontSize="12" FontWeight="SemiBold"
                        VerticalAlignment="Center" MaxWidth="140" TextTrimming="CharacterEllipsis" />

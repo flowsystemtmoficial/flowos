@@ -3,6 +3,7 @@ import { unauthorizedError } from '../grill/auth_error.js';
 import { assertCashier } from '../grill/cashier_rules.js';
 import { toConvex, getGrillUserFromRequest } from './convex_emu_core.js';
 import { parseLoggedResult } from './grill_sync_log_result.js';
+import { OPEN_CAIXA_INDEX } from '../grill/caixa_opening.js';
 import {
   ensureGrillPdvSchema,
   ensureDefaultPaymentMethods,
@@ -283,8 +284,11 @@ export async function ensureGrillSyncSchema() {
   `);
   await grillPool.query('ALTER TABLE grill_tables ADD COLUMN IF NOT EXISTS version INTEGER DEFAULT 0');
   await grillPool.query('ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()');
+  // Um caixa aberto por operador (frentes de caixa). O novo é criado antes de remover o antigo,
+  // que só permitia um por loja: se a criação falhar, o banco continua protegido.
   await grillPool.query(`
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_grill_caixa_one_open
-    ON grill_caixas (organization_slug) WHERE status = 'aberto'
+    CREATE UNIQUE INDEX IF NOT EXISTS ${OPEN_CAIXA_INDEX}
+    ON grill_caixas (organization_slug, lower(opened_by)) WHERE status = 'aberto'
   `);
+  await grillPool.query('DROP INDEX IF EXISTS idx_grill_caixa_one_open');
 }
