@@ -52,8 +52,8 @@ export const MENUS: Record<MenuKey, MenuDef> = {
         icon: "phone",
       },
       {
-        title: "App de Gestão",
-        text: "Caixa, financeiro e relatórios do restaurante na palma da mão.",
+        title: "Painel de Gestão",
+        text: "Financeiro, relatórios e estoque no painel web do dono.",
         href: "/solucoes/app-de-gestao",
         badge: "Soluções",
         icon: "dash",
@@ -61,13 +61,14 @@ export const MENUS: Record<MenuKey, MenuDef> = {
     ],
     all: [
       { label: "App do Garçom", href: "/solucoes/app-do-garcom" },
-      { label: "App de Gestão", href: "/solucoes/app-de-gestao" },
+      { label: "Painel de Gestão", href: "/solucoes/app-de-gestao" },
     ],
   },
 };
 
-/** Login do app GrillFlow, que mora em /app no domínio da ChefGrowth. */
-const LOGIN_HREF = "/app#/login";
+/** Painel do dono (/app) e app do garçom (/garcom), no domínio da ChefGrowth. */
+const LOGIN_HREF = "/app";
+const WAITER_HREF = "/garcom#/login";
 
 const MENU_KEYS: MenuKey[] = ["sistemas", "solucoes"];
 
@@ -189,6 +190,9 @@ export function SiteNav({ ctaHref }: { ctaHref: string }) {
         </nav>
 
         <div className="flex items-center gap-2">
+          <a href={WAITER_HREF} className="hidden whitespace-nowrap px-2 py-2 text-sm text-white/60 transition hover:text-white xl:block">
+            Sou garçom
+          </a>
           <a
             href={LOGIN_HREF}
             className="hidden items-center gap-2 whitespace-nowrap rounded-full px-2 py-2 text-sm font-bold text-white/80 transition hover:text-white lg:flex"
@@ -297,6 +301,9 @@ export function SiteNav({ ctaHref }: { ctaHref: string }) {
             <div className="mt-2 flex flex-col">
               <a href={LOGIN_HREF} className="flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold text-white/80">
                 <CircleUser className="size-5" aria-hidden /> Entrar
+              </a>
+              <a href={WAITER_HREF} className="flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold text-white/80">
+                <CircleUser className="size-5" aria-hidden /> Entrar como garçom
               </a>
               {links.map(([l, h]) => (
                 <a key={h} href={h} onClick={() => setMobile(false)} className="rounded-lg px-3 py-3 text-sm font-semibold text-white/80">

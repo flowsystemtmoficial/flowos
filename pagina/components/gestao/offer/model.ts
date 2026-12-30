@@ -2,7 +2,7 @@
 import { toNumber } from "@/lib/gestao/business";
 import { list, obj, str, texts, type FieldDef, type Obj } from "@/lib/gestao/mapping";
 import { sheet, sheetPrice } from "@/lib/gestao/positioning";
-import { P } from "@/lib/gestao/product";
+import { P, type ProductId } from "@/lib/gestao/product";
 
 /** Onde o campo mora: a oferta, a frase ou um dos blocos dentro dela. */
 export type Target = "offer" | "one" | "client_page" | "value_equation" | "monetization" | "roi_logic" | "meta_math" | "ai_first";

@@ -17,7 +17,7 @@ import { usePendencias, type Notice, type Tone } from "./usePendencias";
 /** Seções do usePendencias na ordem de urgência, a mesma do cabeçalho. */
 const AREAS: { href: string; chip: string; verb: string; icon: LucideIcon }[] = [
   { href: "/gestao/clientes", chip: "Cobrança", verb: "Cobrar", icon: CircleDollarSign },
-  { href: "/gestao/logs-erros", chip: "Erros", verb: "Corrigir", icon: Bug },
+  { href: "/gestao/suporte/erros", chip: "Erros", verb: "Corrigir", icon: Bug },
   { href: "/gestao/suporte", chip: "Suporte", verb: "Responder", icon: LifeBuoy },
   { href: "/gestao/tarefas", chip: "Tarefas", verb: "Concluir", icon: ListChecks },
 ];

@@ -47,7 +47,7 @@ export default function OverviewScreen() {
           <p className="text-sm">
             <Pill color="#ef4444">Atenção</Pill> {overdue.data.length} conta(s) vencida(s), {money(overdue.data.reduce((a, p) => a + p.remaining, 0))}.
           </p>
-          <Link href="/restaurante/financeiro" className="text-sm font-semibold text-primary">Ver contas</Link>
+          <Link href="/app/financeiro" className="text-sm font-semibold text-primary">Ver contas</Link>
         </Card>
       )}
     </Page>

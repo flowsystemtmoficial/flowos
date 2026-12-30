@@ -95,8 +95,7 @@ export function SupportBar({ tickets, failed, now, filter, onFilter, search, onS
   return (
     <div className={cn("-mx-4 space-y-3 border-b border-border bg-background/95 px-4 pb-3 backdrop-blur md:-mx-6 md:px-6 lg:sticky lg:top-[var(--gestao-header,3.5rem)] lg:z-10 lg:pt-3", hidden && "hidden lg:block")}>
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-2xl font-bold tracking-tight">Suporte</h1>
-        <div className="relative w-full sm:w-72">
+        <div className="relative mr-auto w-full sm:w-72">
           <Search aria-hidden className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <input className={cn(inputClass, "pl-9")} aria-label="Buscar chamado" placeholder="Cliente ou assunto" value={search} onChange={(e) => onSearch(e.target.value)} />
         </div>

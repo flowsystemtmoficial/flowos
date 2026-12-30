@@ -170,7 +170,7 @@ class _InfraSiteScreenState extends ConsumerState<InfraSiteScreen> {
                     _listSection('Perguntas frequentes', Icons.help_outline_rounded, 'faq', const {'q': 'Pergunta', 'a': 'Resposta'}),
                     _pageSection('Página: Sistema para churrascaria', Icons.local_fire_department_rounded, _obj('churrascaria', _obj('systems'))),
                     _pageSection('Página: App do Garçom', Icons.smartphone_rounded, _obj('garcom', _obj('solutions'))),
-                    _pageSection('Página: App de Gestão', Icons.insights_rounded, _obj('gestao', _obj('solutions'))),
+                    _pageSection('Página: Painel de Gestão', Icons.insights_rounded, _obj('gestao', _obj('solutions'))),
                     _homeSection(),
                     _resourcesSection(),
                     _supportSection(),

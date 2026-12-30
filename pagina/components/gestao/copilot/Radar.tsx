@@ -8,7 +8,7 @@ import { usePendencias } from "../usePendencias";
 
 const ASK: Record<string, string> = {
   "/gestao/clientes": "Clientes com pagamento atrasado. Monte o plano de cobrança por prioridade, com a mensagem de WhatsApp pronta.",
-  "/gestao/logs-erros": "Erros abertos nos apps. Qual atacar primeiro e por quê?",
+  "/gestao/suporte/erros": "Erros abertos nos apps. Qual atacar primeiro e por quê?",
   "/gestao/suporte": "Chamados de suporte abertos. Qual responder primeiro? Rascunhe a resposta.",
   "/gestao/tarefas": "Tarefas vencidas ou de hoje. Quais 3 faço primeiro, pensando em receita?",
 };

@@ -23,21 +23,20 @@ Map<String, dynamic> defaultInfraSiteContent() => {
       },
       'metrics': [
         {'value': '5', 'label': 'camadas integradas'},
-        {'value': '4', 'label': 'aplicações conectadas'},
+        {'value': '3', 'label': 'aplicações conectadas'},
         {'value': '1', 'label': 'operação, uma visão'},
       ],
       'layers': [
         {'id': 'dados', 'title': 'Dados', 'text': 'Cada pedido, venda e cliente vira dado confiável e em tempo real.'},
         {'id': 'inteligencia', 'title': 'Inteligência', 'text': 'IA que lê o salão e a cozinha e aponta onde está o lucro.'},
         {'id': 'orquestracao', 'title': 'Orquestração', 'text': 'Automação que conecta pedido, cozinha, entrega e cobrança.'},
-        {'id': 'interface', 'title': 'Interface', 'text': 'App, PDV, garçom e gestão falando a mesma língua.'},
+        {'id': 'interface', 'title': 'Interface', 'text': 'PDV, app do garçom e painel do dono falando a mesma língua.'},
         {'id': 'governanca', 'title': 'Governança', 'text': 'Perfis de acesso por função e segurança dos dados.'},
       ],
       'modules': [
-        {'title': 'App do restaurante', 'text': 'Cardápio, mesas e pedidos na marca do seu negócio.'},
+        {'title': 'Painel do dono', 'text': 'Financeiro, estoque, cardápio e equipe no painel web.'},
         {'title': 'PDV', 'text': 'Frente de caixa rápida, que continua vendendo sem internet.'},
         {'title': 'App do Garçom', 'text': 'Comanda no celular, direto da mesa.'},
-        {'title': 'Gestão', 'text': 'Financeiro, estoque e relatórios num só lugar.'},
       ],
       'testimonials': <Map<String, String>>[],
       'faq': [
@@ -75,8 +74,8 @@ Map<String, dynamic> _defaultChurrascaria() => {
       'features': [
         {
           'title': 'Salão e comandas sem atrito',
-          'text': 'Abra mesas, lance pedidos e acompanhe cada comanda em tempo real, no balcão ou no celular do garçom.',
-          'bullets': ['Mesas e comandas', 'Comanda rápida e união de mesas', 'Fechamento com formas de pagamento'],
+          'text': 'Abra mesas, lance pedidos e acompanhe cada comanda em tempo real, no celular do garçom ou no PDV Windows.',
+          'bullets': ['Mesas e comandas', 'União de mesas no PDV', 'Recebimento no caixa, pelo PDV Windows'],
         },
         {
           'title': 'Pedido direto para a cozinha',
@@ -84,15 +83,15 @@ Map<String, dynamic> _defaultChurrascaria() => {
           'bullets': ['Impressão do pedido para a cozinha', 'Pré-visualização antes de imprimir', 'Menos erro e menos retrabalho'],
         },
         {
-          'title': 'Faturamento e gestão num só lugar',
-          'text': 'Vendas, formas de pagamento e relatórios para decidir com dados, não com achismo.',
-          'bullets': ['Faturamento por período e canal', 'Fechamento de caixa', 'Relatórios para o dono'],
+          'title': 'Caixa no PDV, gestão no painel',
+          'text': 'O caixa recebe no PDV Windows e o dono acompanha vendas e relatórios no painel web.',
+          'bullets': ['Faturamento por período e canal', 'Fechamento de caixa no PDV', 'Relatórios no painel do dono'],
         },
       ],
       'integrations': {
         'title': 'Tudo conectado numa só infraestrutura',
-        'text': 'As aplicações da ChefGrowth compartilham os mesmos dados, então o que é lançado no salão aparece no caixa e na gestão.',
-        'items': ['PDV', 'App do restaurante', 'App do Garçom', 'App de Gestão'],
+        'text': 'As aplicações da ChefGrowth compartilham os mesmos dados, então o que é lançado no salão aparece no PDV e no painel do dono.',
+        'items': ['PDV Windows', 'App do Garçom', 'Painel do dono'],
       },
       'stats': <Map<String, String>>[],
       'testimonials': <Map<String, String>>[],
@@ -128,18 +127,18 @@ Map<String, dynamic> _defaultGarcom() => {
         {'title': 'Mesa sem dono', 'text': 'Ninguém sabe quem atende cada mesa, e a conta fica confusa no fechamento.'},
         {'title': 'Erro de lançamento', 'text': 'Item errado ou duplicado só aparece na hora de cobrar.'},
         {'title': 'Acesso demais para a equipe', 'text': 'Quem só deveria atender enxerga caixa e financeiro.'},
-        {'title': 'Grupos grandes na confusão', 'text': 'Mesas juntas viram várias comandas separadas e difíceis de somar.'},
+        {'title': 'Conta que demora', 'text': 'O cliente pede a conta e o aviso demora a chegar ao caixa.'},
       ],
       'features': [
         {
           'title': 'Mesas e comandas na palma da mão',
           'text': 'Abra a mesa, defina o garçom responsável e lance os itens pelo celular, no próprio salão.',
-          'bullets': ['Abertura de mesa e garçom responsável', 'Lançamento e remoção de itens', 'Histórico de mesas'],
+          'bullets': ['Abertura de mesa e garçom responsável', 'Lançamento e remoção de itens', 'Mapa do salão com o status das mesas'],
         },
         {
-          'title': 'Comanda rápida e mesas unidas',
-          'text': 'Atenda o balcão e os grupos grandes sem complicação: use a comanda rápida e una mesas quando precisar.',
-          'bullets': ['Comanda rápida', 'União de mesas', 'Comandas avulsas'],
+          'title': 'Conta pedida direto da mesa',
+          'text': 'O garçom avisa que a mesa pediu a conta e manda imprimir no computador. O recebimento é no caixa, no PDV Windows.',
+          'bullets': ['Aviso de conta pedida', 'Impressão da conta no computador', 'Recebimento só no caixa'],
         },
         {
           'title': 'Pedido para a cozinha sem papel solto',
@@ -153,9 +152,9 @@ Map<String, dynamic> _defaultGarcom() => {
         },
       ],
       'integrations': {
-        'title': 'Conectado ao PDV e à gestão',
-        'text': 'O que o garçom lança aparece no caixa e na gestão, sem digitar duas vezes.',
-        'items': ['App do Garçom', 'PDV', 'App de Gestão'],
+        'title': 'Conectado ao PDV e ao painel do dono',
+        'text': 'O que o garçom lança aparece no PDV e no painel do dono, sem digitar duas vezes.',
+        'items': ['App do Garçom', 'PDV Windows', 'Painel do dono'],
       },
       'stats': <Map<String, String>>[],
       'testimonials': <Map<String, String>>[],
@@ -163,25 +162,25 @@ Map<String, dynamic> _defaultGarcom() => {
         'title': 'Comanda digital para garçom: mais agilidade no atendimento',
         'paragraphs': [
           'No salão, cada minuto entre o pedido e a cozinha pesa na experiência do cliente. Lançar a comanda direto do celular reduz o vai e volta do garçom e diminui os erros de anotação.',
-          'Com o App do Garçom integrado ao PDV e à gestão, o pedido lançado na mesa já vale para o caixa e para o fechamento, e o dono mantém o controle de quem acessa o quê.',
+          'Com o App do Garçom integrado ao PDV Windows, o pedido lançado na mesa já vale para o caixa, e o dono mantém o controle de quem acessa o quê.',
         ],
       },
       'faq': [
         {'q': 'O que é o App do Garçom?', 'a': 'É o acesso do garçom ao sistema pelo celular, com perfil próprio para atender mesas e lançar comandas.'},
-        {'q': 'O garçom vê o caixa e o financeiro?', 'a': 'Não. O perfil de garçom tem acesso restrito às mesas; caixa e gestão ficam com quem você autorizar.'},
+        {'q': 'O garçom vê o caixa e o financeiro?', 'a': 'Não. O perfil de garçom tem acesso restrito às mesas; o caixa fica no PDV Windows e a gestão no painel web do dono.'},
         {'q': 'Preciso instalar algum aplicativo?', 'a': 'O app funciona no navegador do celular (PWA) e também pode ser instalado como app Android com a marca do seu restaurante.'},
         {'q': 'E se a internet cair?', 'a': 'O app avisa quando está offline. Para operar sem internet, o PDV para Windows sincroniza quando a conexão volta.'},
       ],
       'cta': {'title': 'Pronto para agilizar o atendimento do seu salão?', 'label': 'Quero o App do Garçom'},
     };
 
-/// Página "App de Gestão". Espelha DEFAULT_GESTAO em content.ts.
+/// Página "Painel de Gestão". Espelha DEFAULT_GESTAO em content.ts.
 Map<String, dynamic> _defaultGestao() => {
       'problemsTitle': 'Você sabe quanto o seu restaurante lucrou de verdade?',
       'hero': {
-        'eyebrow': 'App de Gestão',
-        'title': 'Controle seu negócio pelo celular com o App de Gestão.',
-        'subtitle': 'Caixa, financeiro, relatórios, estoque e equipe na palma da mão, para decidir com dados mesmo longe do restaurante.',
+        'eyebrow': 'Painel de Gestão',
+        'title': 'Controle seu restaurante pelo Painel de Gestão na web.',
+        'subtitle': 'Financeiro, relatórios, estoque, cardápio, equipe e loja num painel web do dono, para decidir com dados mesmo longe do restaurante.',
         'ctaLabel': 'Quero ver em ação',
       },
       'problems': [
@@ -194,47 +193,47 @@ Map<String, dynamic> _defaultGestao() => {
       ],
       'features': [
         {
-          'title': 'Visão do negócio no Command Center',
-          'text': 'Um painel com atalhos para as áreas da operação, para o dono chegar rápido no que importa.',
-          'bullets': ['Atalhos para as áreas do negócio', 'Visão rápida da operação', 'Acesso para dono e gerentes'],
+          'title': 'Visão geral do restaurante',
+          'text': 'A primeira tela do painel mostra como está o restaurante no dia, com os caixas abertos no PDV.',
+          'bullets': ['Resumo do dia', 'Caixas abertos no PDV', 'Acesso do dono pelo navegador'],
         },
         {
-          'title': 'Caixa e financeiro em dia',
-          'text': 'Acompanhe a abertura e o fechamento do caixa, o histórico de vendas e os lançamentos financeiros.',
-          'bullets': ['Abertura e fechamento de caixa', 'Histórico de vendas', 'Lançamentos financeiros'],
+          'title': 'Financeiro em dia',
+          'text': 'Lançamentos, contas a pagar, fiado e acerto de garçons. O caixa é operado no PDV Windows e acompanhado no painel.',
+          'bullets': ['Lançamentos e contas a pagar', 'Controle de fiado', 'Acerto de garçons'],
         },
         {
-          'title': 'Relatórios e dados estratégicos',
-          'text': 'Relatórios por tipo e dados estratégicos para entender o desempenho e decidir melhor.',
-          'bullets': ['Relatórios por tipo', 'Dados estratégicos do negócio', 'Controle de fiado'],
+          'title': 'Relatórios para decidir',
+          'text': 'Vendas, itens vendidos, fluxo de caixa e DRE para entender o desempenho e decidir melhor.',
+          'bullets': ['Vendas por período e pagamento', 'Itens vendidos', 'Fluxo de caixa e DRE'],
         },
         {
-          'title': 'Cardápio, estoque e equipe',
-          'text': 'Mantenha cardápio, estoque e equipe organizados no mesmo lugar.',
+          'title': 'Cardápio, estoque, equipe e loja',
+          'text': 'Mantenha cardápio, estoque, equipe e dados da loja organizados no mesmo lugar.',
           'bullets': ['Categorias e itens, com pausa e ativação', 'Controle de estoque', 'Cadastro de equipe por função'],
         },
       ],
       'integrations': {
-        'title': 'A gestão que enxerga todo o salão',
-        'text': 'O que o App do Garçom e o PDV registram chega à gestão, sem digitar duas vezes.',
-        'items': ['App de Gestão', 'PDV', 'App do Garçom'],
+        'title': 'O painel que enxerga todo o salão',
+        'text': 'O que o App do Garçom e o PDV Windows registram chega ao painel, sem digitar duas vezes.',
+        'items': ['Painel do dono', 'PDV Windows', 'App do Garçom'],
       },
       'stats': <Map<String, String>>[],
       'testimonials': <Map<String, String>>[],
       'seo': {
-        'title': 'Gestão de restaurante pelo celular: caixa, financeiro e relatórios',
+        'title': 'Gestão de restaurante na web: financeiro, relatórios e estoque',
         'paragraphs': [
-          'Quem administra um restaurante precisa de respostas rápidas: quanto vendeu, como está o caixa, o que falta no estoque. Reunir isso num app evita planilhas soltas e decisões no escuro.',
-          'Com o App de Gestão integrado ao PDV e ao App do Garçom, os dados da operação chegam sozinhos, e o dono acompanha o negócio de onde estiver.',
+          'Quem administra um restaurante precisa de respostas rápidas: quanto vendeu, como está o caixa, o que falta no estoque. Reunir isso num painel web evita planilhas soltas e decisões no escuro.',
+          'Com o Painel de Gestão integrado ao PDV Windows e ao App do Garçom, os dados da operação chegam sozinhos, e o dono acompanha o negócio de onde estiver.',
         ],
       },
       'faq': [
-        {'q': 'O que o App de Gestão mostra?', 'a': 'Caixa, histórico de vendas, financeiro, relatórios, estoque, cardápio e equipe, além do Command Center com atalhos.'},
-        {'q': 'Posso acessar pelo celular?', 'a': 'Sim. O app funciona no navegador (PWA) e pode ser instalado como app Android com a marca do seu restaurante.'},
-        {'q': 'Controla o fiado?', 'a': 'Sim. Você registra os valores e os pagamentos parciais de cada cliente.'},
-        {'q': 'Quem pode acessar a gestão?', 'a': 'Os usuários com perfil de administrador. Garçom e caixa têm acessos restritos.'},
+        {'q': 'O que o Painel de Gestão mostra?', 'a': 'Visão geral, cardápio, equipe, financeiro, relatórios, estoque e loja. O caixa é operado no PDV Windows.'},
+        {'q': 'Preciso instalar um app para a gestão?', 'a': 'Não. A gestão é um painel web, aberto no navegador. O app Android é só para o garçom.'},
+        {'q': 'Controla o fiado?', 'a': 'Sim. No painel web você acompanha os valores e registra os pagamentos parciais de cada cliente.'},
+        {'q': 'Quem pode acessar a gestão?', 'a': 'Os usuários com perfil de administrador, no painel web. Garçom usa o app e o caixa usa o PDV Windows.'},
       ],
-      'cta': {'title': 'Pronto para controlar seu restaurante de qualquer lugar?', 'label': 'Quero o App de Gestão'},
+      'cta': {'title': 'Pronto para organizar a gestão do seu restaurante?', 'label': 'Quero o Painel de Gestão'},
     };
 
 /// Página "Suporte". Espelha DEFAULT_SUPPORT em content.ts.
@@ -250,53 +249,53 @@ Map<String, dynamic> _defaultSupport() => {
       'title': 'Primeiros passos',
       'articles': [
         'Posso usar em mais de um dispositivo? | Sim. Use a mesma conta de login em cada aparelho. Recomendamos apenas um operador por turno de caixa aberto, para evitar conflitos no PDV.',
-        'Preciso instalar algum aplicativo? | O sistema funciona no navegador do celular (PWA) e também pode ser instalado como app Android com a marca do restaurante.',
-        'Funciona sem internet? | O PDV para Windows opera offline e sincroniza quando a conexão volta. Nos apps, um aviso indica quando não há internet.',
+        'Preciso instalar algum aplicativo? | O garçom usa o app no navegador do celular (PWA) ou instalado no Android. O dono usa o painel web e o caixa usa o PDV Windows.',
+        'Funciona sem internet? | O PDV para Windows opera offline e sincroniza quando a conexão volta. No app do garçom, um aviso indica quando não há internet.',
       ],
     },
     {
       'title': 'Mesas e comandas',
       'articles': [
         'Como abrir uma mesa? | No Mapa do Salão, toque em uma mesa livre e use Abrir Mesa. Defina o garçom responsável: ele é obrigatório para finalizar a mesa.',
-        'Como registrar uma venda no balcão? | Abra a Comanda Rápida (no menu ou em Caixa & Balcão), selecione os itens, finalize o pagamento e confirme a venda.',
-        'Posso unir mesas? | Sim. O sistema permite unir mesas para grupos grandes e mantém o histórico de mesas.',
+        'Como registrar uma venda no balcão? | No PDV Windows, abra uma nova comanda, lance os itens, feche o pedido e registre o pagamento.',
+        'Posso unir mesas? | Sim, pelo PDV Windows. O sistema une mesas para grupos grandes e mantém o histórico.',
       ],
     },
     {
       'title': 'Caixa e vendas',
       'articles': [
-        'Como abrir o turno de caixa? | Acesse Caixa & Balcão e toque em Abrir Caixa. O PDV de mesas, comandas, balcão e delivery só funciona com o caixa aberto.',
-        'O pedido de delivery não aparece na lista | Confirme se o caixa está aberto e se o pedido foi criado com itens válidos. Atualize a tela puxando para baixo. Se continuar, fale com o nosso suporte.',
-        'Como fechar o caixa? | Em Caixa & Balcão, toque em Fechar Caixa para encerrar o turno e conferir as vendas do turno.',
+        'Como abrir o turno de caixa? | No PDV Windows, abra o caixa. Mesas, comandas, balcão e delivery só funcionam com o caixa aberto.',
+        'O pedido de delivery não aparece na lista | Confirme se o caixa está aberto e se o pedido foi criado com itens válidos. Atualize a tela no PDV. Se continuar, fale com o nosso suporte.',
+        'Como fechar o caixa? | No PDV Windows, feche o caixa para encerrar o turno e conferir as vendas.',
       ],
     },
     {
       'title': 'App do Garçom',
       'articles': [
         'O garçom vê o caixa e o financeiro? | Não. O perfil de garçom tem acesso restrito às mesas.',
-        'Como o garçom entra no sistema? | Com o próprio usuário, cadastrado pelo administrador na área de equipe.',
+        'Como o garçom entra no sistema? | Com o próprio usuário, cadastrado pelo administrador na área Equipe do painel web.',
         'E se a internet cair? | O app avisa quando está offline. Para operar sem internet, use o PDV para Windows, que sincroniza quando a conexão volta.',
       ],
     },
     {
-      'title': 'App de Gestão',
+      'title': 'Painel de Gestão',
       'articles': [
-        'Quem pode acessar a gestão? | Os usuários com perfil de administrador. Garçom e caixa têm acessos restritos.',
-        'Onde vejo relatórios e financeiro? | No Command Center, que reúne atalhos para relatórios, financeiro, caixa, estoque, cardápio e equipe.',
+        'Quem pode acessar a gestão? | Os usuários com perfil de administrador, no painel web. Garçom usa o app e o caixa usa o PDV Windows.',
+        'Onde vejo relatórios e financeiro? | No painel web do dono (/app), nas áreas Relatórios e Financeiro.',
       ],
     },
     {
       'title': 'Cardápio e equipe',
       'articles': [
-        'Não consigo adicionar item ao cardápio pela biblioteca | Verifique a sua conexão e tente de novo. Se o erro persistir, atualize o app e fale com o suporte informando o nome do item e a categoria desejada.',
+        'Não consigo adicionar item ao cardápio pela biblioteca | Verifique a sua conexão e tente de novo. Se o erro persistir, recarregue a página e fale com o suporte informando o nome do item e a categoria desejada.',
         'Posso pausar um item do cardápio? | Sim. O cardápio permite pausar e ativar itens. Se não encontrar a opção, fale com o suporte.',
       ],
     },
     {
       'title': 'Assinatura e pagamento',
       'articles': [
-        'Como renovar a minha assinatura? | Vá em Configurações, abra Planos e pague por Pix. Depois da confirmação, o acesso é liberado automaticamente.',
-        'Como funciona o pagamento? | A mensalidade é paga por Pix, gerado no app com QR Code e copia e cola.',
+        'Como renovar a minha assinatura? | No painel web (/app), abra Plano e suporte e pague por Pix. Depois da confirmação, o acesso é liberado automaticamente.',
+        'Como funciona o pagamento? | A mensalidade é paga por Pix, gerado no painel web com QR Code e copia e cola.',
         'Posso cancelar? | Sim. O cancelamento é fácil e pode ser feito a qualquer momento.',
       ],
     },
@@ -313,7 +312,7 @@ Map<String, dynamic> _defaultResources() => {
       'hero': {
         'eyebrow': 'Recursos',
         'title': 'Tudo o que o seu restaurante usa no dia a dia.',
-        'subtitle': 'Salão, caixa, cardápio, equipe e gestão no mesmo sistema, com apps para o garçom e para o dono.',
+        'subtitle': 'Salão, caixa, cardápio, equipe e gestão no mesmo sistema, com app para o garçom, painel web para o dono e PDV no caixa.',
         'ctaLabel': 'Falar com a gente',
       },
       'groups': [
@@ -322,17 +321,17 @@ Map<String, dynamic> _defaultResources() => {
           'text': 'O atendimento da mesa ao fechamento da conta.',
           'items': [
             'Abertura de mesa e garçom responsável',
-            'Comandas, inclusive avulsas',
-            'Comanda rápida',
+            'Comandas, inclusive avulsas no PDV',
+            'Comanda rápida no PDV',
             'Lançamento e remoção de itens',
-            'União de mesas',
-            'Histórico de mesas',
+            'União de mesas no PDV',
+            'Histórico de mesas no PDV',
             'Impressão do pedido para a cozinha, com pré-visualização',
           ],
         },
         {
           'title': 'Caixa e vendas',
-          'text': 'O dinheiro do restaurante sob controle.',
+          'text': 'O dinheiro do restaurante sob controle, no PDV Windows.',
           'items': [
             'Abertura e fechamento de caixa',
             'Painel do caixa',
@@ -346,7 +345,7 @@ Map<String, dynamic> _defaultResources() => {
         {
           'title': 'Gestão do negócio',
           'text': 'Números para decidir com segurança.',
-          'items': ['Command Center com atalhos', 'Financeiro', 'Relatórios por tipo', 'Dados estratégicos', 'Controle de estoque'],
+          'items': ['Visão geral no painel web', 'Financeiro', 'Relatórios', 'Controle de estoque', 'Configurações da loja'],
         },
         {
           'title': 'Cardápio e equipe',
@@ -356,25 +355,25 @@ Map<String, dynamic> _defaultResources() => {
             'Pausa e ativação de itens',
             'Cadastro de equipe por função',
             'Perfil de garçom com acesso restrito às mesas',
-            'Perfil de administrador com acesso à gestão',
+            'Perfil de administrador com acesso ao painel web',
           ],
         },
         {
-          'title': 'Apps e acesso',
-          'text': 'No celular, no computador e com a sua marca.',
+          'title': 'Onde cada um usa',
+          'text': 'Painel na web, app do garçom no celular e PDV no computador.',
           'items': [
             'App do Garçom no celular (PWA)',
-            'App de Gestão para o dono',
-            'Instalação como app Android com a marca do restaurante',
+            'Painel web do dono',
+            'APK Android do garçom com a marca do restaurante',
             'PDV para Windows com modo offline',
-            'Aviso quando o app está sem internet',
+            'Aviso quando o app do garçom está sem internet',
           ],
         },
       ],
       'faq': [
         {'q': 'Os recursos têm custo extra?', 'a': 'Não. Cada plano mostra o que inclui; veja a página de planos e preços para escolher.'},
-        {'q': 'Posso usar no celular?', 'a': 'Sim. O App do Garçom e o App de Gestão funcionam no navegador do celular e podem ser instalados como app Android.'},
-        {'q': 'Funciona sem internet?', 'a': 'O PDV para Windows opera offline e sincroniza quando a conexão volta. Nos apps, um aviso indica quando não há internet.'},
+        {'q': 'Posso usar no celular?', 'a': 'Sim. O App do Garçom funciona no navegador do celular e pode ser instalado como app Android. A gestão é no painel web do dono.'},
+        {'q': 'Funciona sem internet?', 'a': 'O PDV para Windows opera offline e sincroniza quando a conexão volta. No app do garçom, um aviso indica quando não há internet.'},
         {'q': 'O garçom vê o caixa?', 'a': 'Não. O perfil de garçom tem acesso restrito às mesas.'},
       ],
     };
@@ -382,19 +381,19 @@ Map<String, dynamic> _defaultResources() => {
 /// Seções novas da home. Espelha DEFAULT_HOME em content.ts.
 Map<String, dynamic> _defaultHome() => {
       'heroNote': 'A partir de R\$ 70/mês · sem limite de mesas · cancele quando quiser',
-      'facts': ['Planos a partir de R\$ 70/mês', 'Sem limite de mesas e usuários', 'PDV opera offline', 'App do Garçom e App de Gestão'],
+      'facts': ['Planos a partir de R\$ 70/mês', 'Sem limite de mesas e usuários', 'PDV opera offline', 'App do Garçom e painel do dono'],
       'whyTitle': 'Por que escolher a ChefGrowth?',
       'why': [
         {'title': 'Simples', 'text': 'Planos claros, a partir de R\$ 70/mês, com pagamento por Pix e sem limite de mesas.'},
         {'title': 'Completo', 'text': 'Salão, caixa, financeiro, cardápio, equipe e relatórios no mesmo sistema.'},
-        {'title': 'Conectado', 'text': 'O que o garçom lança chega ao caixa e à gestão, sem digitar duas vezes.'},
+        {'title': 'Conectado', 'text': 'O que o garçom lança chega ao PDV e ao painel do dono, sem digitar duas vezes.'},
       ],
       'compareTitle': 'O que muda no seu restaurante',
       'solutionsTitle': 'Soluções para cada parte da operação',
       'solutions': [
         {'title': 'Sistema para churrascaria', 'text': 'Mesas, comandas e faturamento num só sistema.', 'href': '/sistemas/churrascaria'},
         {'title': 'App do Garçom', 'text': 'Comanda no celular, direto da mesa.', 'href': '/solucoes/app-do-garcom'},
-        {'title': 'App de Gestão', 'text': 'Caixa, financeiro e relatórios na palma da mão.', 'href': '/solucoes/app-de-gestao'},
+        {'title': 'Painel de Gestão', 'text': 'Financeiro, relatórios e estoque no painel web do dono.', 'href': '/solucoes/app-de-gestao'},
         {'title': 'Planos e preços', 'text': 'Três planos, a partir de R\$ 70/mês.', 'href': '/planos'},
       ],
     };
@@ -415,7 +414,7 @@ Map<String, dynamic> _defaultPricing() => {
           'annualPrice': '',
           'annualNote': 'Cobrado por ano',
           'lead': 'Inclui:',
-          'features': ['Mesas e comandas', 'Comanda rápida', 'Cardápio com categorias e itens', 'Caixa: abertura e fechamento', 'Balcão'],
+          'features': ['Mesas e comandas', 'Comanda rápida', 'Cardápio com categorias e itens', 'Caixa no PDV Windows: abertura e fechamento', 'Balcão'],
           'badge': '',
           'highlight': 'não',
           'ctaLabel': 'Quero o Essencial',
@@ -423,13 +422,13 @@ Map<String, dynamic> _defaultPricing() => {
         },
         {
           'name': 'Profissional',
-          'tagline': 'Para salão e gestão trabalhando juntos.',
+          'tagline': 'Para salão, caixa e gestão trabalhando juntos.',
           'price': '99,90',
           'period': '/mês',
           'annualPrice': '',
           'annualNote': 'Cobrado por ano',
           'lead': 'Tudo do Essencial, mais:',
-          'features': ['App do Garçom', 'App de Gestão', 'Financeiro e relatórios', 'Controle de estoque', 'Controle de fiado', 'Equipe por função'],
+          'features': ['App do Garçom', 'Painel de Gestão na web', 'Financeiro e relatórios', 'Controle de estoque', 'Controle de fiado', 'Equipe por função'],
           'badge': 'Mais escolhido',
           'highlight': 'sim',
           'ctaLabel': 'Quero o Profissional',
@@ -443,7 +442,7 @@ Map<String, dynamic> _defaultPricing() => {
           'annualPrice': '',
           'annualNote': '',
           'lead': 'Tudo do Profissional, mais:',
-          'features': ['Apoio para várias unidades', 'App Android com a marca do restaurante', 'Implantação combinada com a nossa equipe'],
+          'features': ['Apoio para várias unidades', 'App Android do garçom com a marca do restaurante', 'Implantação combinada com a nossa equipe'],
           'badge': '',
           'highlight': 'não',
           'ctaLabel': 'Falar com a gente',
@@ -461,14 +460,14 @@ Map<String, dynamic> _defaultPricing() => {
         'sendLabel': 'Enviar pelo WhatsApp',
         'modules': [
           {'title': 'Salão e comandas', 'text': 'Mesas, comandas e comanda rápida.', 'price': ''},
-          {'title': 'Caixa e balcão', 'text': 'Abertura e fechamento de caixa e vendas no balcão.', 'price': ''},
+          {'title': 'Caixa e balcão', 'text': 'Abertura e fechamento de caixa e vendas no balcão, no PDV Windows.', 'price': ''},
           {'title': 'App do Garçom', 'text': 'Comanda no celular, com acesso restrito às mesas.', 'price': ''},
-          {'title': 'App de Gestão', 'text': 'Command Center e visão do negócio para o dono.', 'price': ''},
+          {'title': 'Painel de Gestão', 'text': 'Painel web com a visão do negócio para o dono.', 'price': ''},
           {'title': 'Financeiro e relatórios', 'text': 'Lançamentos financeiros e relatórios por tipo.', 'price': ''},
           {'title': 'Controle de estoque', 'text': 'Entradas e saídas de insumos.', 'price': ''},
           {'title': 'Controle de fiado', 'text': 'Valores a receber e pagamentos parciais.', 'price': ''},
           {'title': 'Equipe por função', 'text': 'Cadastro de equipe com perfis de acesso.', 'price': ''},
-          {'title': 'App Android com a sua marca', 'text': 'Aplicativo com a identidade do restaurante.', 'price': ''},
+          {'title': 'App do garçom para Android com a sua marca', 'text': 'APK do garçom com a identidade do restaurante.', 'price': ''},
         ],
       },
       'comparison': {
@@ -481,11 +480,11 @@ Map<String, dynamic> _defaultPricing() => {
           },
           {
             'title': 'Caixa e vendas',
-            'rows': ['Abertura e fechamento de caixa | sim | sim | sim', 'Balcão | sim | sim | sim', 'Controle de fiado | não | sim | sim'],
+            'rows': ['Caixa no PDV Windows | sim | sim | sim', 'Balcão | sim | sim | sim', 'Controle de fiado | não | sim | sim'],
           },
           {
             'title': 'Gestão do negócio',
-            'rows': ['App de Gestão | não | sim | sim', 'Financeiro e relatórios | não | sim | sim', 'Controle de estoque | não | sim | sim'],
+            'rows': ['Painel de Gestão na web | não | sim | sim', 'Financeiro e relatórios | não | sim | sim', 'Controle de estoque | não | sim | sim'],
           },
           {
             'title': 'Cardápio e equipe',
@@ -499,7 +498,7 @@ Map<String, dynamic> _defaultPricing() => {
             'title': 'Para redes',
             'rows': [
               'Apoio para várias unidades | não | não | sim',
-              'App Android com a marca do restaurante | não | não | sim',
+              'App Android do garçom com a marca | não | não | sim',
               'Implantação combinada com a nossa equipe | não | não | sim',
             ],
           },
@@ -509,17 +508,17 @@ Map<String, dynamic> _defaultPricing() => {
         'withoutTitle': 'Sem sistema',
         'without': ['Comanda no papel e item esquecido', 'Caixa sem registro de abertura e fechamento', 'Fiado anotado em caderno', 'Resultado do mês no escuro'],
         'withTitle': 'Com a ChefGrowth',
-        'with': ['Comanda lançada no celular do garçom', 'Caixa aberto e fechado com histórico', 'Fiado com valores e pagamentos registrados', 'Vendas, financeiro e relatórios num só lugar'],
+        'with': ['Comanda lançada no celular do garçom', 'Caixa no PDV com histórico de aberturas e fechamentos', 'Fiado com valores e pagamentos registrados', 'Vendas, financeiro e relatórios num só lugar'],
       },
       'steps': [
         {'title': 'Fale com a gente', 'text': 'Chame no WhatsApp e conte como é a operação do seu restaurante.'},
-        {'title': 'Configure o sistema', 'text': 'Cadastre cardápio, mesas e equipe, e comece a usar.'},
-        {'title': 'Pague por Pix', 'text': 'A mensalidade é gerada no app, com QR Code e copia e cola.'},
+        {'title': 'Configure o sistema', 'text': 'Cadastre cardápio e equipe no painel, as mesas no PDV, e comece a usar.'},
+        {'title': 'Pague por Pix', 'text': 'A mensalidade é gerada no painel do dono, com QR Code e copia e cola.'},
       ],
       'faq': [
         {'q': 'Quanto custa?', 'a': 'Os planos começam em R\$ 70,00 por mês. O plano Rede é sob consulta.'},
         {'q': 'Existe limite de mesas, usuários ou produtos?', 'a': 'Não. Os planos não limitam mesas, usuários nem produtos.'},
-        {'q': 'Como eu pago?', 'a': 'Por Pix, gerado dentro do app. Para renovar, basta gerar um novo Pix.'},
+        {'q': 'Como eu pago?', 'a': 'Por Pix, gerado no painel web do dono. Para renovar, basta gerar um novo Pix.'},
         {'q': 'Posso cancelar?', 'a': 'Sim, o cancelamento é fácil e pode ser feito a qualquer momento.'},
         {'q': 'Funciona sem internet?', 'a': 'O PDV para Windows opera offline e sincroniza quando a conexão volta.'},
       ],

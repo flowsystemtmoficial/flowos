@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { mutate, query } from "@/lib/imob-app/api";
 import { useAction } from "@/lib/imob-app/queries";
-import { P } from "@/lib/gestao/product";
+import { P, type ProductId } from "@/lib/gestao/product";
 import { whatsappUrl } from "@/lib/gestao/tenants";
 import { cn } from "@/lib/utils";
 import { FAQ } from "@/components/imobgrowth/app/SupportScreen";

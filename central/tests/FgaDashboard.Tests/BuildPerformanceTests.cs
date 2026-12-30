@@ -65,7 +65,8 @@ public class BuildPerformanceTests
     [Fact]
     public void Catalog_EveryFlutterAppHasLocalAndFastApk()
     {
-            foreach (var module in CatalogService.Modules.Where(module => module.Actions.Any(action => action.Key == "run")))
+            // Só o `run` de Flutter declara dispositivos (o PDV desktop .NET também tem `run`).
+            foreach (var module in CatalogService.Modules.Where(module => module.Actions.Any(action => action.Key == "run" && action.DeviceOptions is not null)))
             {
                 Assert.True(module.Actions.Any(action => action.Key == "apk"), $"{module.Key}: local APK action missing");
                 Assert.True(module.Actions.Any(action => action.Key == "apk-fast"), $"{module.Key}: fast APK action missing");

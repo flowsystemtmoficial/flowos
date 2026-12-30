@@ -40,7 +40,7 @@ export function ErrorList({ errors, empty }: { errors: ErrorLog[]; empty: string
     <Card className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-bold">Logs de Erros · {errors.length} abertos</h3>
-        <Link href="/gestao/logs-erros" className="text-sm text-primary">Ver todos</Link>
+        <Link href="/gestao/suporte/erros" className="text-sm text-primary">Ver todos</Link>
       </div>
       {errors.length === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
       {errors.slice(0, 6).map((e) => (

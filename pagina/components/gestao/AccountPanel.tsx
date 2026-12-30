@@ -18,7 +18,7 @@ import { usePendencias, type Tone } from "./usePendencias";
 /** Blocos do radar, pela seção do usePendencias. */
 const RADAR = [
   { href: "/gestao/clientes", label: "Atrasos" },
-  { href: "/gestao/logs-erros", label: "Erros" },
+  { href: "/gestao/suporte/erros", label: "Erros" },
   { href: "/gestao/suporte", label: "Chamados" },
   { href: "/gestao/tarefas", label: "Tarefas" },
 ];

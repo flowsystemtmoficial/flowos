@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Btn, Card, Field, inputClass } from "@/components/imobgrowth/app/ui";
 import { toNumber } from "@/lib/gestao/business";
-import { P } from "@/lib/gestao/product";
+import { P, type ProductId } from "@/lib/gestao/product";
 import { money } from "@/lib/gestao/tenants";
 import { cn } from "@/lib/utils";
 import { useUnit } from "../costs/useUnit";

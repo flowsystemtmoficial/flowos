@@ -9,7 +9,7 @@ import { useWorkspace } from "@/lib/gestao/business";
 import { allNiches, str } from "@/lib/gestao/mapping";
 import { useAln } from "@/lib/gestao/queries";
 import { leadKey, type Place } from "../maps/lead";
-import { P } from "@/lib/gestao/product";
+import { P, type ProductId } from "@/lib/gestao/product";
 
 // Palavra no nome do nicho em foco → segmento da busca.
 const REAL_ESTATE_HINTS: [RegExp, string][] = [

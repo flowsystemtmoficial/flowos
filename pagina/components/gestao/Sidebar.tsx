@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { hasPath, isHere, MENU, productMenu, SCREENS, ZONES, type MenuItem, type Screen, type Zone } from "./menu";
+import { hasPath, isHere, MENU, productMenu, SCREENS, ZONES, type MenuItem, type Screen, type Zone, PRODUCTS_GROUP } from "./menu";
 import { selectProduct, useSelectedProduct } from "./map-scope";
 import { usePendencias, type Badge } from "./usePendencias";
 import { useWorkspace } from "@/lib/gestao/business";
@@ -232,7 +232,7 @@ export function Sidebar({ open, collapsed, onToggle, onSearch, logo, ...rest }: 
   const market = useWorkspace().data?.market;
   const products = P.id === "chefgrowth" && market ? productsOf(market) : [];
   const { product } = useSelectedProduct(products);
-  const menu = products.length ? MENU.map((i) => (i.label === "Produto" ? productMenu(i, products) : i)) : MENU;
+  const menu = products.length ? MENU.map((i) => (i.label === PRODUCTS_GROUP ? productMenu(i, products) : i)) : MENU;
   const shared: Shared = { badges, selected: product?.id ?? "", ...rest };
 
   // Um grupo aberto por vez; ao trocar de tela (menu, busca ou favorito), abre o da tela.

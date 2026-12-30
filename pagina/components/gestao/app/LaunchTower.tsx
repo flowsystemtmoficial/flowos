@@ -149,7 +149,7 @@ function NextMove({ data, errors24h, list, onGenerate }: Pick<Props, "data" | "l
   } else if ((errors24h ?? 0) >= 10) {
     title = `${errors24h} erros nas últimas 24h`;
     detail = "Resolva a falha antes de levar o app a mais gente.";
-    action = <Link href="/gestao/logs-erros" className={link}>Ver erros</Link>;
+    action = <Link href="/gestao/suporte/erros" className={link}>Ver erros</Link>;
   } else if (data.installs.data?.length === 0) {
     title = "Ligar a medição de aparelhos";
     detail = "Publique uma versão nova. Quem abrir o app atualizado passa a aparecer em Adoção.";

@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { Btn, Card, Empty, Page, Pill, QueryState, Select, copy, inputClass } from "@/components/imobgrowth/app/ui";
 import { Chips } from "./parts";
 import { SOURCES, when, type ErrorLog } from "./product";
-import { P } from "@/lib/gestao/product";
 
 const TYPES = { "": "Todos tipos", native: "NATIVE", flutter: "FLUTTER", api: "API", js: "JS" };
 
@@ -38,7 +37,7 @@ export function ErrorLogsScreen() {
   const current = logs.find((l) => l._id === selected)?._id ?? logs[0]?._id;
 
   return (
-    <Page title={`Logs de Erros · ${P.name}`} subtitle={`Exceções, crashes e stack traces do app, do web e dos sites ${P.name}`}>
+    <Page>
       <Chips options={{ open: "Abertos", resolved: "Resolvidos", ignored: "Ignorados", all: "Todos" }} value={status} onChange={setStatus} />
       <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
         <input className={inputClass} placeholder="Buscar nos erros" value={search} onChange={(e) => setSearch(e.target.value)} />

@@ -17,11 +17,11 @@ void main() {
     expect(InfraWorkspaceConfig.imobgrowth.taskKeywords, containsAll(['imobgrowth', 'imob growth', 'corretorlink']));
   });
 
-  test('FightGrowth: menu gerado com Odisseia do app', () {
+  test('FightGrowth: menu gerado com Odisseia por produto', () {
     const fight = '/alinhamento/operacao/infra-ia/fightgrowth';
     expect(
       folhas.where((f) => f.id.startsWith('fightgrowth-odisseia')).map((f) => f.rota),
-      ['$fight/odisseia', '$fight/odisseia/app'],
+      ['$fight/odisseia', '$fight/odisseia/app', '$fight/odisseia/web', '$fight/odisseia/sites'],
     );
   });
 

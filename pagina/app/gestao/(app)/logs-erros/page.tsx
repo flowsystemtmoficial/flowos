@@ -1,7 +1,5 @@
-import { ErrorLogsScreen } from "@/components/gestao/ErrorLogsScreen";
-
-export const metadata = { title: "Logs de erros" };
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <ErrorLogsScreen />;
+  redirect("/gestao/suporte/erros");
 }

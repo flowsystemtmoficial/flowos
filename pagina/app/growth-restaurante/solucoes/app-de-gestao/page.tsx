@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { SystemPage } from "@/components/growth-restaurante/SystemPage";
 import { loadContent } from "@/components/growth-restaurante/content";
 
-const title = "App de Gestão para restaurantes · ChefGrowth";
+const title = "Painel de Gestão para restaurantes · ChefGrowth";
 const description =
-  "Caixa, financeiro, relatórios, estoque e equipe do seu restaurante na palma da mão.";
+  "Painel web do dono: financeiro, relatórios, estoque, cardápio, equipe e loja do seu restaurante.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://chefgrowth.fgaos.com.br"),
@@ -29,7 +29,7 @@ export default async function AppDeGestaoPage({
     <SystemPage
       content={content}
       system={content.solutions.gestao}
-      topic="o App de Gestão"
+      topic="o Painel de Gestão"
       businessOptions={["Restaurante", "Churrascaria", "Bar", "Lanchonete", "Outro"]}
       mockups={["gestao", "caixa", "faturamento", "caixa"]}
     />

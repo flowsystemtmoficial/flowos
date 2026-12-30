@@ -37,15 +37,18 @@ export const UNIFIED_SUBDOMAINS = [
     host: 'chefgrowth.fgaos.com.br',
     dir: 'grillflow',
     label: 'ChefGrowth',
-    // Site da infraestrutura (Next.js da `pagina/`, editado no Triforce) na raiz; o app GrillFlow
-    // (hash routing) fica em /app. Precisa vir antes da regex de restaurantes white-label.
+    // Site da infraestrutura (Next.js da `pagina/`, editado no Triforce) na raiz; o painel do dono
+    // (Next.js) em /app e o app do garçom (Flutter, hash routing) em /garcom. Precisa vir antes da
+    // regex de restaurantes white-label.
     landing: {
       target: 'https://sites-three-beta.vercel.app',
       path: '/growth-restaurante',
-      appPath: '/app',
+      appPath: '/garcom',
       // Painel interno (o mesmo do ImobGrowth). A query diz à `pagina/` qual produto carregar.
-      nextPaths: ['/gestao', '/gestao/:path*', '/restaurante', '/restaurante/:path*'],
+      nextPaths: ['/gestao', '/gestao/:path*', '/app', '/app/:path*'],
       nextQuery: '__produto=chefgrowth',
+      // Primeiro endereço do painel do dono.
+      redirects: [['/restaurante', '/app'], ['/restaurante/:path*', '/app/:path*']],
       pages: ['/sistemas/churrascaria', '/solucoes/app-do-garcom', '/solucoes/app-de-gestao', '/planos', '/recursos', '/suporte'],
     },
   },

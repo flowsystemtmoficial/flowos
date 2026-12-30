@@ -1,6 +1,6 @@
 "use client";
 
-// Funcionalidades do PDV e do App: o catálogo vem do código; o "funciona hoje" é marcado à mão e fica no mercado.
+// Funcionalidades do PDV, do App, do Painel web e do Site: o catálogo vem do código; o "funciona hoje" é marcado à mão e fica no mercado.
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { mutate } from "@/lib/imob-app/api";
@@ -8,6 +8,8 @@ import type { Market } from "@/lib/gestao/business";
 import { obj, saveDetails } from "@/lib/gestao/mapping";
 import { APP_CATALOG } from "@/lib/gestao/app-features";
 import { PDV_CATALOG } from "@/lib/gestao/pdv-features";
+import { WEB_CATALOG } from "@/lib/gestao/web-features";
+import { SITE_CATALOG } from "@/lib/gestao/site-features";
 import { P } from "@/lib/gestao/product";
 import { Constellation } from "./features/Constellation";
 import { Front } from "./features/Front";
@@ -18,7 +20,7 @@ import { Route } from "./features/Route";
 import { Verdict } from "./features/Verdict";
 import { MarketPage, useSave } from "./mapping-parts";
 
-const CATALOGS = { PDV: PDV_CATALOG, App: APP_CATALOG };
+const CATALOGS = { PDV: PDV_CATALOG, App: APP_CATALOG, Painel: WEB_CATALOG, Site: SITE_CATALOG };
 
 export function FeaturesScreen({ surface }: { surface: keyof typeof CATALOGS }) {
   const board = useMemo(() => boardOf(CATALOGS[surface]), [surface]);

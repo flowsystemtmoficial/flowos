@@ -6,7 +6,7 @@ import '../../../core/auth/auth_service.dart';
 /// Controle de acesso por perfil no GrillFlow.
 ///
 /// O app é só do garçom: a gestão fica no painel web e o caixa no PDV Windows.
-const grillPanelUrl = 'https://chefgrowth.fgaos.com.br/restaurante';
+const grillPanelUrl = 'https://chefgrowth.fgaos.com.br/app';
 const grillHomeRoute = '/grillflow/mesas';
 const grillUsePdvRoute = '/grillflow/usar-pdv';
 

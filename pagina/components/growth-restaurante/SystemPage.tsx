@@ -387,7 +387,7 @@ function Mockup({ kind }: { kind: MockupKind }) {
     ];
     return (
       <div className={MOCK_WRAP} aria-hidden>
-        <MockupHead title="Caixa e financeiro" />
+        <MockupHead title="Caixa do PDV no painel" />
         <div className="space-y-3">
           {rows.map(([t, st, ok]) => (
             <div key={t} className="flex items-center gap-4 rounded-2xl border border-white/10 bg-black/40 p-4">

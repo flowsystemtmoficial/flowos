@@ -32,7 +32,8 @@ public class CatalogTests
     [Fact]
     public void FlutterModules_HaveBuildConfig()
     {
-        foreach (var module in CatalogService.Modules.Where(m => m.Actions.Any(a => a.Key is "run" or "apk")))
+        // Só o `run` de Flutter declara dispositivos (o PDV desktop .NET também tem `run`).
+        foreach (var module in CatalogService.Modules.Where(m => m.Actions.Any(a => a.Key == "apk" || (a.Key == "run" && a.DeviceOptions is not null))))
             Assert.True(ModuleConfig.All.ContainsKey(module.Key), $"{module.Key}: sem ModuleConfig");
     }
 

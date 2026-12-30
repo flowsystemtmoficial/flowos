@@ -57,7 +57,7 @@ export function LoginScreen() {
       setMode("login");
     } else {
       const session = await api.login(email.trim().toLowerCase(), password);
-      router.replace(session.needsPasswordChange ? "/restaurante/senha" : "/restaurante");
+      router.replace(session.needsPasswordChange ? "/app/senha" : "/app");
     }
   }
 
@@ -102,7 +102,7 @@ export function PasswordScreen() {
     <Frame title="Crie sua senha" subtitle="É o primeiro acesso: troque a senha provisória."
       onSubmit={async () => {
         await api.changePassword(current, next);
-        router.replace("/restaurante");
+        router.replace("/app");
       }}>
       {(busy) => (
         <>

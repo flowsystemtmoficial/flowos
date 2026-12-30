@@ -8,6 +8,7 @@ import { AppProfileCard } from "./AppProfileCard";
 import { Kpi, Progress } from "./parts";
 import { Checklist, ErrorList, Hero, Section, errorsLast24h, useChecklist, useOpenErrors, type CheckGroup } from "./product";
 import { countBy, useVersions } from "./Versions";
+import { WEB_LABEL } from "./menu";
 import { P } from "@/lib/gestao/product";
 
 const PANEL_URL = P.web.panelUrl;
@@ -38,7 +39,7 @@ export function WebScreen() {
     : { label: "Saudável", color: "#10B981" };
 
   return (
-    <Hero title={`${P.name} Web`} subtitle={P.web.subtitle} health={health}>
+    <Hero title={WEB_LABEL} subtitle={P.web.subtitle} health={health}>
       <div className="flex flex-wrap gap-2">
         <Btn onClick={() => window.open(PANEL_URL, "_blank", "noopener")}>Abrir painel</Btn>
         <Btn variant="ghost" onClick={() => void copy(PANEL_URL, (m) => toast.success(m))}>Copiar link</Btn>

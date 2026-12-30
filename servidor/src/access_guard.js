@@ -46,7 +46,7 @@ const LEVEL_BY_PATH = new Map(
 
 const fail = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
-async function hasAdminRole(email, level) {
+export async function hasAdminRole(email, level) {
     if (email.toLowerCase() === 'admin@flowos.com') return true;
     const roles = level === 'fleet' ? [...PLATFORM_ROLES, 'tracker_admin'] : PLATFORM_ROLES;
     // O papel primário pode ser outro: o acesso de plataforma também vem de user_app_access.

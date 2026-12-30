@@ -22,7 +22,7 @@ export type Badge = { count: number; tone: Tone };
 /** Seções que viram sinal vital e jogada, da mais urgente para a menos. */
 export const PRIORITY: { href: string; verb: string; signal?: [one: string, many: string] }[] = [
   { href: "/gestao/clientes", verb: "Cobrar", signal: ["atraso", "atrasos"] },
-  { href: "/gestao/logs-erros", verb: "Corrigir", signal: ["erro", "erros"] },
+  { href: "/gestao/suporte/erros", verb: "Corrigir", signal: ["erro", "erros"] },
   { href: "/gestao/suporte", verb: "Responder", signal: ["chamado", "chamados"] },
   { href: "/gestao/tarefas", verb: "Concluir" },
 ];
@@ -72,14 +72,14 @@ export function usePendencias() {
     },
     {
       label: "Erros abertos",
-      href: "/gestao/logs-erros",
+      href: "/gestao/suporte/erros",
       tone: "red",
       failed: errors.isError,
       items: (errors.data ?? []).map((e) => ({
         key: e._id,
         title: e.message || "Erro",
         detail: `${SOURCES[e.sourceApp ?? ""] ?? e.sourceApp} · ${when(e.lastSeenAt)}`,
-        href: "/gestao/logs-erros",
+        href: "/gestao/suporte/erros",
         errorId: e._id,
       })),
     },
@@ -89,6 +89,9 @@ export function usePendencias() {
   const badges: Record<string, Badge> = Object.fromEntries(
     sections.filter((s) => s.items.length > 0).map((s) => [s.href, { count: s.items.length, tone: s.tone }]),
   );
+  // Os erros são uma aba do Suporte: o menu soma os dois no mesmo item.
+  const bugs = badges["/gestao/suporte/erros"];
+  if (bugs) badges["/gestao/suporte"] = { count: bugs.count + (badges["/gestao/suporte"]?.count ?? 0), tone: "red" };
   const loading = [tickets, tenants, tasks, errors].some((q) => q.isLoading);
 
   /** Pendências em ordem de urgência; `section` é a rota da seção de origem. */

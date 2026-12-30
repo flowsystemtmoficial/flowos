@@ -7,10 +7,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { Btn, Card } from "@/components/imobgrowth/app/ui";
 import { api } from "@/lib/restaurante/api";
+import { sendHeartbeat } from "@/lib/restaurante/heartbeat";
 import { cn } from "@/lib/utils";
 import { useGrill } from "./kit";
 
-const BASE = "/restaurante";
+const BASE = "/app";
 const MENU = [
   { href: BASE, label: "Visão geral", icon: LayoutDashboard },
   { href: `${BASE}/cardapio`, label: "Cardápio", icon: UtensilsCrossed },
@@ -37,6 +38,12 @@ export function Shell({ children }: { children: ReactNode }) {
     else if (session?.needsPasswordChange) router.replace(`${BASE}/senha`);
   }, [raw, session?.needsPasswordChange, router]);
 
+  const owner = context.data?.user?.role === "grill_admin" ? context.data.organization?.name : undefined;
+  useEffect(() => {
+    // Roda a cada navegação; sendHeartbeat limita a frequência dos envios.
+    if (owner) void sendHeartbeat(owner);
+  }, [owner, pathname]);
+
   const leave = () => api.logout();
 
   if (!session || context.isLoading) {
@@ -53,6 +60,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <p className="text-sm text-muted-foreground">
             {context.error?.message ?? "Garçons usam o app ChefGrowth. O caixa usa o PDV no computador."}
           </p>
+          <a href="/garcom#/login" className="block text-sm font-semibold text-primary">Abrir app do garçom</a>
           <Btn onClick={leave} className="w-full">Entrar com outra conta</Btn>
         </Card>
       </div>

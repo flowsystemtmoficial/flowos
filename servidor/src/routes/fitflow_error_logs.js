@@ -1,5 +1,6 @@
 import { fitflowPool } from '../db_fitflow.js';
 import { getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
+import { hasAdminRole } from '../access_guard.js';
 import jwt from 'jsonwebtoken';
 
 const MAX_MESSAGE_LEN = 4000;
@@ -125,12 +126,13 @@ function decodeToken(req) {
   }
 }
 
-function requireFlowosAdmin(req) {
+async function requireFlowosAdmin(req) {
   const payload = decodeToken(req);
-  if (!payload || (payload.role !== 'flowos_admin' && payload.role !== 'alinhamento_admin')) {
-    throw new Error('Não autorizado.');
-  }
-  return payload;
+  if (payload?.role === 'flowos_admin' || payload?.role === 'alinhamento_admin') return payload;
+  // O papel do token pode ser outro: o acesso de plataforma também vem de user_app_access.
+  const email = await getUserEmailFromRequest(req);
+  if (email && (await hasAdminRole(email, 'platform'))) return { ...payload, email };
+  throw new Error('Não autorizado.');
 }
 
 async function resolveOrganization(args, req) {
@@ -177,7 +179,7 @@ function cleanSourceApps(raw) {
 
 export const appErrorQueries = {
   'app_errors:list': async (req, args) => {
-    requireFlowosAdmin(req);
+    await requireFlowosAdmin(req);
     const status = args.status || 'open';
     const errorType = args.errorType || null;
     const organizationId = args.organizationId || null;
@@ -227,7 +229,7 @@ export const appErrorQueries = {
   },
 
   'app_errors:get': async (req, args) => {
-    requireFlowosAdmin(req);
+    await requireFlowosAdmin(req);
     const id = args.id;
     if (!id) throw new Error('id é obrigatório.');
     const { rows } = await fitflowPool.query(
@@ -344,7 +346,7 @@ export const appErrorMutations = {
   },
 
   'app_errors:resolve': async (req, args) => {
-    const admin = requireFlowosAdmin(req);
+    const admin = await requireFlowosAdmin(req);
     const id = args.id;
     if (!id) throw new Error('id é obrigatório.');
     const { rows } = await fitflowPool.query(
@@ -359,7 +361,7 @@ export const appErrorMutations = {
 
   // Marca como 'ignored' (ruído conhecido) ou reabre ('open').
   'app_errors:setStatus': async (req, args) => {
-    const admin = requireFlowosAdmin(req);
+    const admin = await requireFlowosAdmin(req);
     const id = args.id;
     const status = args.status;
     if (!id) throw new Error('id é obrigatório.');
@@ -378,7 +380,7 @@ export const appErrorMutations = {
 
   // Resolve/ignora em lote todos os erros ABERTOS que batem com os filtros.
   'app_errors:resolveMany': async (req, args) => {
-    const admin = requireFlowosAdmin(req);
+    const admin = await requireFlowosAdmin(req);
     const status = args.status === 'ignored' ? 'ignored' : 'resolved';
     const clauses = [`status = 'open'`];
     const params = [status, admin.email || 'flowos_admin'];

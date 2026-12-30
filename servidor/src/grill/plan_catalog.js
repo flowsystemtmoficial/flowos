@@ -4,7 +4,7 @@ import { GRILL_PLAN_AMOUNT } from '../grill_plans.js';
 
 const rows = [
   ['mesas', 'Mesas e comandas'], ['comanda-rapida', 'Comanda rápida'], ['cardapio', 'Cardápio com categorias e itens'],
-  ['caixa', 'Caixa: abertura e fechamento'], ['balcao', 'Balcão'], ['garcom', 'App do Garçom'], ['gestao', 'App de Gestão'],
+  ['caixa', 'Caixa no PDV Windows: abertura e fechamento'], ['balcao', 'Balcão'], ['garcom', 'App do Garçom'], ['gestao', 'Painel de Gestão na web'],
   ['financeiro', 'Financeiro e relatórios'], ['estoque', 'Controle de estoque'], ['fiado', 'Controle de fiado'], ['equipe', 'Equipe por função'],
 ].map(([id, label]) => ({ id, moduleId: null, label }));
 const including = (count) => Object.fromEntries(rows.map((r, i) => [r.id, i < count]));
@@ -18,7 +18,7 @@ export const DEFAULT_GRILL_CATALOG = {
   rows,
   plans: [
     plan('basic', 'Essencial', 'Para começar com salão e caixa.', GRILL_PLAN_AMOUNT.basic, including(5)),
-    plan('premium', 'Profissional', 'Para salão e gestão trabalhando juntos.', GRILL_PLAN_AMOUNT.premium, including(rows.length), true),
+    plan('premium', 'Profissional', 'Para salão, caixa e gestão trabalhando juntos.', GRILL_PLAN_AMOUNT.premium, including(rows.length), true),
   ],
   addons: [],
 };

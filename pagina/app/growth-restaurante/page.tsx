@@ -4,7 +4,7 @@ import { loadContent } from "@/components/growth-restaurante/content";
 
 const title = "ChefGrowth · A infraestrutura de IA do seu restaurante";
 const description =
-  "Dados, inteligência, orquestração, interface e governança conectados: app, PDV e cozinha numa só operação.";
+  "Dados, inteligência, orquestração, interface e governança conectados: PDV, app do garçom e painel do dono numa só operação.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://chefgrowth.fgaos.com.br"),
@@ -19,10 +19,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#0A0807" };
 
 /**
- * O app GrillFlow (hash routing) mora em /app. Este script roda antes da pintura e leva para lá os links
- * antigos (chefgrowth.fgaos.com.br/#/login) e o PWA já instalado (start_url "/").
+ * O app do garçom (GrillFlow, hash routing) mora em /garcom. Este script roda antes da pintura e leva para
+ * lá os links antigos (chefgrowth.fgaos.com.br/#/login) e o PWA já instalado (start_url "/").
  */
-const appRedirect = `(function(){try{var h=location.hash;var pwa=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;if((h&&h.indexOf('#/')===0)||pwa){location.replace('/app'+(h&&h.indexOf('#/')===0?h:'#/login'));}}catch(e){}})();`;
+const appRedirect = `(function(){try{var h=location.hash;var pwa=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;if((h&&h.indexOf('#/')===0)||pwa){location.replace('/garcom'+(h&&h.indexOf('#/')===0?h:'#/login'));}}catch(e){}})();`;
 
 export default async function GrowthRestaurantePage({
   searchParams,

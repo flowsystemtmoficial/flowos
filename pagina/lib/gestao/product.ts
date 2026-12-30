@@ -143,7 +143,7 @@ export const PRODUCTS: Record<ProductId, GestaoProduct> = {
     audience: "dono de restaurante ou bar",
     scopes: [
       { key: "pdv", label: "PDV", detail: "caixa e pedidos do restaurante" },
-      { key: "app", label: "App", detail: "gestão e atendimento no celular" },
+      { key: "app", label: "App", detail: "atendimento do garçom no celular" },
     ],
     sectorBr: "setor de alimentação fora do lar brasileiro (restaurantes e bares)",
     users: {
@@ -173,12 +173,12 @@ export const PRODUCTS: Record<ProductId, GestaoProduct> = {
     },
     web: {
       panelUrl: "https://chefgrowth.fgaos.com.br/app",
-      subtitle: "O sistema do restaurante no navegador e como PWA: adoção, saúde e lançamento",
+      subtitle: "O painel do dono no navegador e como PWA: adoção, saúde e lançamento",
       who: "restaurante",
       sources: ["grillflow"],
       checklist: [
         ["Produto", [
-          ["onboarding", "Onboarding no navegador", "Primeiro acesso guiado até a primeira venda."],
+          ["onboarding", "Onboarding no navegador", "Primeiro acesso do dono guiado: cardápio, equipe e primeira venda."],
           ["instalacao", "Instalação como PWA", "Convite para instalar testado no Android e no iPhone."],
         ]],
         ["Endereço", [

@@ -28,7 +28,7 @@ export function saveRecent(href: string) {
 
 const SIGNALS = [
   { href: "/gestao/clientes", label: "Atrasos" },
-  { href: "/gestao/logs-erros", label: "Erros abertos" },
+  { href: "/gestao/suporte/erros", label: "Erros abertos" },
   { href: "/gestao/suporte", label: "Chamados" },
   { href: "/gestao/tarefas", label: "Tarefas de hoje" },
 ];

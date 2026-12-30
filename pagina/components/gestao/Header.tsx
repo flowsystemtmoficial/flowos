@@ -53,7 +53,7 @@ export function Header({ onOpenMenu, onOpenSearch }: Props) {
   const mrr = tenants.data?.filter(isPaying).reduce((total, t) => total + fee(t), 0);
 
   // A tela de Suporte já mostra os chamados na própria barra.
-  const hidden = (href: string) => href === "/gestao/suporte" && pathname.startsWith(href);
+  const hidden = (href: string) => href === "/gestao/suporte" && pathname === href;
   const priority = PRIORITY.filter(({ href }) => !hidden(href));
 
   const plays = allPlays.filter((p) => !hidden(p.section));

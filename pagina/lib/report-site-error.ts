@@ -1,8 +1,9 @@
-// Reporta erros do ImobGrowth no Next para os Logs de Erros: sites ("imobgrowth_site") e painel ("imobgrowth_web").
+// Reporta erros do Next para os Logs de Erros: sites ("imobgrowth_site"), painel do corretor ("imobgrowth_web")
+// e painel do dono de restaurante ("grillflow").
 // Usa o mesmo endpoint dos apps Flutter: POST /api/mutation { path: 'app_errors:report' }.
 
 const API_BASE = "https://api.fgaos.com.br";
-const APP_NAMES = { imobgrowth_site: "ImobGrowth Site", imobgrowth_web: "ImobGrowth Web" };
+const APP_NAMES = { imobgrowth_site: "ImobGrowth Site", imobgrowth_web: "ImobGrowth Web", grillflow: "ChefGrowth Web" };
 export type ErrorSource = keyof typeof APP_NAMES;
 const THROTTLE_MS = 60_000;
 const MAX_PER_MINUTE = 10;

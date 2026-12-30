@@ -6,9 +6,9 @@
 export type Feature = [string, string, string];
 export type FeatureModule = { name: string; features: Feature[] };
 
-/** Um produto que se prova na tela de Funcionalidades (PDV e App). */
+/** Um produto que se prova na tela de Funcionalidades (PDV, App, Painel web e Site). */
 export type FeatureCatalog = {
-  surface: "PDV" | "App";
+  surface: "PDV" | "App" | "Painel" | "Site";
   /** Chave reservada em `product_maps_json`, onde fica o "funciona hoje". */
   storeKey: string;
   modules: FeatureModule[];
