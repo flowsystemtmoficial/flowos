@@ -32,6 +32,9 @@
         <DockPanel Margin="0,0,0,10">
           <DatePicker DockPanel.Dock="Right" SelectedDate="{Binding SelectedDate, Mode=TwoWay}"
                       VerticalAlignment="Center" Width="140" />
+          <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Shifts}" SelectedItem="{Binding SelectedShift}"
+                    DisplayMemberPath="Label" Width="180" Height="28" Margin="0,0,10,0"
+                    VerticalAlignment="Center" ToolTip="Turno do caixa" />
           <TextBlock Text="{Binding Heading}" FontSize="18" FontWeight="Bold" Foreground="White"
                      VerticalAlignment="Center" />
         </DockPanel>
@@ -73,19 +76,21 @@
           <ColumnDefinition Width="1.8*" />
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="1.1*" />
           <ColumnDefinition Width="72" />
         </Grid.ColumnDefinitions>
         <TextBlock Grid.Column="0" Text="PEDIDO" Style="{StaticResource HistHeaderText}" />
-        <TextBlock Grid.Column="1" Text="DATA DA VENDA" Style="{StaticResource HistHeaderText}" />
-        <TextBlock Grid.Column="2" Text="CONSUMIDOR" Style="{StaticResource HistHeaderText}" />
-        <TextBlock Grid.Column="3" Text="ITENS" Style="{StaticResource HistHeaderText}" />
-        <TextBlock Grid.Column="4" Text="ACRÉS." Style="{StaticResource HistHeaderText}" />
-        <TextBlock Grid.Column="5" Text="DESC." Style="{StaticResource HistHeaderText}" />
-        <TextBlock Grid.Column="6" Text="SERVIÇO" Style="{StaticResource HistHeaderText}" />
-        <TextBlock Grid.Column="7" Text="TOTAL" Style="{StaticResource HistHeaderText}" />
+        <TextBlock Grid.Column="1" Text="{Binding DateHeader}" Style="{StaticResource HistHeaderText}" />
+        <TextBlock Grid.Column="2" Text="{Binding Col2Header}" Style="{StaticResource HistHeaderText}" />
+        <TextBlock Grid.Column="3" Text="{Binding Col3Header}" Style="{StaticResource HistHeaderText}" />
+        <TextBlock Grid.Column="4" Text="ITENS" Style="{StaticResource HistHeaderText}" />
+        <TextBlock Grid.Column="5" Text="ACRÉS." Style="{StaticResource HistHeaderText}" Width="72" Visibility="{Binding ShowValueColumns, Converter={StaticResource BoolToVis}}" />
+        <TextBlock Grid.Column="6" Text="DESC." Style="{StaticResource HistHeaderText}" Width="72" Visibility="{Binding ShowValueColumns, Converter={StaticResource BoolToVis}}" />
+        <TextBlock Grid.Column="7" Text="SERVIÇO" Style="{StaticResource HistHeaderText}" Width="72" Visibility="{Binding ShowValueColumns, Converter={StaticResource BoolToVis}}" />
+        <TextBlock Grid.Column="8" Text="TOTAL" Style="{StaticResource HistHeaderText}" />
       </Grid>
 
       <Grid>
@@ -104,35 +109,26 @@
                       <ColumnDefinition Width="1.8*" />
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
                       <ColumnDefinition Width="1.1*" />
                       <ColumnDefinition Width="72" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0">
-                      <TextBlock Text="{Binding PedidoText}" Style="{StaticResource HistCellText}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding ReasonLine}" FontSize="10" Foreground="#FFFFB300"
-                                 TextTrimming="CharacterEllipsis" ToolTip="{Binding ReasonLine}">
-                        <TextBlock.Style>
-                          <Style TargetType="TextBlock">
-                            <Style.Triggers>
-                              <Trigger Property="Text" Value="">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                              </Trigger>
-                            </Style.Triggers>
-                          </Style>
-                        </TextBlock.Style>
-                      </TextBlock>
-                    </StackPanel>
+                    <TextBlock Grid.Column="0" Text="{Binding PedidoText}" Style="{StaticResource HistCellText}" FontWeight="SemiBold" />
                     <TextBlock Grid.Column="1" Text="{Binding DateText}" Style="{StaticResource HistCellText}" />
-                    <TextBlock Grid.Column="2" Text="{Binding Consumidor}" Style="{StaticResource HistCellText}" />
-                    <TextBlock Grid.Column="3" Text="{Binding SubtotalText}" Style="{StaticResource HistCellText}" />
-                    <TextBlock Grid.Column="4" Text="R$ 0,00" Style="{StaticResource HistCellText}" />
-                    <TextBlock Grid.Column="5" Text="{Binding DiscountText}" Style="{StaticResource HistCellText}" />
-                    <TextBlock Grid.Column="6" Text="{Binding ServiceFeeText}" Style="{StaticResource HistCellText}" />
-                    <TextBlock Grid.Column="7" Text="{Binding TotalText}" Style="{StaticResource HistCellText}"
+                    <TextBlock Grid.Column="2" Text="{Binding Col2Text}" ToolTip="{Binding Col2Text}" Style="{StaticResource HistCellText}" />
+                    <TextBlock Grid.Column="3" Text="{Binding Col3Text}" ToolTip="{Binding Col3Text}" Style="{StaticResource HistCellText}" />
+                    <TextBlock Grid.Column="4" Text="{Binding SubtotalText}" Style="{StaticResource HistCellText}" />
+                    <TextBlock Grid.Column="5" Text="R$ 0,00" Style="{StaticResource HistCellText}"
+                               Width="72" Visibility="{Binding DataContext.ShowValueColumns, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Grid.Column="6" Text="{Binding DiscountText}" Style="{StaticResource HistCellText}"
+                               Width="72" Visibility="{Binding DataContext.ShowValueColumns, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Grid.Column="7" Text="{Binding ServiceFeeText}" Style="{StaticResource HistCellText}"
+                               Width="72" Visibility="{Binding DataContext.ShowValueColumns, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Grid.Column="8" Text="{Binding TotalText}" Style="{StaticResource HistCellText}"
                                FontWeight="Bold" Foreground="#FFFFB300" />
-                    <Button Grid.Column="8" Content="VER" Padding="10,4" HorizontalAlignment="Right"
+                    <Button Grid.Column="9" Content="VER" Padding="10,4" HorizontalAlignment="Right"
                             Style="{StaticResource PrimaryButton}"
                             Command="{Binding DataContext.ViewCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}" />

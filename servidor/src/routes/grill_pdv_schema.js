@@ -538,6 +538,11 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()`,
     `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS cancel_reason VARCHAR(200)`,
     `ALTER TYPE "OrderStatus" ADD VALUE IF NOT EXISTS 'cancelado'`,
+    // Cancelamento de mesa: quem cancelou, garçom/identificação da hora e turno do caixa.
+    `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS cancelled_by VARCHAR(255)`,
+    `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS cancel_waiter_name VARCHAR(200)`,
+    `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS cancel_ident VARCHAR(120)`,
+    `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS cancel_caixa_id UUID`,
     `CREATE TABLE IF NOT EXISTS grill_print_jobs (
       id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
       organization_slug VARCHAR(100) NOT NULL,

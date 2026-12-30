@@ -1,3 +1,4 @@
+using GrillFlow.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -31,11 +32,11 @@ public sealed partial class MesasViewModel
         switch (name)
         {
             case SecaoFinalizadas:
-                Finalizadas.SelectedDate = DateTime.Today;
+                Finalizadas.SelectedDate = HistoryFormat.CurrentBusinessDay();
                 await Finalizadas.LoadAsync();
                 break;
             case SecaoCanceladas:
-                Canceladas.SelectedDate = DateTime.Today;
+                Canceladas.SelectedDate = HistoryFormat.CurrentBusinessDay();
                 await Canceladas.LoadAsync();
                 break;
             default:

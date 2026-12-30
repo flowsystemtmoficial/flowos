@@ -93,6 +93,7 @@ import { assertTransition, entryFromOrder, normalizePurchaseOrder } from '../gri
 import { entryTotal } from '../grill/stock_entries.js';
 import { couponSalesStatusSql, groupDeliveryByArea, mergeCouponUsage } from '../grill/report_rules.js';
 import { normalizeOrigins, normalizeTurn, originOf, summarizeSalesPeriod, turnOfHour } from '../grill/sales_period.js';
+import { businessDateSql, normalizeBusinessDate } from '../grill/business_day.js';
 import { buildCashFlow, normalizeAccount, normalizeYear } from '../grill/cash_flow.js';
 import { buildDre, monthsFrom, normalizeMonthsCount, normalizeStartMonth } from '../grill/dre.js';
 import { monthDays, summarizeMonth } from '../grill/monthly_result.js';
@@ -1918,26 +1919,32 @@ export const grillPdvQueries = {
     const orgSlug = requireOrg(grillUser);
     await ensureGrillPdvSchema();
     const days = Math.min(Number(args?.days) || 30, 90);
+    const businessDate = normalizeBusinessDate(args?.businessDate);
     const modality = args?.modality || null;
     const status = args?.status || null;
-    const limit = Math.min(Number(args?.limit) || 100, 200);
+    const limit = businessDate ? 500 : Math.min(Number(args?.limit) || 100, 200);
 
-    const params = [orgSlug, days];
-    let where = `organization_slug = $1 AND created_at >= NOW() - ($2 || ' days')::interval`;
+    const params = [orgSlug, businessDate ?? days];
+    let where = businessDate
+      ? `s.organization_slug = $1 AND ${businessDateSql('c', 's.created_at')} = $2::date`
+      : `s.organization_slug = $1 AND s.created_at >= NOW() - ($2 || ' days')::interval`;
     if (modality) {
       params.push(modality);
-      where += ` AND modality = $${params.length}`;
+      where += ` AND s.modality = $${params.length}`;
     }
     if (status) {
       params.push(status);
-      where += ` AND status = $${params.length}`;
+      where += ` AND s.status = $${params.length}`;
     }
     params.push(limit);
 
     const { rows } = await grillPool.query(
-      `SELECT * FROM grill_sales
+      `SELECT s.*, c.opened_by_name AS shift_operator,
+              (EXTRACT(EPOCH FROM c.opened_at) * 1000)::bigint AS shift_opened_ms
+       FROM grill_sales s
+       LEFT JOIN grill_caixas c ON c.id = s.caixa_id
        WHERE ${where}
-       ORDER BY created_at DESC
+       ORDER BY s.created_at DESC
        LIMIT $${params.length}`,
       params
     );
@@ -1950,6 +1957,11 @@ export const grillPdvQueries = {
       discount: Number(r.discount) || 0,
       total: Number(r.total) || 0,
       createdAt: r.created_at ? new Date(r.created_at).getTime() : null,
+      waiterName: r.waiter_name || null,
+      paymentMethodName: r.payment_method_name || null,
+      shiftId: r.caixa_id || null,
+      shiftOperator: r.shift_operator || null,
+      shiftOpenedAt: r.shift_opened_ms == null ? null : Number(r.shift_opened_ms),
     }));
   },
 

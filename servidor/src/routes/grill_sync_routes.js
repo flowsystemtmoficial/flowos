@@ -130,6 +130,8 @@ export const grillSyncQueries = {
         currentTotal: Number(r.current_total) || 0,
         waiterName: r.waiter_name,
         version: r.version || 0,
+        // Pedidos vêm do mais antigo para o mais novo: o primeiro da mesa é a abertura.
+        openedAt: ordersRes.rows.find((o) => o.table_id === r.id)?.created_at?.getTime() ?? null,
       })),
       orders,
       comandas: comandasRes.rows.map(toConvex),

@@ -8,6 +8,7 @@ import {
 } from '../grill/caixa_opening.js';
 import { unauthorizedError } from '../grill/auth_error.js';
 import { operatorName } from '../grill/operator_name.js';
+import { businessDateSql, normalizeBusinessDate } from '../grill/business_day.js';
 import { assertCashier } from '../grill/cashier_rules.js';
 import { normalizeCancelReasonText } from '../grill/store_catalogs.js';
 import { pool } from '../db.js';
@@ -543,10 +544,16 @@ export const grillQueries = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) return [];
     const result = await grillPool.query(
-      'SELECT * FROM grill_tables WHERE organization_slug = $1 ORDER BY table_number ASC',
+      `SELECT t.*,
+              (SELECT MIN(o.created_at) FROM grill_orders o
+                WHERE o.table_id = t.id AND o.status IN ('preparando', 'entregue')) AS opened_at
+       FROM grill_tables t WHERE t.organization_slug = $1 ORDER BY t.table_number ASC`,
       [grillUser.orgSlug]
     );
-    return result.rows.map(r => toConvex(r));
+    return result.rows.map(r => ({
+      ...toConvex(r),
+      openedAt: r.opened_at ? new Date(r.opened_at).getTime() : null,
+    }));
   },
 
   'grill:getActiveOrders': async (req, args) => {
@@ -576,28 +583,41 @@ export const grillQueries = {
     if (!grillUser?.orgSlug) return [];
     const days = Math.min(Math.max(Number(args?.days) || 1, 1), 90);
     const limit = Math.min(Math.max(Number(args?.limit) || 200, 1), 500);
+    const businessDate = normalizeBusinessDate(args?.businessDate);
     await ensureGrillPdvSchema(); // garante o valor 'cancelado' no enum OrderStatus
+    const when = 'COALESCE(o.updated_at, o.created_at)';
+    const period = businessDate
+      ? `${businessDateSql('c', when)} = $2::date`
+      : `${when} >= NOW() - ($2 || ' days')::interval`;
     const result = await grillPool.query(
-      `SELECT o.id, o.items, o.created_at, o.updated_at, o.cancel_reason, t.table_number, t.ident, t.waiter_name
+      `SELECT o.id, o.items, o.created_at, o.updated_at, o.cancel_reason, o.cancelled_by,
+              o.cancel_waiter_name, o.cancel_ident, t.table_number,
+              c.id AS shift_id, c.opened_by_name AS shift_operator,
+              (EXTRACT(EPOCH FROM c.opened_at) * 1000)::bigint AS shift_opened_ms
        FROM grill_orders o
        INNER JOIN grill_tables t ON t.id = o.table_id
+       LEFT JOIN grill_caixas c ON c.id = o.cancel_caixa_id
        WHERE t.organization_slug = $1
          AND o.status = 'cancelado'
-         AND COALESCE(o.updated_at, o.created_at) >= NOW() - ($2 || ' days')::interval
-       ORDER BY COALESCE(o.updated_at, o.created_at) DESC
+         AND ${period}
+       ORDER BY ${when} DESC
        LIMIT $3`,
-      [grillUser.orgSlug, String(days), limit]
+      [grillUser.orgSlug, businessDate ?? String(days), limit]
     );
     return result.rows.map((r) => ({
       _id: r.id,
       id: r.id,
       tableNumber: r.table_number,
       items: r.items,
-      ident: r.ident || null,
-      waiterName: r.waiter_name || null,
+      ident: r.cancel_ident || null,
+      waiterName: r.cancel_waiter_name || null,
       cancelReason: r.cancel_reason || null,
+      cancelledBy: r.cancelled_by || null,
       createdAt: r.created_at ? new Date(r.created_at).getTime() : null,
       cancelledAt: (r.updated_at || r.created_at) ? new Date(r.updated_at || r.created_at).getTime() : null,
+      shiftId: r.shift_id || null,
+      shiftOperator: r.shift_operator || null,
+      shiftOpenedAt: r.shift_opened_ms == null ? null : Number(r.shift_opened_ms),
     }));
   },
 
@@ -1234,13 +1254,13 @@ export const grillMutations = {
     if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     assertCashier(grillUser);
     await ensureGrillPdvSchema();
-    await requireOpenCaixa(grillUser.orgSlug);
+    const caixa = await requireOpenCaixa(grillUser.orgSlug, grillUser.email);
 
     const { tableNumber } = args;
     if (tableNumber == null) throw new Error('Informe o número da mesa');
 
     const tableRes = await grillPool.query(
-      'SELECT id FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
+      'SELECT id, waiter_name, ident FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
       [grillUser.orgSlug, tableNumber]
     );
     if (tableRes.rows.length === 0) throw new Error('Mesa não encontrada');
@@ -1253,9 +1273,11 @@ export const grillMutations = {
     }
     const cancelReason = normalizeCancelReasonText(args.reason);
     await grillPool.query(
-      `UPDATE grill_orders SET status = 'cancelado', updated_at = NOW(), cancel_reason = $2
+      `UPDATE grill_orders SET status = 'cancelado', updated_at = NOW(), cancel_reason = $2,
+         cancelled_by = $3, cancel_waiter_name = $4, cancel_ident = $5, cancel_caixa_id = $6
        WHERE table_id = $1 AND status IN ('preparando', 'entregue')`,
-      [tableId, cancelReason]
+      [tableId, cancelReason, await operatorName(grillUser.email),
+        tableRes.rows[0].waiter_name || null, tableRes.rows[0].ident || null, caixa.id]
     );
     // Só descarta os pagamentos depois que os pedidos foram cancelados.
     await grillPool.query('DELETE FROM grill_table_payments WHERE table_id = $1', [tableId]);

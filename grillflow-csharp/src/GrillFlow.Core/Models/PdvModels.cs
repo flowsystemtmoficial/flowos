@@ -103,6 +103,12 @@ public sealed class GrillTable
     [JsonIgnore]
     public bool CanSelect => StatusKey != "agrupada";
 
+    /// <summary>Linha do garçom no cartão da mesa em consumo/pagamento.</summary>
+    [JsonIgnore]
+    public string? WaiterLine =>
+        StatusKey is "livre" or "agrupada" ? null
+        : string.IsNullOrWhiteSpace(WaiterName) ? "Sem garçom" : $"Garçom: {WaiterName!.Trim()}";
+
     [JsonIgnore]
     public string? CardFooter
     {
@@ -130,9 +136,6 @@ public sealed class GrillTable
                 else if (elapsed.TotalSeconds >= 0)
                     parts.Add("agora");
             }
-
-            if (!string.IsNullOrWhiteSpace(WaiterName))
-                parts.Add(WaiterName!);
 
             return parts.Count == 0 ? null : string.Join(" · ", parts);
         }

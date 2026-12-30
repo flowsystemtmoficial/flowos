@@ -5,8 +5,8 @@
   <UserControl.Resources>
     <!-- Item da faixa lateral (Atendimento / Finalizadas / Canceladas) -->
     <Style x:Key="MesasRailButton" TargetType="Button">
-      <Setter Property="Width" Value="44" />
-      <Setter Property="Height" Value="44" />
+      <Setter Property="Width" Value="76" />
+      <Setter Property="MinHeight" Value="44" />
       <Setter Property="Margin" Value="0,0,0,6" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Focusable" Value="False" />
@@ -17,13 +17,21 @@
               <Grid>
                 <Border x:Name="Bar" Width="3" CornerRadius="2" HorizontalAlignment="Left"
                         Margin="0,8" Background="Transparent" />
-                <TextBlock Text="{TemplateBinding Content}" FontFamily="Segoe MDL2 Assets" FontSize="18"
-                           Foreground="#FFFFB300" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,6">
+                  <TextBlock Text="{TemplateBinding Content}" FontFamily="Segoe MDL2 Assets" FontSize="18"
+                             Foreground="#FFFFB300" HorizontalAlignment="Center" />
+                  <TextBlock x:Name="Caption" Text="{TemplateBinding AutomationProperties.Name}" FontSize="10"
+                             FontWeight="SemiBold" Foreground="#FFE8EAED" HorizontalAlignment="Center"
+                             Margin="0,3,0,0" />
+                </StackPanel>
               </Grid>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Bd" Property="Background" Value="#33FF4500" />
+              </Trigger>
+              <Trigger Property="AutomationProperties.Name" Value="">
+                <Setter TargetName="Caption" Property="Visibility" Value="Collapsed" />
               </Trigger>
               <Trigger Property="Tag" Value="active">
                 <Setter TargetName="Bd" Property="Background" Value="#33FFB300" />
@@ -56,7 +64,7 @@
             </Style>
           </Button.Style>
         </Button>
-        <Button Content="&#xE73E;" ToolTip="Finalizadas" Command="{Binding SelectSectionCommand}" CommandParameter="Finalizadas">
+        <Button Content="&#xE73E;" AutomationProperties.Name="Finalizadas" ToolTip="Finalizadas" Command="{Binding SelectSectionCommand}" CommandParameter="Finalizadas">
           <Button.Style>
             <Style TargetType="Button" BasedOn="{StaticResource MesasRailButton}">
               <Style.Triggers>
@@ -65,7 +73,7 @@
             </Style>
           </Button.Style>
         </Button>
-        <Button Content="&#xE711;" ToolTip="Canceladas" Command="{Binding SelectSectionCommand}" CommandParameter="Canceladas">
+        <Button Content="&#xE711;" AutomationProperties.Name="Canceladas" ToolTip="Canceladas" Command="{Binding SelectSectionCommand}" CommandParameter="Canceladas">
           <Button.Style>
             <Style TargetType="Button" BasedOn="{StaticResource MesasRailButton}">
               <Style.Triggers>
@@ -263,15 +271,18 @@
                                  VerticalAlignment="Center" />
                     </DockPanel>
 
-                    <TextBlock Grid.Row="1" Text="{Binding CardFooter}"
-                               FontSize="10" Foreground="#99A8B0" Margin="0,6,0,0"
-                               TextTrimming="CharacterEllipsis" />
-
-                    <TextBlock Grid.Row="1" Text="{Binding DisplayTotalText}"
-                               FontSize="18" FontWeight="Bold" Foreground="#FFFFB300"
-                               HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                               Margin="0,22,0,0"
-                               Visibility="{Binding ShowDisplayTotal, Converter={StaticResource BoolToVis}}" />
+                    <StackPanel Grid.Row="1" Margin="0,6,0,0">
+                      <TextBlock Text="{Binding WaiterLine}" FontSize="12" FontWeight="SemiBold" Foreground="#FFE8EAED"
+                                 TextTrimming="CharacterEllipsis" ToolTip="{Binding WaiterLine}" />
+                      <DockPanel Margin="0,4,0,0">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding DisplayTotalText}"
+                                   FontSize="18" FontWeight="Bold" Foreground="#FFFFB300" Margin="6,0,0,0"
+                                   VerticalAlignment="Bottom"
+                                   Visibility="{Binding ShowDisplayTotal, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding CardFooter}" FontSize="11" Foreground="#99A8B0"
+                                   VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                    </StackPanel>
                   </Grid>
                 </Border>
               </DataTemplate>

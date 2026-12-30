@@ -16,15 +16,16 @@ public sealed class GrillApiService : IGrillSyncApi
     }
 
     // —— Histórico de mesas (somente leitura) ——
-    public Task<List<MesaSaleSummary>> GetMesaSalesAsync(int days = 1, CancellationToken ct = default) =>
+    public Task<List<MesaSaleSummary>> GetMesaSalesAsync(DateTime businessDate, CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<MesaSaleSummary>>("grill:sales:list",
-            new { days, modality = "mesa", status = "closed", limit = 200 }, ct));
+            new { businessDate = businessDate.ToString("yyyy-MM-dd"), modality = "mesa", status = "closed" }, ct));
 
     public async Task<SaleDetail> GetSaleAsync(string saleId, CancellationToken ct = default) =>
         await _client.QueryAsync<SaleDetail>("grill:sales:get", new { saleId }, ct).ConfigureAwait(false) ?? new SaleDetail();
 
-    public Task<List<CancelledTableOrder>> GetCancelledTableOrdersAsync(int days = 1, CancellationToken ct = default) =>
-        ListAsync(_client.QueryAsync<List<CancelledTableOrder>>("grill:orders:listCancelled", new { days }, ct));
+    public Task<List<CancelledTableOrder>> GetCancelledTableOrdersAsync(DateTime businessDate, CancellationToken ct = default) =>
+        ListAsync(_client.QueryAsync<List<CancelledTableOrder>>("grill:orders:listCancelled",
+            new { businessDate = businessDate.ToString("yyyy-MM-dd"), limit = 500 }, ct));
 
     // —— Mesas / PDV ——
     public Task<List<GrillTable>> GetTablesAsync(CancellationToken ct = default) =>
