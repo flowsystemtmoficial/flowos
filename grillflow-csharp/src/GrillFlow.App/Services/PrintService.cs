@@ -12,6 +12,9 @@ namespace GrillFlow.App.Services;
 
 public sealed record KitchenTicketLine(string Name, int Qty, string? Obs = null);
 
+/// <summary>Warning preenchido = algo a avisar (não saiu, ou saiu em outra impressora).</summary>
+public sealed record KitchenPrintResult(bool Printed, string? Warning = null, bool Cancelled = false);
+
 public sealed class PrintService
 {
     private readonly PrinterSettingsService _printerSettings;
@@ -99,8 +102,9 @@ public sealed class PrintService
         return true;
     }
 
-    public bool PrintKitchenTicket(string header, IEnumerable<KitchenTicketLine> lines, string? waiter = null,
-        bool preview = false)
+    /// <summary>Comanda de cozinha. A rede é enviada fora da thread da tela; o resultado diz se saiu.</summary>
+    public async Task<KitchenPrintResult> PrintKitchenTicketAsync(string header, IEnumerable<KitchenTicketLine> lines,
+        string? waiter = null, bool preview = false)
     {
         var settings = _printerSettings.Settings;
         var items = lines.ToList();
@@ -109,24 +113,53 @@ public sealed class PrintService
         var title = $"COZINHA — {header}";
         var body = BuildKitchenLines(header, items, waiter, now).ToList();
         var escPosLines = BuildEscPosKitchenLines(header, items, waiter, now).ToList();
+        string? warning = null;
 
-        if (preview && !Confirmed(title, escPos ? escPosLines : body.Prepend(title))) return false;
+        if (preview && !Confirmed(title, escPos ? escPosLines : body.Prepend(title)))
+            return new KitchenPrintResult(false, Cancelled: true);
 
         if (escPos)
         {
             try
             {
-                SendEscPosTcp(settings.TcpHost, settings.TcpPort, escPosLines);
-                return true;
+                var bytes = BuildEscPosBytes(escPosLines);
+                var (host, port) = (settings.TcpHost, settings.TcpPort);
+                await Task.Run(() => SendTcp(host, port, bytes));
+                return new KitchenPrintResult(true);
             }
             catch (Exception ex)
             {
-                // Sem ESC/POS disponível — tenta Windows
+                // Sem ESC/POS disponível — tenta Windows, mas avisa
                 AppLog.Warn("Print", $"ESC/POS {settings.TcpHost}:{settings.TcpPort} falhou na cozinha ({header}); usando impressora Windows", ex);
+                warning = $"A impressora de rede {settings.TcpHost}:{settings.TcpPort} não respondeu. " +
+                          $"O pedido ({header}) saiu na impressora do Windows: confira se chegou à cozinha.";
             }
         }
 
-        return PrintOnWindows(title, body, settings.WindowsPrinterName, preview);
+        if (!TryPrintSilent(title, body, settings.WindowsPrinterName, out var printerWarning))
+            return new KitchenPrintResult(false, $"Pedido NÃO impresso na cozinha ({header}): nenhuma impressora respondeu.");
+
+        return new KitchenPrintResult(true, warning ?? printerWarning);
+    }
+
+    /// <summary>Impressão automática do pedido lançado neste PC: respeita a opção e avisa se não saiu.</summary>
+    public async Task PrintKitchenIfEnabledAsync(string header, IEnumerable<KitchenTicketLine> lines, string? waiter = null)
+    {
+        if (!_printerSettings.Settings.AutoPrintKitchen) return;
+
+        KitchenPrintResult result;
+        try
+        {
+            result = await PrintKitchenTicketAsync(header, lines, waiter);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Print", $"Falha na comanda de cozinha ({header})", ex);
+            result = new KitchenPrintResult(false, $"Pedido NÃO impresso na cozinha ({header}): {ex.Message}");
+        }
+
+        if (result.Warning != null)
+            _dialogs.Info($"{result.Warning}\n\nO pedido foi registrado. Avise a cozinha se preciso.", "Impressão");
     }
 
     public void TestPrint()
@@ -145,7 +178,7 @@ public sealed class PrintService
         {
             try
             {
-                SendEscPosTcp(settings.TcpHost, settings.TcpPort, escPosLines);
+                SendTcp(settings.TcpHost, settings.TcpPort, BuildEscPosBytes(escPosLines));
                 MessageBox.Show("Teste enviado para a impressora ESC/POS.", "Impressão",
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
@@ -241,8 +274,13 @@ public sealed class PrintService
         yield return new string('-', 32);
     }
 
-    private static bool TryPrintSilent(string title, IEnumerable<string> lines, string? preferredPrinter = null)
+    private static bool TryPrintSilent(string title, IEnumerable<string> lines, string? preferredPrinter = null) =>
+        TryPrintSilent(title, lines, preferredPrinter, out _);
+
+    private static bool TryPrintSilent(string title, IEnumerable<string> lines, string? preferredPrinter,
+        out string? warning)
     {
+        warning = null;
         var doc = new FlowDocument
         {
             FontFamily = new FontFamily("Consolas"),
@@ -278,6 +316,8 @@ public sealed class PrintService
                 {
                     // cai na padrão
                     AppLog.Warn("Print", $"Impressora '{preferredPrinter}' indisponível; usando a padrão", ex);
+                    warning = $"A impressora '{preferredPrinter}' não foi encontrada. " +
+                              $"'{title}' saiu na impressora padrão do Windows.";
                 }
             }
 
@@ -311,13 +351,16 @@ public sealed class PrintService
         }
 
         WriteRaw(0x1B, 0x40); // init
+        WriteRaw(0x1B, 0x74, 0x03); // página de código PC860 (acentos em português)
         var first = true;
         foreach (var line in lines)
         {
-            if (first && bigHeader && line.Contains('★', StringComparison.Ordinal))
+            if (first && bigHeader)
             {
-                WriteRaw(0x1B, 0x21, 0x30); // double size
-                WriteText(line.Trim());
+                // Nome da loja em destaque; nome longo só em altura dupla para não quebrar a linha.
+                var name = line.Trim();
+                WriteRaw(0x1B, 0x21, (byte)(name.Length > 21 ? 0x10 : 0x30));
+                WriteText(name);
                 WriteRaw(0x1B, 0x21, 0x00);
                 first = false;
                 continue;
@@ -325,22 +368,20 @@ public sealed class PrintService
             first = false;
             WriteText(line);
         }
-        WriteText("");
-        WriteText("");
+        for (var i = 0; i < FeedLinesBeforeCut; i++) WriteText("");
         WriteRaw(0x1D, 0x56, 0x00); // cut
-        using var client = new TcpClient();
-        client.Connect(host, port);
-        using var stream = client.GetStream();
-        var bytes = ms.ToArray();
-        stream.Write(bytes, 0, bytes.Length);
-        stream.Flush();
+        SendTcp(host, port, ms.ToArray());
     }
 
-    private static void SendEscPosTcp(string host, int port, IReadOnlyList<string> lines)
+    private const int FeedLinesBeforeCut = 4;
+
+    /// <summary>Envia à impressora de rede com tempo limite: desligada não pode travar o PDV.</summary>
+    private static void SendTcp(string host, int port, byte[] bytes)
     {
-        var bytes = BuildEscPosBytes(lines);
         using var client = new TcpClient();
-        client.Connect(host, port);
+        if (!client.ConnectAsync(host, port).Wait(TimeSpan.FromSeconds(3)))
+            throw new TimeoutException($"A impressora {host}:{port} não respondeu.");
+        client.SendTimeout = 5000;
         using var stream = client.GetStream();
         stream.Write(bytes, 0, bytes.Length);
         stream.Flush();
@@ -378,12 +419,13 @@ public sealed class PrintService
         }
 
         WriteRaw(0x1B, 0x40);
+        WriteRaw(0x1B, 0x74, 0x03); // PC860
         WriteRaw(0x1B, 0x21, 0x30);
         WriteText(lines[0]);
         WriteRaw(0x1B, 0x21, 0x00);
         foreach (var line in lines.Skip(1))
             WriteText(line);
-        WriteText("");
+        for (var i = 0; i < FeedLinesBeforeCut; i++) WriteText("");
         WriteRaw(0x1D, 0x56, 0x00);
         return ms.ToArray();
     }

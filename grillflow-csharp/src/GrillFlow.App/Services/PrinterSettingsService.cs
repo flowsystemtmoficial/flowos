@@ -19,6 +19,9 @@ public sealed class PrinterSettings
     public int TcpPort { get; set; } = 9100;
     public bool AutoPrintKitchen { get; set; } = false;
 
+    /// <summary>Este PC imprime o que o app do garçom manda (fila do servidor).</summary>
+    public bool PrintRemoteOrders { get; set; } = true;
+
     /// <summary>Ao registrar um pedido: null = perguntar, true = imprimir sempre, false = nunca.</summary>
     public bool? PrintOrderOnClose { get; set; }
 }

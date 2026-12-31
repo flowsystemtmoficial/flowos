@@ -86,15 +86,19 @@
             <TextBox Text="{Binding TcpHost}" Width="160" Margin="0,0,8,0" />
             <TextBox Text="{Binding TcpPort}" Width="80" />
           </StackPanel>
-          <CheckBox Content="Imprimir comanda automática ao lançar item neste computador"
+          <CheckBox Content="Imprimir comanda automática dos pedidos lançados neste computador"
                     IsChecked="{Binding AutoPrintKitchen}" Foreground="White" Margin="0,0,0,8" />
+          <CheckBox Content="Este computador imprime os pedidos e contas do app do garçom"
+                    IsChecked="{Binding PrintRemoteOrders}" Foreground="White" Margin="0,0,0,8" />
           <TextBlock Text="Ao registrar um pedido (Delivery/Balcão/Ficha)" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
           <ComboBox ItemsSource="{Binding PrintOrderModes}" SelectedItem="{Binding PrintOrderMode}"
                     Width="180" HorizontalAlignment="Left" Margin="0,4,0,8" />
-          <TextBlock Text="O app do garçom imprime nesta máquina enquanto o GrillFlow desktop estiver aberto e logado."
+          <TextBlock Text="Marque o app do garçom em um só computador: o que está ligado à impressora da cozinha, com o GrillFlow aberto e logado."
                      FontSize="12" Foreground="{StaticResource TextMutedBrush}"
                      TextWrapping="Wrap" Margin="0,0,0,8" />
           <WrapPanel Margin="0,0,0,4">
+            <Button Content="Salvar impressora" Style="{StaticResource PrimaryButton}"
+                    Command="{Binding SavePrinterCommand}" Padding="12,8" Margin="0,0,8,8" />
             <Button Content="Testar impressão" Style="{StaticResource GhostButton}"
                     Command="{Binding TestPrintCommand}" Padding="12,8" Margin="0,0,8,8" />
             <Button Content="Prévia — Fechamento" Style="{StaticResource GhostButton}"

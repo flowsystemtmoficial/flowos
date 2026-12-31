@@ -220,7 +220,9 @@ final convexClientProvider = Provider<ConvexClient>((ref) {
   // IMPORTANTE: Só dispara logout se o usuário tinha um token ativo.
   // Isso evita que 401s de requisições pré-autenticação (antes do token ser restaurado)
   // apaguem a sessão em processo de restauração.
-  client.onUnauthorized = (requestToken) {
+  String? renewedToken;
+  DateTime? renewedAt;
+  client.onUnauthorized = (requestToken) async {
     final appInitialized = ref.read(appInitializedProvider);
     if (!appInitialized) {
       debugPrint('[ConvexClient] 401 recebido durante a fase de boot/inicialização — ignorando logout automático.');
@@ -231,8 +233,21 @@ final convexClientProvider = Provider<ConvexClient>((ref) {
     // Só desloga se o token que deu erro 401 for o token ativo atual.
     // Ignora erros de requisições órfãs sem token ou com tokens antigos.
     if (currentToken != null && currentToken.isNotEmpty && requestToken == currentToken) {
-      debugPrint('[ConvexClient] Token atual expirado/inválido detectado após inicialização. Realizando logout automático.');
-      ref.read(authStateProvider.notifier).logout();
+      final auth = ref.read(authStateProvider.notifier);
+      // Token recém-renovado e ainda recusado: renovar de novo só repetiria o erro.
+      final justRenewed = requestToken == renewedToken &&
+          DateTime.now().difference(renewedAt!) < const Duration(minutes: 1);
+      if (!justRenewed) {
+        final outcome = await auth.renewSession();
+        if (outcome == SessionRenewal.unavailable) return;
+        if (outcome == SessionRenewal.renewed) {
+          renewedToken = AuthNotifier.currentToken;
+          renewedAt = DateTime.now();
+          return;
+        }
+      }
+      debugPrint('[ConvexClient] Sessão recusada pelo servidor. Realizando logout automático.');
+      await auth.logout();
     } else {
       debugPrint('[ConvexClient] 401 recebido de token antigo/nulo ou inativo — ignorando logout automático.');
     }

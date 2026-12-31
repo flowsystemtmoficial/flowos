@@ -51,7 +51,7 @@ Future<KitchenPrintPreviewResult> showKitchenPrintPreviewForPedido({
       .map((i) => {
             'name': i.descricao,
             'qty': i.quantidade,
-            if (i.observacao != null) 'obs': i.observacao,
+            if (i.notaCozinha != null) 'obs': i.notaCozinha,
           })
       .toList();
   return showKitchenPrintPreview(

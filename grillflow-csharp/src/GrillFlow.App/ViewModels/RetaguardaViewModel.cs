@@ -60,6 +60,9 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
     [ObservableProperty]
     private bool autoPrintKitchen = false;
 
+    [ObservableProperty]
+    private bool printRemoteOrders = true;
+
     public const string PrintOrderAsk = "Perguntar";
     public const string PrintOrderAlways = "Sempre imprimir";
     public const string PrintOrderNever = "Nunca imprimir";
@@ -99,6 +102,9 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
     // RunBusyAsync ignora chamadas com a tela ocupada: quem já está dentro dele recarrega por aqui.
     private async Task ReloadAsync()
     {
+        // Primeiro a impressora (arquivo local): sem rede, a tela não pode mostrar os valores padrão.
+        LoadPrinterFields();
+
         var cfg = await _api.GetConfigAsync();
         if (cfg != null)
         {
@@ -116,19 +122,50 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
         }
         Customers.Clear();
         foreach (var c in await _api.GetCustomersAsync()) Customers.Add(c);
+    }
 
+    private void LoadPrinterFields()
+    {
         var ps = _printerSettings.Settings;
         PrinterMode = ps.Mode == global::GrillFlow.App.Services.PrinterMode.EscPosTcp ? "EscPosTcp" : "Windows";
         WindowsPrinterName = ps.WindowsPrinterName ?? "";
         TcpHost = ps.TcpHost;
         TcpPort = ps.TcpPort;
         AutoPrintKitchen = ps.AutoPrintKitchen;
+        PrintRemoteOrders = ps.PrintRemoteOrders;
         PrintOrderMode = ps.PrintOrderOnClose switch
         {
             true => PrintOrderAlways,
             false => PrintOrderNever,
             _ => PrintOrderAsk,
         };
+    }
+
+    private void StorePrinterFields() => _printerSettings.Save(new PrinterSettings
+    {
+        Mode = string.Equals(PrinterMode, "EscPosTcp", StringComparison.OrdinalIgnoreCase)
+            ? global::GrillFlow.App.Services.PrinterMode.EscPosTcp
+            : global::GrillFlow.App.Services.PrinterMode.Windows,
+        WindowsPrinterName = string.IsNullOrWhiteSpace(WindowsPrinterName) ? null : WindowsPrinterName.Trim(),
+        TcpHost = string.IsNullOrWhiteSpace(TcpHost) ? "127.0.0.1" : TcpHost.Trim(),
+        TcpPort = TcpPort <= 0 ? 9100 : TcpPort,
+        AutoPrintKitchen = AutoPrintKitchen,
+        PrintRemoteOrders = PrintRemoteOrders,
+        PrintOrderOnClose = PrintOrderOnCloseValue,
+    });
+
+    [RelayCommand]
+    private void SavePrinter()
+    {
+        try
+        {
+            StorePrinterFields();
+            _dialogs.Info("Impressora salva neste computador.", "Impressão");
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
     }
 
     private void ReplaceTableLayout(IEnumerable<int> numbers)
@@ -232,6 +269,7 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
     [RelayCommand]
     private async Task SaveConfigAsync() => await RunBusyAsync(async () =>
     {
+        StorePrinterFields();
         var numbers = CurrentLayoutNumbers();
         if (numbers.Count == 0)
         {
@@ -248,17 +286,6 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
             deliveryEnabled = DeliveryEnabled,
         });
         _orgSettings.Apply(numbers.Count, DeliveryEnabled, ServiceFeePercent, ServiceFeeEnabled, numbers);
-        _printerSettings.Save(new PrinterSettings
-        {
-            Mode = string.Equals(PrinterMode, "EscPosTcp", StringComparison.OrdinalIgnoreCase)
-                ? global::GrillFlow.App.Services.PrinterMode.EscPosTcp
-                : global::GrillFlow.App.Services.PrinterMode.Windows,
-            WindowsPrinterName = string.IsNullOrWhiteSpace(WindowsPrinterName) ? null : WindowsPrinterName.Trim(),
-            TcpHost = string.IsNullOrWhiteSpace(TcpHost) ? "127.0.0.1" : TcpHost.Trim(),
-            TcpPort = TcpPort <= 0 ? 9100 : TcpPort,
-            AutoPrintKitchen = AutoPrintKitchen,
-            PrintOrderOnClose = PrintOrderOnCloseValue,
-        });
         _dialogs.Info($"Layout salvo.\n\n{numbers.Count} mesa(s): {string.Join(", ", numbers)}");
     });
 
@@ -267,17 +294,7 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
     {
         try
         {
-            _printerSettings.Save(new PrinterSettings
-            {
-                Mode = string.Equals(PrinterMode, "EscPosTcp", StringComparison.OrdinalIgnoreCase)
-                    ? global::GrillFlow.App.Services.PrinterMode.EscPosTcp
-                    : global::GrillFlow.App.Services.PrinterMode.Windows,
-                WindowsPrinterName = string.IsNullOrWhiteSpace(WindowsPrinterName) ? null : WindowsPrinterName.Trim(),
-                TcpHost = string.IsNullOrWhiteSpace(TcpHost) ? "127.0.0.1" : TcpHost.Trim(),
-                TcpPort = TcpPort <= 0 ? 9100 : TcpPort,
-                AutoPrintKitchen = AutoPrintKitchen,
-                PrintOrderOnClose = PrintOrderOnCloseValue,
-            });
+            StorePrinterFields();
             _print.TestPrint();
         }
         catch (Exception ex)

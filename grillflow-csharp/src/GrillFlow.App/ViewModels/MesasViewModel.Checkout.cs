@@ -76,6 +76,13 @@ public sealed partial class MesasViewModel
     private const int VisibleMethodCount = 6;
     private const decimal Eps = 0.009m;
 
+    /// <summary>Ajustes de uma conta ainda aberta; <c>OpenedAt</c> impede que passem para o próximo cliente.</summary>
+    private sealed record CheckoutAdjustments(
+        long? OpenedAt, decimal? Service, decimal Surcharge, decimal Discount, string? DiscountReason);
+
+    /// <summary>Estático porque a tela é recriada a cada navegação.</summary>
+    private static readonly Dictionary<int, CheckoutAdjustments> Adjustments = new();
+
     private readonly List<PayMethodVm> _allMethods = [];
     private decimal _checkoutService;
     private bool _serviceOverridden;
@@ -223,14 +230,9 @@ public sealed partial class MesasViewModel
             }
 
             await LoadPayMethodsAsync();
-            var payments = await _api.GetTablePaymentsAsync(tableNo);
+            var payments = await ReadTablePaymentsAsync(tableNo);
 
-            _serviceOverridden = false;
-            _checkoutSurcharge = 0;
-            // Desconto já aplicado num pagamento parcial volta junto com a conta.
-            var discounted = payments.LastOrDefault(p => p.Discount > 0);
-            _checkoutDiscount = discounted?.Discount ?? 0m;
-            _discountReason = discounted?.DiscountReason;
+            RestoreAdjustments(tableNo, payments);
             ReceivedText = "";
             LastChangeText = "";
             IsChangeVisible = false;
@@ -239,6 +241,32 @@ public sealed partial class MesasViewModel
             ApplyPayments(payments);
             IsCheckoutOpen = true;
         });
+    }
+
+    /// <summary>Serviço, acréscimo e desconto voltam como estavam (desta tela ou do último pagamento).</summary>
+    private void RestoreAdjustments(int tableNo, IReadOnlyList<TablePaymentRecord> payments)
+    {
+        CheckoutAdjustments? saved = null;
+        if (Adjustments.TryGetValue(tableNo, out var memo) && memo.OpenedAt == SelectedTable?.OpenedAt)
+            saved = memo;
+
+        var last = payments.LastOrDefault();
+        var discounted = payments.LastOrDefault(p => p.Discount > 0);
+        var service = saved != null ? saved.Service : last?.ServiceOverride;
+
+        _serviceOverridden = service != null;
+        _checkoutService = service ?? 0m;
+        _checkoutSurcharge = saved?.Surcharge ?? last?.Surcharge ?? 0m;
+        _checkoutDiscount = saved?.Discount ?? discounted?.Discount ?? 0m;
+        _discountReason = saved != null ? saved.DiscountReason : discounted?.DiscountReason;
+    }
+
+    private void SaveAdjustments()
+    {
+        if (SelectedTable == null) return;
+        Adjustments[SelectedTable.TableNumber] = new CheckoutAdjustments(
+            SelectedTable.OpenedAt, _serviceOverridden ? _checkoutService : null,
+            _checkoutSurcharge, _checkoutDiscount, _discountReason);
     }
 
     private async Task LoadPayMethodsAsync()
@@ -253,13 +281,23 @@ public sealed partial class MesasViewModel
         }
         catch
         {
-            methods = OrderScreenViewModel.DefaultPaymentMethods();
+            var cached = _sync.GetCachedPaymentMethods().Where(m => m.Active).ToList();
+            methods = cached.Count > 0 ? cached : OrderScreenViewModel.DefaultPaymentMethods();
         }
 
         _allMethods.Clear();
         _allMethods.AddRange(methods.Select(m => new PayMethodVm(m)));
         ShowAllMethods = false;
         RefreshVisibleMethods();
+    }
+
+    private Task<List<TablePaymentRecord>> ReadTablePaymentsAsync(int tableNo)
+    {
+        var key = tableNo.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return _sync.ReadThroughAsync(
+            async ct => (await _api.GetTablePaymentsAsync(tableNo, ct)).ToList(),
+            snap => snap.TablePayments.TryGetValue(key, out var list) ? list : [],
+            (snap, list) => snap.TablePayments[key] = list);
     }
 
     private void RefreshVisibleMethods()
@@ -279,6 +317,9 @@ public sealed partial class MesasViewModel
     [RelayCommand]
     private void CheckoutBack()
     {
+        // Cortesia de 100%: voltar desfaz, porque a tela "Conta paga" não tem botão de desconto.
+        if (SelectedTable != null && CheckoutPayments.Count == 0 && _checkoutDiscount > 0 && CheckoutTotal <= Eps)
+            Adjustments.Remove(SelectedTable.TableNumber);
         ChargeRows.Clear();
         ShowPaymentsModal = false;
         ShowSplitModal = false;
@@ -363,7 +404,8 @@ public sealed partial class MesasViewModel
         PaymentsButtonText = $"PAGAMENTOS REALIZADOS ({CheckoutPayments.Count})";
         PayAllLabel = CheckoutPayments.Count > 0 ? "PAGAR RESTANTE" : "PAGAR TUDO";
         HasCheckoutItems = CheckoutItems.Count > 0;
-        IsAccountPaid = CheckoutPayments.Count > 0 && balance <= Eps;
+        // Conta zerada (cortesia de 100%) não tem pagamento para registrar.
+        IsAccountPaid = balance <= Eps && (CheckoutPayments.Count > 0 || (OrderLines.Count > 0 && total <= Eps));
 
         HasCharge = ChargeRows.Count > 0;
         RefreshAmountTexts();
@@ -647,6 +689,7 @@ public sealed partial class MesasViewModel
         }
         _checkoutDiscount = d;
         _discountReason = reason;
+        SaveAdjustments();
         RecalcAfterAdjust();
     }
 
@@ -656,6 +699,7 @@ public sealed partial class MesasViewModel
         var v = AskMoney("Acréscimo (R$ ou %):", _checkoutSurcharge);
         if (v is not decimal d) return;
         _checkoutSurcharge = d;
+        SaveAdjustments();
         RecalcAfterAdjust();
     }
 
@@ -666,6 +710,7 @@ public sealed partial class MesasViewModel
         if (v is not decimal d) return;
         _checkoutService = d;
         _serviceOverridden = true;
+        SaveAdjustments();
         RecalcAfterAdjust();
     }
 
@@ -709,7 +754,15 @@ public sealed partial class MesasViewModel
     /// <summary>Fiado exige cliente: escolhe um cadastrado ou cria pelo nome. Null = desistiu.</summary>
     private async Task<string?> AskCreditCustomerAsync()
     {
-        var customers = await _api.GetCustomersAsync();
+        List<Customer> customers;
+        try
+        {
+            customers = (await _api.GetCustomersAsync()).ToList();
+        }
+        catch (Exception ex) when (GrillFlow.Offline.NetworkErrors.IsTransient(ex))
+        {
+            customers = _sync.GetCachedCustomers(); // cliente novo só com internet
+        }
         var names = customers.Select(c => c.Name).Distinct().ToList();
         var name = _dialogs.PickOrType("Nome do cliente do fiado:", "Fiado", names, TableIdent?.Trim() ?? "")?.Trim();
         if (name == null) return null;
@@ -767,6 +820,8 @@ public sealed partial class MesasViewModel
         var serviceAndSurcharge = _checkoutService + _checkoutSurcharge;
         var discount = _checkoutDiscount;
         var discountReason = discount > 0 ? _discountReason : null;
+        var surcharge = _checkoutSurcharge;
+        decimal? serviceOverride = _serviceOverridden ? _checkoutService : null;
 
         await RunBusyAsync(async () =>
         {
@@ -777,9 +832,28 @@ public sealed partial class MesasViewModel
                 if (customerId == null) return;
             }
 
-            await _api.AddTablePaymentAsync(tableNo, method, value, entries, serviceAndSurcharge, discount,
-                discountReason, customerId);
-            var payments = await _api.GetTablePaymentsAsync(tableNo);
+            var payload = new
+            {
+                tableNumber = tableNo,
+                paymentMethodId = string.IsNullOrWhiteSpace(method.Id) ? null : method.Id,
+                paymentMethodName = method.Name,
+                paymentType = method.Type,
+                isOnCredit = method.IsOnCredit,
+                amount = value,
+                allocations = entries.Select(a => new { lineId = a.LineId, name = a.Name, amount = a.Amount }).ToList(),
+                serviceFee = serviceAndSurcharge,
+                discount,
+                discountReason,
+                customerId,
+                surcharge,
+                serviceOverride,
+            };
+            await _sync.MutateAsync(
+                "grill:addTablePayment",
+                payload,
+                ct => _api.AddTablePaymentAsync(tableNo, method, value, entries, serviceAndSurcharge, discount,
+                    discountReason, customerId, surcharge, serviceOverride, ct));
+            var payments = await ReadTablePaymentsAsync(tableNo);
             foreach (var m in _allMethods) m.IsSelected = false;
             IsChangeVisible = false;
             ReceivedText = "";
@@ -798,13 +872,18 @@ public sealed partial class MesasViewModel
     private async Task RemovePaymentAsync(PaymentRowVm? row)
     {
         if (row == null || SelectedTable == null) return;
+        if (row.Id.StartsWith("local-", StringComparison.Ordinal))
+        {
+            _dialogs.Info("Este pagamento ainda não foi enviado. Espere sincronizar e abra o fechamento de novo para removê-lo.");
+            return;
+        }
         if (!_dialogs.Confirm($"Remover {row.Title} ({row.MethodName} · {row.AmountText})?")) return;
         var tableNo = SelectedTable.TableNumber;
 
         await RunBusyAsync(async () =>
         {
             await _api.RemoveTablePaymentAsync(tableNo, row.Id);
-            var payments = await _api.GetTablePaymentsAsync(tableNo);
+            var payments = await ReadTablePaymentsAsync(tableNo);
             ApplyPayments(payments);
             if (payments.Count == 0) ShowPaymentsModal = false;
             ShowToast("Pagamento removido");
@@ -836,6 +915,7 @@ public sealed partial class MesasViewModel
             ServiceFee = _checkoutService + _checkoutSurcharge,
             Discount = _checkoutDiscount,
             Total = CheckoutTotal,
+            Paid = _checkoutPaid,
             PaymentMethodName = methods.Count == 0 ? null : string.Join(" + ", methods),
             OfflinePending = offlinePending,
         };
@@ -868,30 +948,52 @@ public sealed partial class MesasViewModel
         }
 
         var tableNo = SelectedTable.TableNumber;
-        var payload = new
-        {
-            tableNumber = tableNo,
-            serviceFee = _checkoutService + _checkoutSurcharge,
-            discount = _checkoutDiscount,
-            discountReason = _checkoutDiscount > 0 ? _discountReason : null,
-        };
 
         await RunBusyAsync(async () =>
         {
+            // Outro caixa pode ter mexido nos pagamentos desde que a tela abriu.
+            var current = await ReadTablePaymentsAsync(tableNo);
+            if (Math.Abs(TableCheckoutMath.Round(current.Sum(p => p.Amount)) - _checkoutPaid) > Eps)
+            {
+                ResetSelection();
+                ApplyPayments(current);
+                _dialogs.Info("Os pagamentos desta mesa mudaram em outro caixa. Confira o saldo antes de fechar.");
+                return;
+            }
+
+            var courtesy = CheckoutPayments.Count == 0 && CheckoutTotal <= Eps;
+            var payload = new
+            {
+                tableNumber = tableNo,
+                serviceFee = _checkoutService + _checkoutSurcharge,
+                discount = _checkoutDiscount,
+                discountReason = _checkoutDiscount > 0 ? _discountReason : null,
+                expectedPaid = _checkoutPaid,
+                paymentMethodName = courtesy ? "Cortesia" : null,
+                paymentType = courtesy ? "courtesy" : null,
+            };
+
+            // O cupom é montado antes de fechar: depois disso um refresh pode esvaziar a mesa.
             var lines = await BuildConsumptionLinesAsync(tableNo);
+            var receipt = BuildCheckoutReceipt(lines, offlinePending: false);
             var result = await _sync.MutateAsync(
                 "grill:closeTable",
                 payload,
                 ct => _api.CloseTableAsync(tableNo, payload, ct));
 
-            _print.PrintConsumptionReceipt(BuildCheckoutReceipt(lines, result.QueuedOffline));
+            Adjustments.Remove(tableNo);
+            receipt.OfflinePending = result.QueuedOffline;
+            var printed = _print.PrintConsumptionReceipt(receipt);
+            while (!printed && _dialogs.Confirm(
+                       $"Mesa {tableNo} fechada, mas o cupom não saiu. Verifique a impressora. Tentar de novo?"))
+                printed = _print.PrintConsumptionReceipt(receipt);
 
             IsCheckoutOpen = false;
             ChargeRows.Clear();
             await RefreshCoreAsync(reloadMenu: false);
             ShowToast(result.QueuedOffline
                 ? result.Message ?? "Fechamento salvo offline"
-                : $"Mesa {tableNo} fechada — cupom impresso");
+                : printed ? $"Mesa {tableNo} fechada — cupom impresso" : $"Mesa {tableNo} fechada — sem cupom");
         });
     }
 }

@@ -52,6 +52,19 @@ public sealed class SyncEngineAdapter
     public GrillFlow.Core.Models.CaixaSession? ResolveCaixa(GrillFlow.Core.Models.CaixaSession? server) => _engine.ResolveCaixa(server);
     public List<GrillFlow.Core.Models.Employee> GetCachedEmployees() => _engine.GetCachedEmployees();
 
+    public Task<T> ReadThroughAsync<T>(
+        Func<CancellationToken, Task<T>> fetch,
+        Func<GrillFlow.Offline.SyncPullSnapshot, T> cached,
+        Action<GrillFlow.Offline.SyncPullSnapshot, T>? store = null,
+        CancellationToken ct = default) =>
+        _engine.ReadThroughAsync(fetch, cached, store, ct);
+
+    /// <summary>Formas de pagamento do último sync, para escolher sem internet.</summary>
+    public List<GrillFlow.Core.Models.PaymentMethod> GetCachedPaymentMethods() =>
+        _engine.GetSnapshot()?.Config?.PaymentMethods ?? [];
+
+    public List<GrillFlow.Core.Models.Customer> GetCachedCustomers() => _engine.GetSnapshot()?.Customers ?? [];
+
     public void StartBackgroundSync()
     {
         if (!_networkHooked)

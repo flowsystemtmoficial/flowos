@@ -45,7 +45,7 @@ public sealed partial class MesasViewModel
         var received = 0m;
         try
         {
-            received = (await _api.GetTablePaymentsAsync(tableNo)).Sum(p => p.Amount);
+            received = (await ReadTablePaymentsAsync(tableNo)).Sum(p => p.Amount);
         }
         catch
         {
@@ -84,19 +84,9 @@ public sealed partial class MesasViewModel
             var result = await _sync.MutateAsync(
                 "grill:cancelTable",
                 payload,
-                async ct =>
-                {
-                    try
-                    {
-                        if (discard) await _api.CancelTableDiscardingPaymentsAsync(tableNo, reason, ct);
-                        else await _api.CancelTableAsync(tableNo, reason, ct);
-                    }
-                    catch
-                    {
-                        // API antiga sem cancelTable — libera via close sem pagamento
-                        await _api.CloseTableAsync(tableNo, null, ct);
-                    }
-                });
+                ct => discard
+                    ? _api.CancelTableDiscardingPaymentsAsync(tableNo, reason, ct)
+                    : _api.CancelTableAsync(tableNo, reason, ct));
 
             // Venda cancelada: o que não foi enviado cai junto.
             CartLines.Clear();

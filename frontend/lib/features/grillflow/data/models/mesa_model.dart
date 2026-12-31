@@ -8,6 +8,8 @@ class ItemComanda {
   final double valorUnitario;
   final String? imageUrl;
   final String? observacao;
+  /// Opções escolhidas no PDV (ponto, adicionais), já em texto.
+  final String? opcoes;
 
   const ItemComanda({
     this.lineId,
@@ -16,9 +18,16 @@ class ItemComanda {
     required this.valorUnitario,
     this.imageUrl,
     this.observacao,
+    this.opcoes,
   });
 
   double get subtotal => quantidade * valorUnitario;
+
+  /// Mesmo formato do PDV: "700ml, Morango | sem leite".
+  String? get notaCozinha {
+    final parts = [opcoes, observacao].whereType<String>().where((p) => p.isNotEmpty);
+    return parts.isEmpty ? null : parts.join(' | ');
+  }
 }
 
 /// Um lançamento (rodada) na mesa — mapeia 1:1 com `grill_orders`.

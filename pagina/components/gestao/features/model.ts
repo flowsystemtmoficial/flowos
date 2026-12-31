@@ -99,7 +99,35 @@ export function proofQueue({ items }: Board, get: Get, station = ""): Item[] {
   return broken.length ? broken : pool;
 }
 
-const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+/** Onde o código de cada produto mora, para o prompt do Claude Code. */
+const CODE: Record<FeatureCatalog["surface"], string> = {
+  PDV: "grillflow-csharp/",
+  App: "frontend/ (flavor grillflow, lib/main_grillflow.dart)",
+  Painel: "pagina/app/app/ e pagina/components/restaurante/",
+  Site: "pagina/app/(sites)/riva, pagina/app/(sites)/miraima e pagina/app/(sites)/crush-burger",
+};
+
+/** Pedido pronto para colar no Claude Code e conferir a funcionalidade no código. */
+export function promptOf(surface: FeatureCatalog["surface"], item: Item, { status, nota }: Mark) {
+  const broken = status === "problema";
+  return [
+    `Verifique no código se esta funcionalidade do ${surface} está correta.`,
+    "",
+    `Funcionalidade: ${item.name}`,
+    `Onde fica: ${item.where}`,
+    `Módulo: ${item.module}${item.critical ? " (essencial para vender)" : ""}`,
+    `Código: ${CODE[surface]} e, se depender da API, servidor/src/routes/grill_routes.js`,
+    ...(broken ? ["", `Marquei como "com problema" no teste.${nota ? ` O que vi: ${nota}` : ""} Ache a causa.`] : []),
+    "",
+    "Siga o fluxo da tela até o banco, procure falhas e casos de borda.",
+    "Não altere nada ainda. Responda em português com:",
+    "1. Veredito: funciona, problema ou não deu para confirmar pelo código",
+    "2. Problemas encontrados, com arquivo e linha",
+    "3. Passo a passo para eu testar na mão",
+  ].join("\n");
+}
+
+const cell = (v: string) =>`"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
 
 export function exportOf(items: Item[], get: Get) {
   const modules = [...new Set(items.map((i) => i.module))];

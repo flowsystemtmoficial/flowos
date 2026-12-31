@@ -28,6 +28,8 @@ public sealed class SalesPeriodOrder
     [JsonPropertyName("discount")] public decimal Discount { get; set; }
     [JsonPropertyName("service")] public decimal Service { get; set; }
     [JsonPropertyName("total")] public decimal Total { get; set; }
+    /// <summary>Só vem nos cancelados sem venda (mesa/pedido): não há venda para buscar os itens.</summary>
+    [JsonPropertyName("itemList")] public List<SaleItemDetail>? ItemList { get; set; }
 
     [JsonIgnore] public bool IsCancelled => Status == "cancelled";
 }
@@ -126,16 +128,30 @@ public static class SalesPeriodRules
         return lines;
     }
 
+    /// <summary>Valor do filtro para vendas fora dos turnos cadastrados (mesmo texto do servidor).</summary>
+    public const string NoShift = "Fora de turno";
+
     /// <summary>CSV (separador ';', UTF-8) com a grade de pedidos.</summary>
     public static string ToCsv(IEnumerable<SalesPeriodOrder> orders)
     {
-        static string Q(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
+        // Texto começando com =, +, - ou @ vira fórmula no Excel: o apóstrofo mantém como texto.
+        static string Q(string s)
+        {
+            if (s.Length > 0 && "=+-@\t\r".Contains(s[0])) s = "'" + s;
+            return "\"" + s.Replace("\"", "\"\"") + "\"";
+        }
+        // Sem vírgula entre data e hora, para o Excel reconhecer como data.
+        static string D(string? iso) =>
+            DateTime.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+                ? d.ToString("dd/MM/yyyy HH:mm:ss", CultureInfo.InvariantCulture)
+                : "";
         static string N(decimal v) => v.ToString("0.00", CultureInfo.GetCultureInfo("pt-BR"));
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine("Pedido;Data da venda;Consumidor;Pagamento;Turno;Itens;Entrega;Acréscimo;Desconto;Serviço;Total;Situação");
+        sb.AppendLine("Pedido;Data da venda;Consumidor;Pagamento;Turno;Origem;Canal;Itens;Entrega;Acréscimo;Desconto;Serviço;Total;Situação");
         foreach (var o in orders)
         {
-            sb.AppendLine(string.Join(';', Q(o.Number), Q(SoldAtText(o.SoldAt)), Q(o.Consumer), Q(o.Payment), Q(o.Shift),
+            sb.AppendLine(string.Join(';', Q(o.Number), Q(D(o.SoldAt)), Q(o.Consumer), Q(o.Payment), Q(o.Shift),
+                Q(o.OriginLabel), Q(o.Channel),
                 o.Items, N(o.Delivery), N(o.Surcharge), N(o.Discount), N(o.Service), N(o.Total),
                 o.IsCancelled ? "Cancelado" : "Fechado"));
         }

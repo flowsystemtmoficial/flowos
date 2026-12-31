@@ -4,6 +4,7 @@ import '../grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/config/app_config.dart';
 import '../../../../core/auth/auth_provider.dart';
@@ -119,97 +120,48 @@ class GrillSalaoHeader extends ConsumerWidget {
     final horizontalPadding = isMobile ? 16.0 : 24.0;
 
     if (isGarcom && isMobile) {
+      // Uma linha só: o resto do espaço é das mesas. Os totais estão nos filtros.
       return ColoredBox(
         color: Colors.black.withValues(alpha: 0.35),
         child: SafeArea(
           bottom: false,
           child: Container(
             width: double.infinity,
-            padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 16),
+            padding: EdgeInsets.fromLTRB(horizontalPadding, 8, 8, 8),
             decoration: const BoxDecoration(
               border: Border(
                 bottom: BorderSide(color: Colors.white10, width: 1),
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: Row(
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _brandIcon(context, config),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            establishmentName,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          Text(
-                            subtitle,
-                            style: const TextStyle(
-                              color: _kTextSec,
-                              fontSize: 11,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: grillPrimary(context).withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: grillPrimary(context).withValues(alpha: 0.45),
-                              ),
-                            ),
-                            child: Text(
-                              'MODO GARÇOM',
-                              style: TextStyle(
-                                color: grillPrimary(context),
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                          ),
-                        ],
+                _brandIcon(context, config),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        establishmentName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                        ),
                       ),
-                    ),
-                    _GarcomMenuButton(waiterName: waiterName ?? 'Garçom'),
-                  ],
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: _kTextSec, fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _QuickKpi(
-                        label: 'Mesas Ativas',
-                        value: '$mesasOcupadas / $totalMesas',
-                        valueColor: grillSecondary(context),
-                        icon: Icons.people_alt_outlined,
-                        fullWidth: true,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _QuickKpi(
-                        label: 'Aguard. Pagamento',
-                        value: mesasFechando.toString(),
-                        valueColor:
-                            mesasFechando > 0 ? grillPrimary(context) : Colors.green.shade400,
-                        icon: Icons.receipt_long_outlined,
-                        fullWidth: true,
-                      ),
-                    ),
-                  ],
-                ),
+                _GarcomMenuButton(waiterName: waiterName ?? 'Garçom'),
               ],
             ),
           ),
@@ -492,6 +444,7 @@ class _GarcomMenuButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isOwner = isGrillAdminRole(ref.watch(currentUserProvider)?.role);
     return PopupMenuButton<String>(
       tooltip: 'Conta de $waiterName',
       icon: Container(
@@ -507,7 +460,9 @@ class _GarcomMenuButton extends ConsumerWidget {
       color: const Color(0xFF1A1D24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       onSelected: (value) async {
-        if (value == 'profile') {
+        if (value == 'panel') {
+          await launchUrl(Uri.parse(grillPanelUrl), mode: LaunchMode.externalApplication);
+        } else if (value == 'profile') {
           context.push('/settings/profile');
         } else if (value == 'logout') {
           await ref.read(authStateProvider.notifier).logout();
@@ -527,6 +482,17 @@ class _GarcomMenuButton extends ConsumerWidget {
           ),
         ),
         const PopupMenuDivider(height: 8),
+        if (isOwner)
+          const PopupMenuItem(
+            value: 'panel',
+            child: Row(
+              children: [
+                Icon(Icons.computer, color: Colors.white70, size: 18),
+                SizedBox(width: 10),
+                Text('Abrir painel web', style: TextStyle(color: Colors.white)),
+              ],
+            ),
+          ),
         const PopupMenuItem(
           value: 'profile',
           child: Row(

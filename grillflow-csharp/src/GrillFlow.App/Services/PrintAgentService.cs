@@ -11,9 +11,14 @@ public sealed class PrintAgentService
     private readonly BrandingService _branding;
     private System.Windows.Threading.DispatcherTimer? _timer;
     private bool _busy;
+    private readonly PrinterSettingsService _printerSettings;
+    /// <summary>Jobs que já saíram no papel: se o ack se perder, confirma de novo sem reimprimir.</summary>
+    private readonly HashSet<string> _printed = [];
 
-    public PrintAgentService(GrillApiService api, PrintService print, BrandingService branding)
+    public PrintAgentService(GrillApiService api, PrintService print, BrandingService branding,
+        PrinterSettingsService printerSettings)
     {
+        _printerSettings = printerSettings;
         _api = api;
         _print = print;
         _branding = branding;
@@ -43,7 +48,8 @@ public sealed class PrintAgentService
 
     private async Task PollAsync()
     {
-        if (_busy) return;
+        // Só o PC marcado como impressor tira pedidos da fila.
+        if (_busy || !_printerSettings.Settings.PrintRemoteOrders) return;
         _busy = true;
         try
         {
@@ -69,10 +75,14 @@ public sealed class PrintAgentService
     {
         try
         {
-            if (job.IsReceipt)
-                await PrintReceiptAsync(job);
-            else
-                await PrintKitchenAsync(job);
+            if (!_printed.Contains(job.Id))
+            {
+                if (job.IsReceipt)
+                    await PrintReceiptAsync(job);
+                else
+                    await PrintKitchenAsync(job);
+                _printed.Add(job.Id);
+            }
 
             await _api.AckPrintJobAsync(job.Id, printed: true);
         }
@@ -98,7 +108,11 @@ public sealed class PrintAgentService
             ? (payload.TableNumber > 0 ? $"Mesa {payload.TableNumber}" : "COZINHA")
             : payload.Header!;
         var lines = await ResolveKitchenLinesAsync(payload);
-        _print.PrintKitchenTicket(header, lines, payload.ResolvedWaiter);
+        var result = await _print.PrintKitchenTicketAsync(header, lines, payload.ResolvedWaiter);
+        if (!result.Printed)
+            throw new InvalidOperationException(result.Warning ?? "A comanda não foi impressa.");
+        if (result.Warning != null)
+            JobFailed?.Invoke(result.Warning);
     }
 
     private async Task PrintReceiptAsync(PrintJob job)
@@ -107,7 +121,7 @@ public sealed class PrintAgentService
         var lines = await ResolveReceiptLinesAsync(p);
         var subtotal = p.Subtotal != 0 ? p.Subtotal : lines.Sum(l => l.LineTotal);
         var total = p.Total != 0 ? p.Total : subtotal + p.ServiceFee - p.Discount;
-        _print.PrintConsumptionReceipt(new ConsumptionReceipt
+        var printed = _print.PrintConsumptionReceipt(new ConsumptionReceipt
         {
             StoreName = string.IsNullOrWhiteSpace(p.StoreName) ? (_branding.AppName ?? "GrillFlow") : p.StoreName!,
             TableNumber = p.TableNumber,
@@ -122,6 +136,8 @@ public sealed class PrintAgentService
             Total = total,
             PaymentMethodName = p.PaymentMethodName,
         });
+        if (!printed)
+            throw new InvalidOperationException("A conta não foi impressa: nenhuma impressora respondeu.");
     }
 
     private async Task<List<KitchenTicketLine>> ResolveKitchenLinesAsync(PrintJobPayload payload)

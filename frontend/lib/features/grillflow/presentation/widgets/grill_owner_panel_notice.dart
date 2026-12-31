@@ -15,6 +15,10 @@ class GrillOwnerPanelNotice extends ConsumerWidget {
     if (!isGrillAdminRole(ref.watch(currentUserProvider)?.role)) {
       return const SizedBox.shrink();
     }
+    // No celular em modo garçom o link fica no menu da pessoa.
+    if (ref.watch(grillGarcomModeProvider) && MediaQuery.sizeOf(context).width < 600) {
+      return const SizedBox.shrink();
+    }
     final primary = grillPrimary(context);
     return Container(
       width: double.infinity,

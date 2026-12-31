@@ -14,7 +14,7 @@ import { fitflowPool } from './db_fitflow.js';
 // Import local route modules
 import { grillQueries, grillMutations, grillActions } from './routes/grill_routes.js';
 import { grillPdvQueries, grillPdvMutations } from './routes/grill_pdv_routes.js';
-import { grillSyncQueries, grillSyncMutations, ensureGrillSyncSchema } from './routes/grill_sync_routes.js';
+import { grillSyncQueries, grillSyncMutations, ensureGrillSyncSchema, runClientMutation } from './routes/grill_sync_routes.js';
 import { barberQueries, barberMutations } from './routes/barber_routes.js';
 import { billingQueries, billingMutations } from './routes/billing_routes.js';
 import { trackerQueries, trackerMutations } from './routes/tracker_routes.js';
@@ -601,7 +601,7 @@ router.post('/mutation', async (req, res) => {
   try {
     if (mutationHandlers[path]) {
       await assertAccess(req, path);
-      const value = await mutationHandlers[path](req, args);
+      const value = await runClientMutation(req, path, args, mutationHandlers[path]);
       alnLimparCache(path);
       return res.json({ status: 'success', value });
     } else {

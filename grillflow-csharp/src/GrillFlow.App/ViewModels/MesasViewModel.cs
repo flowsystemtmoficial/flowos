@@ -259,7 +259,7 @@ public sealed partial class MesasViewModel : OrderPadViewModel
         bool blocked;
         try
         {
-            var caixa = await _api.GetCaixaAsync();
+            var caixa = _sync.ResolveCaixa(await _api.GetCaixaAsync());
             blocked = caixa?.IsOpen != true;
         }
         catch (Exception ex) when (GrillFlow.Offline.NetworkErrors.IsTransient(ex))

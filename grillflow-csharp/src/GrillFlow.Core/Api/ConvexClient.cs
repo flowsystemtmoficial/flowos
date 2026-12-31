@@ -40,6 +40,24 @@ public sealed class ConvexClient
 
     public event Action? Unauthorized;
 
+    private static readonly AsyncLocal<string?> CurrentMutationId = new();
+
+    /// <summary>
+    /// As mutations feitas dentro do escopo vão com este id: se a resposta se perder e a operação
+    /// for para a fila, o servidor reconhece a repetição.
+    /// </summary>
+    public static IDisposable UseMutationId(string id)
+    {
+        var previous = CurrentMutationId.Value;
+        CurrentMutationId.Value = id;
+        return new Scope(() => CurrentMutationId.Value = previous);
+    }
+
+    private sealed class Scope(Action onDispose) : IDisposable
+    {
+        public void Dispose() => onDispose();
+    }
+
     public ConvexClient(HttpClient http, IOptions<ApiOptions> options)
     {
         _http = http;
@@ -124,6 +142,8 @@ public sealed class ConvexClient
     {
         using var request = new HttpRequestMessage(method, url.TrimStart('/'));
         ApplyHeaders(request);
+        if (CurrentMutationId.Value is { } mutationId && url.EndsWith("api/mutation", StringComparison.Ordinal))
+            request.Headers.TryAddWithoutValidation("X-Client-Mutation-Id", mutationId);
         if (body != null)
         {
             request.Content = new StringContent(

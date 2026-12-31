@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  normalizeOrigins, normalizeTurn, originOf, orderNumberOf, summarizeSalesPeriod, turnOfHour,
+  cancelledOrderSale, cancelledTableSales, matchesShift, normalizeOrigins, normalizeTurn, originOf,
+  orderNumberOf, shiftNameAt, summarizeSalesPeriod, turnOfHour,
 } from '../src/grill/sales_period.js';
 
 test('turno pela hora local', () => {
@@ -51,8 +52,8 @@ test('resume pedidos: totais, tickets, taxas e canais; cancelada fica fora dos t
   assert.equal(orders[1].consumer, 'Consumidor não identificado');
   assert.equal(orders[0].service, 0);
   assert.equal(orders[2].service, 4.88);
-  assert.equal(orders[2].shift, 'Jantar');
-  assert.equal(orders[3].shift, 'Manhã');
+  assert.equal(orders[0].shift, 'Almoço');
+  assert.equal(orders[2].shift, 'Fora de turno');
   assert.equal(summary.count, 3);
   assert.equal(summary.cancelledCount, 1);
   assert.equal(summary.cancelledTotal, 10);
@@ -72,5 +73,27 @@ test('lista vazia', () => {
   const { orders, summary } = summarizeSalesPeriod([]);
   assert.deepEqual(orders, []);
   assert.equal(summary.count, 0);
+  assert.equal(summary.total, 0);
+});
+
+test('turnos cadastrados, inclusive atravessando a meia-noite', () => {
+  const shifts = [{ name: 'Noite', startTime: '18:00', endTime: '02:00' }];
+  assert.equal(shiftNameAt(shifts, 30), 'Noite');
+  assert.equal(shiftNameAt(shifts, 18 * 60), 'Noite');
+  assert.equal(shiftNameAt(shifts, 2 * 60), 'Fora de turno');
+  assert.ok(matchesShift('Almoço', 'almoco'));
+  assert.ok(!matchesShift('Almoço', 'Jantar'));
+});
+
+test('mesa e pedido cancelados entram como cancelados', () => {
+  const items = [{ nome: 'X', preco: 10, qtd: 2 }];
+  const tables = cancelledTableSales([
+    { table_id: 't', table_number: 3, cancelled_at: 'a', sold_at: '2026-01-01T12:00:00', items },
+    { table_id: 't', table_number: 3, cancelled_at: 'a', sold_at: '2026-01-01T12:00:00', items },
+  ]);
+  const order = cancelledOrderSale({ id: 'o', order_type: 'delivery', items, total: 25, delivery_fee: 5 }, 'delivery');
+  const { summary } = summarizeSalesPeriod([...tables, order]);
+  assert.equal(summary.cancelledCount, 2);
+  assert.equal(summary.cancelledTotal, 65);
   assert.equal(summary.total, 0);
 });

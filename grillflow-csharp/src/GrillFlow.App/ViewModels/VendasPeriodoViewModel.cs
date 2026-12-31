@@ -41,6 +41,7 @@ public sealed partial class VendasPeriodoViewModel : ViewModelBase
     private readonly GrillApiService _api;
     private readonly IDialogService _dialogs;
     private List<SalesPeriodOrder> _lastOrders = new();
+    private string _lastPeriod = "";
 
     public VendasPeriodoViewModel(GrillApiService api, IDialogService dialogs)
     {
@@ -51,7 +52,7 @@ public sealed partial class VendasPeriodoViewModel : ViewModelBase
         fromText = today.AddDays(-6).ToString("dd/MM/yyyy", pt);
         toText = today.ToString("dd/MM/yyyy", pt);
 
-        foreach (var (value, label) in SalesPeriodRules.Turns) TurnOptions.Add(new FilterOption(value, label));
+        TurnOptions.Add(new FilterOption("", "O dia todo"));
         selectedTurn = TurnOptions[0];
         ChannelOptions.Add(new FilterOption("", "Todos"));
         selectedChannel = ChannelOptions[0];
@@ -94,6 +95,16 @@ public sealed partial class VendasPeriodoViewModel : ViewModelBase
                 }
                 catch { /* o filtro de canal é opcional: sem lista, fica só "Todos" */ }
             }
+            if (TurnOptions.Count == 1)
+            {
+                try
+                {
+                    foreach (var t in await _api.GetShiftsAsync())
+                        TurnOptions.Add(new FilterOption(t.Name, t.Name));
+                    TurnOptions.Add(new FilterOption(SalesPeriodRules.NoShift, SalesPeriodRules.NoShift));
+                }
+                catch { /* o filtro de turno é opcional: sem lista, fica só "O dia todo" */ }
+            }
             await SearchCoreAsync();
         });
     }
@@ -103,6 +114,15 @@ public sealed partial class VendasPeriodoViewModel : ViewModelBase
 
     private async Task SearchCoreAsync()
     {
+        // Busca que falha não pode deixar o resultado anterior na tela nem no CSV.
+        ClearResults();
+
+        if (!IncludeDelivery && !IncludePickup && !IncludeHall && !IncludeFicha)
+        {
+            ErrorMessage = "Marque pelo menos uma origem.";
+            return;
+        }
+
         if (DriverSettlementRules.ValidateRange(FromText, ToText, out var from, out var to) is { } error)
         {
             ErrorMessage = error;
@@ -114,10 +134,18 @@ public sealed partial class VendasPeriodoViewModel : ViewModelBase
             SelectedChannel?.Value ?? "", SelectedTurn?.Value ?? "");
 
         _lastOrders = report.Orders;
-        Orders.Clear();
+        _lastPeriod = $"{from}-a-{to}";
         foreach (var o in report.Orders) Orders.Add(new SalesPeriodRow(o));
         FillIndicators(report.Summary);
         HasSearched = true;
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    private void ClearResults()
+    {
+        _lastOrders = new();
+        Orders.Clear();
+        HasSearched = false;
         OnPropertyChanged(nameof(IsEmpty));
     }
 
@@ -172,8 +200,12 @@ public sealed partial class VendasPeriodoViewModel : ViewModelBase
         await RunBusyAsync(async () =>
         {
             SaleDetail? detail = null;
-            try { detail = await _api.GetSaleAsync(row.Order.Id); }
-            catch { /* sem itens: o resumo do pedido ainda abre */ }
+            if (row.Order.ItemList is { } items) detail = new SaleDetail { Items = items };
+            else
+            {
+                try { detail = await _api.GetSaleAsync(row.Order.Id); }
+                catch { /* sem itens: o resumo do pedido ainda abre */ }
+            }
             _dialogs.ShowReceiptPreview($"Pedido {row.Order.Number}", SalesPeriodRules.DetailLines(row.Order, detail));
         });
     }
@@ -190,7 +222,7 @@ public sealed partial class VendasPeriodoViewModel : ViewModelBase
         {
             Title = "Exportar vendas por período",
             Filter = "CSV (*.csv)|*.csv",
-            FileName = $"vendas-por-periodo-{DateTime.Today:yyyy-MM-dd}.csv",
+            FileName = $"vendas-por-periodo-{_lastPeriod}.csv",
         };
         if (dialog.ShowDialog() != true) return;
         try

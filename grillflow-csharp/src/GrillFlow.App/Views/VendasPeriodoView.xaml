@@ -64,7 +64,7 @@
         <TextBox Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,0,0" />
       </StackPanel>
       <StackPanel Margin="0,0,10,6" Width="170">
-        <TextBlock Text="Origem" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+        <TextBlock Text="Canal de venda" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
         <ComboBox ItemsSource="{Binding ChannelOptions}" SelectedItem="{Binding SelectedChannel}"
                   DisplayMemberPath="Label" MinHeight="32" Margin="0,2,0,0" />
       </StackPanel>

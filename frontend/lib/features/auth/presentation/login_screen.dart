@@ -177,7 +177,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final rawLogin = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
-    if (rawLogin.isEmpty || password.isEmpty) return;
+    if (rawLogin.isEmpty || password.isEmpty) {
+      setState(() => _errorMsg = 'Preencha usuário e senha.');
+      return;
+    }
 
     final identifierError = validateLoginIdentifier(rawLogin);
     if (identifierError != null) {
@@ -514,9 +517,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               enableSuggestions: false,
               decoration: InputDecoration(
                 hintText: 'Digite o seu e-mail cadastrado',
-                hintStyle: const TextStyle(color: Colors.white30),
+                hintStyle: const TextStyle(color: Colors.white54),
                 filled: true,
-                fillColor: Colors.transparent,
+                fillColor: Colors.white.withValues(alpha: 0.06),
                 prefixIcon: const Icon(Icons.email_outlined, color: Colors.white54),
                 suffixIcon: _emailChecking
                     ? const Padding(
@@ -576,6 +579,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 textAlign: TextAlign.center,
               ),
             ],
+            if (config.flavor == Flavor.grillflow) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Garçom ou caixa sem e-mail: peça ao dono para redefinir.',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+                textAlign: TextAlign.center,
+              ),
+            ],
             if (_errorMsg != null) ...[
               const SizedBox(height: 8),
               Text(_errorMsg!, style: const TextStyle(color: Colors.redAccent, fontSize: 14), textAlign: TextAlign.center),
@@ -597,11 +608,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: config.primaryColor,
                   foregroundColor: config.flavor == Flavor.grillflow ? Colors.white : Colors.black,
+                  disabledBackgroundColor: config.primaryColor.withValues(alpha: 0.6),
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: _isLoading 
-                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                    ? SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: config.flavor == Flavor.grillflow ? Colors.white : Colors.black, strokeWidth: 2))
                     : const Text('Enviar Código', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, inherit: true)),
               ),
             ),
@@ -692,6 +704,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: config.primaryColor,
                   foregroundColor: config.flavor == Flavor.grillflow ? Colors.white : Colors.black,
+                  disabledBackgroundColor: config.primaryColor.withValues(alpha: 0.6),
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
@@ -725,7 +738,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Código verificado! Crie uma nova senha segura.',
+              'Agora crie a nova senha.',
               style: TextStyle(color: Colors.white38, fontSize: 12),
               textAlign: TextAlign.center,
             ),
@@ -736,9 +749,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'Nova senha (mín. 6 caracteres)',
-                hintStyle: const TextStyle(color: Colors.white30),
+                hintStyle: const TextStyle(color: Colors.white54),
                 filled: true,
-                fillColor: Colors.transparent,
+                fillColor: Colors.white.withValues(alpha: 0.06),
                 prefixIcon: const Icon(Icons.lock_outline, color: Colors.white54),
                 suffixIcon: IconButton(
                   icon: Icon(
@@ -773,9 +786,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'Confirme a nova senha',
-                hintStyle: const TextStyle(color: Colors.white30),
+                hintStyle: const TextStyle(color: Colors.white54),
                 filled: true,
-                fillColor: Colors.transparent,
+                fillColor: Colors.white.withValues(alpha: 0.06),
                 prefixIcon: const Icon(Icons.lock_outline, color: Colors.white54),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -812,11 +825,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: config.primaryColor,
                   foregroundColor: config.flavor == Flavor.grillflow ? Colors.white : Colors.black,
+                  disabledBackgroundColor: config.primaryColor.withValues(alpha: 0.6),
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: _isLoading
-                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                    ? SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: config.flavor == Flavor.grillflow ? Colors.white : Colors.black, strokeWidth: 2))
                     : const Text('Redefinir Senha', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),
             ),
@@ -854,9 +868,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             textAlign: TextAlign.center,
             decoration: InputDecoration(
               hintText: 'Digite o código enviado para o email',
-              hintStyle: const TextStyle(color: Colors.white30),
+              hintStyle: const TextStyle(color: Colors.white54),
               filled: true,
-              fillColor: Colors.transparent,
+              fillColor: Colors.white.withValues(alpha: 0.06),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: Colors.white24, width: 1.0),
@@ -895,7 +909,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               child: _isLoading 
-                  ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                  ? SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: config.flavor == Flavor.grillflow ? Colors.white : Colors.black, strokeWidth: 2))
                   : const Text('Verificar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black, inherit: true)),
             ),
           ),
@@ -938,14 +952,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           autocorrect: false,
           enableSuggestions: false,
           textInputAction: TextInputAction.next,
-          autofillHints: aln ? const [AutofillHints.username] : null,
+          autofillHints: const [AutofillHints.username],
           decoration: aln
               ? _alnFieldDecoration(config: config, icon: inputIcon)
               : InputDecoration(
                   hintText: hintText,
-                  hintStyle: const TextStyle(color: Colors.white30),
+                  hintStyle: const TextStyle(color: Colors.white54),
                   filled: true,
-                  fillColor: Colors.transparent,
+                  fillColor: Colors.white.withValues(alpha: 0.06),
                   prefixIcon: Icon(inputIcon, color: Colors.white54),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -973,7 +987,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           obscureText: _obscurePassword,
           style: const TextStyle(color: Colors.white),
           textInputAction: TextInputAction.done,
-          autofillHints: aln ? const [AutofillHints.password] : null,
+          autofillHints: const [AutofillHints.password],
           onSubmitted: (_) => _isLoginMode ? _handleLogin() : _handleRegister(),
           decoration: () {
             final toggle = IconButton(
@@ -997,9 +1011,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             }
             return InputDecoration(
               hintText: 'Senha',
-              hintStyle: const TextStyle(color: Colors.white30),
+              hintStyle: const TextStyle(color: Colors.white54),
               filled: true,
-              fillColor: Colors.transparent,
+              fillColor: Colors.white.withValues(alpha: 0.06),
               prefixIcon: const Icon(Icons.lock_outline, color: Colors.white54),
               suffixIcon: toggle,
               border: OutlineInputBorder(
@@ -1136,6 +1150,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               foregroundColor: (config.flavor == Flavor.grillflow || aln) ? Colors.white : Colors.black,
               padding: EdgeInsets.symmetric(vertical: aln ? 16 : 18),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              disabledBackgroundColor: config.primaryColor.withValues(alpha: 0.6),
               elevation: 0,
               textStyle: const TextStyle(
                 fontSize: 16,
@@ -1145,7 +1160,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
             child: _isLoading
-                ? SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: aln ? Colors.white : Colors.black, strokeWidth: 2))
+                ? SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: (config.flavor == Flavor.grillflow || aln) ? Colors.white : Colors.black, strokeWidth: 2))
                 : Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -1159,6 +1174,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
       ],
     );
+  }
+
+  /// Volta do formulário para a abertura (celular).
+  void _closeForm() {
+    setState(() {
+      _showForm = false;
+      _isForgotPasswordMode = false;
+      _step = 1;
+      _errorMsg = null;
+      _emailExists = null;
+      _emailChecking = false;
+      _forgotEmailController.clear();
+      _otpController.clear();
+    });
   }
 
   @override
@@ -1247,11 +1276,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 right: 16,
                 child: IconButton(
                   icon: const Icon(Icons.close, color: Colors.white54),
-                  onPressed: () => setState(() {
-                    _showForm = false;
-                    _step = 1;
-                    _errorMsg = null;
-                  }),
+                  onPressed: _closeForm,
                 ),
               ),
             Center(
@@ -1349,7 +1374,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
     );
 
-    return Scaffold(
+    // No celular, o voltar do sistema fecha o formulário em vez de sair do app.
+    return PopScope(
+      canPop: isDesktop || !_showForm,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeForm();
+      },
+      child: Scaffold(
       backgroundColor: FlowTheme.background,
       body: isDesktop
           ? Row(
@@ -1377,7 +1408,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ? Stack(
                           children: [
                             GestureDetector(
-                              onTap: () => setState(() => _showForm = false),
+                              onTap: _closeForm,
                               behavior: HitTestBehavior.opaque,
                               child: Container(color: Colors.transparent),
                             ),
@@ -1387,7 +1418,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 child: BackdropFilter(
                                   filter: ImageFilter.blur(sigmaX: 30.0, sigmaY: 30.0),
                                   child: Container(
-                                    color: Colors.black.withValues(alpha: 0.6),
+                                    color: Colors.black.withValues(alpha: 0.8),
                                     child: formWidget,
                                   ),
                                 ),
@@ -1399,6 +1430,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ],
             ),
+      ),
     );
   }
 

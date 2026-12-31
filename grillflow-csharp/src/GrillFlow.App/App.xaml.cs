@@ -225,6 +225,8 @@ public partial class App : Application
             branding.OrgSlug.Length > 0 && !string.Equals(branding.OrgSlug, "grillflow", StringComparison.OrdinalIgnoreCase));
 
         var auth = Services.GetRequiredService<Core.Services.AuthService>();
+        Services.GetRequiredService<SyncEngine>().OperatorProvider =
+            () => auth.Session.User?.Email ?? auth.Session.Context?.User?.Email;
         var orgSettings = Services.GetRequiredService<OrgSettingsService>();
 
         // Com PIN cadastrado neste PC, o PDV sempre abre na lista de operadores.

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace GrillFlow.App.Services;
 
@@ -25,8 +24,10 @@ public sealed class ConsumptionReceipt
     public decimal ServiceFee { get; init; }
     public decimal Discount { get; init; }
     public decimal Total { get; init; }
+    /// <summary>Já recebido em pagamentos parciais: a conta mostra quanto falta.</summary>
+    public decimal Paid { get; init; }
     public string? PaymentMethodName { get; init; }
-    public bool OfflinePending { get; init; }
+    public bool OfflinePending { get; set; }
 
     public decimal PerPerson =>
         GuestCount > 0 ? Math.Round(Total / GuestCount, 2, MidpointRounding.AwayFromZero) : Total;
@@ -42,39 +43,23 @@ public sealed class ConsumptionReceipt
     }
 }
 
-/// <summary>Monta cupom de consumo estilo churrascaria — 42 colunas, monoespaçado.</summary>
+/// <summary>Monta o cupom de consumo — 42 colunas, monoespaçado. Vale para qualquer restaurante (white-label).</summary>
 public static class ConsumptionReceiptFormatter
 {
     private const int Width = 42;
     private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
 
-    private static readonly string[] Taglines =
-    [
-        "A brasa apaga. O sabor, nunca.",
-        "Voce nao pediu comida — pediu uma historia.",
-        "Volte: a grelha ja sente a sua falta.",
-        "Fogo, ferro e boa companhia.",
-        "Hoje a noite teve cheiro de espeto.",
-        "Obrigado por aquecer nossa casa.",
-    ];
-
     public static IReadOnlyList<string> BuildLines(ConsumptionReceipt r)
     {
         var lines = new List<string>();
-        var tag = Taglines[Math.Abs(HashCode.Combine(r.TableNumber, r.ClosedAt.Minute)) % Taglines.Length];
 
-        lines.Add(Center("  )   )  "));
-        lines.Add(Center(" (   (   "));
-        lines.Add(Center("  )   )  "));
-        lines.Add(Center("~~~~~~~~~~~"));
-        lines.Add(Center("★ CRONICA DA BRASA ★"));
         lines.Add(Center(Truncate(r.StoreName.ToUpperInvariant(), Width)));
         lines.Add(Rule('─'));
         lines.Add(Center("RELATORIO DE CONSUMO"));
         lines.Add(Center(r.Label ?? $"Mesa {r.TableNumber:00}"));
         lines.Add(Rule('─'));
 
-        lines.Add(KeyValue("Abertura", FormatTime(r.OpenedAt) ?? "—"));
+        lines.Add(KeyValue("Abertura", FormatTime(r.OpenedAt) ?? "-"));
         lines.Add(KeyValue("Fechamento", r.ClosedAt.ToString("dd/MM/yyyy HH:mm", Pt)));
         lines.Add(KeyValue("Permanencia", FormatStay(r.StayDuration)));
         if (!string.IsNullOrWhiteSpace(r.WaiterName))
@@ -113,23 +98,22 @@ public static class ConsumptionReceiptFormatter
         lines.Add(Rule('═'));
         lines.Add(KeyValue("TOTAL", Money(r.Total), boldLabel: true));
         lines.Add(KeyValue($"Por pessoa ({r.GuestCount})", Money(r.PerPerson)));
+        if (r.Paid > 0 && r.Paid < r.Total)
+        {
+            lines.Add(KeyValue("Ja pago", Money(r.Paid)));
+            lines.Add(KeyValue("FALTA", Money(r.Total - r.Paid), boldLabel: true));
+        }
         if (!string.IsNullOrWhiteSpace(r.PaymentMethodName))
             lines.Add(KeyValue("Pagamento", r.PaymentMethodName!));
         if (r.OfflinePending)
             lines.Add(Center("(sync offline pendente)"));
 
         lines.Add(Rule('─'));
-        lines.Add(Center("\"\"\""));
-        foreach (var part in Wrap(tag, Width - 4))
-            lines.Add(Center(part));
-        lines.Add(Center("\"\"\""));
-        lines.Add(Rule('─'));
         lines.Add(Center("*** NAO E DOCUMENTO FISCAL ***"));
         lines.Add(Center("Cupom de cortesia ao cliente"));
         lines.Add(Center("Sem valor fiscal / tributario"));
         lines.Add(Rule('─'));
         lines.Add(Center("Obrigado pela visita!"));
-        lines.Add(Center("A brasa continua acesa."));
         lines.Add("");
         lines.Add(Center($"{(r.Label ?? $"#{r.TableNumber:00}")} · {r.ClosedAt:HHmmss}"));
 
@@ -178,30 +162,5 @@ public static class ConsumptionReceiptFormatter
         if (string.IsNullOrEmpty(text)) return "";
         text = text.Trim();
         return text.Length <= max ? text : text[..Math.Max(0, max - 3)] + "...";
-    }
-
-    private static IEnumerable<string> Wrap(string text, int max)
-    {
-        if (string.IsNullOrWhiteSpace(text)) yield break;
-        var sb = new StringBuilder();
-        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (sb.Length == 0)
-            {
-                sb.Append(word);
-                continue;
-            }
-            if (sb.Length + 1 + word.Length <= max)
-            {
-                sb.Append(' ').Append(word);
-            }
-            else
-            {
-                yield return sb.ToString();
-                sb.Clear();
-                sb.Append(word);
-            }
-        }
-        if (sb.Length > 0) yield return sb.ToString();
     }
 }

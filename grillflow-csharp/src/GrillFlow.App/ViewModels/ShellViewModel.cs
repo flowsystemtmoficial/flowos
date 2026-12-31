@@ -452,8 +452,8 @@ public sealed partial class ShellViewModel : ViewModelBase
             }
 
             if (_sync.PendingCount > 0 && !_dialogs.Confirm(
-                    $"Há {_sync.PendingCount} operação(ões) ainda não enviada(s). Elas vão sair no nome de quem " +
-                    "estiver logado na hora do envio.\n\nTrocar de operador mesmo assim?",
+                    $"Há {_sync.PendingCount} operação(ões) ainda não enviada(s). Elas sobem quando alguém com " +
+                    "permissão de caixa estiver logado, no nome de quem fez.\n\nTrocar de operador mesmo assim?",
                     "Trocar operador"))
                 return;
         }

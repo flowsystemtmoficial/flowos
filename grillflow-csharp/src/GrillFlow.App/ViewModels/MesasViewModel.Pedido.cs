@@ -93,20 +93,15 @@ public sealed partial class MesasViewModel
             sent = true;
             CartLines.Clear();
             RefreshCartTotals();
-            await RefreshCoreAsync(reloadMenu: false);
 
             var count = lines.Sum(l => l.Qtd);
             ShowToast(result.QueuedOffline
                 ? $"{count} item(ns) enviados (offline)"
-                : $"{count} item(ns) enviados à cozinha");
+                : $"{count} item(ns) enviados");
 
-            if (!result.QueuedOffline && _printSettings.Settings.AutoPrintKitchen)
-            {
-                _print.PrintKitchenTicket(
-                    $"Mesa {tableNo}",
-                    KitchenLines(lines),
-                    waiter ?? SemGarcom);
-            }
+            // A impressora é local: imprime também offline, e antes de recarregar as mesas.
+            await _print.PrintKitchenIfEnabledAsync($"Mesa {tableNo}", KitchenLines(lines), waiter ?? SemGarcom);
+            await RefreshCoreAsync(reloadMenu: false);
         });
         return sent;
     }
@@ -167,16 +162,19 @@ public sealed partial class MesasViewModel
 
     /// <summary>Reimprime o item na cozinha (2ª via).</summary>
     [RelayCommand]
-    private void PrintSentLine(MesaOrderLine? line)
+    private async Task PrintSentLineAsync(MesaOrderLine? line)
     {
         if (line == null || SelectedTable == null) return;
         try
         {
-            if (_print.PrintKitchenTicket(
-                    $"Mesa {SelectedTable.TableNumber} (2ª via)",
-                    [new KitchenTicketLine(line.Nome, line.Quantidade, line.Note)],
-                    SelectedWaiter,
-                    preview: true))
+            var result = await _print.PrintKitchenTicketAsync(
+                $"Mesa {SelectedTable.TableNumber} (2ª via)",
+                [new KitchenTicketLine(line.Nome, line.Quantidade, line.Note)],
+                SelectedWaiter,
+                preview: true);
+            if (result.Warning != null)
+                _dialogs.Info(result.Warning, "Impressão");
+            else if (result.Printed)
                 ShowToast($"{line.Nome} enviado para impressão");
         }
         catch (Exception ex)

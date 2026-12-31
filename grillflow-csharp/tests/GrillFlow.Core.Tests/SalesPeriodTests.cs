@@ -58,6 +58,14 @@ public sealed class SalesPeriodTests
     }
 
     [Fact]
+    public void Csv_neutraliza_formula_e_data_sem_virgula()
+    {
+        var csv = SalesPeriodRules.ToCsv([new SalesPeriodOrder { Consumer = "=1+1", SoldAt = "2026-12-18T13:44:05" }]);
+        Assert.Contains("\"'=1+1\"", csv);
+        Assert.Contains("\"18/12/2026 13:44:05\"", csv);
+    }
+
+    [Fact]
     public void Detalhe_lista_itens_e_total()
     {
         var order = new SalesPeriodOrder { Number = "1213", OriginLabel = "Entrega", Consumer = "Anderson", Shift = "Almoço", Delivery = 7m, Total = 115m };

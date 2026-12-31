@@ -189,8 +189,7 @@ public sealed class CaixaOperationsService
         try
         {
             var tables = await _sync.GetTablesAsync();
-            // Com fila pendente a lista de comandas em cache pode estar velha: o servidor confere no sync.
-            var comandas = _sync.PendingCount == 0 ? _sync.GetCachedComandas() : [];
+            var comandas = _sync.GetCachedComandas();
             return CaixaRules.CloseBlocker(tables, comandas);
         }
         catch

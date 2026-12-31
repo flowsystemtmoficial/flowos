@@ -1,3 +1,4 @@
+import { offlineAgeMs, offlineOperator } from '../grill/offline_context.js';
 import { grillPool } from '../db_grill.js';
 import {
   CAIXA_JA_ABERTO_MSG,
@@ -1313,7 +1314,8 @@ export const grillMutations = {
       );
       hasPartials = (await listTablePaymentRows(t.rows[0]?.id)).length > 0;
     }
-    if (hasPaymentArgs || hasPartials) {
+    // PDV novo informa o valor pago que viu: sempre fecha como venda, conferindo esse valor.
+    if (hasPaymentArgs || hasPartials || args.expectedPaid != null) {
       return closeTableWithSale(grillUser, args);
     }
 
@@ -1486,15 +1488,35 @@ export const grillMutations = {
     
     const orderRes = await grillPool.query(
       `INSERT INTO grill_orders (id, table_id, items, status, created_at)
-       VALUES (uuid_generate_v4(), $1, $2, 'preparando', NOW())
+       VALUES (uuid_generate_v4(), $1, $2, 'preparando',
+         COALESCE(NOW() - $3::double precision * INTERVAL '1 millisecond', NOW()))
        RETURNING id`,
-      [tableId, JSON.stringify(enrichedItems)]
+      [tableId, JSON.stringify(enrichedItems), offlineAgeMs()]
     );
     const total = enrichedItems.reduce((sum, i) => sum + (i.preco * i.qtd), 0);
     await grillPool.query(
       `UPDATE grill_tables SET current_total = current_total + $1, updated_at = NOW() WHERE id = $2`,
       [total, tableId]
     );
+
+    // App do garçom: a comanda nasce junto com o pedido, então pedido recusado não imprime.
+    if (args.kitchenPrint && typeof args.kitchenPrint === 'object') {
+      try {
+        await ensureGrillPdvSchema();
+        await grillPool.query(
+          `INSERT INTO grill_print_jobs (id, organization_slug, job_type, payload, status, created_by, created_at)
+           VALUES (uuid_generate_v4(), $1, 'kitchen', $2::jsonb, 'pending', $3, NOW())`,
+          [
+            grillUser.orgSlug,
+            JSON.stringify({ ...args.kitchenPrint, orderId: orderRes.rows[0].id }),
+            grillUser.email || null,
+          ]
+        );
+      } catch (err) {
+        // O pedido já está gravado: falhar aqui faria o app reenviar e duplicar os itens.
+        console.error('[Grill] Comanda de cozinha não enfileirada:', err.message);
+      }
+    }
     return orderRes.rows[0].id;
   },
 
@@ -1872,7 +1894,7 @@ export const grillMutations = {
     if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     const { initialBalance } = args;
     // O operador vem do login (o cliente manda openedBy nulo): é ele que identifica a frente de caixa.
-    const openedBy = grillUser.email || args.openedBy || null;
+    const openedBy = offlineOperator() || grillUser.email || args.openedBy || null;
     const openingNotes = String(args.notes ?? '').trim().slice(0, 500) || null;
 
     await grillPool.query(`
@@ -2127,15 +2149,23 @@ export const grillMutations = {
     if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     await ensureGrillPdvSchema();
     const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 20);
+    // Pendência velha não sai de repente quando o PC é ligado.
+    await grillPool.query(
+      `UPDATE grill_print_jobs
+       SET status = 'expired', error = COALESCE(error, 'expirou sem imprimir')
+       WHERE organization_slug = $1 AND status IN ('pending', 'printing')
+         AND created_at < NOW() - INTERVAL '6 hours'`,
+      [grillUser.orgSlug]
+    );
     const result = await grillPool.query(
       `UPDATE grill_print_jobs
-       SET status = 'printing', claimed_at = NOW()
+       SET status = 'printing', claimed_at = NOW(), attempts = attempts + 1
        WHERE id IN (
          SELECT id FROM grill_print_jobs
          WHERE organization_slug = $1
            AND (
-             status = 'pending'
-             OR (status = 'printing' AND claimed_at < NOW() - INTERVAL '2 minutes')
+             (status = 'pending' AND (claimed_at IS NULL OR claimed_at < NOW() - INTERVAL '30 seconds'))
+             OR (status = 'printing' AND claimed_at < NOW() - INTERVAL '2 minutes' AND attempts < 5)
            )
          ORDER BY created_at ASC
          LIMIT $2
@@ -2155,9 +2185,12 @@ export const grillMutations = {
     const ok = args.status !== 'failed';
     await grillPool.query(
       `UPDATE grill_print_jobs
-       SET status = $3, error = $4, printed_at = NOW()
+       SET status = CASE WHEN $3::boolean THEN 'printed' WHEN attempts < 5 THEN 'pending' ELSE 'failed' END,
+           error = $4,
+           claimed_at = NOW(),
+           printed_at = CASE WHEN $3::boolean THEN NOW() END
        WHERE id = $1 AND organization_slug = $2 AND status = 'printing'`,
-      [id, grillUser.orgSlug, ok ? 'printed' : 'failed', ok ? null : (args.error || 'falha ao imprimir')]
+      [id, grillUser.orgSlug, ok, ok ? null : (args.error || 'falha ao imprimir')]
     );
     return { success: true };
   },

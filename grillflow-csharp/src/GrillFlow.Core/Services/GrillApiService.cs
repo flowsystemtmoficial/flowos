@@ -65,6 +65,8 @@ public sealed class GrillApiService : IGrillSyncApi
         decimal discount,
         string? discountReason = null,
         string? customerId = null,
+        decimal surcharge = 0m,
+        decimal? serviceOverride = null,
         CancellationToken ct = default) =>
         _client.MutationAsync("grill:addTablePayment", new
         {
@@ -79,6 +81,8 @@ public sealed class GrillApiService : IGrillSyncApi
             discount,
             discountReason,
             customerId,
+            surcharge,
+            serviceOverride,
         }, ct);
 
     public Task RemoveTablePaymentAsync(int tableNumber, string paymentId, CancellationToken ct = default) =>

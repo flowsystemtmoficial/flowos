@@ -101,7 +101,7 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
         SnackBar(
           content: Text(
             preview.action == KitchenPrintPreviewAction.print
-                ? 'Pedido lançado e enviado à impressora da cozinha'
+                ? 'Pedido lançado e enviado para a fila da cozinha'
                 : 'Pedido lançado na mesa',
           ),
         ),

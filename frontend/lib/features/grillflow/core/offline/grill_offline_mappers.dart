@@ -27,6 +27,14 @@ List<ItemComanda> parseOrderItems(dynamic itemsRaw) {
   return items.map((item) {
     final map = Map<String, dynamic>.from(item as Map);
     final obs = (map['observacao'] ?? map['obs'])?.toString().trim();
+    final rawOpcoes = map['opcoes'];
+    final opcoes = rawOpcoes is List
+        ? rawOpcoes
+            .whereType<Map>()
+            .map((o) => o['nome']?.toString().trim() ?? '')
+            .where((n) => n.isNotEmpty)
+            .join(', ')
+        : '';
     return ItemComanda(
       lineId: map['lineId'] as String?,
       descricao: map['nome'] as String? ?? '',
@@ -34,6 +42,7 @@ List<ItemComanda> parseOrderItems(dynamic itemsRaw) {
       valorUnitario: (map['preco'] as num?)?.toDouble() ?? 0,
       imageUrl: itemImageUrl(map['imageUrl']),
       observacao: (obs == null || obs.isEmpty) ? null : obs,
+      opcoes: opcoes.isEmpty ? null : opcoes,
     );
   }).toList();
 }
@@ -142,7 +151,7 @@ List<Map<String, dynamic>> kitchenLinesFromPedido(PedidoMesa pedido) {
       .map((i) => {
             'name': i.descricao,
             'qty': i.quantidade,
-            if (i.observacao != null && i.observacao!.isNotEmpty) 'obs': i.observacao,
+            if (i.notaCozinha != null) 'obs': i.notaCozinha,
           })
       .where((l) => (l['name'] as String).isNotEmpty)
       .toList();

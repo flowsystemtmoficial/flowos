@@ -1,4 +1,5 @@
 using GrillFlow.Core.Logging;
+using System.Globalization;
 using System.Text.Json;
 using GrillFlow.Core.Api;
 using GrillFlow.Core.Config;
@@ -16,6 +17,11 @@ public sealed class SyncEngine
     private readonly string _deviceId;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _cacheLock = new();
+    // Envio da fila e operações novas passam um de cada vez, para nada passar na frente da fila.
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+
+    /// <summary>E-mail de quem está operando agora; vai junto com o que entra na fila.</summary>
+    public Func<string?>? OperatorProvider { get; set; }
 
     public SyncEngine(LocalDatabase db, IGrillSyncApi api, IOptions<OfflineOptions> options)
     {
@@ -37,15 +43,18 @@ public sealed class SyncEngine
     public int PendingCount => _db.CountPending();
     public int FailedCount => _db.CountFailed();
 
-    public void Enqueue(string path, object args)
+    public void Enqueue(string path, object args) => Enqueue(path, args, Guid.NewGuid().ToString());
+
+    private void Enqueue(string path, object args, string clientMutationId)
     {
         var json = JsonSerializer.Serialize(args, ConvexClient.CreateJsonOptions());
-        _db.EnqueueMutation(path, json);
+        _db.EnqueueMutation(path, json, clientMutationId, OperatorProvider?.Invoke());
         QueueChanged?.Invoke();
     }
 
     /// <summary>
     /// Tenta mutation online; se a rede falhar, enfileira + aplica cache otimista.
+    /// Com fila pendente, tenta esvaziá-la antes; se não der, a operação entra no fim da fila.
     /// Erros de negócio (ex.: mesa já ocupada) propagam normalmente.
     /// </summary>
     public async Task<OfflineMutationResult> ExecuteOrEnqueueAsync(
@@ -54,18 +63,71 @@ public sealed class SyncEngine
         Func<CancellationToken, Task> onlineCall,
         CancellationToken ct = default)
     {
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await onlineCall(ct).ConfigureAwait(false);
+            if (_db.CountPending() > 0)
+                await PushPendingAsync([], ct).ConfigureAwait(false);
+
+            // O mesmo id vale para a tentativa direta e para o reenvio.
+            var id = Guid.NewGuid().ToString();
+            if (_db.CountPending() == 0)
+            {
+                try
+                {
+                    using (ConvexClient.UseMutationId(id))
+                        await onlineCall(ct).ConfigureAwait(false);
+                    ApplyOptimistic(path, args);
+                    return OfflineMutationResult.OnlineOk();
+                }
+                catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+                {
+                    // segue para a fila
+                }
+            }
+
+            Enqueue(path, args, id);
             ApplyOptimistic(path, args);
-            return OfflineMutationResult.OnlineOk();
+            return OfflineMutationResult.Queued("Salvo offline — será enviado quando a rede voltar.");
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Leitura do servidor com cache. Com fila pendente o cache vale mais, porque o servidor ainda
+    /// não sabe das operações feitas aqui; sem rede, também usa o cache.
+    /// </summary>
+    public async Task<T> ReadThroughAsync<T>(
+        Func<CancellationToken, Task<T>> fetch,
+        Func<SyncPullSnapshot, T> cached,
+        Action<SyncPullSnapshot, T>? store = null,
+        CancellationToken ct = default)
+    {
+        T FromCache() => cached(GetSnapshot() ?? new SyncPullSnapshot());
+        if (_db.CountPending() > 0) return FromCache();
+        try
+        {
+            var value = await fetch(ct).ConfigureAwait(false);
+            if (store != null)
+            {
+                lock (_cacheLock)
+                {
+                    if (_db.CountPending() == 0)
+                    {
+                        var snap = GetSnapshotUnlocked() ?? new SyncPullSnapshot();
+                        store(snap, value);
+                        SaveSnapshotUnlocked(snap);
+                    }
+                }
+            }
+            return value;
         }
         catch (Exception ex) when (NetworkErrors.IsTransient(ex))
         {
-            Enqueue(path, args);
-            ApplyOptimistic(path, args);
-            return OfflineMutationResult.Queued(
-                "Salvo offline — será enviado quando a rede voltar.");
+            return FromCache();
         }
     }
 
@@ -90,6 +152,9 @@ public sealed class SyncEngine
             {
                 clientMutationId = m.ClientMutationId,
                 path = m.Path,
+                occurredAt = DateTimeOffset.TryParse(m.CreatedOrError, CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind, out var at) ? at.ToUnixTimeMilliseconds() : (long?)null,
+                @operator = m.Operator,
                 args = JsonSerializer.Deserialize<JsonElement>(m.ArgsJson),
             }).ToArray();
 
@@ -114,9 +179,9 @@ public sealed class SyncEngine
                         Message = "Sem rede — sync adiado.",
                     });
                 }
-                else if (ex is not ConvexApiException { StatusCode: 401 })
+                else if (ex is not ConvexApiException { StatusCode: 401 or >= 500 })
                 {
-                    // 401 é problema de sessão: a fila fica intacta para depois do novo login.
+                    // 401 é problema de sessão e 5xx é problema do servidor: a fila fica intacta.
                     RegisterBatchFailure(pending, ex.Message);
                 }
                 break;
@@ -124,8 +189,14 @@ public sealed class SyncEngine
 
             var appliedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var failedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var heldIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (pushResult is JsonElement el && el.ValueKind == JsonValueKind.Object)
             {
+                if (el.TryGetProperty("retry", out var retry) && retry.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var r in retry.EnumerateArray())
+                        if (ReadString(r, "clientMutationId") is { } heldId) heldIds.Add(heldId);
+                }
                 CollectAppliedIds(el, appliedIds);
                 CollectPushFailures(el, "rejected", failedIds, conflicts);
                 CollectPushFailures(el, "conflicts", failedIds, conflicts);
@@ -149,7 +220,7 @@ public sealed class SyncEngine
                     pushed++;
                     progressed = true;
                 }
-                else
+                else if (!heldIds.Contains(item.ClientMutationId))
                 {
                     unconfirmed.Add(item);
                 }
@@ -194,7 +265,16 @@ public sealed class SyncEngine
         try
         {
             var conflicts = new List<SyncConflict>();
-            var pushed = await PushPendingAsync(conflicts, ct).ConfigureAwait(false);
+            int pushed;
+            await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                pushed = await PushPendingAsync(conflicts, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                _writeGate.Release();
+            }
 
             await PullAndCacheAsync(ct).ConfigureAwait(false);
 
@@ -228,6 +308,7 @@ public sealed class SyncEngine
     {
         T result;
         await _gate.WaitAsync(ct);
+        await _writeGate.WaitAsync(ct);
         try
         {
             result = await Task.Run(() =>
@@ -238,6 +319,7 @@ public sealed class SyncEngine
         }
         finally
         {
+            _writeGate.Release();
             _gate.Release();
         }
 
@@ -268,10 +350,14 @@ public sealed class SyncEngine
             var snap = SyncPullSnapshot.FromJson(json);
             lock (_cacheLock)
             {
-                if (snap != null && HasPendingCaixaMutation())
+                if (snap != null && _db.CountPending() > 0 && GetSnapshotUnlocked() is { } local)
                 {
-                    snap.Caixa = GetSnapshotUnlocked()?.Caixa;
-                    json = snap.ToJson();
+                    // Ainda há operações não enviadas: o movimento da loja é o daqui.
+                    local.Menu = snap.Menu;
+                    local.Employees = snap.Employees;
+                    local.Customers = snap.Customers;
+                    local.Config = snap.Config;
+                    json = local.ToJson();
                 }
                 _db.SetCache("last_pull", json);
             }
@@ -307,11 +393,6 @@ public sealed class SyncEngine
     private const string CaixaWithdrawPath = "grill:caixa:sangria";
     private const string CaixaDepositPath = "grill:caixa:suprimento";
 
-    /// <summary>Há operação de caixa que o servidor ainda não recebeu: o cache local vale mais que a resposta dele.</summary>
-    private bool HasPendingCaixaMutation() =>
-        _db.GetPendingMutations().Any(m =>
-            m.Path is CaixaOpenPath or CaixaClosePath or CaixaWithdrawPath or CaixaDepositPath);
-
     /// <summary>
     /// Recebe o caixa lido do servidor, grava no disco (para sobreviver a um fechamento forçado sem rede)
     /// e devolve o que o PDV deve mostrar.
@@ -321,7 +402,7 @@ public sealed class SyncEngine
         lock (_cacheLock)
         {
             var snap = GetSnapshotUnlocked() ?? new SyncPullSnapshot();
-            if (HasPendingCaixaMutation()) return snap.Caixa;
+            if (_db.CountPending() > 0) return snap.Caixa;
             snap.Caixa = server;
             SaveSnapshotUnlocked(snap);
             return server;
@@ -331,6 +412,7 @@ public sealed class SyncEngine
 
     public async Task<List<GrillTable>> GetTablesAsync(CancellationToken ct = default)
     {
+        if (_db.CountPending() > 0) return GetCachedTables();
         try
         {
             var list = await _api.GetTablesAsync(ct).ConfigureAwait(false);
@@ -345,6 +427,7 @@ public sealed class SyncEngine
 
     public async Task<List<GrillOrder>> GetActiveOrdersAsync(CancellationToken ct = default)
     {
+        if (_db.CountPending() > 0) return GetCachedOrders();
         try
         {
             var list = await _api.GetActiveOrdersAsync(ct).ConfigureAwait(false);
@@ -452,6 +535,9 @@ public sealed class SyncEngine
                     case "grill:mergeTables":
                         OptimisticMerge(snap, root);
                         break;
+                    default:
+                        OptimisticSales.Apply(snap, path, root);
+                        break;
                 }
                 SaveSnapshotUnlocked(snap);
             }
@@ -530,6 +616,9 @@ public sealed class SyncEngine
         t.TotalAlias = 0;
         t.WaiterName = null;
         t.ItemCount = 0;
+        t.Ident = null;
+        t.GuestCount = 0;
+        snap.TablePayments.Remove(n.ToString(CultureInfo.InvariantCulture));
         t.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         snap.Orders.RemoveAll(o => o.TableNumber == n);
     }
@@ -552,23 +641,15 @@ public sealed class SyncEngine
             return;
 
         decimal add = 0;
-        var lines = new List<object>();
+        var lines = new List<JsonElement>();
         foreach (var item in itemsEl.EnumerateArray())
         {
-            var nome = item.TryGetProperty("nome", out var nomeEl) ? nomeEl.GetString() ?? "Item" : "Item";
             var qty = 1;
             if (item.TryGetProperty("quantidade", out var q1) && q1.TryGetInt32(out var qi1)) qty = qi1;
             else if (item.TryGetProperty("qtd", out var q2) && q2.TryGetInt32(out var qi2)) qty = qi2;
             var preco = item.TryGetProperty("preco", out var pEl) && pEl.TryGetDecimal(out var pr) ? pr : 0m;
             add += preco * qty;
-            lines.Add(new
-            {
-                lineId = item.TryGetProperty("lineId", out var lid) ? lid.GetString() : Guid.NewGuid().ToString("N"),
-                nome,
-                quantidade = qty,
-                qtd = qty,
-                preco,
-            });
+            lines.Add(item.Clone()); // mantém observação e opções
         }
 
         var t = snap.Tables.FirstOrDefault(x => x.TableNumber == n);

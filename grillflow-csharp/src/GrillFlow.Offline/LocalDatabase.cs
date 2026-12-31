@@ -134,14 +134,22 @@ public sealed class LocalDatabase : IDisposable
                     held = Convert.ToInt32(cmd.ExecuteScalar());
                 }
 
+                string operatorColumn;
+                using (var cmd = Command(
+                    "SELECT COUNT(*) FROM pragma_table_info('sync_queue', 'bk') WHERE name = 'operator'"))
+                {
+                    operatorColumn = Convert.ToInt32(cmd.ExecuteScalar()) == 0 ? "NULL" : "b.operator";
+                }
+
                 int inserted;
                 using (var cmd = Command($"""
                     INSERT INTO main.sync_queue
-                        (client_mutation_id, path, args_json, created_at, status, error, attempts)
+                        (client_mutation_id, path, args_json, created_at, status, error, attempts, operator)
                     SELECT b.client_mutation_id, b.path, b.args_json, b.created_at,
                            CASE WHEN b.status = 'pending' THEN 'failed' ELSE b.status END,
                            CASE WHEN b.status = 'pending' THEN $held ELSE b.error END,
-                           CASE WHEN b.status = 'pending' THEN 0 ELSE b.attempts END
+                           CASE WHEN b.status = 'pending' THEN 0 ELSE b.attempts END,
+                           {operatorColumn}
                     FROM bk.sync_queue b
                     WHERE {Missing}
                     ORDER BY b.id
@@ -201,6 +209,16 @@ public sealed class LocalDatabase : IDisposable
                 """;
             cmd.ExecuteNonQuery();
 
+            // Migração aditiva: quem fez a operação.
+            using var hasOperator = _connection.CreateCommand();
+            hasOperator.CommandText = "SELECT COUNT(*) FROM pragma_table_info('sync_queue') WHERE name = 'operator'";
+            if (Convert.ToInt32(hasOperator.ExecuteScalar()) == 0)
+            {
+                using var alter = _connection.CreateCommand();
+                alter.CommandText = "ALTER TABLE sync_queue ADD COLUMN operator TEXT";
+                alter.ExecuteNonQuery();
+            }
+
             // Migração aditiva: contador de tentativas (bancos antigos não têm a coluna).
             using var check = _connection.CreateCommand();
             check.CommandText = "SELECT COUNT(*) FROM pragma_table_info('sync_queue') WHERE name = 'attempts'";
@@ -213,7 +231,8 @@ public sealed class LocalDatabase : IDisposable
         }
     }
 
-    public void EnqueueMutation(string path, string argsJson, string? clientMutationId = null)
+    public void EnqueueMutation(
+        string path, string argsJson, string? clientMutationId = null, string? operatorEmail = null)
     {
         // UUID com hífens — coluna grill_sync_log.client_mutation_id é UUID no Postgres
         var id = clientMutationId ?? Guid.NewGuid().ToString();
@@ -221,13 +240,14 @@ public sealed class LocalDatabase : IDisposable
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
-                INSERT INTO sync_queue (client_mutation_id, path, args_json, created_at, status)
-                VALUES ($id, $path, $args, $created, 'pending')
+                INSERT INTO sync_queue (client_mutation_id, path, args_json, created_at, status, operator)
+                VALUES ($id, $path, $args, $created, 'pending', $operator)
                 """;
             cmd.Parameters.AddWithValue("$id", id);
             cmd.Parameters.AddWithValue("$path", path);
             cmd.Parameters.AddWithValue("$args", argsJson);
             cmd.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.Parameters.AddWithValue("$operator", (object?)operatorEmail ?? DBNull.Value);
             cmd.ExecuteNonQuery();
         }
     }
@@ -253,7 +273,7 @@ public sealed class LocalDatabase : IDisposable
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
-                SELECT client_mutation_id, path, args_json, created_at
+                SELECT client_mutation_id, path, args_json, created_at, operator
                 FROM sync_queue
                 WHERE status = 'pending'
                 ORDER BY id ASC
@@ -358,7 +378,8 @@ public sealed class LocalDatabase : IDisposable
                 reader.GetString(0),
                 reader.GetString(1),
                 reader.GetString(2),
-                reader.GetString(3)));
+                reader.GetString(3),
+                reader.FieldCount > 4 && !reader.IsDBNull(4) ? reader.GetString(4) : null));
         }
         return list;
     }
@@ -433,4 +454,5 @@ public sealed record QueuedMutation(
     string ClientMutationId,
     string Path,
     string ArgsJson,
-    string CreatedOrError);
+    string CreatedOrError,
+    string? Operator = null);

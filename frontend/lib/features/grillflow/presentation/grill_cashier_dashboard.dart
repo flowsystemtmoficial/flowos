@@ -8,7 +8,9 @@ import 'providers/grill_pdv_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
 import 'providers/grill_caixa_provider.dart';
 import 'grill_split_bill_screen.dart';
+import '../../../core/auth/auth_service.dart';
 import '../../../core/providers/settings_provider.dart';
+import '../../../core/widgets/flow_error_view.dart';
 import '../core/grill_access.dart';
 import '../core/grill_print_service.dart';
 import 'widgets/grill_payment_dialog.dart';
@@ -41,6 +43,7 @@ class GrillCashierDashboard extends ConsumerStatefulWidget {
 
 class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
   late GrillMesasSection _section;
+  StatusMesa? _statusFilter;
 
   @override
   void initState() {
@@ -77,26 +80,23 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
     final section = garcomMode ? GrillMesasSection.mapa : _section;
 
     return GrillPageScaffold(
-          body: pdvAsync.when(
+          // Avisos do topo (offline, painel) não podem ficar sob o relógio.
+          body: SafeArea(
+          bottom: false,
+          child: pdvAsync.when(
           skipLoadingOnReload: true,
           loading: () => Center(
             child: CircularProgressIndicator(color: grillPrimary(context)),
           ),
-          error: (err, stack) => Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.error_outline, color: grillPrimary(context), size: 48),
-                const SizedBox(height: 16),
-                Text('Erro ao carregar dados: $err',
-                    style: const TextStyle(color: Colors.white)),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: grillPrimary(context)),
-                  onPressed: () => ref.invalidate(grillPdvProvider),
-                  child: const Text('Tentar Novamente', style: TextStyle(color: Colors.white)),
-                )
-              ],
+          error: (err, stack) => FlowErrorView(
+            error: err,
+            onRetry: () => ref.invalidate(grillPdvProvider),
+            acao: TextButton(
+              onPressed: () async {
+                await ref.read(authStateProvider.notifier).logout();
+                if (context.mounted) context.go('/login');
+              },
+              child: const Text('Sair', style: TextStyle(color: Colors.white70)),
             ),
           ),
           data: (pdvState) {
@@ -187,6 +187,11 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final isMobile = constraints.maxWidth < 800;
+                      final mesasVisiveis = _statusFilter == null
+                          ? pdvState.mesas
+                          : pdvState.mesas
+                              .where((m) => m.status == _statusFilter)
+                              .toList();
 
                       final salaoArea = Expanded(
                         flex: isMobile ? 6 : 7,
@@ -195,12 +200,13 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
                             // Filtros de status
                             _StatusFilterBar(
                               mesas: pdvState.mesas,
-                              selectedId: pdvState.mesaSelecionadaId,
+                              selected: _statusFilter,
+                              onChanged: (status) => setState(() => _statusFilter = status),
                             ),
                             // Grid de mesas
                             Expanded(
                               child: _SalaoGrid(
-                                mesas: pdvState.mesas,
+                                mesas: mesasVisiveis,
                                 mesaSelecionadaId: isMobile ? null : pdvState.mesaSelecionadaId,
                                 onMesaTap: (id) {
                                   if (isMobile) {
@@ -255,6 +261,7 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
               ],
             );
           },
+        ),
         ),
       );
   }
@@ -457,83 +464,71 @@ Future<void> showPaymentDialog(
 //  Status Filter Bar
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _StatusFilterBar extends StatefulWidget {
+class _StatusFilterBar extends StatelessWidget {
   final List<MesaModel> mesas;
-  final int? selectedId;
+  final StatusMesa? selected;
+  final ValueChanged<StatusMesa?> onChanged;
 
-  const _StatusFilterBar({required this.mesas, required this.selectedId});
-
-  @override
-  State<_StatusFilterBar> createState() => _StatusFilterBarState();
-}
-
-class _StatusFilterBarState extends State<_StatusFilterBar> {
-  StatusMesa? _filter;
+  const _StatusFilterBar({
+    required this.mesas,
+    required this.selected,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final livre = widget.mesas.where((m) => m.status == StatusMesa.livre).length;
-    final ocupada = widget.mesas.where((m) => m.status == StatusMesa.ocupada).length;
-    final fechando = widget.mesas.where((m) => m.status == StatusMesa.fechando).length;
+    final phone = MediaQuery.sizeOf(context).width < 600;
+    int total(StatusMesa status) => mesas.where((m) => m.status == status).length;
+
+    Widget chip(StatusMesa? status, String label, Color color) => _FilterChip(
+          label: '$label (${status == null ? mesas.length : total(status)})',
+          isActive: selected == status,
+          color: color,
+          tall: phone,
+          // Tocar de novo no filtro ativo volta para todas.
+          onTap: () => onChanged(selected == status ? null : status),
+        );
+
+    final todas = chip(null, 'Todas', Colors.white);
+    final livres = chip(StatusMesa.livre, 'Livres', Colors.green.shade400);
+    final ocupadas = chip(StatusMesa.ocupada, 'Ocupadas', const Color(0xFFFFB300));
+    final conta = chip(StatusMesa.fechando, 'Pediu Conta', grillPrimary(context));
+    // No celular, o mais urgente vem antes para não ficar cortado.
+    final chips = phone ? [todas, conta, ocupadas, livres] : [todas, livres, ocupadas, conta];
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.symmetric(
-        horizontal: MediaQuery.sizeOf(context).width < 600 ? 16 : 24,
-        vertical: 10,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: phone ? 16 : 24, vertical: 10),
       child: Row(
         children: [
-          const Text(
-            'Filtrar:',
-            style: TextStyle(
-              color: _kTextSec,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
+          if (!phone) ...[
+            const Text(
+              'Filtrar:',
+              style: TextStyle(
+                color: _kTextSec,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          _FilterChip(
-            label: 'Todas (${widget.mesas.length})',
-            isActive: _filter == null,
-            color: Colors.white,
-            onTap: () => setState(() => _filter = null),
-          ),
-          const SizedBox(width: 8),
-          _FilterChip(
-            label: 'Livres ($livre)',
-            isActive: _filter == StatusMesa.livre,
-            color: Colors.green.shade400,
-            onTap: () => setState(
-                () => _filter = _filter == StatusMesa.livre ? null : StatusMesa.livre),
-          ),
-          const SizedBox(width: 8),
-          _FilterChip(
-            label: 'Ocupadas ($ocupada)',
-            isActive: _filter == StatusMesa.ocupada,
-            color: const Color(0xFFFFB300),
-            onTap: () => setState(
-                () => _filter = _filter == StatusMesa.ocupada ? null : StatusMesa.ocupada),
-          ),
-          const SizedBox(width: 8),
-          _FilterChip(
-            label: 'Pediu Conta ($fechando)',
-            isActive: _filter == StatusMesa.fechando,
-            color: grillPrimary(context),
-            onTap: () => setState(
-                () => _filter = _filter == StatusMesa.fechando ? null : StatusMesa.fechando),
-          ),
-          const SizedBox(width: 24),
-          // Legenda
-          Row(
-            children: [
-              _LegendaDot(cor: Colors.green.shade400, label: 'Livre'),
-              const SizedBox(width: 12),
-              _LegendaDot(cor: const Color(0xFFFFB300), label: 'Ocupada'),
-              const SizedBox(width: 12),
-              _LegendaDot(cor: grillPrimary(context), label: 'Pediu Conta'),
-            ],
-          ),
+            const SizedBox(width: 12),
+          ],
+          for (final (i, c) in chips.indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            c,
+          ],
+          if (!phone) ...[
+            const SizedBox(width: 24),
+            // Legenda
+            Row(
+              children: [
+                _LegendaDot(cor: Colors.green.shade400, label: 'Livre'),
+                const SizedBox(width: 12),
+                const _LegendaDot(cor: Color(0xFFFFB300), label: 'Ocupada'),
+                const SizedBox(width: 12),
+                _LegendaDot(cor: grillPrimary(context), label: 'Pediu Conta'),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -545,12 +540,14 @@ class _FilterChip extends StatefulWidget {
   final bool isActive;
   final Color color;
   final VoidCallback onTap;
+  final bool tall;
 
   const _FilterChip({
     required this.label,
     required this.isActive,
     required this.color,
     required this.onTap,
+    this.tall = false,
   });
 
   @override
@@ -570,7 +567,8 @@ class _FilterChipState extends State<_FilterChip> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          constraints: widget.tall ? const BoxConstraints(minHeight: 40) : null,
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: widget.tall ? 11 : 6),
           decoration: BoxDecoration(
             color: widget.isActive
                 ? widget.color.withValues(alpha: 0.2)
@@ -587,7 +585,7 @@ class _FilterChipState extends State<_FilterChip> {
             widget.label,
             style: TextStyle(
               color: widget.isActive ? widget.color : _kTextSec,
-              fontSize: 11,
+              fontSize: widget.tall ? 13 : 11,
               fontWeight: widget.isActive ? FontWeight.w700 : FontWeight.w500,
             ),
           ),
@@ -641,10 +639,21 @@ class _SalaoGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (mesas.isEmpty) {
+      return const Center(
+        child: Text(
+          'Nenhuma mesa neste filtro.',
+          style: TextStyle(color: _kTextSec, fontSize: 16),
+        ),
+      );
+    }
+    final phone = MediaQuery.sizeOf(context).width < 600;
     return LayoutBuilder(
       builder: (context, constraints) {
         int columns = 6;
-        if (constraints.maxWidth < 450) {
+        if (phone) {
+          columns = 3;
+        } else if (constraints.maxWidth < 450) {
           columns = 2;
         } else if (constraints.maxWidth < 700) {
           columns = 3;
@@ -655,12 +664,12 @@ class _SalaoGrid extends StatelessWidget {
         }
 
         return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+          padding: EdgeInsets.fromLTRB(phone ? 16 : 24, 4, phone ? 16 : 24, 24),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
-            childAspectRatio: 1.35,
+            childAspectRatio: phone ? 0.9 : 1.35,
           ),
           itemCount: mesas.length,
           itemBuilder: (context, index) {

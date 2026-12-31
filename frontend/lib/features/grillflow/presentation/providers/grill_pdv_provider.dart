@@ -174,10 +174,32 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
     bool printKitchen = true,
   }) async {
     final enriched = enrichItemsWithLineIds(items);
-    await _mutate('grill:placeOrder', {'tableNumber': tableNumber, 'items': enriched});
-    if (printKitchen) {
-      await imprimirCozinha(tableNumber: tableNumber, items: enriched);
-    }
+    final lines = printKitchen ? kitchenLinesFromItems(enriched) : const <Map<String, dynamic>>[];
+    // A impressão vai junto do pedido: o servidor só cria a comanda se aceitar o pedido.
+    await _mutate('grill:placeOrder', {
+      'tableNumber': tableNumber,
+      'items': enriched,
+      if (lines.isNotEmpty) 'kitchenPrint': _kitchenPayload(tableNumber: tableNumber, lines: lines),
+    });
+  }
+
+  Map<String, dynamic> _kitchenPayload({
+    required int tableNumber,
+    required List<Map<String, dynamic>> lines,
+    String? orderId,
+    int? pedidoNumero,
+  }) {
+    final user = ref.read(currentUserProvider);
+    return {
+      'header': pedidoNumero != null
+          ? 'Mesa $tableNumber · Pedido #$pedidoNumero'
+          : 'Mesa $tableNumber',
+      'waiter': formatGrillWaiterName(user?.username, email: user?.email),
+      'tableNumber': tableNumber,
+      if (orderId != null) 'orderId': orderId,
+      if (pedidoNumero != null) 'pedidoNumero': pedidoNumero,
+      'lines': lines,
+    };
   }
 
   Future<void> imprimirContaNaImpressora({
@@ -218,24 +240,17 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
     String? orderId,
     int? pedidoNumero,
   }) async {
-    final user = ref.read(currentUserProvider);
-    final waiter = formatGrillWaiterName(user?.username, email: user?.email);
     final lines = kitchenLinesFromItems(items);
     if (lines.isEmpty) return;
-    final header = pedidoNumero != null
-        ? 'Mesa $tableNumber · Pedido #$pedidoNumero'
-        : 'Mesa $tableNumber';
     try {
       await _mutate('grill:printJobs:enqueue', {
         'jobType': 'kitchen',
-        'payload': {
-          'header': header,
-          'waiter': waiter,
-          'tableNumber': tableNumber,
-          if (orderId != null) 'orderId': orderId,
-          if (pedidoNumero != null) 'pedidoNumero': pedidoNumero,
-          'lines': lines,
-        },
+        'payload': _kitchenPayload(
+          tableNumber: tableNumber,
+          lines: lines,
+          orderId: orderId,
+          pedidoNumero: pedidoNumero,
+        ),
       });
     } catch (_) {
       // Pedido já foi lançado; impressão tenta de novo no próximo sync se ficar na outbox.
@@ -253,7 +268,7 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
           .map((i) => {
                 'nome': i.descricao,
                 'qtd': i.quantidade,
-                if (i.observacao != null) 'observacao': i.observacao,
+                if (i.notaCozinha != null) 'observacao': i.notaCozinha,
               })
           .toList(),
       orderId: pedido.id,

@@ -124,16 +124,17 @@ public sealed partial class ComandasViewModel : OrderPadViewModel
     private async Task LoadCoreAsync()
     {
         var keepId = Selected?.Id;
-        List<Comanda> loaded;
-        try
-        {
-            loaded = await _api.GetComandasAsync();
-        }
-        catch (Exception ex) when (NetworkErrors.IsTransient(ex))
-        {
-            loaded = _sync.GetCachedComandas();
-            ErrorMessage = "Comandas offline — último sync";
-        }
+        var fromServer = false;
+        var loaded = await _sync.ReadThroughAsync(
+            async ct =>
+            {
+                var list = (await _api.GetComandasAsync(ct)).ToList();
+                fromServer = true;
+                return list;
+            },
+            snap => snap.Comandas,
+            (snap, list) => snap.Comandas = list);
+        if (!fromServer) ErrorMessage = "Comandas offline — mostrando o que está neste computador";
 
         _reloading = true;
         Comandas.Clear();
@@ -160,14 +161,11 @@ public sealed partial class ComandasViewModel : OrderPadViewModel
         var orders = new List<GrillOrder>();
         if (Selected != null && !string.IsNullOrWhiteSpace(Selected.Id))
         {
-            try
-            {
-                orders = await _api.GetComandaOrdersAsync(Selected.Id);
-            }
-            catch (Exception ex) when (NetworkErrors.IsTransient(ex))
-            {
-                ErrorMessage = "Pedidos da comanda indisponíveis offline";
-            }
+            var comandaId = Selected.Id;
+            orders = await _sync.ReadThroughAsync(
+                async ct => (await _api.GetComandaOrdersAsync(comandaId, ct)).ToList(),
+                snap => snap.ComandaOrders.TryGetValue(comandaId, out var cached) ? cached : [],
+                (snap, list) => snap.ComandaOrders[comandaId] = list);
         }
 
         ShowSentOrders(orders);
@@ -204,16 +202,11 @@ public sealed partial class ComandasViewModel : OrderPadViewModel
                 new { customerName = draft.CustomerName, tableNumber = draft.TableNumber, localComandaId = localId },
                 ct => _api.OpenComandaAsync(draft.CustomerName, draft.TableNumber, localId, ct));
             await LoadCoreAsync();
-            if (result.QueuedOffline)
-            {
-                ErrorMessage = result.Message;
-                return;
-            }
-
             var opened = Comandas.FirstOrDefault(c => c.Id == localId) ?? Comandas.LastOrDefault();
             if (opened == null) return;
             SelectSilently(opened.Id);
             await ReloadOrdersCoreAsync();
+            if (result.QueuedOffline) ErrorMessage = result.Message;
         });
     }
 
@@ -235,8 +228,7 @@ public sealed partial class ComandasViewModel : OrderPadViewModel
 
             sent = true;
             EmptyCart();
-            if (!result.QueuedOffline && _printSettings.Settings.AutoPrintKitchen)
-                _print.PrintKitchenTicket(comanda.PrintTitle, KitchenLines(lines));
+            await _print.PrintKitchenIfEnabledAsync(comanda.PrintTitle, KitchenLines(lines));
             await LoadCoreAsync();
             if (result.QueuedOffline) ErrorMessage = result.Message;
         });
@@ -284,15 +276,17 @@ public sealed partial class ComandasViewModel : OrderPadViewModel
 
     /// <summary>Reimprime o item na cozinha (2ª via).</summary>
     [RelayCommand]
-    private void PrintSentLine(MesaOrderLine? line)
+    private async Task PrintSentLineAsync(MesaOrderLine? line)
     {
         if (line == null || Selected == null) return;
         try
         {
-            _print.PrintKitchenTicket(
+            var result = await _print.PrintKitchenTicketAsync(
                 $"{Selected.PrintTitle} (2ª via)",
                 [new KitchenTicketLine(line.Nome, line.Quantidade, line.Note)],
                 preview: true);
+            if (result.Warning != null)
+                _dialogs.Info(result.Warning, "Impressão");
         }
         catch (Exception ex)
         {
@@ -330,6 +324,10 @@ public sealed partial class ComandasViewModel : OrderPadViewModel
         try
         {
             config = await _api.GetConfigAsync();
+        }
+        catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+        {
+            config = new PdvConfig { PaymentMethods = _sync.GetCachedPaymentMethods() };
         }
         catch (Exception ex)
         {

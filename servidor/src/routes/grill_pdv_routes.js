@@ -1,3 +1,5 @@
+import { offlineAgeMs, offlineOperator } from '../grill/offline_context.js';
+import { MUTATION_ID_RE } from '../grill/mutation_once.js';
 import { grillPool } from '../db_grill.js';
 import { pool } from '../db.js';
 import { canGiveDiscount, isGrillOrgAdmin, parseStoredPermissions } from '../grill/employee_access.js';
@@ -22,6 +24,7 @@ import { operatorName } from '../grill/operator_name.js';
 import { deleteClosedCaixa } from '../grill/caixa_delete.js';
 import {
   approvedDiscount,
+  assertExpectedPaid,
   assertPaymentFitsBalance,
   computeTableBalance,
   normalizeTablePayment,
@@ -88,6 +91,19 @@ async function resolveDiscount(grillUser, partials, args) {
   return { by: grillUser.email, reason: String(args.discountReason || '').trim().slice(0, 200) || null };
 }
 
+/** Relatório: administrador sempre; os demais só com o módulo marcado nas permissões do usuário. */
+async function requireReportAccess(grillUser, moduleKey) {
+  if (isStoreAdminRole(grillUser?.role)) return;
+  const { rows } = await pool.query(
+    'SELECT grill_permissions FROM auth_users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+    [grillUser.email]
+  );
+  if (parseStoredPermissions(rows[0]?.grill_permissions)?.includes(moduleKey)) return;
+  const err = new Error('Você não tem permissão para ver este relatório.');
+  err.statusCode = 403;
+  throw err;
+}
+
 /** Valida categoria (do tipo certo) e conta bancária (da loja) de um lançamento. */
 async function assertLedgerRefs(orgSlug, e) {
   if (e.category) {
@@ -120,7 +136,11 @@ import { normalizeEntry, weightedCost } from '../grill/stock_entries.js';
 import { assertTransition, entryFromOrder, normalizePurchaseOrder } from '../grill/purchase_orders.js';
 import { entryTotal } from '../grill/stock_entries.js';
 import { couponSalesStatusSql, groupDeliveryByArea, mergeCouponUsage } from '../grill/report_rules.js';
-import { normalizeOrigins, normalizeTurn, originOf, summarizeSalesPeriod, turnOfHour } from '../grill/sales_period.js';
+import {
+  cancelledOrderSale, cancelledTableSales, matchesShift, normalizeOrigins, normalizeTurn, originOf,
+  shiftOfSale, summarizeSalesPeriod, turnOfHour,
+} from '../grill/sales_period.js';
+import { DEFAULT_SHIFTS } from '../grill/store_catalogs.js';
 import { businessDateSql, normalizeBusinessDate } from '../grill/business_day.js';
 import { buildCashFlow, normalizeAccount, normalizeYear } from '../grill/cash_flow.js';
 import { buildDre, monthsFrom, normalizeMonthsCount, normalizeStartMonth } from '../grill/dre.js';
@@ -953,24 +973,31 @@ export const grillPdvQueries = {
   },
 
   // Vendas por período, pedido a pedido, com resumo (tela "Vendas por período" do GrillFlow desktop).
-  // args: { from, to, origins?: 'entrega,retirada,salao,ficha', channel?, turn?: manha|almoco|jantar }. Só administrador.
+  // args: { from, to, origins?: 'entrega,retirada,salao,ficha', channel?, turn?: nome do turno cadastrado }.
+  // Administrador ou usuário com a permissão "RelVendasPeriodo".
+  // O dia é o do caixa que registrou (sem caixa, o dia vira às 05:00). Inclui mesas e pedidos cancelados.
   'grill:reports:salesPeriod': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
-    requireStoreAdmin(grillUser);
+    await requireReportAccess(grillUser, 'RelVendasPeriodo');
     await ensureGrillPdvSchema();
     const { from, to } = normalizeRange(args?.from, args?.to);
     const origins = normalizeOrigins(args?.origins);
-    const turn = normalizeTurn(args?.turn);
+    const turn = String(args?.turn ?? '').trim();
     const channel = String(args?.channel ?? '').trim();
+    const params = [orgSlug, from, to];
+    const localTime = (expr) => `to_char(${expr} - interval '3 hours', 'YYYY-MM-DD"T"HH24:MI:SS') AS sold_at,
+                EXTRACT(HOUR FROM (${expr} - interval '3 hours'))::int AS hour`;
+    const cancelledAt = 'COALESCE(o.updated_at, o.created_at)';
 
-    const [sales, coupons] = await Promise.all([
+    // Sem LIMIT: resumo, grade e CSV precisam do período inteiro (no máximo 93 dias).
+    const [sales, tables, orders, shiftRows] = await Promise.all([
       grillPool.query(
         `SELECT s.id, s.modality, s.table_number, s.comanda_number, s.status,
                 s.service_fee::float AS service_fee, s.discount::float AS discount, s.total::float AS total,
-                to_char(s.created_at - interval '3 hours', 'YYYY-MM-DD"T"HH24:MI:SS') AS sold_at,
-                EXTRACT(HOUR FROM (s.created_at - interval '3 hours'))::int AS hour,
-                d.order_type, d.order_number, d.delivery_fee::float AS delivery_fee, d.surcharge::float AS surcharge,
+                ${localTime('s.created_at')},
+                d.order_type, d.order_number, d.coupon_code, d.delivery_fee::float AS delivery_fee,
+                d.surcharge::float AS surcharge,
                 COALESCE(NULLIF(trim(d.sales_channel_name), ''), '') AS channel,
                 COALESCE(NULLIF(trim(c.name), ''), NULLIF(trim(d.customer_name), '')) AS consumer,
                 COALESCE(
@@ -981,27 +1008,55 @@ export const grillPdvQueries = {
          FROM grill_sales s
          LEFT JOIN grill_delivery_orders d ON d.sale_id = s.id AND d.organization_slug = s.organization_slug
          LEFT JOIN grill_customers c ON c.id = s.customer_id AND c.organization_slug = s.organization_slug
+         LEFT JOIN grill_caixas cx ON cx.id = s.caixa_id
          WHERE s.organization_slug = $1 AND s.status IN ('closed', 'cancelled')
-           AND ${SALE_DAY_SQL} BETWEEN $2::date AND $3::date
-         ORDER BY s.created_at DESC
-         LIMIT 5000`,
-        [orgSlug, from, to]
+           AND ${businessDateSql('cx', 's.created_at')} BETWEEN $2::date AND $3::date`,
+        params
       ),
       grillPool.query(
-        `SELECT COUNT(*)::int AS uses FROM grill_delivery_orders
-         WHERE organization_slug = $1 AND coupon_code IS NOT NULL AND status <> 'cancelado'
-           AND (created_at - interval '3 hours')::date BETWEEN $2::date AND $3::date`,
-        [orgSlug, from, to]
+        `SELECT o.table_id, t.table_number, o.items, o.cancel_ident AS consumer,
+                (${cancelledAt})::text AS cancelled_at, ${localTime(cancelledAt)}
+         FROM grill_orders o
+         INNER JOIN grill_tables t ON t.id = o.table_id
+         LEFT JOIN grill_caixas cx ON cx.id = o.cancel_caixa_id
+         WHERE t.organization_slug = $1 AND o.status = 'cancelado'
+           AND ${businessDateSql('cx', cancelledAt)} BETWEEN $2::date AND $3::date`,
+        params
+      ),
+      grillPool.query(
+        `SELECT o.id, o.order_type, o.order_number, o.items, o.total::float AS total,
+                o.delivery_fee::float AS delivery_fee, o.surcharge::float AS surcharge, o.discount::float AS discount,
+                COALESCE(NULLIF(trim(o.sales_channel_name), ''), '') AS channel,
+                NULLIF(trim(o.customer_name), '') AS consumer, o.payment_method_name AS payment,
+                ${localTime(cancelledAt)}
+         FROM grill_delivery_orders o
+         WHERE o.organization_slug = $1 AND o.status = 'cancelado' AND o.sale_id IS NULL
+           AND (${cancelledAt} - interval '8 hours')::date BETWEEN $2::date AND $3::date`,
+        params
+      ),
+      grillPool.query(
+        `SELECT name, start_time AS "startTime", end_time AS "endTime", active
+         FROM grill_shifts WHERE organization_slug = $1 ORDER BY sort_order, name`,
+        [orgSlug]
       ),
     ]);
 
-    const rows = sales.rows.filter((r) => {
-      if (origins.length > 0 && !origins.includes(originOf(r))) return false;
-      if (turn && turnOfHour(r.hour) !== turn) return false;
-      if (channel && String(r.channel || '').toLowerCase() !== channel.toLowerCase()) return false;
-      return true;
-    });
-    return summarizeSalesPeriod(rows, { couponsIssued: coupons.rows[0]?.uses || 0 });
+    // Loja que ainda não abriu o cadastro de turnos usa os padrões.
+    const shifts = shiftRows.rows.length ? shiftRows.rows.filter((t) => t.active) : DEFAULT_SHIFTS;
+    const rows = [
+      ...sales.rows,
+      ...cancelledTableSales(tables.rows),
+      ...orders.rows.map((o) => cancelledOrderSale(o, saleModalityFor(o.order_type))),
+    ]
+      .filter((r) => {
+        if (origins.length > 0 && !origins.includes(originOf(r))) return false;
+        if (!matchesShift(shiftOfSale(shifts, r), turn)) return false;
+        if (channel && String(r.channel || '').toLowerCase() !== channel.toLowerCase()) return false;
+        return true;
+      })
+      .sort((a, b) => String(b.sold_at).localeCompare(String(a.sold_at)));
+    const couponsIssued = rows.filter((r) => r.status === 'closed' && r.coupon_code).length;
+    return summarizeSalesPeriod(rows, { couponsIssued, shifts });
   },
 
   // Itens vendidos no período (tela "Itens vendidos" do GrillFlow desktop): painéis Itens e Opções.
@@ -3533,13 +3588,14 @@ export const grillPdvMutations = {
       `INSERT INTO grill_table_payments
          (organization_slug, table_id, table_number, payment_method_id, payment_method_name,
           payment_type, is_on_credit, amount, allocations, created_by,
-          customer_id, discount, discount_reason, discount_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14) RETURNING id`,
+          customer_id, discount, discount_reason, discount_by, surcharge, service_override)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
       [
         orgSlug, tableId, args.tableNumber, payment.paymentMethodId, payment.paymentMethodName,
         payment.paymentType, payment.isOnCredit, payment.amount,
         JSON.stringify(payment.allocations), grillUser.email || null,
         payment.customerId || null, Number(args.discount) || 0, discount.reason, discount.by,
+        Number(args.surcharge) || 0, args.serviceOverride == null ? null : Number(args.serviceOverride) || 0,
       ]
     );
     // Mesa com pagamento em andamento aparece como "Em pagamento".
@@ -3683,8 +3739,9 @@ export const grillPdvMutations = {
     if (comRes.rows.length === 0) throw new Error('Comanda não encontrada');
 
     await grillPool.query(
-      `INSERT INTO grill_comanda_orders (comanda_id, items, status) VALUES ($1,$2,'preparando')`,
-      [comandaId, JSON.stringify(items)]
+      `INSERT INTO grill_comanda_orders (comanda_id, items, status, created_at)
+       VALUES ($1,$2,'preparando', COALESCE(NOW() - $3::double precision * INTERVAL '1 millisecond', NOW()))`,
+      [comandaId, JSON.stringify(items), offlineAgeMs()]
     );
     const total = items.reduce((s, i) => s + (i.preco * i.qtd), 0);
     await grillPool.query(
@@ -3830,9 +3887,9 @@ export const grillPdvMutations = {
       [amount, caixa.id]
     );
     await grillPool.query(
-      `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, created_by)
-       VALUES ($1,$2,'sangria',$3,$4,$5)`,
-      [orgSlug, caixa.id, amount, description || 'Sangria', grillUser.email]
+      `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, created_by, created_at)
+       VALUES ($1,$2,'sangria',$3,$4,$5, COALESCE(NOW() - $6::double precision * INTERVAL '1 millisecond', NOW()))`,
+      [orgSlug, caixa.id, amount, description || 'Sangria', offlineOperator() || grillUser.email, offlineAgeMs()]
     );
     return true;
   },
@@ -3909,9 +3966,9 @@ export const grillPdvMutations = {
       [amount, caixa.id]
     );
     await grillPool.query(
-      `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, created_by)
-       VALUES ($1,$2,'suprimento',$3,$4,$5)`,
-      [orgSlug, caixa.id, amount, description || 'Suprimento', grillUser.email]
+      `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, created_by, created_at)
+       VALUES ($1,$2,'suprimento',$3,$4,$5, COALESCE(NOW() - $6::double precision * INTERVAL '1 millisecond', NOW()))`,
+      [orgSlug, caixa.id, amount, description || 'Suprimento', offlineOperator() || grillUser.email, offlineAgeMs()]
     );
     return true;
   },
@@ -3950,11 +4007,12 @@ export const grillPdvMutations = {
             items, delivery_fee, subtotal, total, driver_name, notes, status,
             order_type, comanda_id, payment_method_id, payment_method_name, payment_type, change_for,
             sales_channel_id, sales_channel_name, external_order_number,
-            surcharge, discount, delivery_notes, coupon_code, order_number
+            surcharge, discount, delivery_notes, coupon_code, order_number, id
           ) VALUES (
             $1::varchar,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'preparando',$12,$13,$14,$15,$16,$17,$18,$19,$20,
             $21,$22,$23,$24,
-            (SELECT COALESCE(MAX(order_number), 0) + 1 FROM grill_delivery_orders WHERE organization_slug = $1::varchar)
+            (SELECT COALESCE(MAX(order_number), 0) + 1 FROM grill_delivery_orders WHERE organization_slug = $1::varchar),
+            COALESCE($25::uuid, uuid_generate_v4())
           ) RETURNING id, order_number`,
           [
             orgSlug, order.customerId, order.customerName, order.customerPhone, order.address,
@@ -3963,6 +4021,8 @@ export const grillPdvMutations = {
             order.paymentMethodId, order.paymentMethodName, order.paymentType, order.changeFor,
             order.salesChannelId, order.salesChannelName, order.externalOrderNumber,
             order.surcharge, order.discount, order.deliveryNotes, order.couponCode ?? null,
+            // O PDV offline cria o pedido com id próprio para poder avançá-lo antes de sincronizar.
+            MUTATION_ID_RE.test(args?.localOrderId || '') ? args.localOrderId : null,
           ]
         );
         return res.rows[0].id;
@@ -4272,38 +4332,57 @@ export const grillPdvMutations = {
 export async function closeTableWithSale(grillUser, args) {
   const orgSlug = requireOrg(grillUser);
   assertCashier(grillUser);
-  await requireOpenCaixa(orgSlug, grillUser.email);
+  const caixa = await requireOpenCaixa(orgSlug, grillUser.email);
+
+  // Venda, pagamentos e mesa mudam juntos: qualquer falha desfaz tudo.
+  const client = await grillPool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await closeTableInTransaction(client, caixa, orgSlug, grillUser, args);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function closeTableInTransaction(client, caixa, orgSlug, grillUser, args) {
   const {
     tableNumber, paymentMethodId, paymentMethodName, paymentType,
-    serviceFee, discount, isOnCredit, customerId, notes,
+    serviceFee, discount, isOnCredit, customerId, notes, expectedPaid,
   } = args;
 
-  const tableMeta = await grillPool.query(
+  // FOR UPDATE: um segundo fechamento da mesma mesa espera e encontra a conta já encerrada.
+  const tableMeta = await client.query(
     `SELECT id, waiter_name, status FROM grill_tables
-     WHERE organization_slug = $1 AND table_number = $2 LIMIT 1`,
+     WHERE organization_slug = $1 AND table_number = $2 LIMIT 1 FOR UPDATE`,
     [orgSlug, tableNumber]
   );
   if (tableMeta.rows.length === 0) throw new Error('Mesa não encontrada');
+  const { items, subtotal, tableId } = await collectTableItems(orgSlug, tableNumber, client);
+  if (!tableId) throw new Error('Mesa não encontrada');
+  if (tableMeta.rows[0].status === 'livre' && items.length === 0) throw new Error('Esta mesa já foi fechada.');
   const waiterName = (tableMeta.rows[0].waiter_name || '').trim();
   if (!waiterName) {
     throw new Error('Defina o garçom da mesa antes de finalizar');
   }
 
-  const { items, subtotal, tableId } = await collectTableItems(orgSlug, tableNumber);
-  if (!tableId) throw new Error('Mesa não encontrada');
-
   const fee = Number(serviceFee) || 0;
   const disc = Number(discount) || 0;
 
   // Pagamentos parciais da mesa + (se sobrar saldo) o pagamento final informado no fechamento.
-  const partials = await listTablePaymentRows(tableId);
-  const settlement = settleTableClose({
-    subtotal,
-    serviceFee: fee,
-    discount: disc,
+  const partials = await listTablePaymentRows(tableId, client);
+  const finalPayment = { paymentMethodId, paymentMethodName, paymentType, isOnCredit };
+  assertExpectedPaid({
+    expectedPaid,
     partials,
-    finalPayment: { paymentMethodId, paymentMethodName, paymentType, isOnCredit },
+    total: computeTableBalance({ subtotal, serviceFee: fee, discount: disc }).total,
+    finalPayment,
   });
+  const settlement = settleTableClose({ subtotal, serviceFee: fee, discount: disc, partials, finalPayment });
   const total = settlement.total;
   const discountAuthor = await resolveDiscount(grillUser, partials, args);
 
@@ -4324,20 +4403,29 @@ export async function closeTableWithSale(grillUser, args) {
     discountBy: discountAuthor.by,
     notes: notes || `Garçom: ${waiterName}`,
     waiterName,
+    db: client,
+    openCaixa: caixa,
   });
 
-  await grillPool.query('DELETE FROM grill_table_payments WHERE table_id = $1', [tableId]);
-  await grillPool.query(
+  // Apaga só os pagamentos que entraram na venda; se algum sumiu no meio, desfaz tudo.
+  const removed = await client.query(
+    'DELETE FROM grill_table_payments WHERE id = ANY($1::uuid[])',
+    [partials.map((p) => p.id)]
+  );
+  if (removed.rowCount !== partials.length) {
+    throw new Error('Os pagamentos da mesa mudaram. Volte e abra o fechamento de novo.');
+  }
+  await client.query(
     `UPDATE grill_orders SET status = 'pago' WHERE table_id = $1 AND status IN ('preparando', 'entregue')`,
     [tableId]
   );
-  await grillPool.query(
+  await client.query(
     `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL,
        guest_count = 0, ident = NULL, updated_at = NOW()
      WHERE organization_slug = $1 AND table_number = $2`,
     [orgSlug, tableNumber]
   );
-  await grillPool.query(
+  await client.query(
     `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL, updated_at = NOW()
      WHERE organization_slug = $1 AND status::text = $2`,
     [orgSlug, 'agrupada_' + tableNumber]
@@ -4470,11 +4558,12 @@ export async function closeCaixaWithSummary(grillUser, args) {
     : null;
 
   await grillPool.query(
-    `UPDATE grill_caixas SET status = 'fechado', closed_at = NOW(), closing_summary = $1, closed_by = $2,
+    `UPDATE grill_caixas SET status = 'fechado',
+            closed_at = COALESCE(NOW() - $8::double precision * INTERVAL '1 millisecond', NOW()), closing_summary = $1, closed_by = $2,
             closing_notes = $4, closing_counted = $5, closed_by_name = $6, cash_difference = $7
      WHERE id = $3`,
-    [JSON.stringify(summary), grillUser.email, id, closingNotes, counted ? JSON.stringify(counted) : null,
-      await operatorName(grillUser.email), cashDifference]
+    [JSON.stringify(summary), offlineOperator() || grillUser.email, id, closingNotes, counted ? JSON.stringify(counted) : null,
+      await operatorName(offlineOperator() || grillUser.email), cashDifference, offlineAgeMs()]
   );
   return summary;
 }

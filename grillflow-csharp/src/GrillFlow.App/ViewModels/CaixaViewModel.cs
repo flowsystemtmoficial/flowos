@@ -204,7 +204,8 @@ public sealed partial class CaixaViewModel : ViewModelBase
         }
         catch (Exception ex) when (NetworkErrors.IsTransient(ex))
         {
-            // offline: categorias em ordem alfabética e formas de pagamento padrão
+            // offline: categorias em ordem alfabética e formas de pagamento do último sync
+            if (_sync.GetCachedPaymentMethods() is { Count: > 0 } cachedMethods) ShowPaymentMethods(cachedMethods);
         }
 
         MovementsCountText = Movements.Count.ToString();

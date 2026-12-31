@@ -1,5 +1,6 @@
 // Relatório "Vendas por período" do GrillFlow: regras puras (sem banco) para poder testar.
 import { roundMoney } from './driver_settlement.js';
+import { DEFAULT_SHIFTS } from './store_catalogs.js';
 
 export const ORIGINS = ['entrega', 'retirada', 'salao', 'ficha'];
 export const TURNS = ['manha', 'almoco', 'jantar'];
@@ -7,7 +8,7 @@ export const TURNS = ['manha', 'almoco', 'jantar'];
 export const LUNCH_FROM_HOUR = 11;
 export const DINNER_FROM_HOUR = 16;
 
-const TURN_LABEL = { manha: 'Manhã', almoco: 'Almoço', jantar: 'Jantar' };
+export const NO_SHIFT = 'Fora de turno';
 const ORIGIN_LABEL = { entrega: 'Entrega', retirada: 'Balcão', salao: 'Mesa', ficha: 'Ficha' };
 
 /** Turno pela hora local (0–23). */
@@ -43,6 +44,93 @@ export function normalizeTurn(value) {
   return v;
 }
 
+const toMinutes = (hhmm) => {
+  const [h, m] = String(hhmm ?? '').split(':').map(Number);
+  return h * 60 + (m || 0);
+};
+
+/**
+ * Nome do turno cadastrado que cobre o horário (minutos desde 00:00). O fim não é incluído e um
+ * turno que termina antes de começar atravessa a meia-noite. Sem turno: "Fora de turno".
+ * shifts: [{ name, startTime, endTime }] na ordem de prioridade.
+ */
+export function shiftNameAt(shifts, minutes) {
+  const hit = (shifts || []).find((t) => {
+    const start = toMinutes(t.startTime);
+    const end = toMinutes(t.endTime);
+    return start < end ? minutes >= start && minutes < end : minutes >= start || minutes < end;
+  });
+  return hit ? hit.name : NO_SHIFT;
+}
+
+const fold = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+
+/** Filtro de turno pelo nome, sem diferenciar acento e maiúscula. Vazio = o dia todo. */
+export function matchesShift(shiftName, filter) {
+  const wanted = fold(filter);
+  return !wanted || wanted === 'todos' || fold(shiftName) === wanted;
+}
+
+/** Minutos do dia da venda: pelo horário local "AAAA-MM-DDTHH:MM:SS" ou, na falta, pela hora. */
+function minutesOfSale(sale) {
+  const m = /T(\d{2}):(\d{2})/.exec(String(sale.sold_at || ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : (Number(sale.hour) || 0) * 60;
+}
+
+export function shiftOfSale(shifts, sale) {
+  return shiftNameAt(shifts, minutesOfSale(sale));
+}
+
+/** Itens gravados em JSON num pedido ({ nome, preco, qtd }). */
+function orderItems(value) {
+  let list = value;
+  if (typeof value === 'string') {
+    try { list = JSON.parse(value); } catch { return []; }
+  }
+  return (Array.isArray(list) ? list : []).map((i) => ({
+    productName: String(i?.nome ?? 'Item'),
+    quantity: Number(i?.qtd) || 1,
+    unitPrice: Number(i?.preco) || 0,
+  }));
+}
+
+const sumItems = (list) => ({
+  items: list.reduce((s, i) => s + i.quantity, 0),
+  total: roundMoney(list.reduce((s, i) => s + i.quantity * i.unitPrice, 0)),
+});
+
+/**
+ * Mesas canceladas antes de receber (não geram venda): os pedidos cancelados juntos viram uma linha.
+ * rows: [{ table_id, table_number, cancelled_at, sold_at, hour, consumer, items }]
+ */
+export function cancelledTableSales(rows) {
+  const groups = new Map();
+  for (const r of rows || []) {
+    const key = `${r.table_id}:${r.cancelled_at}`;
+    const g = groups.get(key) ?? {
+      id: `mesa:${key}`, modality: 'mesa', table_number: r.table_number, sold_at: r.sold_at, hour: r.hour,
+      consumer: r.consumer, status: 'cancelled', item_list: [],
+    };
+    g.item_list.push(...orderItems(r.items));
+    groups.set(key, g);
+  }
+  return [...groups.values()].map((g) => ({ ...g, ...sumItems(g.item_list) }));
+}
+
+/** Pedido de entrega/balcão/ficha cancelado antes de virar venda. `modality` vem de saleModalityFor. */
+export function cancelledOrderSale(row, modality) {
+  const list = orderItems(row.items);
+  return {
+    ...row,
+    id: `pedido:${row.id}`,
+    modality,
+    status: 'cancelled',
+    service_fee: (Number(row.delivery_fee) || 0) + (Number(row.surcharge) || 0),
+    item_list: list,
+    items: sumItems(list).items,
+  };
+}
+
 /** Número exibido do pedido: "1213", "Ficha 1", "Mesa: 18", "Comanda 4". */
 export function orderNumberOf(sale) {
   const origin = originOf(sale);
@@ -56,10 +144,11 @@ export function orderNumberOf(sale) {
 /**
  * Monta a lista de pedidos e o resumo.
  * sales: [{ id, modality, order_type, table_number, comanda_number, order_number, sold_at, hour, consumer,
- *           payment, items, delivery_fee, surcharge, discount, service_fee, total, status, channel }]
+ *           payment, items, delivery_fee, surcharge, discount, service_fee, total, status, channel, item_list? }]
+ * shifts: turnos da loja; item_list só vem nos cancelados sem venda (o app não tem como buscar depois).
  * Entrega e acréscimo vêm do pedido de delivery; a taxa de serviço é o que sobra de service_fee.
  */
-export function summarizeSalesPeriod(sales, { couponsIssued = 0 } = {}) {
+export function summarizeSalesPeriod(sales, { couponsIssued = 0, shifts = DEFAULT_SHIFTS } = {}) {
   const orders = [];
   const byOrigin = {};
   for (const o of ORIGINS) byOrigin[o] = { count: 0, total: 0 };
@@ -86,7 +175,7 @@ export function summarizeSalesPeriod(sales, { couponsIssued = 0 } = {}) {
       soldAt: s.sold_at || null,
       consumer: String(s.consumer || '').trim() || 'Consumidor não identificado',
       payment: String(s.payment || '').trim(),
-      shift: TURN_LABEL[turnOfHour(s.hour)],
+      shift: shiftOfSale(shifts, s),
       origin,
       originLabel: ORIGIN_LABEL[origin],
       channel: String(s.channel || '').trim(),
@@ -97,6 +186,7 @@ export function summarizeSalesPeriod(sales, { couponsIssued = 0 } = {}) {
       discount: roundMoney(Number(s.discount) || 0),
       service: roundMoney(serviceFee),
       total: roundMoney(Number(s.total) || 0),
+      ...(s.item_list ? { itemList: s.item_list } : {}),
     };
     orders.push(sale);
 

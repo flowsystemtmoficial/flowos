@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using GrillFlow.Core.Api;
 using GrillFlow.Core.Models;
+using GrillFlow.Core.Services;
 
 namespace GrillFlow.Offline;
 
@@ -37,6 +38,17 @@ public sealed class SyncPullSnapshot
 
     [JsonPropertyName("customers")]
     public List<Customer> Customers { get; set; } = [];
+
+    [JsonPropertyName("config")]
+    public PdvConfig? Config { get; set; }
+
+    /// <summary>Pedidos enviados de cada comanda aberta, pelo id da comanda.</summary>
+    [JsonPropertyName("comandaOrders")]
+    public Dictionary<string, List<GrillOrder>> ComandaOrders { get; set; } = [];
+
+    /// <summary>Pagamentos parciais de cada mesa, pelo número da mesa.</summary>
+    [JsonPropertyName("tablePayments")]
+    public Dictionary<string, List<TablePaymentRecord>> TablePayments { get; set; } = [];
 
     public static SyncPullSnapshot? FromJson(string? json)
     {

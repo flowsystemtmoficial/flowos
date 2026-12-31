@@ -207,7 +207,19 @@ public sealed partial class DeliveryViewModel : ViewModelBase
         Notice = null;
         try
         {
-            var active = await _api.GetDeliveriesAsync(scope: "ativos");
+            if (_sync.PendingCount > 0)
+            {
+                _board = _sync.GetCachedDeliveries();
+                _cancelled = [];
+                Notice = "Há operações não enviadas — mostrando o que está neste computador.";
+                Rebuild();
+                return;
+            }
+
+            var active = await _sync.ReadThroughAsync(
+                async ct => (await _api.GetDeliveriesAsync(scope: "ativos", ct: ct)).ToList(),
+                snap => snap.Delivery,
+                (snap, list) => snap.Delivery = list);
             var delivered = await _api.GetDeliveriesAsync(scope: "entregues");
             _board = [.. active, .. delivered];
 
@@ -483,6 +495,7 @@ public sealed partial class DeliveryViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            config = new PdvConfig { PaymentMethods = _sync.GetCachedPaymentMethods() };
             // Sem rede (ou config indisponível): a tela oferece as formas de pagamento padrão.
             GrillFlow.Core.Logging.AppLog.Warn("Delivery", "Formas de pagamento indisponíveis", ex);
         }
@@ -545,6 +558,8 @@ public sealed partial class DeliveryViewModel : ViewModelBase
                 try
                 {
                     var payload = DeliveryPayloads.Create(submitted);
+                    // Id próprio: permite avançar o pedido antes de ele sincronizar.
+                    if (payload is Dictionary<string, object?> fields) fields["localOrderId"] = Guid.NewGuid().ToString();
                     var result = await _sync.MutateAsync(
                         "grill:delivery:create",
                         payload,
@@ -579,11 +594,28 @@ public sealed partial class DeliveryViewModel : ViewModelBase
                 DeliveryKind.Ficha => DeliveryTab.Ficha,
                 _ => DeliveryTab.Delivery,
             };
+            await PrintKitchenForOrderAsync(request);
             await LoadAsync();
             AskAndPrintCreatedOrder(request);
         }
 
         return created;
+    }
+
+    /// <summary>Comanda de cozinha do balcão / ficha / delivery lançado neste PC.</summary>
+    private Task PrintKitchenForOrderAsync(DeliveryCreateRequest request)
+    {
+        var kind = request.Kind switch
+        {
+            DeliveryKind.Balcao => "Balcão",
+            DeliveryKind.Ficha => "Ficha",
+            _ => "Entrega",
+        };
+        var header = string.IsNullOrWhiteSpace(request.CustomerName) ? kind : $"{kind} - {request.CustomerName.Trim()}";
+        var lines = request.Items
+            .Select(i => new KitchenTicketLine(i.Nome, i.Qtd, MenuOptionRules.KitchenNote(i.Opcoes, i.Observacao)))
+            .ToList();
+        return _print.PrintKitchenIfEnabledAsync(header, lines);
     }
 
     /// <summary>"Venda registrada! Deseja imprimir?" — respeita a escolha salva em <c>PrintOrderOnClose</c>.</summary>
@@ -696,7 +728,7 @@ public sealed partial class DeliveryViewModel : ViewModelBase
             }
             catch (Exception ex) when (NetworkErrors.IsTransient(ex))
             {
-                // sem rede: PickPayment oferece as formas padrão
+                config = new PdvConfig { PaymentMethods = _sync.GetCachedPaymentMethods() };
             }
 
             var unpaid = cards.Where(c => !c.Order.HasChosenPayment).ToList();

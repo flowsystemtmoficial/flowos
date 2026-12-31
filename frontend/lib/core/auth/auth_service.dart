@@ -82,15 +82,23 @@ class AuthService {
   /// [flavor] é enviado no header X-App-Flavor para o backend validar o acesso.
   Future<Map<String, dynamic>> login(String email, String password, {String? flavor, String? orgSlug}) async {
     final uri = Uri.parse('$_baseUrl/auth/login');
-    final response = await http.post(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'X-App-Flavor': ?flavor,
-        'X-Org-Slug': ?orgSlug,
-      },
-      body: jsonEncode({'email': email, 'password': password}),
-    );
+    final http.Response response;
+    try {
+      response = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-App-Flavor': ?flavor,
+              'X-Org-Slug': ?orgSlug,
+            },
+            body: jsonEncode({'email': email, 'password': password}),
+          )
+          .timeout(const Duration(seconds: 12));
+    } catch (e) {
+      debugPrint('[AuthService] Erro de rede no login: $e');
+      throw const AuthException('Sem conexão com o servidor. Confira o Wi-Fi e tente de novo.');
+    }
 
     Map<String, dynamic> data = const {};
     try {
@@ -938,6 +946,17 @@ final isRoleAllowedProvider = Provider<bool>((ref) {
 // ─────────────────────────────────────────────────────────────────────────────
 // AuthNotifier — máquina de estados de autenticação
 // ─────────────────────────────────────────────────────────────────────────────
+/// Resultado de uma tentativa de renovar a sessão.
+enum SessionRenewal {
+  renewed,
+
+  /// O servidor recusou o refresh token: a sessão local já foi apagada.
+  rejected,
+
+  /// Sem rede ou servidor fora: a sessão salva continua como estava.
+  unavailable,
+}
+
 class AuthNotifier extends StateNotifier<bool> {
   final Ref ref;
   late final Future<void> initialization;
@@ -971,13 +990,15 @@ class AuthNotifier extends StateNotifier<bool> {
       // Verifica expiração do token (decodifica payload sem verificar assinatura)
       if (!_isTokenValid(token)) {
         debugPrint('[AuthNotifier] Token expirado. Tentando refresh...');
-        if (refreshToken != null) {
-          await _attemptRefresh(refreshToken, prefs);
-        }
-        return;
+        if (refreshToken == null) return;
+        if (await renewSession() != SessionRenewal.unavailable) return;
+        // Sem rede: entra com a sessão salva enquanto o refresh token valer.
+        // O servidor continua recusando o token vencido; a renovação é refeita no 401.
+        final saved = prefs.getString(_kRefreshToken);
+        if (saved == null || !_isTokenValid(saved)) return;
       }
 
-      // Token ainda válido: sincroniza com Convex e restaura estado
+      // Sincroniza com Convex e restaura estado
       ref.read(authTokenProvider.notifier).state = token;
       AuthNotifier.currentToken = token;
       await _syncTokenWithConvex();
@@ -1010,8 +1031,21 @@ class AuthNotifier extends StateNotifier<bool> {
     }
   }
 
+  Future<SessionRenewal>? _renewing;
+
+  /// Renova o access token. Chamadas simultâneas esperam a mesma tentativa.
+  Future<SessionRenewal> renewSession() =>
+      _renewing ??= _renewFromPrefs().whenComplete(() => _renewing = null);
+
+  Future<SessionRenewal> _renewFromPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final refreshToken = prefs.getString(_kRefreshToken);
+    if (refreshToken == null) return SessionRenewal.rejected;
+    return _attemptRefresh(refreshToken, prefs);
+  }
+
   /// Tenta renovar o access token
-  Future<void> _attemptRefresh(String refreshToken, SharedPreferences prefs) async {
+  Future<SessionRenewal> _attemptRefresh(String refreshToken, SharedPreferences prefs) async {
     final service = ref.read(authServiceProvider);
     Map<String, dynamic>? result;
     var transientFailure = false;
@@ -1029,8 +1063,10 @@ class AuthNotifier extends StateNotifier<bool> {
     if (transientFailure) {
       // Sem conexão com o servidor: NÃO apaga a sessão salva; na próxima abertura tenta de novo.
       debugPrint('[AuthNotifier] Refresh indisponível (rede). Sessão local mantida.');
-      return;
+      return SessionRenewal.unavailable;
     }
+    // Saiu ou entrou com outra conta durante a tentativa: o resultado não vale mais.
+    if (prefs.getString(_kRefreshToken) != refreshToken) return SessionRenewal.unavailable;
     if (result != null) {
       final newToken = result['token'] as String;
       await prefs.setString(_kJwtToken, newToken);
@@ -1038,17 +1074,21 @@ class AuthNotifier extends StateNotifier<bool> {
       ref.read(authTokenProvider.notifier).state = newToken;
       AuthNotifier.currentToken = newToken;
       await _syncTokenWithConvex();
-      await _loadUserFromPrefs(prefs);
-      
+      // No meio do uso só o token muda; o usuário só é recarregado na abertura.
+      if (!state) {
+        await _loadUserFromPrefs(prefs);
+        state = true;
+      }
+
       // Carrega permissões FGA do servidor em background
       _fetchFgaPermissions(newToken);
 
-      state = true;
       debugPrint('[AuthNotifier] Token renovado com sucesso.');
-    } else {
-      debugPrint('[AuthNotifier] Refresh falhou. Forçando logout.');
-      await _clearLocalSession(prefs);
+      return SessionRenewal.renewed;
     }
+    debugPrint('[AuthNotifier] Refresh falhou. Forçando logout.');
+    await _clearLocalSession(prefs);
+    return SessionRenewal.rejected;
   }
 
   Future<void> _loadUserFromPrefs(SharedPreferences prefs) async {
@@ -1191,6 +1231,8 @@ class AuthNotifier extends StateNotifier<bool> {
   Future<void> loginWithToken(String token, String email, String role, String app) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kJwtToken, token);
+    // Sem refresh token novo: um antigo renovaria a sessão de outra conta.
+    await prefs.remove(_kRefreshToken);
     await prefs.setString(_kUserEmail, email);
     await prefs.setString(_kUserRole, role);
     await prefs.setString(_kUserApp, app);

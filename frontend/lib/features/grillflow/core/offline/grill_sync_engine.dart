@@ -109,7 +109,10 @@ class GrillSyncEngine {
         await convex.mutation(path, payload);
         await db.markOutboxSynced(mutationId);
       } catch (e) {
-        await db.markOutboxFailed(mutationId, e.toString());
+        // Token vencido: o pedido segue pendente e vai no próximo ciclo, já renovado.
+        if (!e.toString().contains('Erro HTTP: 401')) {
+          await db.markOutboxFailed(mutationId, e.toString());
+        }
         break;
       }
     }

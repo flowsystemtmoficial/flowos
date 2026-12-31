@@ -37,6 +37,15 @@ public sealed class TablePaymentRecord
     [JsonPropertyName("discountReason")]
     public string? DiscountReason { get; set; }
 
+    /// <summary>Acréscimo da conta no momento deste pagamento.</summary>
+    [JsonPropertyName("surcharge")]
+    [JsonConverter(typeof(FlexibleDecimalConverter))]
+    public decimal Surcharge { get; set; }
+
+    /// <summary>Taxa de serviço digitada pelo operador; null quando é a calculada.</summary>
+    [JsonPropertyName("serviceOverride")]
+    public decimal? ServiceOverride { get; set; }
+
     [JsonPropertyName("allocations")]
     public List<PaymentAllocation> Allocations { get; set; } = [];
 }

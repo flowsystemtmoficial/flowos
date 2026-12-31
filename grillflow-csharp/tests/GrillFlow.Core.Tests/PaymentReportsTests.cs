@@ -32,9 +32,11 @@ public sealed class PaymentReportsTests
             """{"id":"1","status":"aberto","openedBy":"ana","openedAt":1766000000000,"initialBalance":50,"currentBalance":80,"salesTotal":30,"salesCount":2}""")!;
         Assert.True(open.IsOpen);
         Assert.Equal("Aberto", open.StatusText);
-        Assert.Equal("ana", open.OperatorText);
+        Assert.Equal("ana", open.OpenedByText);
+        Assert.Equal("—", open.ClosedByText);
         Assert.Equal("—", open.ClosedText);
-        var closed = new CaixaShift { Status = "fechado", OpenedBy = "ana", ClosedBy = "bia" };
-        Assert.Equal("bia", closed.OperatorText);
+        var closed = new CaixaShift { Status = "fechado", OpenedBy = "ana", ClosedBy = "bia", ClosedByName = "Bia Souza" };
+        Assert.Equal("ana", closed.OpenedByText);
+        Assert.Equal("Bia Souza", closed.ClosedByText);
     }
 }

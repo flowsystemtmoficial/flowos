@@ -111,6 +111,25 @@ export function settleTableClose({ subtotal, serviceFee = 0, discount = 0, parti
   return { total, payments, remaining };
 }
 
+/**
+ * O PDV informa quanto viu pago ao fechar. Se outro caixa incluiu ou removeu um pagamento,
+ * o fechamento é recusado em vez de encerrar a mesa sem venda. Clientes antigos não enviam o valor.
+ */
+export function assertExpectedPaid({ expectedPaid, partials = [], total, finalPayment = null }) {
+  if (expectedPaid == null) return;
+  if (Math.abs(sumPayments(partials) - roundMoney(expectedPaid)) > EPS) {
+    throw new Error('Os pagamentos da mesa mudaram. Volte e abra o fechamento de novo.');
+  }
+  const type = finalPayment?.paymentType;
+  const pays = Boolean(
+    finalPayment && type !== 'courtesy' && (finalPayment.paymentMethodId || finalPayment.paymentMethodName || type)
+  );
+  // Sem pagamento algum só fecha conta zerada (cortesia).
+  if (partials.length === 0 && !pays && roundMoney(total) > EPS) {
+    throw new Error(`Saldo restante de R$ ${roundMoney(total).toFixed(2).replace('.', ',')}. Registre o pagamento antes de fechar.`);
+  }
+}
+
 /** Quem já autorizou este mesmo desconto num pagamento parcial da mesa (ou null). */
 export function approvedDiscount(partials, discount) {
   const value = roundMoney(discount);

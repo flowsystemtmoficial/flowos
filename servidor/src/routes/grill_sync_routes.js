@@ -2,36 +2,22 @@ import { grillPool } from '../db_grill.js';
 import { unauthorizedError } from '../grill/auth_error.js';
 import { assertCashier } from '../grill/cashier_rules.js';
 import { toConvex, getGrillUserFromRequest } from './convex_emu_core.js';
-import { parseLoggedResult } from './grill_sync_log_result.js';
+import { canHandleMoney } from '../grill/cashier_rules.js';
+import { pool } from '../db.js';
+import { MUTATION_ID_RE, runOnce } from '../grill/mutation_once.js';
+import { ageFromOccurredAt, isTransientDbError, offlineContext } from '../grill/offline_context.js';
 import { OPEN_CAIXA_INDEX } from '../grill/caixa_opening.js';
 import {
   ensureGrillPdvSchema,
   ensureDefaultPaymentMethods,
   getOrgSettings,
   getOpenCaixa,
+  listTablePaymentRows,
 } from './grill_pdv_schema.js';
 
 function requireOrg(grillUser) {
   if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado ou organização não associada.');
   return grillUser.orgSlug;
-}
-
-async function isMutationApplied(clientMutationId) {
-  if (!clientMutationId) return false;
-  const { rows } = await grillPool.query(
-    'SELECT result_json FROM grill_sync_log WHERE client_mutation_id = $1 LIMIT 1',
-    [clientMutationId]
-  );
-  return rows.length > 0 ? rows[0].result_json : null;
-}
-
-async function logMutation({ orgSlug, deviceId, clientMutationId, path, result, status }) {
-  await grillPool.query(
-    `INSERT INTO grill_sync_log (client_mutation_id, organization_slug, device_id, path, result_json, status, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,NOW())
-     ON CONFLICT (client_mutation_id) DO NOTHING`,
-    [clientMutationId, orgSlug, deviceId || null, path, JSON.stringify(result ?? {}), status || 'applied']
-  );
 }
 
 async function recalcTableTotal(orgSlug, tableNumber) {
@@ -122,8 +108,36 @@ export const grillSyncQueries = {
       createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
     }));
 
+    const comandaOrdersRes = await grillPool.query(
+      `SELECT o.* FROM grill_comanda_orders o
+       JOIN grill_comandas c ON c.id = o.comanda_id
+       WHERE c.organization_slug = $1 AND c.status = 'aberta' AND o.status IN ('preparando','entregue')
+       ORDER BY o.created_at ASC`,
+      [orgSlug]
+    );
+    const comandaOrders = {};
+    for (const row of comandaOrdersRes.rows) {
+      (comandaOrders[row.comanda_id] ??= []).push({
+        ...toConvex(row),
+        items: typeof row.items === 'string' ? JSON.parse(row.items) : row.items,
+      });
+    }
+
+    const tablePayments = {};
+    for (const table of tablesRes.rows) {
+      if (table.status === 'livre') continue;
+      const rows = await listTablePaymentRows(table.id);
+      if (rows.length === 0) continue;
+      tablePayments[table.table_number] = rows.map((r) => ({
+        ...r,
+        createdAt: r.createdAt ? new Date(r.createdAt).getTime() : null,
+      }));
+    }
+
     return {
       cursor: new Date().toISOString(),
+      comandaOrders,
+      tablePayments,
       tables: tablesRes.rows.map((r) => ({
         ...toConvex(r),
         tableNumber: r.table_number,
@@ -172,16 +186,14 @@ export const grillSyncMutations = {
     const rejected = [];
     const conflicts = [];
 
-    for (const mutation of mutations) {
-      const { clientMutationId, path, args: mutationArgs } = mutation;
-      if (!path) {
-        rejected.push({ clientMutationId, error: 'path obrigatório' });
-        continue;
-      }
+    const pusher = String(grillUser.email || '').toLowerCase();
+    const retry = [];
+    const operators = new Map();
 
-      const existing = await isMutationApplied(clientMutationId);
-      if (existing) {
-        applied.push({ clientMutationId, path, result: parseLoggedResult(existing), deduped: true });
+    for (const [index, mutation] of mutations.entries()) {
+      const { clientMutationId, path, args: mutationArgs } = mutation;
+      if (!path || !MUTATION_ID_RE.test(clientMutationId || '')) {
+        rejected.push({ clientMutationId, path, error: 'Operação sem identificação válida' });
         continue;
       }
 
@@ -191,42 +203,77 @@ export const grillSyncMutations = {
         continue;
       }
 
+      const sentBy = String(mutation.operator || '').toLowerCase();
+      const otherOperator = Boolean(sentBy) && sentBy !== pusher;
       try {
         const payload = { ...(mutationArgs || {}) };
         delete payload.clientMutationId;
         delete payload.deviceId;
 
-        if (path === 'grill:removeOrderItem' && payload.lineId) {
-          assertCashier(grillUser); // este atalho não passa pelo handler
-          await applyRemoveByLineId(orgSlug, payload);
-          const result = { success: true };
-          await logMutation({ orgSlug, deviceId, clientMutationId, path, result });
-          applied.push({ clientMutationId, path, result });
-          continue;
+        // Só quem mexe em dinheiro pode enviar em nome de outro operador da mesma loja.
+        let operator = null;
+        if (otherOperator && canHandleMoney(grillUser.role)) {
+          if (!operators.has(sentBy)) operators.set(sentBy, await belongsToOrg(sentBy, orgSlug));
+          if (operators.get(sentBy)) operator = sentBy;
         }
 
-        const result = await handler(req, payload);
-        await logMutation({ orgSlug, deviceId, clientMutationId, path, result });
+        const context = { ageMs: ageFromOccurredAt(mutation.occurredAt), operator };
+        const { result, deduped } = await offlineContext.run(context, () =>
+          runOnce({ orgSlug, deviceId, clientMutationId, path }, async () => {
+            if (path === 'grill:removeOrderItem' && payload.lineId) {
+              assertCashier(grillUser); // este atalho não passa pelo handler
+              await applyRemoveByLineId(orgSlug, payload);
+              return { success: true };
+            }
+            return handler(req, payload);
+          }));
 
-        if (payload.tableNumber != null) {
-          await recalcTableTotal(orgSlug, payload.tableNumber);
+        applied.push({ clientMutationId, path, result, deduped });
+
+        if (!deduped && payload.tableNumber != null) {
+          await recalcTableTotal(orgSlug, payload.tableNumber)
+            .catch((err) => console.error('[Grill Sync] Total da mesa não recalculado:', err.message));
         }
-
-        applied.push({ clientMutationId, path, result });
       } catch (err) {
         const msg = err.message || String(err);
-        if (msg.includes('CONFLICT') || msg.includes('já ocupada')) {
-          conflicts.push({ clientMutationId, path, error: msg });
-          await logMutation({ orgSlug, deviceId, clientMutationId, path, result: { error: msg }, status: 'conflict' });
-        } else {
-          rejected.push({ clientMutationId, path, error: msg });
+        // Banco fora, operação em andamento ou de outro operador que exige o caixa logado:
+        // segura esta e as seguintes, para manter a ordem.
+        if (err.inProgress || isTransientDbError(err) || (err.statusCode === 403 && otherOperator)) {
+          retry.push(...mutations.slice(index).map((m) => ({ clientMutationId: m.clientMutationId, error: msg })));
+          break;
         }
+        rejected.push({ clientMutationId, path, error: msg });
       }
     }
 
-    return { applied, rejected, conflicts };
+    return { applied, rejected, conflicts, retry };
   },
 };
+
+async function belongsToOrg(email, orgSlug) {
+  const staff = await grillPool.query(
+    'SELECT 1 FROM grill_users WHERE LOWER(email) = $1 AND organization_slug = $2 LIMIT 1',
+    [email, orgSlug]
+  );
+  if (staff.rowCount > 0) return true;
+  const owner = await pool.query(
+    'SELECT 1 FROM auth_users WHERE LOWER(email) = $1 AND organization_slug = $2 LIMIT 1',
+    [email, orgSlug]
+  );
+  return owner.rowCount > 0;
+}
+
+/** Chamada direta do PDV com X-Client-Mutation-Id: o mesmo id vale se a operação for para a fila. */
+export async function runClientMutation(req, path, args, handler) {
+  const clientMutationId = req.headers['x-client-mutation-id'];
+  if (!path.startsWith('grill:') || path.startsWith('grill:sync:') || !MUTATION_ID_RE.test(clientMutationId || '')) {
+    return handler(req, args);
+  }
+  const grillUser = await getGrillUserFromRequest(req);
+  const orgSlug = requireOrg(grillUser);
+  const { result } = await runOnce({ orgSlug, clientMutationId, path }, () => handler(req, args));
+  return result;
+}
 
 async function applyRemoveByLineId(orgSlug, args) {
   const { tableNumber, lineId, itemName, itemPrice } = args;

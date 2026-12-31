@@ -7,7 +7,8 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Btn, inputClass } from "@/components/imobgrowth/app/ui";
 import { GREEN, RED } from "@/lib/gestao/product-insights";
-import { STATUS, verdict, type Board, type Changes, type Get, type Item } from "./model";
+import { CopyButton } from "../manuals/parts";
+import { promptOf, STATUS, verdict, type Board, type Changes, type Get, type Item } from "./model";
 
 export function ProofMode({ board, queue, get, busy, onSave, onClose }: {
   board: Board; queue: Item[]; get: Get; busy: boolean; onSave: (changes: Changes) => Promise<boolean>; onClose: () => void;
@@ -84,6 +85,7 @@ export function ProofMode({ board, queue, get, busy, onSave, onClose }: {
               {item.critical && <span className="rounded-full border border-amber-500/50 px-3 py-1 text-xs font-bold text-amber-500">Essencial para vender</span>}
               <h2 className="text-3xl font-black tracking-tight text-balance md:text-5xl">{item.name}</h2>
               <p className="text-base text-muted-foreground">No {board.surface}: <strong className="text-foreground">{item.where}</strong></p>
+              <CopyButton text={promptOf(board.surface, item, current)} label="Copiar prompt" className="shrink-0 px-3 py-1.5 text-xs" />
               {current.status !== "nao_testado" && (
                 <p className="text-sm font-semibold" style={{ color: STATUS[current.status].color }}>
                   Marcado: {STATUS[current.status].label}{current.nota ? ` — ${current.nota}` : ""}

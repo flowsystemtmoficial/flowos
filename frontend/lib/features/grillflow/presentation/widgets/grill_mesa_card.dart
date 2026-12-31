@@ -1,5 +1,5 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../grill_theme.dart';
 import '../../data/models/mesa_model.dart';
 
@@ -7,6 +7,10 @@ import '../../data/models/mesa_model.dart';
 //  Constantes de cor GrillFlow
 // ────────────────────────────────────────────────────────────────────────────
 const _kTextSec = Color(0xFFC5C6C7);
+const _kCardBg = Color(0xCC09090B);
+const _kOcupada = Color(0xFFFFB300);
+
+final _moeda = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
 // ────────────────────────────────────────────────────────────────────────────
 //  Card de Mesa — "GrillMesaCard"
@@ -64,19 +68,10 @@ class _GrillMesaCardState extends State<GrillMesaCard>
     super.dispose();
   }
 
-  Color get _borderColor {
+  Color get _statusColor {
     return switch (widget.mesa.status) {
       StatusMesa.livre => Colors.green.shade400,
-      StatusMesa.ocupada => Colors.red.shade400,
-      StatusMesa.fechando => grillPrimary(context),
-      StatusMesa.agrupada => Colors.grey.shade700,
-    };
-  }
-
-  Color get _statusBadgeColor {
-    return switch (widget.mesa.status) {
-      StatusMesa.livre => Colors.green.shade400,
-      StatusMesa.ocupada => Colors.red.shade400,
+      StatusMesa.ocupada => _kOcupada,
       StatusMesa.fechando => grillPrimary(context),
       StatusMesa.agrupada => Colors.grey.shade600,
     };
@@ -110,246 +105,285 @@ class _GrillMesaCardState extends State<GrillMesaCard>
     return '${m}min';
   }
 
+  /// Nome do cliente ou, sem ele, do garçom.
+  String? get _quem {
+    for (final nome in [widget.mesa.nomeCliente, widget.mesa.garcom]) {
+      if (nome != null && nome.trim().isNotEmpty) return nome.trim();
+    }
+    return null;
+  }
+
+  void _onTap() {
+    if (widget.mesa.status == StatusMesa.agrupada) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Esta mesa está agrupada a outra mesa.')),
+      );
+      return;
+    }
+    widget.onTap();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final compacto = MediaQuery.sizeOf(context).width < 600;
     return AnimatedBuilder(
       animation: _pulseAnim,
       builder: (context, child) {
-        final pulseOpacity = widget.mesa.status == StatusMesa.fechando
-            ? 0.1 + (_pulseAnim.value * 0.25)
-            : 0.0;
-        final borderWidth = widget.isSelected ? 2.5 : 1.5;
-        final borderOpacity = widget.mesa.status == StatusMesa.fechando
-            ? 0.5 + (_pulseAnim.value * 0.5)
-            : 1.0;
+        final status = widget.mesa.status;
+        final fechando = status == StatusMesa.fechando;
+        final livre = status == StatusMesa.livre;
 
-        return GestureDetector(
-          onTap: widget.mesa.status == StatusMesa.agrupada
-              ? () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Esta mesa está agrupada a outra mesa.')),
-                  );
-                }
-              : widget.onTap,
-          child: RepaintBoundary(
-            child: Stack(
-              children: [
-                // Efeito de brilho de fundo (Glow)
-                Positioned.fill(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      gradient: RadialGradient(
-                        center: Alignment.topLeft,
-                        radius: 1.5,
-                        colors: [
-                          _statusBadgeColor.withValues(alpha: 0.15 + (pulseOpacity * 0.5)),
-                          Colors.transparent,
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                ClipRRect(
+        // Só a mesa que pediu a conta tem o fundo preenchido.
+        final fundo = fechando
+            ? Color.alphaBlend(
+                grillPrimary(context).withValues(alpha: 0.3 + (_pulseAnim.value * 0.2)),
+                _kCardBg,
+              )
+            : _kCardBg;
+
+        final Color borda;
+        if (widget.isSelected) {
+          borda = grillPrimary(context);
+        } else if (fechando) {
+          borda = _statusColor.withValues(alpha: 0.6 + (_pulseAnim.value * 0.4));
+        } else if (livre) {
+          borda = Colors.white.withValues(alpha: 0.18);
+        } else {
+          borda = _statusColor;
+        }
+
+        return RepaintBoundary(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: _onTap,
+              borderRadius: BorderRadius.circular(16),
+              splashColor: _statusColor.withValues(alpha: 0.1),
+              highlightColor: _statusColor.withValues(alpha: 0.05),
+              child: Ink(
+                decoration: BoxDecoration(
+                  color: fundo,
                   borderRadius: BorderRadius.circular(16),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        splashColor: _statusBadgeColor.withValues(alpha: 0.1),
-                        highlightColor: _statusBadgeColor.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: widget.mesa.status == StatusMesa.agrupada
-                            ? () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Esta mesa está agrupada a outra mesa.')),
-                                );
-                              }
-                            : widget.onTap,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF09090B).withValues(alpha: 0.8),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: widget.isSelected
-                                  ? grillPrimary(context).withValues(alpha: borderOpacity)
-                                  : _borderColor.withValues(alpha: borderOpacity),
-                              width: borderWidth,
-                            ),
-                            boxShadow: [
-                              if (widget.isSelected)
-                                BoxShadow(
-                                  color: grillPrimary(context).withValues(alpha: 0.4),
-                                  blurRadius: 16,
-                                  spreadRadius: 2,
-                                ),
-                            ],
-                          ),
-                          child: Stack(
-                            children: [
-                              // Ícone grande e desfocado no fundo (marca d'água)
-                              Positioned(
-                                right: -16,
-                                bottom: -16,
-                                child: Icon(
-                                  _statusIcon,
-                                  size: 72,
-                                  color: _statusBadgeColor.withValues(alpha: 0.08 + (pulseOpacity * 0.1)),
-                                ),
-                              ),
-                              // Selecionado overlay
-                              if (widget.isSelected)
-                                Positioned.fill(
-                                  child: Container(
-                                    color: grillPrimary(context).withValues(alpha: 0.08),
-                                  ),
-                                ),
-
-                  // Conteúdo do card
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Header: número + badge
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'MESA',
-                                    style: TextStyle(
-                                      color: _kTextSec,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 1.2,
-                                    ),
-                                  ),
-                                  Text(
-                                    widget.mesa.numero.toString().padLeft(2, '0'),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.1,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: _statusBadgeColor.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: _statusBadgeColor.withValues(alpha: 0.4),
-                                  width: 1,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(_statusIcon,
-                                      size: 10, color: _statusBadgeColor),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    _statusLabel,
-                                    style: TextStyle(
-                                      color: _statusBadgeColor,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        if (widget.mesa.status != StatusMesa.livre) ...[
-                          const Spacer(),
-                          
-                          // Divisor sutil
-                          Container(
-                            height: 1,
-                            color: Colors.white.withValues(alpha: 0.06),
-                            margin: const EdgeInsets.symmetric(vertical: 4),
-                          ),
-                          
-                          // Footer: valor e tempo
-                          if (widget.mesa.nomeCliente != null)
-                            Text(
-                              widget.mesa.nomeCliente!,
-                              style: TextStyle(
-                                color: _kTextSec,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          const SizedBox(height: 2),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'R\$ ${widget.mesa.valorAtual.toStringAsFixed(2)}',
-                                  style: TextStyle(
-                                    color: widget.mesa.status == StatusMesa.fechando
-                                        ? grillPrimary(context)
-                                        : Colors.white,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 1,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.access_time,
-                                      size: 10, color: _kTextSec),
-                                  const SizedBox(width: 2),
-                                  Text(
-                                    _tempoAberto,
-                                    style: const TextStyle(
-                                      color: _kTextSec,
-                                      fontSize: 10,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ]
-                      ],
-                    ),
-                  ),
-                ],
+                  border: Border.all(color: borda, width: widget.isSelected ? 2.5 : 1.5),
+                  boxShadow: [
+                    if (widget.isSelected)
+                      BoxShadow(
+                        color: grillPrimary(context).withValues(alpha: 0.4),
+                        blurRadius: 16,
+                        spreadRadius: 2,
+                      ),
+                  ],
+                ),
+                child: compacto ? _conteudoCompacto() : _conteudoAmplo(),
               ),
             ),
           ),
-        ),
-      ),
-    ),
-  ],
-),
-          ),
         );
       },
+    );
+  }
+
+  /// Texto de situação: branco sobre o fundo preenchido, colorido nos demais.
+  Color get _statusTextColor =>
+      widget.mesa.status == StatusMesa.fechando ? Colors.white : _statusColor;
+
+  Widget _conteudoCompacto() {
+    final livre = widget.mesa.status == StatusMesa.livre;
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.mesa.numero.toString().padLeft(2, '0'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              height: 1.1,
+            ),
+          ),
+          Row(
+            children: [
+              Icon(_statusIcon, size: 12, color: _statusTextColor),
+              const SizedBox(width: 3),
+              Flexible(
+                child: Text(
+                  _statusLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _statusTextColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (!livre)
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) => FittedBox(
+                  // Encolhe em vez de estourar com a fonte grande do sistema.
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.bottomLeft,
+                  child: SizedBox(
+                    width: constraints.maxWidth,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_quem != null)
+                          Text(
+                            _quem!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: _kTextSec, fontSize: 11),
+                          ),
+                        Text(
+                          _moeda.format(widget.mesa.valorAtual),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          _tempoAberto,
+                          style: const TextStyle(color: _kTextSec, fontSize: 10),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _conteudoAmplo() {
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header: número + badge
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'MESA',
+                      style: TextStyle(
+                        color: _kTextSec,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    Text(
+                      widget.mesa.numero.toString().padLeft(2, '0'),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: _statusColor.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: _statusColor.withValues(alpha: 0.4), width: 1),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(_statusIcon, size: 10, color: _statusTextColor),
+                    const SizedBox(width: 3),
+                    Text(
+                      _statusLabel,
+                      style: TextStyle(
+                        color: _statusTextColor,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          if (widget.mesa.status != StatusMesa.livre) ...[
+            const Spacer(),
+
+            // Divisor sutil
+            Container(
+              height: 1,
+              color: Colors.white.withValues(alpha: 0.06),
+              margin: const EdgeInsets.symmetric(vertical: 4),
+            ),
+
+            // Footer: quem, valor e tempo
+            if (_quem != null)
+              Text(
+                _quem!,
+                style: const TextStyle(
+                  color: _kTextSec,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            const SizedBox(height: 2),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    _moeda.format(widget.mesa.valorAtual),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.access_time, size: 10, color: _kTextSec),
+                    const SizedBox(width: 2),
+                    Text(
+                      _tempoAberto,
+                      style: const TextStyle(color: _kTextSec, fontSize: 10),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
