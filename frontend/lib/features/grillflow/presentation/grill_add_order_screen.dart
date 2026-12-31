@@ -12,10 +12,22 @@ import 'providers/grill_menu_provider.dart';
 import 'providers/grill_pdv_provider.dart';
 import 'widgets/grill_caixa_closed_banner.dart';
 import 'widgets/grill_kitchen_print_preview.dart';
+import 'widgets/grill_offline_banner.dart';
 import 'widgets/grill_page_scaffold.dart';
 import 'widgets/grill_product_image.dart';
 
 const _kTextSec = Color(0xFFC5C6C7);
+
+/// Minúsculas sem acento, para "coracao" achar "Coração".
+String _semAcento(String texto) {
+  const com = 'áàâãäéèêëíìîïóòôõöúùûüç';
+  const sem = 'aaaaaeeeeiiiiooooouuuuc';
+  var out = texto.toLowerCase();
+  for (var i = 0; i < com.length; i++) {
+    out = out.replaceAll(com[i], sem[i]);
+  }
+  return out;
+}
 
 /// Tela dedicada para montar um novo pedido (rodada) da mesa.
 class GrillAddOrderScreen extends ConsumerStatefulWidget {
@@ -41,7 +53,24 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
     setState(() {
       final qtd = _quantidades[id] ?? 0;
       if (qtd > 0) _quantidades[id] = qtd - 1;
+      if ((_quantidades[id] ?? 0) == 0) _observacoes.remove(id);
     });
+  }
+
+  Future<void> _confirmarDescarte() async {
+    final descartar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF16161C),
+        title: const Text('Descartar o pedido?', style: TextStyle(color: Colors.white)),
+        content: const Text('Os itens escolhidos ainda não foram lançados.', style: TextStyle(color: _kTextSec)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Continuar pedindo')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Descartar')),
+        ],
+      ),
+    );
+    if (descartar == true && mounted) context.pop();
   }
 
   double _calcularTotal(List<Produto> produtos) {
@@ -139,13 +168,18 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
         systemNavigationBarIconBrightness: Brightness.light,
         statusBarIconBrightness: Brightness.light,
       ),
-      child: GrillPageScaffold(
+      child: PopScope(
+        canPop: selecionados.isEmpty,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmarDescarte();
+        },
+        child: GrillPageScaffold(
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back, color: Colors.white),
-            onPressed: () => context.pop(),
+            onPressed: () => Navigator.maybePop(context),
           ),
           title: FlowAppBarTitle(
             title: 'Novo pedido · Mesa ${widget.mesaNumero}',
@@ -155,10 +189,11 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
         ),
         body: Column(
           children: [
+            const GrillOfflineBanner(compact: true),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: TextField(
-                onChanged: (value) => setState(() => _searchQuery = value.toLowerCase()),
+                onChanged: (value) => setState(() => _searchQuery = _semAcento(value.trim())),
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
                   hintText: 'Buscar produto...',
@@ -178,7 +213,7 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
               child: Builder(
                 builder: (context) {
                   final filtered = produtos
-                      .where((p) => p.nome.toLowerCase().contains(_searchQuery))
+                      .where((p) => _semAcento(p.nome).contains(_searchQuery))
                       .toList();
                   final grouped = <String, List<Produto>>{};
                   for (final p in filtered) {
@@ -206,6 +241,8 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
                       return Theme(
                         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                         child: ExpansionTile(
+                          // Chave diferente na busca: os resultados já nascem abertos.
+                          key: ValueKey('${_searchQuery.isEmpty ? 'nav' : 'busca'}:$categoria'),
                           initiallyExpanded: _searchQuery.isNotEmpty || index == 0,
                           iconColor: primary,
                           collapsedIconColor: _kTextSec,
@@ -295,7 +332,9 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
                                     if (qtd > 0)
                                       Padding(
                                         padding: const EdgeInsets.only(top: 8),
-                                        child: TextField(
+                                        child: TextFormField(
+                                          key: ValueKey('obs:${p.id}'),
+                                          initialValue: _observacoes[p.id],
                                           onChanged: (v) => _observacoes[p.id] = v,
                                           style: const TextStyle(color: Colors.white, fontSize: 13),
                                           decoration: InputDecoration(
@@ -332,44 +371,26 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
             ),
             if (selecionados.isNotEmpty)
               Container(
-                height: 84,
+                height: 52,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 color: primary.withValues(alpha: 0.06),
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: selecionados.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 10),
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (context, index) {
                     final p = selecionados[index];
-                    final qtd = _quantidades[p.id] ?? 0;
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: SizedBox(
-                            width: 52,
-                            height: 52,
-                            child: GrillProductImage(imageUrl: p.imageUrl, fit: BoxFit.cover),
-                          ),
-                        ),
-                        Positioned(
-                          right: -4,
-                          top: -4,
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(color: primary, shape: BoxShape.circle),
-                            child: Text(
-                              '$qtd',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                    return Container(
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: primary.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Text(
+                        '${_quantidades[p.id]}x ${p.nome}',
+                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
                     );
                   },
                 ),
@@ -420,6 +441,7 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

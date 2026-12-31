@@ -4,7 +4,7 @@ import '../../features/grillflow/core/grill_access.dart';
 import '../../features/grillflow/presentation/grill_add_order_screen.dart';
 import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
 import '../../features/grillflow/presentation/grill_mesa_details_screen.dart';
-import '../../features/grillflow/presentation/grill_sync_conflicts_screen.dart';
+import '../../features/grillflow/presentation/grill_sync_failures_screen.dart';
 import '../../features/grillflow/presentation/grill_use_pdv_screen.dart';
 import 'route_pages.dart';
 
@@ -64,7 +64,7 @@ List<RouteBase> buildGrillflowRoutes() => [
         name: 'grill_sync_conflicts',
         pageBuilder: (context, state) => buildGrillPage(
           state: state,
-          child: const GrillSyncConflictsScreen(),
+          child: const GrillSyncFailuresScreen(),
         ),
       ),
       GoRoute(

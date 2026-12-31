@@ -118,11 +118,19 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
     final settings = await ref.read(settingsProvider.future);
     final tables = await db.getTables(_orgSlug!);
     final orders = await db.getActiveOrders(_orgSlug!);
+    final houseConfig = await db.getCache(_orgSlug!, 'config');
+    final tableNumbers = houseConfig is Map
+        ? (houseConfig['tableNumbers'] as List<dynamic>? ?? const [])
+            .map((n) => int.tryParse('$n'))
+            .whereType<int>()
+            .toList()
+        : const <int>[];
 
     final mesas = buildMesasFromLocal(
       tables: tables,
       orders: orders,
       tableCount: settings.tableCount,
+      tableNumbers: tableNumbers,
     );
 
     return GrillPdvState(mesas: mesas, mesaSelecionadaId: _mesaSelecionadaId);
@@ -166,6 +174,12 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
     final args = <String, dynamic>{'tableNumber': tableNumber};
     if (nomeGarcom != null && nomeGarcom.isNotEmpty) args['waiterName'] = nomeGarcom;
     await _mutate('grill:openTable', args);
+  }
+
+  /// Libera mesa aberta por engano, sem pedidos.
+  Future<void> liberarMesa(int tableNumber) async {
+    await _mutate('grill:cancelTable', {'tableNumber': tableNumber});
+    deselecionarMesa();
   }
 
   Future<void> adicionarItensMesa(

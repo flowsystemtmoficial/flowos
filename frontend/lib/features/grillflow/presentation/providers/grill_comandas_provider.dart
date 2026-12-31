@@ -96,13 +96,10 @@ class GrillComandasNotifier extends AutoDisposeAsyncNotifier<List<ComandaModel>>
     );
   }
 
-  /// Mesas do salão para ligar a comanda (lista local, funciona sem rede).
+  /// Mesas do salão para ligar a comanda: as mesmas do mapa, funciona sem rede.
   Future<List<int>> tableNumbers() async {
-    final orgSlug = await ref.read(grillOrgSlugProvider.future);
-    if (orgSlug == null) return [];
-    final db = await ref.read(grillLocalDatabaseProvider.future);
-    final rows = await db.getTables(orgSlug);
-    return rows.map((r) => (r['table_number'] as num).toInt()).toList()..sort();
+    final pdv = await ref.read(grillPdvProvider.future);
+    return pdv.mesas.map((m) => m.numero).toList();
   }
 
   Future<ComandaModel> openComanda({String? customerName, String? customerId, int? tableNumber}) async {

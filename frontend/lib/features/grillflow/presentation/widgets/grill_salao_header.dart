@@ -10,6 +10,7 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/auth/auth_provider.dart';
 import '../../../../core/auth/auth_service.dart';
 import '../../core/grill_access.dart';
+import '../../core/grill_switch_operator.dart';
 import '../../../../core/utils/url_helper.dart';
 import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
 
@@ -465,7 +466,7 @@ class _GarcomMenuButton extends ConsumerWidget {
         } else if (value == 'profile') {
           context.push('/settings/profile');
         } else if (value == 'logout') {
-          await ref.read(authStateProvider.notifier).logout();
+          await switchGrillOperator(ref);
           if (context.mounted) context.go('/login');
         }
       },
@@ -507,9 +508,9 @@ class _GarcomMenuButton extends ConsumerWidget {
           value: 'logout',
           child: Row(
             children: [
-              Icon(Icons.logout_rounded, color: Colors.redAccent, size: 18),
+              Icon(Icons.switch_account_outlined, color: Colors.white70, size: 18),
               SizedBox(width: 10),
-              Text('Sair', style: TextStyle(color: Colors.redAccent)),
+              Text('Trocar garçom', style: TextStyle(color: Colors.white)),
             ],
           ),
         ),

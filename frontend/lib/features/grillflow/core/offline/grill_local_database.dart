@@ -36,10 +36,13 @@ class GrillLocalDatabase {
     final path = p.join(dir.path, 'grillflow_offline.db');
     final db = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE local_comandas ADD COLUMN table_number INTEGER');
+        }
+        if (oldVersion < 3) {
+          await db.execute('ALTER TABLE outbox_mutations ADD COLUMN operator_email TEXT');
         }
       },
       onCreate: (db, version) async {
@@ -115,7 +118,8 @@ class GrillLocalDatabase {
             status TEXT NOT NULL DEFAULT 'pending',
             last_error TEXT,
             created_at TEXT NOT NULL,
-            synced_at TEXT
+            synced_at TEXT,
+            operator_email TEXT
           )
         ''');
         await db.execute('''
@@ -252,11 +256,23 @@ class GrillLocalDatabase {
     );
   }
 
+  /// Muda só a situação, sem apagar total e garçom da mesa.
+  Future<void> setTableStatus(String orgSlug, int tableNumber, String status) async {
+    await _store.update(
+      'local_tables',
+      {'status': status, 'updated_at': DateTime.now().toIso8601String()},
+      where: 'org_slug = ? AND table_number = ?',
+      whereArgs: [orgSlug, tableNumber],
+    );
+  }
+
   Future<void> replaceTablesFromServer(
     String orgSlug,
     List<Map<String, dynamic>> tables,
   ) async {
     final batch = _store.batch();
+    // A lista do servidor é completa: mesa que só existe aqui (abertura recusada) some.
+    batch.delete('local_tables', where: 'org_slug = ?', whereArgs: [orgSlug]);
     for (final table in tables) {
       batch.insert(
         'local_tables',
@@ -353,6 +369,7 @@ class GrillLocalDatabase {
     required String deviceId,
     required String path,
     required Map<String, dynamic> args,
+    String? operatorEmail,
   }) async {
     await _store.insert(
       'outbox_mutations',
@@ -364,6 +381,7 @@ class GrillLocalDatabase {
         'args_json': jsonEncode(args),
         'status': 'pending',
         'created_at': DateTime.now().toIso8601String(),
+        'operator_email': operatorEmail,
       },
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
@@ -375,6 +393,35 @@ class GrillLocalDatabase {
       where: 'org_slug = ? AND status = ?',
       whereArgs: [orgSlug, 'pending'],
       orderBy: 'created_at ASC',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> failedOutbox(String orgSlug) async {
+    return _store.query(
+      'outbox_mutations',
+      where: 'org_slug = ? AND status = ?',
+      whereArgs: [orgSlug, 'failed'],
+      orderBy: 'created_at ASC',
+    );
+  }
+
+  /// Sai da fila e do aviso, mas a linha fica no aparelho como registro.
+  Future<void> discardOutbox(String clientMutationId) async {
+    await _store.update(
+      'outbox_mutations',
+      {'status': 'discarded'},
+      where: 'client_mutation_id = ?',
+      whereArgs: [clientMutationId],
+    );
+  }
+
+  /// Devolve uma operação recusada para a fila, com o mesmo id e a hora original.
+  Future<void> retryOutbox(String clientMutationId) async {
+    await _store.update(
+      'outbox_mutations',
+      {'status': 'pending', 'last_error': null},
+      where: 'client_mutation_id = ? AND status = ?',
+      whereArgs: [clientMutationId, 'failed'],
     );
   }
 
@@ -426,42 +473,6 @@ class GrillLocalDatabase {
       limit: 1,
     );
     return rows.isEmpty ? null : rows.first;
-  }
-
-  Future<void> insertConflict({
-    required String orgSlug,
-    required String entityType,
-    required String entityId,
-    required Map<String, dynamic> local,
-    required Map<String, dynamic> server,
-  }) async {
-    await _store.insert('sync_conflicts', {
-      'org_slug': orgSlug,
-      'entity_type': entityType,
-      'entity_id': entityId,
-      'local_json': jsonEncode(local),
-      'server_json': jsonEncode(server),
-      'status': 'open',
-      'created_at': DateTime.now().toIso8601String(),
-    });
-  }
-
-  Future<List<Map<String, dynamic>>> openConflicts(String orgSlug) async {
-    return _store.query(
-      'sync_conflicts',
-      where: 'org_slug = ? AND status = ?',
-      whereArgs: [orgSlug, 'open'],
-      orderBy: 'created_at DESC',
-    );
-  }
-
-  Future<void> resolveConflict(int id, {required bool useServer}) async {
-    await _store.update(
-      'sync_conflicts',
-      {'status': useServer ? 'resolved_server' : 'resolved_local'},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
   }
 
   String _msToIso(dynamic value) {

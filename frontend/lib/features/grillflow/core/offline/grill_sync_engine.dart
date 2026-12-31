@@ -27,6 +27,12 @@ class GrillSyncEngine {
 
   Timer? _syncTimer;
   bool _syncing = false;
+
+  /// A última tentativa não chegou ao servidor, mesmo com Wi-Fi ligado.
+  final ValueNotifier<bool> lastSyncFailed = ValueNotifier(false);
+
+  /// Motivo da fila estar parada; nulo quando o último envio passou.
+  final ValueNotifier<String?> lastError = ValueNotifier(null);
   String? _orgSlug;
 
   void start(String orgSlug) {
@@ -48,9 +54,14 @@ class GrillSyncEngine {
     if (!await connectivity.checkNow()) return;
     _syncing = true;
     try {
-      await _pushOutbox(_orgSlug!);
-      await _pullRemote(_orgSlug!);
+      // Com item para reenviar, o pull apagaria da tela o que ainda não subiu.
+      final sentAll = await _pushOutbox(_orgSlug!);
+      if (sentAll) await _pullRemote(_orgSlug!);
+      lastSyncFailed.value = !sentAll;
+      if (sentAll) lastError.value = null;
     } catch (e, st) {
+      lastSyncFailed.value = true;
+      lastError.value = '$e'.replaceFirst('Exception: ', '');
       debugPrint('[GrillSyncEngine] sync error: $e\n$st');
     } finally {
       _syncing = false;
@@ -63,9 +74,12 @@ class GrillSyncEngine {
     await _pullRemote(orgSlug);
   }
 
-  Future<void> _pushOutbox(String orgSlug) async {
+  /// Envia a fila. Falha de rede ou do servidor não descarta nada: a exceção sobe e
+  /// tudo segue pendente (o servidor não duplica, pelo clientMutationId).
+  /// Devolve false quando sobrou coisa para reenviar.
+  Future<bool> _pushOutbox(String orgSlug) async {
     final pending = await db.pendingOutbox(orgSlug);
-    if (pending.isEmpty) return;
+    if (pending.isEmpty) return true;
 
     final mutations = pending.map((row) {
       final args = jsonDecode(row['args_json'] as String) as Map<String, dynamic>;
@@ -73,54 +87,35 @@ class GrillSyncEngine {
         'clientMutationId': row['client_mutation_id'],
         'path': row['path'],
         'args': args,
-        'createdAt': row['created_at'],
+        'occurredAt': DateTime.tryParse('${row['created_at']}')?.millisecondsSinceEpoch,
+        'operator': row['operator_email'],
       };
     }).toList();
 
-    try {
-      final result = await convex.mutation('grill:sync:push', {
-        'deviceId': deviceId,
-        'mutations': mutations,
-      });
-      if (result is Map) {
-        final applied = result['applied'] as List<dynamic>? ?? [];
-        for (final item in applied) {
-          final id = (item as Map)['clientMutationId'] as String?;
-          if (id != null) await db.markOutboxSynced(id);
-        }
-        final rejected = result['rejected'] as List<dynamic>? ?? [];
-        for (final item in rejected) {
-          final id = (item as Map)['clientMutationId'] as String?;
-          final error = item['error'] as String? ?? 'rejected';
-          if (id != null) await db.markOutboxFailed(id, error);
-        }
-        return;
-      }
-    } catch (_) {
-      // fallback: push one-by-one
-    }
+    final result = await convex.mutation('grill:sync:push', {
+      'deviceId': deviceId,
+      'mutations': mutations,
+    });
+    if (result is! Map) throw Exception('Resposta inválida na sincronização');
 
-    for (final row in pending) {
-      final mutationId = row['client_mutation_id'] as String;
-      final path = row['path'] as String;
-      final args = jsonDecode(row['args_json'] as String) as Map<String, dynamic>;
-      try {
-        final payload = Map<String, dynamic>.from(args)
-          ..['clientMutationId'] = mutationId
-          ..['deviceId'] = deviceId;
-        await convex.mutation(path, payload);
-        await db.markOutboxSynced(mutationId);
-      } catch (e) {
-        // Token vencido: o pedido segue pendente e vai no próximo ciclo, já renovado.
-        if (!e.toString().contains('Erro HTTP: 401')) {
-          await db.markOutboxFailed(mutationId, e.toString());
-        }
-        break;
-      }
+    for (final item in result['applied'] as List<dynamic>? ?? []) {
+      final id = (item as Map)['clientMutationId'] as String?;
+      if (id != null) await db.markOutboxSynced(id);
     }
+    // Só o que o servidor recusou de fato vira "failed" e aparece no aviso.
+    for (final item in result['rejected'] as List<dynamic>? ?? []) {
+      final id = (item as Map)['clientMutationId'] as String?;
+      if (id != null) await db.markOutboxFailed(id, item['error'] as String? ?? 'recusado');
+    }
+    final retry = result['retry'] as List<dynamic>? ?? [];
+    if (retry.isNotEmpty) lastError.value = '${(retry.first as Map)['error'] ?? 'tentando de novo'}';
+    return retry.isEmpty;
   }
 
   Future<void> _pullRemote(String orgSlug) async {
+    // Com item na fila, o pull apagaria da tela o que ainda não subiu.
+    if ((await db.pendingOutbox(orgSlug)).isNotEmpty) return;
+
     // Full pull always: incremental `since` skipped table updates across
     // devices (card total stale while comanda items refreshed).
     dynamic result;
@@ -139,6 +134,9 @@ class GrillSyncEngine {
       await _pullLegacy(orgSlug);
       return;
     }
+
+    // Algo pode ter sido lançado enquanto a resposta vinha.
+    if ((await db.pendingOutbox(orgSlug)).isNotEmpty) return;
 
     final map = Map<String, dynamic>.from(result as Map);
     final tables = (map['tables'] as List<dynamic>? ?? [])
@@ -180,18 +178,6 @@ class GrillSyncEngine {
         'data': map['reports'],
         'cachedAt': DateTime.now().toIso8601String(),
       });
-    }
-
-    final conflicts = map['conflicts'] as List<dynamic>? ?? [];
-    for (final c in conflicts) {
-      final conflict = Map<String, dynamic>.from(c as Map);
-      await db.insertConflict(
-        orgSlug: orgSlug,
-        entityType: conflict['entityType'] as String? ?? 'table',
-        entityId: conflict['entityId'] as String? ?? '',
-        local: Map<String, dynamic>.from(conflict['local'] as Map? ?? {}),
-        server: Map<String, dynamic>.from(conflict['server'] as Map? ?? {}),
-      );
     }
 
     await db.setSyncCursor(
@@ -249,6 +235,17 @@ class GrillSyncEngine {
     } catch (_) {}
 
     await db.setSyncCursor(orgSlug, deviceId, pullAt: DateTime.now());
+  }
+}
+
+/// E-mail de quem está logado: vai junto da operação para o servidor saber o autor.
+String? _emailFromToken(String? token) {
+  if (token == null) return null;
+  try {
+    final payload = utf8.decode(base64Url.decode(base64Url.normalize(token.split('.')[1])));
+    return (jsonDecode(payload) as Map)['email'] as String?;
+  } catch (_) {
+    return null;
   }
 }
 
@@ -313,6 +310,7 @@ class GrillOfflineRepository {
       deviceId: deviceId,
       path: path,
       args: args,
+      operatorEmail: _emailFromToken(AuthNotifier.currentToken),
     );
     await _applyOptimistic(path, args);
     unawaited(syncEngine?.syncNow());
@@ -362,11 +360,9 @@ class GrillOfflineRepository {
         });
         break;
       case 'grill:requestBill':
-        await db.upsertTable(orgSlug, {
-          'tableNumber': args['tableNumber'],
-          'status': 'fechando',
-        });
+        await db.setTableStatus(orgSlug, args['tableNumber'] as int, 'fechando');
         break;
+      case 'grill:cancelTable':
       case 'grill:closeTable':
         final tableNumber = args['tableNumber'] as int;
         await db.raw.delete(

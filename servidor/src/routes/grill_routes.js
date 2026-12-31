@@ -10,7 +10,7 @@ import {
 import { unauthorizedError } from '../grill/auth_error.js';
 import { operatorName } from '../grill/operator_name.js';
 import { businessDateSql, normalizeBusinessDate } from '../grill/business_day.js';
-import { assertCashier } from '../grill/cashier_rules.js';
+import { assertCashier, canHandleMoney } from '../grill/cashier_rules.js';
 import { normalizeCancelReasonText } from '../grill/store_catalogs.js';
 import { pool } from '../db.js';
 import { toConvex, getGrillUserFromRequest, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
@@ -1253,7 +1253,6 @@ export const grillMutations = {
   'grill:cancelTable': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
-    assertCashier(grillUser);
     await ensureGrillPdvSchema();
     const caixa = await requireOpenCaixa(grillUser.orgSlug, grillUser.email);
 
@@ -1269,6 +1268,14 @@ export const grillMutations = {
 
     // Dinheiro já recebido em pagamentos parciais: só descarta se o operador confirmou.
     const partials = await listTablePaymentRows(tableId);
+    // Garçom só libera mesa vazia (aberta por engano); com pedido ou pagamento, só o caixa.
+    if (!canHandleMoney(grillUser.role)) {
+      const active = await grillPool.query(
+        `SELECT 1 FROM grill_orders WHERE table_id = $1 AND status IN ('preparando', 'entregue') LIMIT 1`,
+        [tableId]
+      );
+      if (active.rows.length > 0 || partials.length > 0) assertCashier(grillUser);
+    }
     if (partials.length > 0 && args.discardPayments !== true) {
       throw new Error('Esta mesa tem pagamentos parciais registrados. Confirme o descarte para cancelar.');
     }

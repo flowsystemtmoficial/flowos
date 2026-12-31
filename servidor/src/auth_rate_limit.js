@@ -22,8 +22,8 @@ function signedUser(req, secret) {
 export function authIdentity(req, secret) {
   const user = signedUser(req, secret);
   if (user) return `u:${user}`;
-  const { login, email, refreshToken } = req.body || {};
-  const account = login || email;
+  const { login, email, refreshToken, staffId } = req.body || {};
+  const account = login || email || staffId;
   if (typeof account === 'string' && account.trim()) return `a:${account.trim().toLowerCase()}`;
   if (typeof refreshToken === 'string' && refreshToken) {
     return `r:${crypto.createHash('sha256').update(refreshToken).digest('hex')}`;

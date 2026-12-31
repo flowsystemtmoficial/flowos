@@ -9,7 +9,6 @@ import 'providers/grill_pdv_config_provider.dart';
 import 'providers/grill_caixa_provider.dart';
 import 'grill_split_bill_screen.dart';
 import '../../../core/auth/auth_service.dart';
-import '../../../core/providers/settings_provider.dart';
 import '../../../core/widgets/flow_error_view.dart';
 import '../core/grill_access.dart';
 import '../core/grill_print_service.dart';
@@ -725,9 +724,8 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
   @override
   Widget build(BuildContext context) {
     final configAsync = ref.watch(grillPdvConfigProvider);
-    final settings = ref.watch(settingsProvider).valueOrNull;
     final subtotal = widget.mesa.valorAtual;
-    final feeEnabled = settings?.enableServiceFee ?? true;
+    final feeEnabled = configAsync.valueOrNull?.serviceFeeEnabled ?? true;
     final feePct = configAsync.valueOrNull?.serviceFeePercent ?? 10.0;
     final serviceFee = feeEnabled ? subtotal * (feePct / 100) : 0.0;
     final total = subtotal + serviceFee;

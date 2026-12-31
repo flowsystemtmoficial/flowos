@@ -9,10 +9,12 @@ import '../../../core/config/app_config.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flow_os/features/grillflow/core/config/client_config.dart' as grill_config;
 import '../core/grill_access.dart';
+import '../core/grill_switch_operator.dart';
 import '../data/models/mesa_model.dart';
 import 'grill_cashier_dashboard.dart';
 import 'grill_theme.dart';
 import 'providers/grill_pdv_provider.dart';
+import 'widgets/grill_offline_banner.dart';
 import 'widgets/grill_caixa_closed_banner.dart';
 import 'widgets/grill_comanda_panel.dart';
 import 'widgets/grill_page_scaffold.dart';
@@ -99,7 +101,7 @@ class GrillMesaDetailsScreen extends ConsumerWidget {
                       if (value == 'profile') {
                         context.push('/settings/profile');
                       } else if (value == 'logout') {
-                        await ref.read(authStateProvider.notifier).logout();
+                        await switchGrillOperator(ref);
                         if (context.mounted) context.go('/login');
                       }
                     },
@@ -118,9 +120,9 @@ class GrillMesaDetailsScreen extends ConsumerWidget {
                         value: 'logout',
                         child: Row(
                           children: [
-                            Icon(Icons.logout_rounded, color: Colors.redAccent, size: 18),
+                            Icon(Icons.switch_account_outlined, color: Colors.white70, size: 18),
                             SizedBox(width: 10),
-                            Text('Sair', style: TextStyle(color: Colors.redAccent)),
+                            Text('Trocar garçom', style: TextStyle(color: Colors.white)),
                           ],
                         ),
                       ),
@@ -142,6 +144,7 @@ class GrillMesaDetailsScreen extends ConsumerWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const GrillOfflineBanner(compact: true),
                 if (garcomMode && !caixaAberto)
                   const GrillCaixaClosedBanner(prominent: true, showOpenAction: false),
                 Expanded(

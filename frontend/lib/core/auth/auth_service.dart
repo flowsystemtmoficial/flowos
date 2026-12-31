@@ -9,6 +9,7 @@ import '../config/app_config.dart';
 import '../network/convex_client.dart';
 import '../utils/web_utils.dart';
 import 'fga_permissions.dart';
+import 'grill_operator_store.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Chaves do SharedPreferences
@@ -19,6 +20,8 @@ const _kUserEmail     = 'auth_user_email';
 const _kUserRole      = 'auth_user_role';
 const _kUserApp       = 'auth_user_app';
 const _kNeedsPwChange = 'auth_needs_pw_change';
+/// Card de garçom em uso (login por PIN).
+const _kOperatorId    = 'auth_operator_id';
 
 // Mapa local de roles permitidos por flavor (espelha o backend)
 // Usado para verificar acesso ANTES de chamar o servidor (UX)
@@ -80,7 +83,7 @@ class AuthService {
 
   /// Login com email e senha
   /// [flavor] é enviado no header X-App-Flavor para o backend validar o acesso.
-  Future<Map<String, dynamic>> login(String email, String password, {String? flavor, String? orgSlug}) async {
+  Future<Map<String, dynamic>> login(String email, String password, {String? flavor, String? orgSlug, String? staffId}) async {
     final uri = Uri.parse('$_baseUrl/auth/login');
     final http.Response response;
     try {
@@ -92,7 +95,9 @@ class AuthService {
               'X-App-Flavor': ?flavor,
               'X-Org-Slug': ?orgSlug,
             },
-            body: jsonEncode({'email': email, 'password': password}),
+            body: jsonEncode(staffId != null
+                ? {'org': orgSlug, 'staffId': staffId, 'password': password}
+                : {'email': email, 'password': password}),
           )
           .timeout(const Duration(seconds: 12));
     } catch (e) {
@@ -115,6 +120,15 @@ class AuthService {
     } else {
       throw AuthException(data['error'] ?? 'Erro desconhecido.');
     }
+  }
+
+  /// Nomes e fotos dos garçons da casa, para os cards da tela de login.
+  Future<List<Map<String, dynamic>>> grillStaff(String org) async {
+    final uri = Uri.parse('$_baseUrl/auth/grill-staff?org=${Uri.encodeQueryComponent(org)}');
+    final response = await http.get(uri).timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) throw AuthException('HTTP ${response.statusCode}');
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    return (data['staff'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
   }
 
   /// Tenta renovar o access token usando o refresh token
@@ -1071,6 +1085,11 @@ class AuthNotifier extends StateNotifier<bool> {
       final newToken = result['token'] as String;
       await prefs.setString(_kJwtToken, newToken);
       await prefs.setString(_kRefreshToken, result['refreshToken']);
+      final operatorId = prefs.getString(_kOperatorId);
+      if (operatorId != null) {
+        await GrillOperatorStore()
+            .updateTokens(operatorId, access: newToken, refresh: result['refreshToken'] as String);
+      }
       ref.read(authTokenProvider.notifier).state = newToken;
       AuthNotifier.currentToken = newToken;
       await _syncTokenWithConvex();
@@ -1087,6 +1106,7 @@ class AuthNotifier extends StateNotifier<bool> {
       return SessionRenewal.renewed;
     }
     debugPrint('[AuthNotifier] Refresh falhou. Forçando logout.');
+    await _forgetOperatorToken(prefs);
     await _clearLocalSession(prefs);
     return SessionRenewal.rejected;
   }
@@ -1170,7 +1190,7 @@ class AuthNotifier extends StateNotifier<bool> {
   // ── Ações públicas ─────────────────────────────────────────────────────────
 
   /// Realiza o login, enviando o flavor do app para validação no backend
-  Future<void> login(String email, String password) async {
+  Future<void> login(String email, String password, {String? staffId, String? staffOrg, String? pin}) async {
     final service = ref.read(authServiceProvider);
     final config  = ref.read(appConfigProvider);
     // O app CorretorLink roda sobre o flavor `alinhamento`, mas o backend
@@ -1184,7 +1204,8 @@ class AuthNotifier extends StateNotifier<bool> {
           ? 'corretorlink'
           : config.flavor.name, // ex: 'grillflow', 'tracker', 'flowos'
       // Web de restaurante (<slug>.fgaos.com.br): o servidor recusa usuários de outra organização.
-      orgSlug: config.flavor == Flavor.grillflow ? GrillRuntimeBootstrap.appliedSlug : null,
+      orgSlug: staffOrg ?? (config.flavor == Flavor.grillflow ? GrillRuntimeBootstrap.appliedSlug : null),
+      staffId: staffId,
     );
 
     final token        = result['token'] as String;
@@ -1199,6 +1220,22 @@ class AuthNotifier extends StateNotifier<bool> {
     await prefs.setString(_kUserRole,  userData['role']  ?? '');
     await prefs.setString(_kUserApp,   userData['app']   ?? '');
     await prefs.setBool(_kNeedsPwChange, userData['needsPasswordChange'] == true);
+    await prefs.remove(_kOperatorId);
+    // O card é gravado aqui: ao marcar como logado a tela de login já saiu.
+    if (staffId != null && pin != null) {
+      final secret = GrillOperatorStore.newPin(pin);
+      await GrillOperatorStore().save(GrillOperator(
+        staffId: staffId,
+        email: userData['email'] ?? '',
+        role: userData['role'] ?? '',
+        app: userData['app'] ?? '',
+        accessToken: token,
+        refreshToken: refreshToken,
+        pinSalt: secret.salt,
+        pinHash: secret.hash,
+      ));
+      await prefs.setString(_kOperatorId, staffId);
+    }
 
     // Atualiza provider do token
     ref.read(authTokenProvider.notifier).state = token;
@@ -1285,6 +1322,50 @@ class AuthNotifier extends StateNotifier<bool> {
     debugPrint('[AuthNotifier] Flag de troca de senha atualizada para false localmente.');
   }
 
+  Future<void> _forgetOperatorToken(SharedPreferences prefs) async {
+    final operatorId = prefs.getString(_kOperatorId);
+    if (operatorId != null) {
+      await GrillOperatorStore().updateTokens(operatorId, access: '', refresh: '');
+    }
+  }
+
+  /// Entra com a sessão guardada no card (o PIN já foi conferido). Funciona sem internet.
+  /// Devolve false quando o servidor não aceita mais a sessão: aí é preciso a senha.
+  Future<bool> enterAsOperator(GrillOperator op) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kOperatorId, op.staffId);
+    await prefs.setString(_kJwtToken, op.accessToken);
+    await prefs.setString(_kRefreshToken, op.refreshToken);
+    await prefs.setString(_kUserEmail, op.email);
+    await prefs.setString(_kUserRole, op.role);
+    await prefs.setString(_kUserApp, op.app);
+    await prefs.setBool(_kNeedsPwChange, false);
+
+    if (!_isTokenValid(op.accessToken)) {
+      // Sem rede não faz sentido segurar a entrada pelas três tentativas.
+      final result = await renewSession()
+          .timeout(const Duration(seconds: 4), onTimeout: () => SessionRenewal.unavailable);
+      if (result == SessionRenewal.rejected) return false;
+      if (result == SessionRenewal.renewed) return true;
+      if (!_isTokenValid(op.refreshToken)) return false;
+    }
+    ref.read(authTokenProvider.notifier).state = op.accessToken;
+    AuthNotifier.currentToken = op.accessToken;
+    await _syncTokenWithConvex();
+    await _loadUserFromPrefs(prefs);
+    ref.read(hasWorkspaceProvider.notifier).state = true;
+    _fetchFgaPermissions(op.accessToken);
+    state = true;
+    return true;
+  }
+
+  /// Volta para os cards. Sem avisar o servidor: isso mataria o token guardado no card.
+  Future<void> switchOperator() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString(_kOperatorId) == null) return logout();
+    await _clearLocalSession(prefs);
+  }
+
   /// Realiza o logout
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
@@ -1305,6 +1386,8 @@ class AuthNotifier extends StateNotifier<bool> {
       // Quem saiu não recebe mais avisos neste navegador (o servidor apaga a inscrição expirada).
       unawaited(unsubscribeWebPush());
       setAppBadge(0);
+      // "Sair" encerra a sessão no servidor, então o PIN deste aparelho deixa de valer.
+      await _forgetOperatorToken(prefs);
       // Garante que a sessão local SEMPRE é limpa, mesmo se a rede falhar
       await _clearLocalSession(prefs);
     }
@@ -1318,6 +1401,7 @@ class AuthNotifier extends StateNotifier<bool> {
     await prefs.remove(_kUserRole);
     await prefs.remove(_kUserApp);
     await prefs.remove(_kNeedsPwChange);
+    await prefs.remove(_kOperatorId);
     await prefs.remove('tracker_contract_accepted');
 
     // ─── Limpa dados de perfil de TODOS os flavors para evitar vazamento entre contas ───

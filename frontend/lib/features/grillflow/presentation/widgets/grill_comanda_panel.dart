@@ -7,7 +7,6 @@ import 'package:intl/intl.dart';
 import '../../data/models/mesa_model.dart';
 import '../providers/grill_pdv_provider.dart';
 import '../providers/grill_pdv_config_provider.dart';
-import '../../../../core/providers/settings_provider.dart';
 import 'grill_comanda_pedidos.dart';
 import '../providers/grill_employee_provider.dart';
 import '../../core/grill_access.dart';
@@ -53,7 +52,10 @@ class GrillComandaPanel extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ── Header do Painel ──────────────────────────────────────────
-          _PanelHeader(mesa: mesa),
+          if (garcomMode && fullWidth)
+            _CompactHeader(mesa: mesa)
+          else
+            _PanelHeader(mesa: mesa),
           if (!caixaAberto && !garcomMode)
             GrillCaixaClosedBanner(compact: true, showOpenAction: !garcomMode),
 
@@ -177,6 +179,44 @@ class _PanelHeader extends StatelessWidget {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Cabeçalho do garçom no celular: o número da mesa já está na barra do topo.
+class _CompactHeader extends StatelessWidget {
+  final MesaModel? mesa;
+  const _CompactHeader({required this.mesa});
+
+  @override
+  Widget build(BuildContext context) {
+    final garcom = mesa?.garcom;
+    final abertura = mesa?.status == StatusMesa.livre ? null : mesa?.horaAbertura;
+    final minutos = abertura == null ? null : DateTime.now().difference(abertura).inMinutes;
+    final partes = [
+      if (garcom != null && garcom.isNotEmpty) 'Atendido por $garcom',
+      if (minutos != null && minutos >= 0)
+        minutos < 60 ? 'há $minutos min' : 'há ${minutos ~/ 60}h${(minutos % 60).toString().padLeft(2, '0')}',
+    ];
+    if (partes.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Colors.white10)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.person_outline, size: 16, color: _kTextSec),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              partes.join(' · '),
+              style: const TextStyle(color: _kTextSec, fontSize: 14),
+            ),
+          ),
         ],
       ),
     );
@@ -353,16 +393,102 @@ class _ComandaFooter extends ConsumerWidget {
     return action;
   }
 
+  Widget _secondaryButton(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return SizedBox(
+      height: 44,
+      child: OutlinedButton.icon(
+        onPressed: caixaAberto
+            ? onPressed
+            : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
+        icon: Icon(icon, size: 18),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.white,
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _confirm(BuildContext context, String title, String message, String action) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF16161C),
+        title: Text(title, style: const TextStyle(color: Colors.white)),
+        content: Text(message, style: const TextStyle(color: _kTextSec)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Voltar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
+  Future<void> _run(BuildContext context, Future<void> Function() action, String success) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await action();
+      messenger.showSnackBar(SnackBar(content: Text(success)));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Erro: $e')));
+    }
+  }
+
+  Future<void> _pedirConta(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(grillPdvProvider.notifier);
+    final ok = await _confirm(
+      context,
+      'Pedir a conta da mesa ${mesa.numero}?',
+      'Depois disso não dá para lançar mais itens nesta mesa.',
+      'Pedir conta',
+    );
+    if (!ok || !context.mounted) return;
+    await _run(context, () => notifier.pedirConta(mesa.numero), 'Conta solicitada — mesa em fechamento');
+  }
+
+  Future<void> _imprimir(BuildContext context, WidgetRef ref, double serviceFee) async {
+    await _run(
+      context,
+      () => ref.read(grillPdvProvider.notifier).imprimirContaNaImpressora(mesa: mesa, serviceFee: serviceFee),
+      'Conta enviada para a impressora do computador',
+    );
+  }
+
+  Future<void> _liberarMesa(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(grillPdvProvider.notifier);
+    final ok = await _confirm(
+      context,
+      'Liberar a mesa ${mesa.numero}?',
+      'Nenhum item foi lançado. A mesa volta a ficar livre.',
+      'Liberar mesa',
+    );
+    if (!ok || !context.mounted) return;
+    await _run(context, () => notifier.liberarMesa(mesa.numero), 'Mesa ${mesa.numero} liberada');
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final total = mesa.valorAtual;
     final isFechando = mesa.status == StatusMesa.fechando;
     final configAsync = ref.watch(grillPdvConfigProvider);
-    final settingsAsync = ref.watch(settingsProvider);
-    final feeEnabled = settingsAsync.valueOrNull?.enableServiceFee ?? true;
+    final feeEnabled = configAsync.valueOrNull?.serviceFeeEnabled ?? true;
     final feePct = configAsync.valueOrNull?.serviceFeePercent ?? 10.0;
     final serviceFee = feeEnabled ? total * (feePct / 100) : 0.0;
     final grandTotal = total + serviceFee;
+    final hasItems = mesa.itens.isNotEmpty || total > 0;
 
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
@@ -378,6 +504,16 @@ class _ComandaFooter extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (garcomMode) ...[
+            if (serviceFee > 0) ...[
+              _TotalRow(label: 'Subtotal', valor: total, isMain: false),
+              const SizedBox(height: 4),
+              _TotalRow(
+                label: 'Serviço (${feePct.toStringAsFixed(0)}%)',
+                valor: serviceFee,
+                isMain: false,
+              ),
+              const SizedBox(height: 8),
+            ],
             _TotalRow(
               label: 'Total da mesa',
               valor: grandTotal,
@@ -406,67 +542,6 @@ class _ComandaFooter extends ConsumerWidget {
               isMain: true,
             ),
           ],
-          if (!isFechando) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 44,
-              child: OutlinedButton.icon(
-                onPressed: caixaAberto
-                    ? () async {
-                  try {
-                    await ref.read(grillPdvProvider.notifier).pedirConta(mesa.numero);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Conta solicitada — mesa em fechamento')),
-                      );
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
-                    }
-                  }
-                }
-                    : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
-                icon: const Icon(Icons.receipt_outlined, size: 18),
-                label: const Text('Pediu Conta'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 44,
-              child: OutlinedButton.icon(
-                onPressed: caixaAberto
-                    ? () async {
-                  try {
-                    await ref.read(grillPdvProvider.notifier).imprimirContaNaImpressora(
-                      mesa: mesa,
-                      serviceFee: garcomMode ? 0 : serviceFee,
-                    );
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Conta enviada para a impressora do computador')),
-                      );
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
-                    }
-                  }
-                }
-                    : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
-                icon: const Icon(Icons.print_outlined, size: 18),
-                label: const Text('Imprimir no computador'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                ),
-              ),
-            ),
-          ],
           if (isFechando && garcomMode) ...[
             const SizedBox(height: 10),
             Container(
@@ -493,35 +568,32 @@ class _ComandaFooter extends ConsumerWidget {
                 ],
               ),
             ),
+          ],
+          if (hasItems && !isFechando) ...[
+            const SizedBox(height: 10),
+            _secondaryButton(
+              context,
+              icon: Icons.receipt_outlined,
+              label: 'Pedir conta',
+              onPressed: () => _pedirConta(context, ref),
+            ),
+          ],
+          if (hasItems && (!isFechando || garcomMode)) ...[
             const SizedBox(height: 8),
-            SizedBox(
-              height: 44,
-              child: OutlinedButton.icon(
-                onPressed: caixaAberto
-                    ? () async {
-                  try {
-                    await ref.read(grillPdvProvider.notifier).imprimirContaNaImpressora(
-                      mesa: mesa,
-                    );
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Conta enviada para a impressora do computador')),
-                      );
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
-                    }
-                  }
-                }
-                    : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
-                icon: const Icon(Icons.print_outlined, size: 18),
-                label: const Text('Imprimir no computador'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                ),
-              ),
+            _secondaryButton(
+              context,
+              icon: Icons.print_outlined,
+              label: 'Imprimir no computador',
+              onPressed: () => _imprimir(context, ref, serviceFee),
+            ),
+          ],
+          if (!hasItems) ...[
+            const SizedBox(height: 10),
+            _secondaryButton(
+              context,
+              icon: Icons.undo,
+              label: 'Liberar mesa',
+              onPressed: () => _liberarMesa(context, ref),
             ),
           ],
           if (!garcomMode && mesa.itens.isNotEmpty) ...[
@@ -550,11 +622,10 @@ class _ComandaFooter extends ConsumerWidget {
             SizedBox(
               height: 52,
               width: double.infinity,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white.withValues(alpha: 0.1),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: grillPrimary(context),
                   foregroundColor: Colors.white,
-                  elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -562,7 +633,7 @@ class _ComandaFooter extends ConsumerWidget {
                 onPressed: caixaAberto
                     ? () => openGrillAddOrderScreen(context, mesa.numero)
                     : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
-                icon: Icon(Icons.add_shopping_cart, color: grillPrimary(context)),
+                icon: const Icon(Icons.add_shopping_cart),
                 label: const Text(
                   'Adicionar Item',
                   style: TextStyle(fontWeight: FontWeight.w700),

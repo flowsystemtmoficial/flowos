@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/network/convex_client.dart';
-import '../../../core/providers/settings_provider.dart';
 import '../core/grill_access.dart';
 import '../core/grill_split_math.dart';
 import '../core/offline/grill_sync_engine.dart';
@@ -259,7 +258,7 @@ class _GrillSplitBillScreenState extends ConsumerState<GrillSplitBillScreen> {
   Widget _buildBody(BuildContext context, MesaModel mesa, bool caixaAberto) {
     final primary = grillPrimary(context);
     final config = ref.watch(grillPdvConfigProvider).valueOrNull;
-    final feeEnabled = ref.watch(settingsProvider).valueOrNull?.enableServiceFee ?? true;
+    final feeEnabled = config?.serviceFeeEnabled ?? true;
     final feePct = config?.serviceFeePercent ?? 10.0;
     final methods = config?.paymentMethods ?? const <PaymentMethodModel>[];
 

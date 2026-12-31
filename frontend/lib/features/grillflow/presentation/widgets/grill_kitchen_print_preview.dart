@@ -130,7 +130,9 @@ class _KitchenPrintPreviewDialog extends ConsumerWidget {
                 style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12),
               ),
               const SizedBox(height: 16),
-              Container(
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -186,39 +188,44 @@ class _KitchenPrintPreviewDialog extends ConsumerWidget {
                   ),
                 ),
               ),
+                ),
+              ),
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(
-                      context,
-                      const KitchenPrintPreviewResult(KitchenPrintPreviewAction.cancel),
-                    ),
-                    child: Text('Cancelar', style: TextStyle(color: Colors.white.withValues(alpha: 0.6))),
+              FilledButton.icon(
+                onPressed: () => Navigator.pop(
+                  context,
+                  const KitchenPrintPreviewResult(KitchenPrintPreviewAction.print),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: primary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                icon: const Icon(Icons.print_outlined, size: 18),
+                label: Text(confirmLabel),
+              ),
+              if (allowSkip) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(
+                    context,
+                    const KitchenPrintPreviewResult(KitchenPrintPreviewAction.skip),
                   ),
-                  const Spacer(),
-                  if (allowSkip)
-                    TextButton(
-                      onPressed: () => Navigator.pop(
-                        context,
-                        const KitchenPrintPreviewResult(KitchenPrintPreviewAction.skip),
-                      ),
-                      child: Text(skipLabel, style: const TextStyle(color: Colors.white70)),
-                    ),
-                  const SizedBox(width: 4),
-                  ElevatedButton.icon(
-                    onPressed: () => Navigator.pop(
-                      context,
-                      const KitchenPrintPreviewResult(KitchenPrintPreviewAction.print),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primary,
-                      foregroundColor: Colors.white,
-                    ),
-                    icon: const Icon(Icons.print_outlined, size: 18),
-                    label: Text(confirmLabel),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white70,
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                    minimumSize: const Size.fromHeight(48),
                   ),
-                ],
+                  child: Text('$skipLabel (não avisa a cozinha)', textAlign: TextAlign.center),
+                ),
+              ],
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () => Navigator.pop(
+                  context,
+                  const KitchenPrintPreviewResult(KitchenPrintPreviewAction.cancel),
+                ),
+                child: Text('Cancelar', style: TextStyle(color: Colors.white.withValues(alpha: 0.6))),
               ),
             ],
           ),

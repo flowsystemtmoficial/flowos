@@ -10,6 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/auth/auth_service.dart';
+import 'grill_operator_picker.dart';
+import 'package:flow_os/features/grillflow/core/config/grill_runtime_bootstrap.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/dynamic_config_service.dart';
@@ -45,6 +47,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _isLoading = false;
   String? _errorMsg;
   bool _showForm = false;
+  /// GrillFlow: dono e caixa saem dos cards de garçom para o formulário de e-mail.
+  bool _useEmail = false;
   int _step = 1;
   bool _rememberUsername = false;
 
@@ -1210,6 +1214,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
     });
 
+    final grillOrg = GrillRuntimeBootstrap.appliedSlug ?? config.orgSlug;
+    final hasCards = config.flavor == Flavor.grillflow &&
+        grillOrg != null &&
+        grillOrg.isNotEmpty &&
+        grillOrg != 'grillflow';
+    if (hasCards && !_useEmail) {
+      return GrillOperatorPicker(orgSlug: grillOrg, onUseEmail: () => setState(() => _useEmail = true));
+    }
+
     // --- 1. Widget de Fundo (Vídeo ou Padrão) ---
     Widget backgroundWidget = (_videoController != null && _videoController!.value.isInitialized)
         ? SizedBox.expand(
@@ -1376,11 +1389,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     // No celular, o voltar do sistema fecha o formulário em vez de sair do app.
     return PopScope(
-      canPop: isDesktop || !_showForm,
+      canPop: (isDesktop || !_showForm) && !(hasCards && _useEmail),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _closeForm();
+        if (didPop) return;
+        if (_showForm && !isDesktop) {
+          _closeForm();
+        } else {
+          setState(() => _useEmail = false);
+        }
       },
-      child: Scaffold(
+      child: Stack(
+      children: [
+      Scaffold(
       backgroundColor: FlowTheme.background,
       body: isDesktop
           ? Row(
@@ -1430,6 +1450,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ],
             ),
+      ),
+        if (hasCards)
+          Positioned(
+            top: 0,
+            left: 0,
+            child: SafeArea(
+              child: TextButton.icon(
+                onPressed: () => setState(() {
+                  _useEmail = false;
+                  _showForm = false;
+                }),
+                icon: const Icon(Icons.arrow_back, color: Colors.white, size: 18),
+                label: const Text('Garçons', style: TextStyle(color: Colors.white)),
+              ),
+            ),
+          ),
+      ],
       ),
     );
   }

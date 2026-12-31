@@ -156,6 +156,10 @@ export const grillSyncQueries = {
         serviceFeePercent: Number(settings.service_fee_percent) || 10,
         serviceFeeEnabled: settings.service_fee_enabled !== false,
         paymentMethods: pmRes.rows.map(toConvex),
+        // Mesas cadastradas pela casa; sem elas o app não teria como desenhar o mesmo mapa do PDV.
+        ...(Array.isArray(settings.table_numbers) && settings.table_numbers.length
+          ? { tableNumbers: settings.table_numbers }
+          : {}),
       },
       customers: customersRes.rows.map(toConvex),
       delivery: deliveryRes.rows.map(toConvex),

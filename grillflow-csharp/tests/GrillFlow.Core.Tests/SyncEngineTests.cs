@@ -109,11 +109,26 @@ public class SyncEngineTests : IDisposable
         Assert.Equal(0, _db.CountFailed());
     }
 
-    [Fact]
-    public async Task Server_Error_Fails_Only_After_Max_Attempts()
+    [Theory]
+    [InlineData(401)]
+    [InlineData(500)]
+    [InlineData(503)]
+    public async Task Session_Or_Server_Error_Keeps_Queue_And_Does_Not_Count_Attempts(int status)
     {
         _db.EnqueueMutation("grill:openTable", "{}", "m1");
-        _api.OnPush = _ => throw new ConvexApiException("boom", 500);
+        _api.OnPush = _ => throw new ConvexApiException("boom", status);
+
+        for (var i = 0; i < 10; i++) await _engine.SyncAsync();
+
+        Assert.Equal(1, _db.CountPending());
+        Assert.Equal(0, _db.CountFailed());
+    }
+
+    [Fact]
+    public async Task Client_Error_Fails_Only_After_Max_Attempts()
+    {
+        _db.EnqueueMutation("grill:openTable", "{}", "m1");
+        _api.OnPush = _ => throw new ConvexApiException("boom", 400);
 
         for (var i = 0; i < 4; i++) await _engine.SyncAsync();
         Assert.Equal(1, _db.CountPending());

@@ -6,7 +6,10 @@ import 'package:flow_os/core/config/app_config.dart';
 import 'package:flow_os/core/providers/settings_provider.dart';
 import 'package:flow_os/core/widgets/flow_header.dart';
 import 'package:flow_os/core/theme/flow_background.dart';
+import '../../../core/auth/auth_service.dart';
+import '../../grillflow/core/grill_access.dart';
 import '../../grillflow/core/grill_receipt_formatters.dart';
+import '../../grillflow/presentation/providers/grill_pdv_config_provider.dart';
 import '../../grillflow/presentation/widgets/grill_receipt_preview_dialog.dart';
 
 class PreferencesScreen extends ConsumerWidget {
@@ -54,42 +57,11 @@ class PreferencesScreen extends ConsumerWidget {
               _buildSectionTitle("RESTAURANTE / BAR"),
               _buildSettingsCard(
                 context: context,
-                icon: Icons.table_restaurant,
-                title: "Quantidade de Mesas",
-                description: "Defina a quantidade de mesas disponíveis para controle no painel principal.",
-                primaryColor: primaryColor,
-                trailing: settingsAsync.when(
-                  data: (settings) => Text(
-                    "${settings.tableCount}",
-                    style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold),
-                  ),
-                  loading: () => const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                  error: (_, _) => const Icon(Icons.error, color: Colors.red),
-                ),
-                onTap: () {
-                  if (settingsAsync.value != null) {
-                    _showTableCountDialog(context, ref, settingsAsync.value!.tableCount, primaryColor);
-                  }
-                },
-              ),
-              const SizedBox(height: 12),
-              _buildSettingsCard(
-                context: context,
                 icon: Icons.receipt_long,
-                title: "Taxa de Serviço (10%)",
-                description: "Ative ou desative o acréscimo automático da taxa opcional de serviço nas contas.",
+                title: "Taxa de Serviço",
+                description: "Vale para toda a casa. Só o dono pode mudar.",
                 primaryColor: primaryColor,
-                trailing: settingsAsync.when(
-                  data: (settings) => Switch(
-                    value: settings.enableServiceFee,
-                    onChanged: (val) {
-                      ref.read(settingsProvider.notifier).setServiceFeeEnabled(val);
-                    },
-                    activeThumbColor: primaryColor,
-                  ),
-                  loading: () => const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                  error: (_, _) => const Icon(Icons.error, color: Colors.red),
-                ),
+                trailing: _ServiceFeeSwitch(color: primaryColor),
               ),
               const SizedBox(height: 24),
               _buildSectionTitle("CUPOM"),
@@ -273,43 +245,39 @@ class PreferencesScreen extends ConsumerWidget {
     }
     return cardContent;
   }
+}
 
-  void _showTableCountDialog(BuildContext context, WidgetRef ref, int currentCount, Color primaryColor) {
-    final controller = TextEditingController(text: currentCount.toString());
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF16161C),
-        title: const Text('Quantidade de Mesas', style: TextStyle(color: Colors.white)),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          style: const TextStyle(color: Colors.white),
-          decoration: InputDecoration(
-            labelText: 'Mesas disponíveis',
-            labelStyle: const TextStyle(color: Colors.grey),
-            enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: primaryColor.withValues(alpha: 0.3))),
-            focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: primaryColor)),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar', style: TextStyle(color: Colors.grey)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final val = int.tryParse(controller.text);
-              if (val != null && val > 0) {
-                ref.read(settingsProvider.notifier).setTableCount(val);
-                Navigator.of(ctx).pop();
+/// Taxa de serviço da casa, gravada no servidor.
+class _ServiceFeeSwitch extends ConsumerWidget {
+  const _ServiceFeeSwitch({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final config = ref.watch(grillPdvConfigNotifierProvider).valueOrNull;
+    if (config == null) {
+      return const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2));
+    }
+    final isOwner = isGrillAdminRole(ref.watch(currentUserProvider)?.role);
+    return Switch(
+      value: config.serviceFeeEnabled,
+      activeThumbColor: color,
+      onChanged: !isOwner
+          ? null
+          : (val) async {
+              try {
+                // O percentual vai junto: sem ele o servidor volta para 10%.
+                await ref.read(grillPdvConfigNotifierProvider.notifier).updateConfig(
+                      serviceFeePercent: config.serviceFeePercent,
+                      serviceFeeEnabled: val,
+                    );
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível salvar: $e')));
+                }
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: primaryColor),
-            child: const Text('Salvar', style: TextStyle(color: Colors.black)),
-          ),
-        ],
-      ),
     );
   }
 }

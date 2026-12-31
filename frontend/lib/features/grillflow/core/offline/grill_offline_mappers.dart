@@ -66,6 +66,7 @@ List<MesaModel> buildMesasFromLocal({
   required List<Map<String, dynamic>> tables,
   required List<Map<String, dynamic>> orders,
   required int tableCount,
+  List<int> tableNumbers = const [],
 }) {
   final pedidosPorMesa = <int, List<PedidoMesa>>{};
   final horaAberturaPorMesa = <int, DateTime>{};
@@ -113,16 +114,25 @@ List<MesaModel> buildMesasFromLocal({
   }).toList();
 
   final mesasMap = {for (final m in mesasParsed) m.numero: m};
-  return List.generate(tableCount, (i) {
-    final numero = i + 1;
-    return mesasMap[numero] ??
-        MesaModel(
-          id: numero,
-          numero: numero,
-          status: StatusMesa.livre,
-          valorAtual: 0,
-        );
-  });
+  // Mesma regra do PDV: a lista da casa (ou 1..N) e, depois, mesa ocupada fora dela.
+  final layout = tableNumbers.isNotEmpty
+      ? List<int>.of(tableNumbers)
+      : List<int>.generate(tableCount, (i) => i + 1);
+  for (final numero in mesasMap.keys.toList()..sort()) {
+    final ocupada = mesasMap[numero]!.status != StatusMesa.livre || pedidosPorMesa.containsKey(numero);
+    if (ocupada && !layout.contains(numero)) layout.add(numero);
+  }
+
+  return [
+    for (final numero in layout)
+      mesasMap[numero] ??
+          MesaModel(
+            id: numero,
+            numero: numero,
+            status: StatusMesa.livre,
+            valorAtual: 0,
+          ),
+  ];
 }
 
 List<Map<String, dynamic>> enrichItemsWithLineIds(List<Map<String, dynamic>> items) {

@@ -27,6 +27,7 @@ import path from 'path';
 import fs from 'fs';
 import { JWT_SECRET, JWT_REFRESH_SECRET } from './jwt_secrets.js';
 import { createSessionStore } from './auth_sessions.js';
+import { listGrillWaiters } from './grill/staff_login.js';
 
 // Configuração do Multer para upload de mídias de marca (logo e login_video)
 const storage = multer.diskStorage({
@@ -250,7 +251,29 @@ export function requireApp(flavor) {
 }
 
 // ── POST /auth/login ─────────────────────────────────────────────────────────────
+// ── GET /auth/grill-staff — cards de garçom da tela de login (sem e-mail) ───────
+router.get('/grill-staff', async (req, res) => {
+  try {
+    const waiters = await listGrillWaiters(req.query.org);
+    res.json({ staff: waiters.map(({ id, nome, avatarUrl }) => ({ id, nome, avatarUrl })) });
+  } catch (err) {
+    console.error('[Auth] Erro ao listar garçons:', err.message);
+    res.status(500).json({ error: 'Erro interno no servidor.' });
+  }
+});
+
 router.post('/login', async (req, res) => {
+  // Login pelo card do garçom: o app manda casa e funcionário, o e-mail é resolvido aqui.
+  if (req.body.staffId && req.body.org) {
+    try {
+      const waiter = (await listGrillWaiters(req.body.org)).find((w) => w.id === String(req.body.staffId));
+      if (!waiter) return res.status(401).json({ error: 'Garçom não encontrado ou sem acesso ao app.' });
+      req.body.login = waiter.email;
+    } catch (err) {
+      console.error('[Auth] Erro no login por card:', err.message);
+      return res.status(500).json({ error: 'Erro interno no servidor.' });
+    }
+  }
   // Aceita tanto 'login' (email ou username) quanto 'email' por compatibilidade
   const login = (req.body.login || req.body.email || '').trim().toLowerCase();
   const password = req.body.password;
