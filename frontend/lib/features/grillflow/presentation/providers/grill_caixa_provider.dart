@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/auth/auth_service.dart';
 import '../../../../core/network/convex_client.dart';
 import '../../core/offline/grill_connectivity_service.dart';
 import '../../core/offline/grill_device_id.dart';
@@ -34,6 +35,8 @@ class GrillCaixaNotifier extends AutoDisposeAsyncNotifier<CaixaModel?> {
   }
 
   Future<void> _refreshQuiet() async {
+    // Sem login (depois de sair) a consulta só geraria 401.
+    if (AuthNotifier.currentToken == null) return;
     final orgSlug = await ref.read(grillOrgSlugProvider.future);
     if (orgSlug == null) return;
     try {
