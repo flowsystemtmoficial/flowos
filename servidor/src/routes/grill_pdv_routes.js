@@ -52,6 +52,7 @@ import { applyOptionPriceChanges, canBulkEditPrices, normalizeBulkPrices } from 
 import { buildItemProjection, parseOptionGroups } from '../grill/menu_options.js';
 import { normalizeDeliveryArea } from '../grill/delivery_areas.js';
 import { isStoreAdminRole } from '../grill/store_admin.js';
+import { parseServiceFeePercent, readServiceFeePercent } from '../grill/service_fee.js';
 import { normalizeStoreProfile } from '../grill/store_profile.js';
 import { normalizeFiscalProfile } from '../grill/fiscal_profile.js';
 import {
@@ -422,8 +423,8 @@ async function assertNoBusyTableRemoved(orgSlug, nextNumbers) {
   const busy = await grillPool.query(
     `SELECT t.table_number FROM grill_tables t
      WHERE t.organization_slug = $1
-       AND (lower(btrim(t.status)) IN ('ocupada', 'aberta', 'fechando')
-         OR lower(btrim(t.status)) LIKE 'agrupada%'
+       AND (lower(btrim(t.status::text)) IN ('ocupada', 'aberta', 'fechando')
+         OR lower(btrim(t.status::text)) LIKE 'agrupada%'
          OR EXISTS (SELECT 1 FROM grill_orders o
                     WHERE o.table_id = t.id AND o.status IN ('preparando', 'entregue')))
      ORDER BY t.table_number`,
@@ -1509,7 +1510,7 @@ export const grillPdvQueries = {
     ]);
 
     return {
-      serviceFeePercent: Number(settings.service_fee_percent) || 10,
+      serviceFeePercent: readServiceFeePercent(settings.service_fee_percent),
       serviceFeeEnabled: settings.service_fee_enabled !== false,
       deliveryEnabled: settings.delivery_enabled !== false,
       ...(Array.isArray(settings.table_numbers) && settings.table_numbers.length
@@ -3431,20 +3432,34 @@ export const grillPdvMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
     await ensureGrillPdvSchema();
-    const { serviceFeePercent, serviceFeeEnabled } = args;
-    const deliveryEnabled = typeof args.deliveryEnabled === 'boolean' ? args.deliveryEnabled : null;
+    // Administrador muda tudo. Quem só tem "Cadastro de mesas" muda as mesas; o resto fica como está.
+    const isAdmin = isStoreAdminRole(grillUser.role);
+    if (!isAdmin) {
+      const { rows } = await pool.query(
+        'SELECT grill_permissions FROM auth_users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+        [grillUser.email]
+      );
+      if (!parseStoredPermissions(rows[0]?.grill_permissions)?.includes('MesasCadastro')) {
+        const err = new Error('Sem permissão para alterar o cadastro da loja.');
+        err.statusCode = 403;
+        throw err;
+      }
+    }
+    const serviceFeePercent = isAdmin ? parseServiceFeePercent(args.serviceFeePercent) : null;
+    const serviceFeeEnabled = isAdmin && typeof args.serviceFeeEnabled === 'boolean' ? args.serviceFeeEnabled : null;
+    const deliveryEnabled = isAdmin && typeof args.deliveryEnabled === 'boolean' ? args.deliveryEnabled : null;
     const tableNumbers = normalizeTableNumbers(args.tableNumbers);
     if (tableNumbers) await assertNoBusyTableRemoved(orgSlug, tableNumbers);
     await grillPool.query(
       `INSERT INTO grill_org_settings (organization_slug, service_fee_percent, service_fee_enabled, delivery_enabled, table_numbers, updated_at)
-       VALUES ($1, $2, $3, COALESCE($4::boolean, true), $5::jsonb, NOW())
+       VALUES ($1, COALESCE($2::numeric, 10), COALESCE($3::boolean, true), COALESCE($4::boolean, true), $5::jsonb, NOW())
        ON CONFLICT (organization_slug) DO UPDATE SET
-         service_fee_percent = COALESCE($2, grill_org_settings.service_fee_percent),
-         service_fee_enabled = COALESCE($3, grill_org_settings.service_fee_enabled),
+         service_fee_percent = COALESCE($2::numeric, grill_org_settings.service_fee_percent),
+         service_fee_enabled = COALESCE($3::boolean, grill_org_settings.service_fee_enabled),
          delivery_enabled = COALESCE($4::boolean, grill_org_settings.delivery_enabled),
          table_numbers = COALESCE($5::jsonb, grill_org_settings.table_numbers),
          updated_at = NOW()`,
-      [orgSlug, serviceFeePercent ?? 10, serviceFeeEnabled ?? true, deliveryEnabled,
+      [orgSlug, serviceFeePercent, serviceFeeEnabled, deliveryEnabled,
         tableNumbers ? JSON.stringify(tableNumbers) : null]
     );
     return { success: true };

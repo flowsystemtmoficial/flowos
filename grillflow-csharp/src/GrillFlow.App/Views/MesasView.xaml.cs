@@ -28,6 +28,8 @@ public partial class MesasView : UserControl
             await asyncCmd.ExecuteAsync(null);
         else if (vm.LoadCommand.CanExecute(null))
             vm.LoadCommand.Execute(null);
+        // Se saiu da tela durante a carga, o Unloaded já passou: um timer criado agora nunca pararia.
+        if (!IsLoaded || !ReferenceEquals(DataContext, vm)) return;
         vm.StartLiveRefresh();
     }
 

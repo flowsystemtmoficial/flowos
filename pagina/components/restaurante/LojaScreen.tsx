@@ -106,7 +106,7 @@ function SalonForm({ config }: { config: Config }) {
         }));
       }}>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Cobrar taxa de serviço</label>
-        <Field label="Taxa de serviço (%)"><input type="number" min="0" max="100" step="0.5" className={`${inputClass} max-w-40`} value={percent} onChange={(e) => setPercent(e.target.value)} /></Field>
+        <Field label="Taxa de serviço (%)"><input type="number" required min="0" max="100" step="0.5" className={`${inputClass} max-w-40`} value={percent} onChange={(e) => setPercent(e.target.value)} /></Field>
         <Field label="Mesas do salão (ex.: 1-20, 25)"><input className={inputClass} value={tables} onChange={(e) => setTables(e.target.value)} /></Field>
         <div className="flex justify-end"><Btn type="submit" loading={busy}>Salvar</Btn></div>
       </form>

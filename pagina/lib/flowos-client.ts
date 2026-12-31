@@ -154,13 +154,8 @@ export function createFlowClient({ storageKey, lockName, flavor }: { storageKey:
     authPost("reset-password", { email, code, newPassword }, "Erro ao redefinir senha.");
 
   async function changePassword(currentPassword: string, newPassword: string) {
-    const res = await fetch(`${API_URL}/auth/change-password`, {
-      method: "POST",
-      headers: headers(getSession()?.token),
-      body: JSON.stringify({ currentPassword, newPassword }),
-    });
-    const data = await readJson(res);
-    if (!res.ok) throw new ApiError(String(data.error || "Não foi possível alterar a senha."), res.status);
+    // Por `rest`: token vencido é renovado e a troca é repetida.
+    await rest("POST", "/auth/change-password", { currentPassword, newPassword });
     const s = getSession();
     if (s) setSession({ ...s, needsPasswordChange: false });
   }

@@ -16,6 +16,7 @@ class ProfileChangePasswordScreen extends ConsumerStatefulWidget {
 
 class _ProfileChangePasswordScreenState extends ConsumerState<ProfileChangePasswordScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _currentPasswordController = TextEditingController();
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   
@@ -25,6 +26,7 @@ class _ProfileChangePasswordScreenState extends ConsumerState<ProfileChangePassw
 
   @override
   void dispose() {
+    _currentPasswordController.dispose();
     _newPasswordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
@@ -37,6 +39,7 @@ class _ProfileChangePasswordScreenState extends ConsumerState<ProfileChangePassw
       try {
         final convex = ref.read(convexClientProvider);
         await convex.action('adminAuth:changeEmployeePassword', {
+          'currentPassword': _currentPasswordController.text,
           'newPassword': _newPasswordController.text,
         });
 
@@ -143,7 +146,20 @@ class _ProfileChangePasswordScreenState extends ConsumerState<ProfileChangePassw
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 28),
-                    
+
+                    // Senha atual
+                    TextFormField(
+                      controller: _currentPasswordController,
+                      obscureText: true,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: _inputDecoration('Senha Atual', primaryColor).copyWith(
+                        prefixIcon: const Icon(Icons.lock_outline, color: Colors.white54),
+                      ),
+                      validator: (value) =>
+                          value == null || value.isEmpty ? 'Informe a senha atual' : null,
+                    ),
+                    const SizedBox(height: 16),
+
                     // Nova Senha
                     TextFormField(
                       controller: _newPasswordController,

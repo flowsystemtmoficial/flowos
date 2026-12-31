@@ -190,10 +190,12 @@ export async function getGrillUserFromRequest(req) {
       headerSlug && headerSlug !== 'grillflow' ? headerSlug : null;
 
     const authRes = await pool.query(
-      'SELECT id, organization_slug, role FROM auth_users WHERE email = $1 LIMIT 1',
+      'SELECT id, organization_slug, role, app, active FROM auth_users WHERE email = $1 LIMIT 1',
       [email]
     );
     const authRow = authRes.rows[0] || null;
+    // Conta desativada perde o acesso na hora, sem esperar o token vencer.
+    if (authRow?.active === false) return null;
 
     let accessRow = null;
     if (authRow?.id) {
@@ -210,14 +212,39 @@ export async function getGrillUserFromRequest(req) {
       [email]
     );
 
-    const orgSlug =
-      result.rows[0]?.organization_slug ||
-      authRow?.organization_slug ||
-      accessRow?.organization_slug ||
-      resolvedHeaderSlug ||
+    const grillOrg = result.rows[0]?.organization_slug || null;
+    const primaryRole = authRow?.role || null;
+    const isPlatform = ['admin', 'flowos_admin', 'alinhamento_admin'].includes(primaryRole);
+    const isGrillAccount = !!primaryRole?.startsWith('grill_') || authRow?.app === 'grillflow';
+
+    // Conta de outro produto com acesso extra: valem o papel e a loja do acesso, não os da conta principal.
+    if (!isPlatform && !isGrillAccount && accessRow) {
+      return { email, orgSlug: accessRow.organization_slug || grillOrg, role: accessRow.role };
+    }
+
+    // organization_slug da conta principal só vale se ela for do restaurante (ou da plataforma):
+    // nos outros produtos é o slug de outra empresa.
+    let orgSlug =
+      grillOrg ||
+      (isPlatform || isGrillAccount ? authRow?.organization_slug || accessRow?.organization_slug : null) ||
       null;
 
-    const authRole = authRow?.role || accessRow?.role || null;
+    // X-Org-Slug é escolhido pelo cliente: só o admin da plataforma pode apontar para uma loja.
+    if (!orgSlug && resolvedHeaderSlug) {
+      let allowed = isPlatform;
+      if (!allowed && authRow?.id) {
+        const platformRes = await pool.query(
+          `SELECT 1 FROM user_app_access
+           WHERE user_id = $1 AND app IN ('flowos', 'alinhamento') AND role IN ('flowos_admin', 'alinhamento_admin')
+           LIMIT 1`,
+          [authRow.id]
+        );
+        allowed = platformRes.rows.length > 0;
+      }
+      if (allowed) orgSlug = resolvedHeaderSlug;
+    }
+
+    const authRole = primaryRole || accessRow?.role || null;
     const grillRole = result.rows[0]?.role || null;
     let role = authRole;
     if (!role || role === 'employee') {
@@ -231,9 +258,6 @@ export async function getGrillUserFromRequest(req) {
       role = authRole;
     }
 
-    if (result.rows.length === 0 && !authRow && !resolvedHeaderSlug) {
-      return { email, orgSlug: null, role: null };
-    }
     return { email, orgSlug, role };
   } catch (err) {
     console.error('[Grill Emu] Erro ao buscar grill_user:', err.message);

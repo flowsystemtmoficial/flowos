@@ -2,7 +2,7 @@
 
 // Entrar, recuperar a senha e trocar a senha do primeiro acesso.
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Btn, Card, Field, inputClass } from "@/components/imobgrowth/app/ui";
 import { api } from "@/lib/restaurante/api";
 
@@ -98,17 +98,26 @@ export function PasswordScreen() {
   const router = useRouter();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
+  const [repeat, setRepeat] = useState("");
+  // `undefined` no servidor e na hidratação: a sessão só existe no navegador.
+  const session = useSyncExternalStore(api.subscribeSession, api.rawSession, () => undefined);
+  useEffect(() => {
+    if (session === null) router.replace("/app/login");
+  }, [session, router]);
   return (
     <Frame title="Crie sua senha" subtitle="É o primeiro acesso: troque a senha provisória."
       onSubmit={async () => {
+        if (next !== repeat) throw new Error("As senhas não conferem.");
         await api.changePassword(current, next);
         router.replace("/app");
       }}>
       {(busy) => (
         <>
           <Field label="Senha atual"><input className={inputClass} type="password" required value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
-          <Field label="Nova senha"><input className={inputClass} type="password" required minLength={6} value={next} onChange={(e) => setNext(e.target.value)} /></Field>
+          <Field label="Nova senha"><input className={inputClass} type="password" required minLength={6} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
+          <Field label="Repita a nova senha"><input className={inputClass} type="password" required autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} /></Field>
           <Btn type="submit" loading={busy} className="w-full">Salvar</Btn>
+          <button type="button" className={linkClass} onClick={() => api.logout()}>Sair</button>
         </>
       )}
     </Frame>

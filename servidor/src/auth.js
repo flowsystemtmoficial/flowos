@@ -302,7 +302,16 @@ router.post('/login', async (req, res) => {
 
     let requestedFlavor = req.headers['x-app-flavor'];
     if (requestedFlavor === 'barber') requestedFlavor = 'barberflow';
-    if (loginOrgMismatch(user, requestedFlavor, req.headers['x-org-slug'])) {
+    // Conta de outro produto com acesso extra ao restaurante: a loja é a do acesso.
+    let orgAccount = user;
+    if (requestedFlavor === 'grillflow' && req.headers['x-org-slug'] && !APP_ROLES.grillflow.includes(user.role)) {
+      const access = await pool.query(
+        "SELECT organization_slug FROM user_app_access WHERE user_id = $1 AND app = 'grillflow' LIMIT 1",
+        [user.id]
+      );
+      if (access.rows[0]) orgAccount = { ...user, organization_slug: access.rows[0].organization_slug };
+    }
+    if (loginOrgMismatch(orgAccount, requestedFlavor, req.headers['x-org-slug'])) {
       console.warn(`[Auth] Login bloqueado: ${user.email} não pertence à organização '${req.headers['x-org-slug']}'`);
       return res.status(403).json({
         error: 'Sua conta não pertence a este restaurante.',
@@ -449,6 +458,17 @@ router.post('/register', requireAuth, async (req, res) => {
   }
 
   try {
+    // Dono de restaurante só cria login na própria loja, qualquer que seja o slug enviado.
+    let ownerOrgSlug = null;
+    if (creatorRole === 'grill_admin') {
+      const { getGrillUserFromRequest } = await import('./routes/convex_emu_core.js');
+      ownerOrgSlug = (await getGrillUserFromRequest(req))?.orgSlug || null;
+      const wanted = String(organizationSlug || '').trim().toLowerCase();
+      if (!ownerOrgSlug || (wanted && wanted !== ownerOrgSlug.toLowerCase())) {
+        return res.status(403).json({ error: 'Você só pode criar usuários no seu restaurante.' });
+      }
+    }
+
     // Checa se email ou username já existem
     const exists = await pool.query(
       'SELECT id, email, username FROM auth_users WHERE email = $1 OR username = $2 LIMIT 1',
@@ -479,7 +499,7 @@ router.post('/register', requireAuth, async (req, res) => {
         passwordHash,
         role,
         targetApp,
-        agency?.slug || organizationSlug || null,
+        ownerOrgSlug || agency?.slug || organizationSlug || null,
         req.user.email,
       ]
     );
@@ -619,6 +639,9 @@ router.post('/change-password', requireAuth, async (req, res) => {
 
     if (!passwordOk) {
       return res.status(401).json({ error: 'Senha atual incorreta.' });
+    }
+    if (await bcrypt.compare(newPassword, user.password_hash)) {
+      return res.status(400).json({ error: 'A nova senha precisa ser diferente da atual.' });
     }
 
     const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);

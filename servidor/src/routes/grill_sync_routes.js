@@ -1,4 +1,5 @@
 import { grillPool } from '../db_grill.js';
+import { readServiceFeePercent } from '../grill/service_fee.js';
 import { unauthorizedError } from '../grill/auth_error.js';
 import { assertCashier } from '../grill/cashier_rules.js';
 import { toConvex, getGrillUserFromRequest } from './convex_emu_core.js';
@@ -153,7 +154,7 @@ export const grillSyncQueries = {
       caixa: caixa ? toConvex(caixa) : null,
       menu: menuRes.rows.map(toConvex),
       config: {
-        serviceFeePercent: Number(settings.service_fee_percent) || 10,
+        serviceFeePercent: readServiceFeePercent(settings.service_fee_percent),
         serviceFeeEnabled: settings.service_fee_enabled !== false,
         paymentMethods: pmRes.rows.map(toConvex),
         // Mesas cadastradas pela casa; sem elas o app não teria como desenhar o mesmo mapa do PDV.

@@ -39,6 +39,7 @@ import { createGrillCatalog } from '../grill/plan_catalog.js';
 import { createGrillDatabase } from '../grill/database.js';
 import { createGrillAppClients } from '../grill/app_clients.js';
 import { createGrillSitesOverview } from '../grill/sites_overview.js';
+import { readServiceFeePercent } from '../grill/service_fee.js';
 import {
   isGrillOrgAdmin,
   normalizePermissions,
@@ -229,10 +230,26 @@ async function resolveManagedEmployeeAccount(req, employeeId) {
   const emp = empRes.rows[0];
   if (!emp) throw new Error('Colaborador não encontrado.');
 
-  const slugLower = grillUser.orgSlug.toLowerCase();
+  const account = await findEmployeeAccount(grillUser.orgSlug, emp);
+  if (!account) throw new Error('Este colaborador ainda não tem login.');
+  return { grillUser, employee: emp, account };
+}
+
+/** Login (auth_users) do funcionário, só dentro da própria loja; `null` se não tiver. */
+async function findEmployeeAccount(orgSlug, emp) {
+  const slugLower = orgSlug.toLowerCase();
   const guess = generateUsernameFromName(emp.nome);
   const email = (emp.login_email || (guess ? `${guess}@${slugLower}.com` : '')).toLowerCase();
-  if (!email) throw new Error('Este colaborador ainda não tem login.');
+  if (!email) return null;
+
+  // E-mail deduzido do nome que já está vinculado a outro funcionário não é deste.
+  if (!emp.login_email) {
+    const linked = await grillPool.query(
+      'SELECT 1 FROM grill_employees WHERE organization_slug = $1 AND LOWER(login_email) = $2 AND id <> $3 LIMIT 1',
+      [orgSlug, email, emp.id]
+    );
+    if (linked.rows.length > 0) return null;
+  }
 
   const authRes = await pool.query(
     `SELECT id, email, role, app, organization_slug FROM auth_users
@@ -241,10 +258,29 @@ async function resolveManagedEmployeeAccount(req, employeeId) {
     [email, slugLower]
   );
   const account = authRes.rows[0];
-  if (!account || !String(account.role || '').startsWith('grill_')) {
-    throw new Error('Este colaborador ainda não tem login.');
+  return account && String(account.role || '').startsWith('grill_') ? account : null;
+}
+
+/**
+ * Funcionário e login que acompanha a ficha dele. A conta de quem está operando e a do dono
+ * nunca são alteradas pela tela de equipe.
+ */
+async function employeeWithSyncableAccount(grillUser, employeeId) {
+  const empRes = await grillPool.query(
+    'SELECT id, nome, login_email, ativo FROM grill_employees WHERE id = $1 AND organization_slug = $2 LIMIT 1',
+    [employeeId, grillUser.orgSlug]
+  );
+  const employee = empRes.rows[0] || null;
+  let account = employee ? await findEmployeeAccount(grillUser.orgSlug, employee) : null;
+  if (account) {
+    const email = String(account.email).toLowerCase();
+    const owner = await grillPool.query(
+      "SELECT 1 FROM grill_users WHERE LOWER(email) = $1 AND role = 'owner' LIMIT 1",
+      [email]
+    );
+    if (email === String(grillUser.email).toLowerCase() || owner.rows.length > 0) account = null;
   }
-  return { grillUser, employee: emp, account };
+  return { employee, account };
 }
 
 function isGarcomCargo(cargo) {
@@ -1018,7 +1054,7 @@ export const grillQueries = {
         [grillUser.orgSlug]
       );
       const settings = settingsRes.rows[0] || { service_fee_percent: 10, service_fee_enabled: true };
-      const feePct = Number(settings.service_fee_percent) || 10;
+      const feePct = readServiceFeePercent(settings.service_fee_percent);
       const feeEnabled = settings.service_fee_enabled !== false;
 
       const totalEmAberto = tablesRes.rows.reduce((sum, row) => sum + Number(row.current_total || 0), 0);
@@ -1801,10 +1837,17 @@ export const grillMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
     const { id, nome, cargo, avatarUrl, corCargo } = args;
+    const { account } = await employeeWithSyncableAccount(grillUser, id);
+    if (account && cargo) {
+      // O acesso segue o cargo: rebaixar um gerente tira o painel.
+      await pool.query('UPDATE auth_users SET role = $1 WHERE id = $2', [mapCargoToAuthRole(cargo), account.id]);
+    }
+    // Grava o vínculo para renomear não soltar o login das contas antigas.
     await grillPool.query(
-      `UPDATE grill_employees SET nome = $1, cargo = $2, avatar_url = $3, cor_cargo = $4, updated_at = NOW()
+      `UPDATE grill_employees SET nome = $1, cargo = $2, avatar_url = $3, cor_cargo = $4,
+              login_email = COALESCE($7, login_email), updated_at = NOW()
        WHERE id = $5 AND organization_slug = $6`,
-      [nome, cargo, avatarUrl || null, corCargo || null, id, grillUser.orgSlug]
+      [nome, cargo, avatarUrl || null, corCargo || null, id, grillUser.orgSlug, account?.email || null]
     );
     return id;
   },
@@ -1812,6 +1855,9 @@ export const grillMutations = {
   'grill:removeEmployee': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
+    const { account } = await employeeWithSyncableAccount(grillUser, args.id);
+    // Desativa o login antes de apagar a ficha: sem ela não há como achá-lo depois.
+    if (account) await pool.query('UPDATE auth_users SET active = false WHERE id = $1', [account.id]);
     await grillPool.query(
       'DELETE FROM grill_employees WHERE id = $1 AND organization_slug = $2',
       [args.id, grillUser.orgSlug]
@@ -1822,10 +1868,14 @@ export const grillMutations = {
   'grill:toggleEmployeeStatus': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw unauthorizedError('Não autenticado');
+    const { employee, account } = await employeeWithSyncableAccount(grillUser, args.id);
+    if (!employee) return true;
+    const ativo = employee.ativo === false;
+    if (account) await pool.query('UPDATE auth_users SET active = $1 WHERE id = $2', [ativo, account.id]);
     await grillPool.query(
-      `UPDATE grill_employees SET ativo = NOT ativo, updated_at = NOW()
-       WHERE id = $1 AND organization_slug = $2`,
-      [args.id, grillUser.orgSlug]
+      `UPDATE grill_employees SET ativo = $1, updated_at = NOW()
+       WHERE id = $2 AND organization_slug = $3`,
+      [ativo, args.id, grillUser.orgSlug]
     );
     return true;
   },
@@ -2239,10 +2289,29 @@ export const grillActions = {
     const roleInAuth = mapCargoToAuthRole(cargo);
 
     const userExists = await pool.query(
-      'SELECT id, username, email, app FROM auth_users WHERE LOWER(email) = $1 OR LOWER(username) = $2 LIMIT 1',
+      `SELECT id, username, email, app, role, active, organization_slug FROM auth_users
+        WHERE LOWER(email) = $1 OR LOWER(username) = $2`,
       [email, usernameNorm]
     );
-    if (userExists.rows.length > 0) {
+    // Login desativado desta loja (funcionário removido) pode ser reaproveitado, se nenhuma ficha o usa.
+    let reusable = null;
+    if (userExists.rows.length === 1) {
+      const match = userExists.rows[0];
+      if (
+        match.active === false && match.app === 'grillflow' &&
+        String(match.role || '').startsWith('grill_') &&
+        String(match.email).toLowerCase() === email &&
+        String(match.organization_slug || '').toLowerCase() === grillUser.orgSlug.toLowerCase()
+      ) {
+        const linked = await grillPool.query(
+          `SELECT 1 FROM grill_employees
+            WHERE organization_slug = $1 AND LOWER(login_email) = $2 AND id::text <> $3 LIMIT 1`,
+          [grillUser.orgSlug, email, String(employeeResultId || '')]
+        );
+        if (linked.rows.length === 0) reusable = match;
+      }
+    }
+    if (userExists.rows.length > 0 && !reusable) {
       const match = userExists.rows[0];
       if ((match.username || '').toLowerCase() === usernameNorm) {
         throw new Error(`O usuário "${usernameNorm}" já está em uso no ${authAppLabel(match.app)}. Escolha outro.`);
@@ -2250,20 +2319,30 @@ export const grillActions = {
       throw new Error('Este e-mail já está em uso.');
     }
 
-    const insertedAuth = await pool.query(
-      `INSERT INTO auth_users (username, email, password_hash, role, app, organization_slug, created_by, needs_password_change, active)
-       VALUES ($1, $2, $3, $4, 'grillflow', $5, $6, true, true)
-       RETURNING id`,
-      [
-        usernameNorm,
-        email,
-        passwordHash,
-        roleInAuth,
-        grillUser.orgSlug,
-        grillUser.email,
-      ]
-    );
-    const authUserId = insertedAuth.rows[0].id;
+    let authUserId = reusable?.id;
+    if (reusable) {
+      await pool.query(
+        `UPDATE auth_users SET username = $1, password_hash = $2, role = $3, active = true,
+                needs_password_change = true, grill_permissions = NULL, refresh_token = NULL
+          WHERE id = $4`,
+        [usernameNorm, passwordHash, roleInAuth, reusable.id]
+      );
+    } else {
+      const insertedAuth = await pool.query(
+        `INSERT INTO auth_users (username, email, password_hash, role, app, organization_slug, created_by, needs_password_change, active)
+         VALUES ($1, $2, $3, $4, 'grillflow', $5, $6, true, true)
+         RETURNING id`,
+        [
+          usernameNorm,
+          email,
+          passwordHash,
+          roleInAuth,
+          grillUser.orgSlug,
+          grillUser.email,
+        ]
+      );
+      authUserId = insertedAuth.rows[0].id;
+    }
 
     await grillPool.query(
       `INSERT INTO grill_users (id, email, firebase_uid, organization_slug, role, created_at, updated_at)
@@ -2326,13 +2405,30 @@ export const grillActions = {
       throw new Error('Token inválido ou expirado.');
     }
 
-    const { newPassword } = args;
-    if (!newPassword) {
-      throw new Error('Nova senha é obrigatória.');
+    // 400, não 401: senha errada não é sessão vencida e não deve disparar renovação de token.
+    const invalid = (message) => Object.assign(new Error(message), { statusCode: 400 });
+    const newPassword = String(args?.newPassword ?? '');
+    if (newPassword.length < 6) {
+      throw invalid('A nova senha deve ter no mínimo 6 caracteres.');
     }
 
     const bcrypt = (await import('bcrypt')).default;
     const BCRYPT_ROUNDS = 12;
+    const found = await pool.query(
+      'SELECT password_hash, needs_password_change FROM auth_users WHERE id = $1 AND active = true LIMIT 1',
+      [userId]
+    );
+    const user = found.rows[0];
+    if (!user) throw unauthorizedError('Não autenticado.');
+    // Só o primeiro acesso dispensa a senha atual: quem pega uma sessão aberta não toma a conta.
+    if (!user.needs_password_change) {
+      const current = String(args?.currentPassword ?? '');
+      if (!current) throw invalid('Informe a senha atual.');
+      if (!(await bcrypt.compare(current, user.password_hash))) throw invalid('Senha atual incorreta.');
+    }
+    if (await bcrypt.compare(newPassword, user.password_hash)) {
+      throw invalid('A nova senha precisa ser diferente da atual.');
+    }
     const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
 
     await pool.query(
