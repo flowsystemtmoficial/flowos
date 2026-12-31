@@ -22,9 +22,12 @@ export async function listGrillWaiters(orgSlug) {
       WHERE LOWER(organization_slug) = $1 AND ativo = true ORDER BY nome ASC`,
     [org]
   );
+  // Homônimo sem login não herda, pelo nome, o e-mail vinculado a outro funcionário.
+  const linked = new Set(employees.rows.map((r) => String(r.login_email || '').toLowerCase()).filter(Boolean));
   const waiters = employees.rows.map((row) => {
     const guess = usernameFromName(row.nome);
-    const email = String(row.login_email || (guess ? `${guess}@${org}.com` : '')).toLowerCase();
+    const derived = guess ? `${guess}@${org}.com` : '';
+    const email = String(row.login_email || (linked.has(derived) ? '' : derived)).toLowerCase();
     return { id: String(row.id), nome: row.nome, avatarUrl: row.avatar_url || null, email };
   });
   const accounts = await pool.query(

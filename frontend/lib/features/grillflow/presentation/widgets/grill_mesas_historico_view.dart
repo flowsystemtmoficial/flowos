@@ -418,7 +418,9 @@ class _SaleEditorPanelState extends ConsumerState<_SaleEditorPanel> {
   }
 
   Future<void> _addItems() async {
-    final produtos = ref.read(grillMenuProvider).valueOrNull ?? [];
+    final produtos = (ref.read(grillMenuProvider).valueOrNull ?? [])
+        .where((p) => p.aVenda)
+        .toList();
     if (produtos.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Cardápio vazio')),

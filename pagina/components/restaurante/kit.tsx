@@ -69,6 +69,8 @@ export type FieldDef = {
   label: string;
   type?: "text" | "number" | "money" | "date" | "time" | "color" | "select" | "checkbox" | "textarea" | "password";
   options?: Record<string, string>;
+  /** Opções que dependem do resto do formulário; o valor é limpo quando deixa de ser oferecido. */
+  optionsFor?: (values: Values) => Record<string, string>;
   required?: boolean;
   /** Ocupa a largura toda. */
   full?: boolean;
@@ -89,13 +91,21 @@ export function toValues(fields: FieldDef[], row?: object, defaults: Values = {}
   );
 }
 
-export function FormModal({ title, fields, initial, onClose, onSave, children, wide, saveLabel = "Salvar" }: {
+export function FormModal({ title, fields, initial, onClose, onSave, children, wide, saveLabel = "Salvar", blocked }: {
   title: string; fields: FieldDef[]; initial: Values; onClose: () => void;
   onSave: (values: Values) => Promise<boolean>; children?: ReactNode; wide?: boolean; saveLabel?: string;
+  /** Trava o Salvar enquanto algo do formulário ainda não terminou (ex.: envio de arquivo). */
+  blocked?: boolean;
 }) {
   const [values, setValues] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const set = (key: string, value: string | boolean) => setValues((v) => ({ ...v, [key]: value }));
+  const set = (key: string, value: string | boolean) => setValues((v) => {
+    const next = { ...v, [key]: value };
+    for (const f of fields) {
+      if (f.key !== key && f.optionsFor && next[f.key] && !(String(next[f.key]) in f.optionsFor(next))) next[f.key] = "";
+    }
+    return next;
+  });
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -115,7 +125,7 @@ export function FormModal({ title, fields, initial, onClose, onSave, children, w
           ) : (
             <Field key={f.key} label={f.label} className={cn(f.full && "sm:col-span-2")}>
               {f.type === "select" ? (
-                <Select options={f.options ?? {}} placeholder={f.required ? "Escolha" : "—"} required={f.required}
+                <Select options={f.optionsFor?.(values) ?? f.options ?? {}} placeholder={f.required ? "Escolha" : "—"} required={f.required}
                   value={String(values[f.key] ?? "")} onChange={(e) => set(f.key, e.target.value)} />
               ) : f.type === "textarea" ? (
                 <textarea className={inputClass} rows={3} required={f.required} value={String(values[f.key] ?? "")}
@@ -137,7 +147,7 @@ export function FormModal({ title, fields, initial, onClose, onSave, children, w
         {children && <div className="sm:col-span-2">{children}</div>}
         <div className="flex justify-end gap-2 sm:col-span-2">
           <Btn variant="ghost" onClick={onClose}>Cancelar</Btn>
-          <Btn type="submit" loading={busy}>{saveLabel}</Btn>
+          <Btn type="submit" loading={busy} disabled={blocked}>{saveLabel}</Btn>
         </div>
       </form>
     </Modal>
@@ -156,7 +166,7 @@ export function RemoveBtn({ what, onRemove }: { what: string; onRemove: () => Pr
 }
 
 /** Cadastro simples sobre os handlers `grill:*`. */
-export function Crud<T extends object>({ list, args, fields, columns, defaults, addLabel = "Novo", create, update, remove, name, rows, actions }: {
+export function Crud<T extends object>({ list, args, fields, columns, defaults, addLabel = "Novo", create, update, remove, name, rows, actions, canChange }: {
   list: string;
   args?: object;
   fields: FieldDef[];
@@ -170,6 +180,8 @@ export function Crud<T extends object>({ list, args, fields, columns, defaults, 
   name?: (row: T) => string;
   rows?: (data: unknown) => T[];
   actions?: (row: T) => ReactNode;
+  /** Falso esconde editar e remover da linha. */
+  canChange?: (row: T) => boolean;
 }) {
   const q = useGrill<unknown>(list, args);
   const { run } = useAction();
@@ -190,12 +202,12 @@ export function Crud<T extends object>({ list, args, fields, columns, defaults, 
           actions={(update || remove || actions) ? (row) => (
             <>
               {actions?.(row)}
-              {update && (
+              {update && (canChange?.(row) ?? true) && (
                 <Btn variant="ghost" className="px-2" aria-label="Editar" onClick={() => setEditing(row)}>
                   <Pencil className="size-4" />
                 </Btn>
               )}
-              {remove && <RemoveBtn what={name?.(row) ?? "este registro"} onRemove={() => remove(row)} />}
+              {remove && (canChange?.(row) ?? true) && <RemoveBtn what={name?.(row) ?? "este registro"} onRemove={() => remove(row)} />}
             </>
           ) : undefined}
         />
@@ -234,16 +246,22 @@ export function Tabs({ tabs }: { tabs: { label: string; content: () => ReactNode
 
 export type Range = { from: string; to: string };
 
-/** Filtro de período; por padrão, do dia 1º até hoje. */
-export function Period({ children }: { children: (range: Range) => ReactNode }) {
-  const [range, setRange] = useState<Range>(() => ({ from: monthStart(), to: today() }));
+const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Filtro de período; por padrão, do dia 1º até hoje (`daysAhead` estende o fim para o futuro). */
+export function Period({ children, daysAhead = 0 }: {
+  children: (range: Range, include: (day: string) => void) => ReactNode; daysAhead?: number;
+}) {
+  const [range, setRange] = useState<Range>(() => ({ from: monthStart(), to: addDays(today(), daysAhead) }));
+  // Alarga o período para mostrar um registro recém-gravado fora dele.
+  const include = (day: string) => setRange((r) => ({ from: day < r.from ? day : r.from, to: day > r.to ? day : r.to }));
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-3">
         <Field label="De"><input type="date" className={inputClass} value={range.from} onChange={(e) => e.target.value && setRange((r) => ({ ...r, from: e.target.value }))} /></Field>
         <Field label="Até"><input type="date" className={inputClass} value={range.to} onChange={(e) => e.target.value && setRange((r) => ({ ...r, to: e.target.value }))} /></Field>
       </div>
-      {children(range)}
+      {children(range, include)}
     </div>
   );
 }

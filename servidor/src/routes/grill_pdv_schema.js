@@ -350,6 +350,34 @@ export async function ensureGrillPdvSchema() {
       created_at TIMESTAMP DEFAULT NOW()
     )`,
     `CREATE INDEX IF NOT EXISTS idx_grill_payable_org_due ON grill_accounts_payable(organization_slug, due_date)`,
+    // Uma linha por pagamento (baixa total ou parcial). Estorno não apaga: preenche reversed_at.
+    // method: caixa | banco | outro | anterior (pago antes desta tabela existir).
+    `CREATE TABLE IF NOT EXISTS grill_payable_payments (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      payable_id UUID NOT NULL,
+      amount DECIMAL(10,2) NOT NULL,
+      paid_on DATE NOT NULL,
+      method VARCHAR(10) NOT NULL,
+      payment_method VARCHAR(40),
+      bank_account_id UUID,
+      caixa_id UUID,
+      created_by VARCHAR(255),
+      created_at TIMESTAMP DEFAULT NOW(),
+      reversed_at TIMESTAMP,
+      reversed_by VARCHAR(255)
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_payable_payments_payable ON grill_payable_payments(payable_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_payable_payments_org_day ON grill_payable_payments(organization_slug, paid_on)`,
+    // O índice único impede importar duas vezes se duas requisições subirem o schema juntas.
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_grill_payable_payments_legacy ON grill_payable_payments(payable_id) WHERE method = 'anterior'`,
+    `INSERT INTO grill_payable_payments (organization_slug, payable_id, amount, paid_on, method, created_at)
+     SELECT p.organization_slug, p.id, p.amount_paid,
+            COALESCE((p.paid_at - interval '3 hours')::date, LEAST(p.due_date, CURRENT_DATE)), 'anterior',
+            COALESCE(p.paid_at, p.created_at)
+     FROM grill_accounts_payable p
+     WHERE p.amount_paid > 0 AND NOT EXISTS (SELECT 1 FROM grill_payable_payments x WHERE x.payable_id = p.id)
+     ON CONFLICT DO NOTHING`,
     `CREATE TABLE IF NOT EXISTS grill_ingredient_groups (
       id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
       organization_slug VARCHAR(100) NOT NULL,
@@ -497,6 +525,9 @@ export async function ensureGrillPdvSchema() {
     `CREATE INDEX IF NOT EXISTS idx_grill_option_groups_org ON grill_option_groups(organization_slug)`,
     // Variações/adicionais escolhidos na linha (snapshot): alimenta o painel "Opções" de Itens vendidos.
     `ALTER TABLE grill_sale_items ADD COLUMN IF NOT EXISTS options JSONB DEFAULT '[]'::jsonb`,
+    // Quanto saiu do estoque do produto nesta linha (a baixa para em zero): é o que volta no cancelamento.
+    // NULL = venda anterior a este controle, que não mexe no estoque ao cancelar ou editar.
+    `ALTER TABLE grill_sale_items ADD COLUMN IF NOT EXISTS stock_deducted DECIMAL(10,2)`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closing_summary JSONB`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closed_by VARCHAR(255)`,
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS opening_notes TEXT`,
@@ -846,9 +877,9 @@ export async function recordSaleAndCaixa({
   const saleId = saleRes.rows[0].id;
 
   for (const item of items) {
-    await db.query(
+    const itemRes = await db.query(
       `INSERT INTO grill_sale_items (sale_id, menu_item_id, product_name, quantity, unit_price, unit_cost, observation, options)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id`,
       [
         saleId, item.menuItemId || null, item.productName, item.quantity,
         item.unitPrice, item.unitCost || 0, item.observation || null,
@@ -857,11 +888,7 @@ export async function recordSaleAndCaixa({
     );
 
     if (item.menuItemId) {
-      await db.query(
-        `UPDATE grill_menu_items SET estoque_atual = GREATEST(estoque_atual - $1, 0), updated_at = NOW()
-         WHERE id = $2 AND organization_slug = $3`,
-        [item.quantity, item.menuItemId, orgSlug]
-      );
+      await deductSaleItemStock(db, orgSlug, itemRes.rows[0].id, item.menuItemId, item.quantity);
     }
   }
 
@@ -908,6 +935,39 @@ export async function recordSaleAndCaixa({
   }
 
   return saleId;
+}
+
+/** Baixa o estoque do produto e anota na linha da venda quanto saiu de fato. */
+export async function deductSaleItemStock(db, orgSlug, saleItemId, menuItemId, quantity) {
+  await db.query(
+    `WITH antes AS (
+       SELECT id, GREATEST(COALESCE(estoque_atual, 0), 0) AS saldo FROM grill_menu_items
+       WHERE id = $1 AND organization_slug = $2 FOR UPDATE
+     ), baixa AS (
+       UPDATE grill_menu_items m SET estoque_atual = GREATEST(m.estoque_atual - $3::numeric, 0), updated_at = NOW()
+       FROM antes WHERE m.id = antes.id
+     )
+     UPDATE grill_sale_items
+     SET stock_deducted = LEAST($3::numeric, COALESCE((SELECT saldo::numeric FROM antes), 0))
+     WHERE id = $4`,
+    [menuItemId, orgSlug, quantity, saleItemId]
+  );
+}
+
+/** Devolve ao estoque o que a venda baixou. Zera a anotação, então repetir não devolve em dobro. */
+export async function returnSaleStock(db, orgSlug, saleId) {
+  await db.query(
+    `WITH itens AS (
+       SELECT id, menu_item_id, stock_deducted FROM grill_sale_items
+       WHERE sale_id = $1 AND stock_deducted > 0 FOR UPDATE
+     ), zerar AS (
+       UPDATE grill_sale_items si SET stock_deducted = 0 FROM itens WHERE si.id = itens.id
+     )
+     UPDATE grill_menu_items m SET estoque_atual = m.estoque_atual + t.qtd, updated_at = NOW()
+     FROM (SELECT menu_item_id, SUM(stock_deducted) AS qtd FROM itens GROUP BY menu_item_id) t
+     WHERE m.id = t.menu_item_id AND m.organization_slug = $2`,
+    [saleId, orgSlug]
+  );
 }
 
 export async function deductStockForItems(orgSlug, items) {

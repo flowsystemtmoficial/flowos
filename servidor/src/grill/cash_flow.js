@@ -35,7 +35,7 @@ const monthsOf = (year) => Array.from({ length: 12 }, (_, i) => `${year}-${Strin
  *  credit:       { ym, amount }                        fiado recebido (entra no Caixa)
  *  income:       { ym, category, amount }              receitas avulsas (Caixa)
  *  expenses:     { ym, category, amount }              despesas avulsas (Caixa)
- *  payablesPaid: { ym, name, amount }                  contas a pagar já pagas (Caixa)
+ *  payablesPaid: { ym, name, type, amount }            pagamentos de contas; type 'banco' vai pro Banco, o resto pro Caixa
  *  settlements:  { ym, name, amount }                  acerto de entregadores e garçons (Caixa)
  *  payablesDue:  { ym, name, amount }                  saldo a pagar por vencimento (só com includeForecast)
  */
@@ -82,8 +82,11 @@ export function buildCashFlow({
     for (const r of credit) put('receitas', 'Fiado recebido', r.ym, r.amount);
     for (const r of income) put('receitas', r.category || 'Receitas avulsas', r.ym, r.amount);
     for (const r of expenses) put('despesas', r.category || 'Sem categoria', r.ym, r.amount);
-    for (const r of payablesPaid) put('despesas', r.name || 'Sem fornecedor', r.ym, r.amount, 'Contas a pagar');
     for (const r of settlements) put('despesas', r.name || 'Acertos', r.ym, r.amount, 'Acertos de entregadores e garçons');
+  }
+  for (const r of payablesPaid) {
+    if (r.type === 'banco' ? !wantBanco : !wantCaixa) continue;
+    put('despesas', r.name || 'Sem fornecedor', r.ym, r.amount, 'Contas a pagar');
   }
   const forecast = makeLine();
   if (includeForecast && wantCaixa) for (const r of payablesDue) add(forecast, r.ym, num(r.amount));

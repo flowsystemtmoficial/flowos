@@ -36,6 +36,12 @@ class Produto {
   final double custo;
   final bool ativo;
 
+  /// Categoria marcada como "Oculta" no cadastro.
+  final bool categoriaOculta;
+
+  /// Pode ser lançado num pedido.
+  bool get aVenda => ativo && !categoriaOculta;
+
   Produto({
     required this.id,
     required this.nome,
@@ -47,6 +53,7 @@ class Produto {
     this.estoqueMinimo = 0,
     this.custo = 0,
     this.ativo = true,
+    this.categoriaOculta = false,
   });
 
   factory Produto.fromMap(Map<String, dynamic> map) {
@@ -61,6 +68,7 @@ class Produto {
       estoqueMinimo: _readDouble(map['estoqueMinimo']),
       custo: _readDouble(map['custo']),
       ativo: map['ativo'] as bool? ?? true,
+      categoriaOculta: map['categoriaOculta'] as bool? ?? false,
     );
   }
 
@@ -87,6 +95,7 @@ class Produto {
       estoqueMinimo: estoqueMinimo ?? this.estoqueMinimo,
       custo: custo ?? this.custo,
       ativo: ativo ?? this.ativo,
+      categoriaOculta: categoriaOculta,
     );
   }
 }
@@ -213,7 +222,7 @@ class GrillCategoria {
 }
 
 // ─── Provider de categorias ────────────────────────────────────────────────────
-final grillMenuCategoriesProvider = FutureProvider<List<GrillCategoria>>((ref) async {
+final grillMenuCategoriesProvider = FutureProvider.autoDispose<List<GrillCategoria>>((ref) async {
   try {
     final orgSlug = await ref.read(grillOrgSlugProvider.future);
     if (orgSlug == null) return [];
@@ -232,13 +241,13 @@ class GrillCategoryNotifier {
 
   Future<void> createCategory(String nome) async {
     final convex = ref.read(convexClientProvider);
-    await convex.mutation('grill:createMenuCategory', {'nome': nome});
+    await convex.query('grill:createMenuCategory', {'nome': nome});
     ref.invalidate(grillMenuCategoriesProvider);
   }
 
   Future<void> updateCategory(String id, String nome) async {
     final convex = ref.read(convexClientProvider);
-    await convex.mutation('grill:updateMenuCategory', {'id': id, 'nome': nome});
+    await convex.query('grill:updateMenuCategory', {'id': id, 'nome': nome});
     ref.invalidate(grillMenuCategoriesProvider);
     // As items' category name might have changed, also invalidate menu provider
     ref.invalidate(grillMenuProvider);
@@ -246,7 +255,7 @@ class GrillCategoryNotifier {
 
   Future<void> removeCategory(String id) async {
     final convex = ref.read(convexClientProvider);
-    await convex.mutation('grill:removeMenuCategory', {'id': id});
+    await convex.query('grill:removeMenuCategory', {'id': id});
     ref.invalidate(grillMenuCategoriesProvider);
   }
 }

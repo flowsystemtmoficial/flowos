@@ -15,6 +15,8 @@ import {
   requireOpenCaixa,
   collectTableItems,
   recordSaleAndCaixa,
+  deductSaleItemStock,
+  returnSaleStock,
   listTablePaymentRows,
   ensureLedgerColumns,
 } from './grill_pdv_schema.js';
@@ -63,7 +65,7 @@ import { summarizeWaiter, waiterOfSale } from '../grill/waiter_settlement.js';
 import { DEFAULT_FINANCE_CATEGORIES, normalizeFinanceCategory, normalizeCategoryColor } from '../grill/finance_categories.js';
 import { normalizeSupplier } from '../grill/suppliers.js';
 import { normalizeBankAccount, DEFAULT_BANK_ACCOUNT } from '../grill/bank_accounts.js';
-import { matchesPayableFilter, normalizePayable, payableStatus, remaining, validatePayment } from '../grill/payables.js';
+import { matchesPayableFilter, normalizePayable, normalizePaymentDay, payableStatus, remaining, validatePayment } from '../grill/payables.js';
 import { brazilToday } from '../grill/coupon_rules.js';
 import { grillCatalogMutations, grillCatalogQueries } from './grill_pdv_catalogs.js';
 
@@ -348,7 +350,21 @@ async function loadWaiterSales(db, orgSlug, { from, to, waiter = null }) {
 }
 
 const PAYABLE_COLUMNS = `id, supplier_id, supplier_name, description, category, amount, amount_paid, notes,
-  to_char(due_date, 'YYYY-MM-DD') AS due_date, paid_at`;
+  to_char(due_date, 'YYYY-MM-DD') AS due_date, paid_at,
+  (SELECT to_char(MAX(x.paid_on), 'YYYY-MM-DD') FROM grill_payable_payments x
+   WHERE x.payable_id = grill_accounts_payable.id AND x.reversed_at IS NULL) AS last_paid_on`;
+
+/** Grava o total pago da conta; a data de quitação é a do último pagamento válido. */
+async function setPayablePaid(client, payableId, paid) {
+  await client.query(
+    `UPDATE grill_accounts_payable SET amount_paid = $2,
+       paid_at = CASE WHEN $2 >= amount THEN
+         (SELECT MAX(x.paid_on) FROM grill_payable_payments x WHERE x.payable_id = $1 AND x.reversed_at IS NULL) + time '15:00'
+       END
+     WHERE id = $1`,
+    [payableId, paid]
+  );
+}
 
 async function resolvePayableSupplier(db, orgSlug, supplierId) {
   if (!supplierId) return { id: null, name: null };
@@ -441,6 +457,15 @@ async function assertNoBusyTableRemoved(orgSlug, nextNumbers) {
 
 export const grillPdvQueries = {
   ...grillCatalogQueries,
+  // Frentes de caixa abertas da loja (visão geral, baixa de contas e transferência).
+  'grill:caixa:listOpen': async (req) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    await ensureGrillPdvSchema();
+    const rows = await listOpenCaixas(orgSlug);
+    const me = String(grillUser.email || '').toLowerCase();
+    return rows.map((r) => ({ ...toConvex(r), isMine: String(r.opened_by || '').toLowerCase() === me }));
+  },
   'grill:storeProfile:get': async (req) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
@@ -665,6 +690,14 @@ export const grillPdvQueries = {
     } catch (e) {
       if (e?.code !== '42P01') throw e;
     }
+    // Contas a pagar quitadas por esta conta bancária também saem do saldo.
+    const paidOut = await grillPool.query(
+      `SELECT bank_account_id::text AS id, SUM(amount) AS total FROM grill_payable_payments
+       WHERE organization_slug = $1 AND bank_account_id IS NOT NULL AND reversed_at IS NULL
+       GROUP BY bank_account_id`,
+      [orgSlug]
+    );
+    for (const p of paidOut.rows) balances.set(p.id, roundMoney((balances.get(p.id) ?? 0) - Number(p.total)));
     return rows.map((r) => ({ ...toConvex(r), balance: balances.get(String(r.id)) ?? 0 }));
   },
 
@@ -682,6 +715,26 @@ export const grillPdvQueries = {
     return rows
       .filter((r) => matchesPayableFilter(r, args?.status, today))
       .map((r) => ({ ...toConvex(r), remaining: remaining(r), status: payableStatus(r, today) }));
+  },
+
+  // Histórico de pagamentos de uma conta, incluindo os estornados.
+  'grill:payables:payments': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    const { rows } = await grillPool.query(
+      `SELECT x.id, x.amount::float AS amount, to_char(x.paid_on, 'YYYY-MM-DD') AS paid_on, x.method,
+              x.payment_method, x.created_by, x.reversed_at, x.reversed_by,
+              b.name AS bank_account_name, c.opened_by_name AS caixa_name
+       FROM grill_payable_payments x
+       LEFT JOIN grill_bank_accounts b ON b.id = x.bank_account_id AND b.organization_slug = x.organization_slug
+       LEFT JOIN grill_caixas c ON c.id = x.caixa_id AND c.organization_slug = x.organization_slug
+       WHERE x.organization_slug = $1 AND x.payable_id::text = $2
+       ORDER BY x.paid_on, x.created_at`,
+      [orgSlug, String(args?.id ?? '')]
+    );
+    return rows.map(toConvex);
   },
 
   // Lançamentos financeiros (receitas/despesas avulsas) por período, com totais. Só administrador.
@@ -862,12 +915,15 @@ export const grillPdvQueries = {
        GROUP BY 1, 2, 3`,
       [orgSlug, end]
     );
+    // Cada pagamento entra no mês em que foi feito; estornados ficam de fora.
     const payablesPaid = await q(
-      `SELECT to_char((COALESCE(paid_at, due_date::timestamp) - interval '3 hours')::date, 'YYYY-MM') AS ym,
-              COALESCE(NULLIF(supplier_name, ''), NULLIF(category, ''), 'Sem fornecedor') AS name, SUM(amount_paid)::float AS amount
-       FROM grill_accounts_payable
-       WHERE organization_slug = $1 AND amount_paid > 0 AND (COALESCE(paid_at, due_date::timestamp) - interval '3 hours')::date <= $2::date
-       GROUP BY 1, 2`,
+      `SELECT to_char(x.paid_on, 'YYYY-MM') AS ym,
+              COALESCE(NULLIF(p.supplier_name, ''), NULLIF(p.category, ''), 'Sem fornecedor') AS name,
+              CASE WHEN x.method IN ('banco', 'outro') THEN 'banco' ELSE 'caixa' END AS type, SUM(x.amount)::float AS amount
+       FROM grill_payable_payments x
+       JOIN grill_accounts_payable p ON p.id = x.payable_id AND p.organization_slug = x.organization_slug
+       WHERE x.organization_slug = $1 AND x.reversed_at IS NULL AND x.paid_on <= $2::date
+       GROUP BY 1, 2, 3`,
       [orgSlug, end]
     );
     const settlements = [
@@ -897,7 +953,7 @@ export const grillPdvQueries = {
       credit: money(credit, (r) => ({ ym: r.ym })),
       income: money(ledger.filter((r) => r.type === 'income'), (r) => ({ ym: r.ym, category: r.category })),
       expenses: money(ledger.filter((r) => r.type === 'expense'), (r) => ({ ym: r.ym, category: r.category })),
-      payablesPaid: money(payablesPaid, (r) => ({ ym: r.ym, name: r.name })),
+      payablesPaid: money(payablesPaid, (r) => ({ ym: r.ym, name: r.name, type: r.type })),
       settlements: money(settlements, (r) => ({ ym: r.ym, name: r.name })),
       payablesDue: money(payablesDue, (r) => ({ ym: r.ym, name: r.name })),
     });
@@ -2851,7 +2907,8 @@ export const grillPdvMutations = {
     return id;
   },
 
-  // Paga (parte de) uma conta. fromCaixa=true tira o valor do caixa aberto; false só registra o pagamento (Pix/banco).
+  // Paga (parte de) uma conta. fromCaixa=true tira o valor de um caixa aberto (caixaId, ou o do operador), sempre com a data de hoje.
+  // fromCaixa=false registra o pagamento em paidOn, saindo da conta bankAccountId se informada. Sem fromCaixa vale true (PDV).
   'grill:payables:pay': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
@@ -2860,8 +2917,27 @@ export const grillPdvMutations = {
     const id = String(args?.id ?? '');
     if (!id) throw new Error('Conta inválida');
     const fromCaixa = args?.fromCaixa !== false;
-    const caixa = fromCaixa ? await getOpenCaixa(orgSlug, grillUser.email) : null;
-    if (fromCaixa && !caixa) throw new Error('Abra o caixa para pagar com o dinheiro do caixa');
+    const today = brazilToday();
+    const paidOn = fromCaixa ? today : normalizePaymentDay(args?.paidOn, today);
+    const paymentMethod = String(args?.paymentMethod ?? '').trim().slice(0, 40) || null;
+
+    let caixa = null;
+    if (fromCaixa) {
+      caixa = args?.caixaId
+        ? (await listOpenCaixas(orgSlug)).find((c) => String(c.id) === String(args.caixaId))
+        : await getOpenCaixa(orgSlug, grillUser.email);
+      if (!caixa) throw new Error('Abra o caixa para pagar com o dinheiro do caixa');
+    }
+
+    let bankAccountId = null;
+    if (!fromCaixa && args?.bankAccountId) {
+      const bank = await grillPool.query(
+        'SELECT id FROM grill_bank_accounts WHERE id::text = $1 AND organization_slug = $2 AND active = true',
+        [String(args.bankAccountId), orgSlug]
+      );
+      if (bank.rowCount === 0) throw new Error('Conta bancária não encontrada');
+      bankAccountId = bank.rows[0].id;
+    }
 
     const client = await grillPool.connect();
     try {
@@ -2875,12 +2951,17 @@ export const grillPdvMutations = {
       const value = validatePayment(row, args?.amount);
       const paid = roundMoney(Number(row.amount_paid) + value);
       await client.query(
-        `UPDATE grill_accounts_payable SET amount_paid = $2,
-           paid_at = CASE WHEN $2 >= amount THEN NOW() ELSE paid_at END WHERE id = $1`,
-        [row.id, paid]
+        `INSERT INTO grill_payable_payments
+           (organization_slug, payable_id, amount, paid_on, method, payment_method, bank_account_id, caixa_id, created_by)
+         VALUES ($1,$2,$3,$4::date,$5,$6,$7,$8,$9)`,
+        [orgSlug, row.id, value, paidOn, fromCaixa ? 'caixa' : bankAccountId ? 'banco' : 'outro',
+          paymentMethod, bankAccountId, caixa?.id ?? null, grillUser.email]
       );
+      await setPayablePaid(client, row.id, paid);
       if (fromCaixa) {
-        await client.query('UPDATE grill_caixas SET current_balance = current_balance - $1 WHERE id = $2', [value, caixa.id]);
+        const upd = await client.query(
+          "UPDATE grill_caixas SET current_balance = current_balance - $1 WHERE id = $2 AND status = 'aberto'", [value, caixa.id]);
+        if (upd.rowCount === 0) throw new Error('Este caixa já foi fechado');
         await client.query(
           `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, created_by)
            VALUES ($1,$2,'pagamento_conta',$3,$4,$5)`,
@@ -2889,6 +2970,66 @@ export const grillPdvMutations = {
       }
       await client.query('COMMIT');
       return { paid, remaining: roundMoney(Number(row.amount) - paid) };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
+  },
+
+  // Estorna um pagamento. Se saiu do caixa, o dinheiro volta como suprimento: no mesmo caixa se ainda
+  // estiver aberto (senão no caixa aberto de quem estorna), para não mexer em fechamento já feito.
+  'grill:payables:reversePayment': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
+    await ensureGrillPdvSchema();
+    const paymentId = String(args?.paymentId ?? '');
+    if (!paymentId) throw new Error('Pagamento inválido');
+    const fallback = await getOpenCaixa(orgSlug, grillUser.email);
+
+    const client = await grillPool.connect();
+    try {
+      await client.query('BEGIN');
+      // Mesma ordem de trava do pagamento: primeiro a conta, depois o pagamento.
+      const cur = await client.query(
+        `SELECT p.id, p.description, p.amount_paid FROM grill_accounts_payable p
+         WHERE p.organization_slug = $2
+           AND p.id = (SELECT payable_id FROM grill_payable_payments WHERE id::text = $1 AND organization_slug = $2)
+         FOR UPDATE`,
+        [paymentId, orgSlug]
+      );
+      if (cur.rowCount === 0) throw new Error('Pagamento não encontrado');
+      const row = cur.rows[0];
+      const done = await client.query(
+        `UPDATE grill_payable_payments SET reversed_at = NOW(), reversed_by = $3
+         WHERE id::text = $1 AND organization_slug = $2 AND reversed_at IS NULL
+         RETURNING amount, method, caixa_id`,
+        [paymentId, orgSlug, grillUser.email]
+      );
+      if (done.rowCount === 0) throw new Error('Este pagamento já foi estornado');
+      const payment = done.rows[0];
+      await setPayablePaid(client, row.id, Math.max(0, roundMoney(Number(row.amount_paid) - Number(payment.amount))));
+      if (payment.method === 'caixa') {
+        let target = null;
+        for (const caixaId of [payment.caixa_id, fallback?.id]) {
+          if (!caixaId) continue;
+          const upd = await client.query(
+            "UPDATE grill_caixas SET current_balance = current_balance + $1 WHERE id = $2 AND organization_slug = $3 AND status = 'aberto'",
+            [payment.amount, caixaId, orgSlug]
+          );
+          if (upd.rowCount > 0) { target = caixaId; break; }
+        }
+        if (!target) throw new Error('Abra o caixa para receber de volta o dinheiro do estorno');
+        await client.query(
+          `INSERT INTO grill_caixa_movements (organization_slug, caixa_id, movement_type, amount, description, created_by)
+           VALUES ($1,$2,'suprimento',$3,$4,$5)`,
+          [orgSlug, target, payment.amount, `Estorno de conta a pagar: ${row.description}`, grillUser.email]
+        );
+      }
+      await client.query('COMMIT');
+      return true;
     } catch (e) {
       await client.query('ROLLBACK').catch(() => {});
       throw e;
@@ -3468,6 +3609,7 @@ export const grillPdvMutations = {
   'grill:paymentMethods:create': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
     const m = normalizePaymentMethod(args);
     const dup = await grillPool.query(
       'SELECT 1 FROM grill_payment_methods WHERE organization_slug = $1 AND lower(name) = lower($2) AND active = true',
@@ -3489,6 +3631,7 @@ export const grillPdvMutations = {
   'grill:paymentMethods:remove': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    requireStoreAdmin(grillUser);
     await grillPool.query(
       'UPDATE grill_payment_methods SET active = false WHERE id = $1 AND organization_slug = $2',
       [args.id, orgSlug]
@@ -3909,16 +4052,6 @@ export const grillPdvMutations = {
     return true;
   },
 
-  // Frentes de caixa abertas da loja (origem/destino da transferência).
-  'grill:caixa:listOpen': async (req) => {
-    const grillUser = await getGrillUserFromRequest(req);
-    const orgSlug = requireOrg(grillUser);
-    await ensureGrillPdvSchema();
-    const rows = await listOpenCaixas(orgSlug);
-    const me = String(grillUser.email || '').toLowerCase();
-    return rows.map((r) => ({ ...toConvex(r), isMine: String(r.opened_by || '').toLowerCase() === me }));
-  },
-
   // Move dinheiro do caixa do operador para outra frente aberta, tudo ou nada.
   'grill:caixa:transfer': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
@@ -4147,6 +4280,16 @@ export const grillPdvMutations = {
     const paid = Number(acc.amount_paid) + Number(amount);
     const status = paid >= Number(acc.amount) ? 'paid' : 'open';
 
+    // O tipo vem do cadastro: forma em dinheiro com outro nome ("Espécie") também entra na gaveta.
+    // PDV antigo não manda a forma: continua contando como dinheiro.
+    const { rows: [method] } = await grillPool.query(
+      `SELECT name, type FROM grill_payment_methods
+       WHERE organization_slug = $1 AND (id::text = $2 OR lower(name) = lower($3))
+       ORDER BY (id::text = $2) DESC, active DESC LIMIT 1`,
+      [orgSlug, String(args.paymentMethodId ?? ''), String(paymentMethodName ?? '')]
+    );
+    const paymentType = method?.type ?? args.paymentType;
+
     await grillPool.query(
       `UPDATE grill_accounts_receivable SET amount_paid = $1, status = $2,
        paid_at = CASE WHEN $2 = 'paid' THEN NOW() ELSE paid_at END WHERE id = $3`,
@@ -4155,7 +4298,7 @@ export const grillPdvMutations = {
 
     const caixa = await getOpenCaixa(orgSlug, grillUser.email);
     if (caixa) {
-      if (isCashPayment({ paymentType: args.paymentType, paymentMethodName })) {
+      if (isCashPayment({ paymentType, paymentMethodName })) {
         await grillPool.query(
           'UPDATE grill_caixas SET current_balance = current_balance + $1 WHERE id = $2',
           [amount, caixa.id]
@@ -4175,6 +4318,7 @@ export const grillPdvMutations = {
     const orgSlug = requireOrg(grillUser);
     assertCashier(grillUser);
     const { saleId, reason, refundCaixa } = args;
+    await ensureGrillPdvSchema();
 
     const saleRes = await grillPool.query(
       'SELECT * FROM grill_sales WHERE id = $1 AND organization_slug = $2',
@@ -4183,15 +4327,19 @@ export const grillPdvMutations = {
     if (saleRes.rows.length === 0) throw new Error('Venda não encontrada');
     const sale = saleRes.rows[0];
 
+    // Marca antes de estornar: de dois pedidos para a mesma venda, só um passa daqui.
+    const claimed = await grillPool.query(
+      `UPDATE grill_sales SET status = 'cancelled' WHERE id = $1 AND status IS DISTINCT FROM 'cancelled' RETURNING id`,
+      [saleId]
+    );
+    if (claimed.rows.length === 0) throw new Error('Essa venda já foi cancelada.');
+
     await grillPool.query(
       `INSERT INTO grill_sale_cancellations (organization_slug, sale_id, cancelled_by, reason, amount)
        VALUES ($1,$2,$3,$4,$5)`,
       [orgSlug, saleId, grillUser.email, reason, sale.total]
     );
-    await grillPool.query(
-      `UPDATE grill_sales SET status = 'cancelled' WHERE id = $1`,
-      [saleId]
-    );
+    await returnSaleStock(grillPool, orgSlug, saleId);
 
     if (refundCaixa && sale.caixa_id && !sale.is_on_credit) {
       const paid = await grillPool.query('SELECT * FROM grill_sale_payments WHERE sale_id = $1', [saleId]);
@@ -4228,6 +4376,14 @@ export const grillPdvMutations = {
     let subtotal = Number(sale.subtotal) || 0;
 
     if (items) {
+      await ensureGrillPdvSchema();
+      // Venda anterior ao controle de baixa: não mexe no estoque para não baixar duas vezes.
+      const untracked = await grillPool.query(
+        'SELECT 1 FROM grill_sale_items WHERE sale_id = $1 AND menu_item_id IS NOT NULL AND stock_deducted IS NULL LIMIT 1',
+        [saleId]
+      );
+      const tracksStock = untracked.rows.length === 0;
+      await returnSaleStock(grillPool, orgSlug, saleId);
       await grillPool.query('DELETE FROM grill_sale_items WHERE sale_id = $1', [saleId]);
       subtotal = 0;
       for (const item of items) {
@@ -4235,12 +4391,13 @@ export const grillPdvMutations = {
         const unitPrice = Number(item.unitPrice ?? item.preco) || 0;
         const productName = item.productName || item.nome || 'Item';
         subtotal += qty * unitPrice;
-        await grillPool.query(
+        const menuItemId = item.menuItemId || item.id || null;
+        const itemRes = await grillPool.query(
           `INSERT INTO grill_sale_items (sale_id, menu_item_id, product_name, quantity, unit_price, unit_cost, observation, options)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id`,
           [
             saleId,
-            item.menuItemId || item.id || null,
+            menuItemId,
             productName,
             qty,
             unitPrice,
@@ -4249,6 +4406,9 @@ export const grillPdvMutations = {
             JSON.stringify(normalizeChosenOptions(item.opcoes ?? item.options)),
           ]
         );
+        if (tracksStock && menuItemId) {
+          await deductSaleItemStock(grillPool, orgSlug, itemRes.rows[0].id, menuItemId, qty);
+        }
       }
     }
 

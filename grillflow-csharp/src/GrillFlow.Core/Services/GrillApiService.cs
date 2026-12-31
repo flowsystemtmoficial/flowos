@@ -697,8 +697,9 @@ public sealed class GrillApiService : IGrillSyncApi
     public Task<List<AccountReceivable>> GetAccountsReceivableAsync(CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<AccountReceivable>>("grill:accountsReceivable:list", new { }, ct));
 
-    public Task PayReceivableAsync(string id, decimal amount, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:accountsReceivable:pay", new { id, amount }, ct);
+    public Task PayReceivableAsync(string id, decimal amount, PaymentMethod method, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:accountsReceivable:pay",
+            new { id, amount, paymentMethodId = method.Id, paymentMethodName = method.Name, paymentType = method.Type }, ct);
 
     public Task StockAdjustAsync(string menuItemId, decimal quantity, string? reason = null, CancellationToken ct = default) =>
         _client.MutationAsync("grill:stock:adjust", new { menuItemId, quantity, reason }, ct);

@@ -45,6 +45,14 @@ export function matchesPayableFilter(row, filter, today) {
   return f === 'aberto' ? status !== 'pago' : status === f;
 }
 
+/** Data do pagamento: vazia = hoje; não pode ser futura. */
+export function normalizePaymentDay(value, today) {
+  if (value === undefined || value === null || value === '') return today;
+  const day = normalizeDay(value, 'Data do pagamento');
+  if (day > today) throw new Error('A data do pagamento não pode ser no futuro');
+  return day;
+}
+
 /** Valor do pagamento: > 0 e no máximo o saldo. */
 export function validatePayment(row, amount) {
   const value = normalizeMoney(amount, 'Valor do pagamento');

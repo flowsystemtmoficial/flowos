@@ -41,7 +41,16 @@ public sealed partial class FiadoViewModel : ViewModelBase
         if (!decimal.TryParse(text, out var amount)) return;
         await RunBusyAsync(async () =>
         {
-            await _api.PayReceivableAsync(Selected.Id, amount);
+            // config:get (e não a lista do cadastro): o operador de caixa também recebe fiado.
+            var methods = (await _api.GetConfigAsync())?.PaymentMethods
+                .Where(m => m.Active && m.Type != "credit_account").ToList() ?? new();
+            if (methods.Count == 0) methods = OrderScreenViewModel.DefaultPaymentMethods()
+                .Where(m => m.Type != "credit_account").ToList();
+            var picked = _dialogs.PickOrType("Forma de pagamento:", "Receber fiado", methods.Select(m => m.Name).ToList())?.Trim();
+            if (picked is null) return;
+            var method = methods.FirstOrDefault(m => string.Equals(m.Name, picked, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("Escolha uma forma de pagamento da lista.");
+            await _api.PayReceivableAsync(Selected.Id, amount, method);
             await ReloadAsync();
         });
     }

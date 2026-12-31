@@ -13,7 +13,7 @@ type Item = {
   _id: string; nome: string; descricao?: string; preco: number | string; categoria?: string; imageUrl?: string;
   ativo: boolean; estoqueAtual?: number; estoqueMinimo?: number; custo?: number | string;
 };
-type Category = { _id: string; nome: string; ativo: boolean };
+type Category = { _id: string; nome: string; ativo: boolean; produtos: number };
 type Option = { nome: string; preco: number; ativo?: boolean };
 type Group = { id?: string; nome: string; tipo: string; obrigatorio: boolean; min: number; max: number; ativo: boolean; opcoes: Option[]; produtoIds: string[] };
 
@@ -47,23 +47,33 @@ function ItemForm({ item, categories, onClose }: { item: Item | null; categories
   }
 
   const save = (v: Values) => {
+    // Na edição, custo e estoque só vão se foram alterados: vendas e ficha técnica podem ter mudado o valor com o formulário aberto.
+    const initial = toValues(fields, item ?? undefined);
+    const numbers = Object.fromEntries(
+      ["custo", "estoqueAtual", "estoqueMinimo"]
+        .filter((key) => !item || v[key] !== initial[key])
+        .map((key) => [key, Number(v[key]) || 0]),
+    );
     const args = {
       nome: String(v.nome).trim(), descricao: v.descricao, preco: Number(v.preco), categoria: v.categoria, imageUrl,
-      custo: Number(v.custo) || 0, estoqueAtual: Number(v.estoqueAtual) || 0, estoqueMinimo: Number(v.estoqueMinimo) || 0, ativo: v.ativo,
+      ...numbers, ativo: v.ativo,
     };
     return run(() => (item ? mutate("grill:updateMenuItem", { id: item._id, ...args }) : mutate("grill:createMenuItem", args)));
   };
 
   return (
     <FormModal wide title={item ? "Editar item" : "Novo item"} fields={fields} initial={toValues(fields, item ?? undefined, { ativo: true })}
-      onClose={onClose} onSave={save}>
-      <Field label={uploading ? "Enviando foto…" : "Foto"}>
-        <div className="flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {imageUrl && <img src={imageUrl} alt="" className="size-16 rounded-lg object-cover" />}
-          <input type="file" accept="image/*" disabled={uploading} onChange={(e) => upload(e.target.files?.[0])} className="text-sm" />
-        </div>
-      </Field>
+      onClose={onClose} onSave={save} blocked={uploading}>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label={uploading ? "Enviando foto…" : "Foto"}>
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {imageUrl && <img src={imageUrl} alt="" className="size-16 rounded-lg object-cover" />}
+            <input type="file" accept="image/*" disabled={uploading} onChange={(e) => upload(e.target.files?.[0])} className="text-sm" />
+          </div>
+        </Field>
+        {imageUrl && !uploading && <Btn variant="ghost" onClick={() => setImageUrl("")}>Remover foto</Btn>}
+      </div>
     </FormModal>
   );
 }
@@ -121,7 +131,8 @@ function Categories() {
       fields={[{ key: "nome", label: "Nome", required: true, full: true }]}
       columns={[
         { label: "Categoria", render: (c) => c.nome },
-        { label: "Situação", render: (c) => (c.ativo ? <Pill color="#22c55e">Visível</Pill> : <Pill>Oculta</Pill>) },
+        { label: "Itens", right: true, render: (c) => c.produtos },
+        { label: "Situação", render: (c) => (c.ativo ? <Pill color="#22c55e">Visível</Pill> : <Pill>Oculta (fora da venda)</Pill>) },
       ]}
       name={(c) => `a categoria ${c.nome}`}
       create={(v) => query("grill:createMenuCategory", { nome: v.nome })}
@@ -133,7 +144,8 @@ function Categories() {
           <>
             <Btn variant="ghost" className="px-2" aria-label="Subir" disabled={index <= 0} onClick={() => move(index, -1)}><ArrowUp className="size-4" /></Btn>
             <Btn variant="ghost" className="px-2" aria-label="Descer" disabled={index >= (q.data?.length ?? 0) - 1} onClick={() => move(index, 1)}><ArrowDown className="size-4" /></Btn>
-            <Btn variant="ghost" onClick={() => run(() => query("grill:setMenuCategoryActive", { id: c._id, ativo: !c.ativo }))}>{c.ativo ? "Ocultar" : "Mostrar"}</Btn>
+            <Btn variant="ghost" onClick={() => (!c.ativo || !c.produtos || window.confirm(`Ocultar ${c.nome}? Os ${c.produtos} item(ns) dela saem da venda até você mostrar de novo.`)) &&
+              run(() => query("grill:setMenuCategoryActive", { id: c._id, ativo: !c.ativo }))}>{c.ativo ? "Ocultar" : "Mostrar"}</Btn>
           </>
         );
       }}

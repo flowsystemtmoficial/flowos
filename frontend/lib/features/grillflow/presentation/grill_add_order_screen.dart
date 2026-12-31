@@ -149,8 +149,13 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
   @override
   Widget build(BuildContext context) {
     final produtos = (ref.watch(grillMenuProvider).valueOrNull ?? [])
-        .where((p) => p.ativo)
+        .where((p) => p.aVenda)
         .toList();
+    // Ordem escolhida no cadastro de categorias (vazia sem rede: alfabética).
+    final ordem = <String, int>{};
+    for (final c in ref.watch(grillMenuCategoriesProvider).valueOrNull ?? const <GrillCategoria>[]) {
+      ordem.putIfAbsent(c.nome.trim().toLowerCase(), () => ordem.length);
+    }
     final total = _calcularTotal(produtos);
     final config = ref.watch(appConfigProvider);
     final primary = config.primaryColor;
@@ -224,8 +229,10 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
                   final categorias = grouped.keys.toList()
                     ..sort((a, b) {
                       int rank(String c) => c.toLowerCase().startsWith('espetinho') ? 0 : 1;
-                      final byRank = rank(a).compareTo(rank(b));
-                      return byRank != 0 ? byRank : a.compareTo(b);
+                      int posicao(String c) => ordem[c.trim().toLowerCase()] ?? ordem.length;
+                      var diferenca = rank(a).compareTo(rank(b));
+                      if (diferenca == 0) diferenca = posicao(a).compareTo(posicao(b));
+                      return diferenca != 0 ? diferenca : a.compareTo(b);
                     });
                   if (categorias.isEmpty) {
                     return const Center(

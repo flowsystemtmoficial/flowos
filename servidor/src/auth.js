@@ -380,6 +380,31 @@ router.post('/login', async (req, res) => {
   }
 });
 
+/**
+ * Login desativado de funcionário removido conta como livre para o admin da própria loja:
+ * `adminAuth:createEmployeeAccount` reativa essa conta. Para os demais, segue "em uso".
+ */
+async function isReusableStaffLogin(req, username, account) {
+  if (account.active !== false || account.app !== 'grillflow') return false;
+  if (!String(account.role || '').startsWith('grill_') || !req.headers.authorization) return false;
+  try {
+    const { getGrillUserFromRequest } = await import('./routes/convex_emu_core.js');
+    const requester = await getGrillUserFromRequest(req);
+    const org = String(requester?.orgSlug || '').toLowerCase();
+    if (!org || !['grill_admin', 'admin', 'flowos_admin', 'alinhamento_admin'].includes(requester.role)) return false;
+    const email = `${username}@${org}.com`;
+    if (String(account.email).toLowerCase() !== email
+      || String(account.organization_slug || '').toLowerCase() !== org) return false;
+    const linked = await grillPool.query(
+      'SELECT 1 FROM grill_employees WHERE organization_slug = $1 AND LOWER(login_email) = $2 LIMIT 1',
+      [requester.orgSlug, email]
+    );
+    return linked.rows.length === 0;
+  } catch {
+    return false;
+  }
+}
+
 // ── GET /auth/check-username ──────────────────────────────────────────────────
 router.get('/check-username', async (req, res) => {
   const username = (req.query.username || '').trim().toLowerCase();
@@ -389,11 +414,11 @@ router.get('/check-username', async (req, res) => {
 
   try {
     const exists = await pool.query(
-      'SELECT id, username, app FROM auth_users WHERE LOWER(username) = $1 LIMIT 1',
+      'SELECT id, username, app, email, role, active, organization_slug FROM auth_users WHERE LOWER(username) = $1 LIMIT 1',
       [username]
     );
 
-    if (exists.rows.length === 0) {
+    if (exists.rows.length === 0 || await isReusableStaffLogin(req, username, exists.rows[0])) {
       return res.json({ available: true });
     }
 

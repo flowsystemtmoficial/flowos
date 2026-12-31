@@ -1,4 +1,5 @@
 import { grillPool } from '../db_grill.js';
+import { CATEGORY_HIDDEN_SQL, ensureMenuCategoriesTable } from '../grill/menu_categories.js';
 import { readServiceFeePercent } from '../grill/service_fee.js';
 import { unauthorizedError } from '../grill/auth_error.js';
 import { assertCashier } from '../grill/cashier_rules.js';
@@ -78,8 +79,9 @@ export const grillSyncQueries = {
     );
 
     const caixa = await getOpenCaixa(orgSlug, grillUser.email);
+    await ensureMenuCategoriesTable();
     const menuRes = await grillPool.query(
-      'SELECT * FROM grill_menu_items WHERE organization_slug = $1 AND ativo = true ORDER BY nome',
+      `SELECT * FROM grill_menu_items WHERE organization_slug = $1 AND ativo = true AND NOT ${CATEGORY_HIDDEN_SQL} ORDER BY nome`,
       [orgSlug]
     );
 

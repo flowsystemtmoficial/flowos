@@ -9,7 +9,11 @@ import { Crud, FormModal, toValues, useAction, type FieldDef } from "./kit";
 type Employee = {
   _id: string; nome: string; cargo: string; ativo: boolean; hasAccount?: boolean;
   username?: string | null; permissions?: string[] | null;
+  /** Login de quem está usando o painel ou do dono: a tela não o altera. */
+  protectedAccount?: boolean;
 };
+
+const KEPT_ACCESS = "o login continua ativo, com o mesmo acesso";
 
 const CARGOS = { "Garçom": "Garçom", Caixa: "Caixa", Cozinha: "Cozinha", Gerente: "Gerente (acesso total)" };
 const FIELDS: FieldDef[] = [
@@ -24,16 +28,25 @@ const PASSWORD_FIELDS: FieldDef[] = [{ key: "newPassword", label: "Nova senha pr
 
 // Mesmas chaves do servidor (grill/employee_access.js).
 const PERMISSIONS: [string, [string, string][]][] = [
-  ["Vendas", [["Caixa", "Caixa"], ["Mesas", "Mesas"], ["Comandas", "Comandas"]]],
+  ["Vendas", [["Caixa", "Caixa"], ["Mesas", "Mesas"], ["Comandas", "Comandas"], ["DarDesconto", "Dar desconto (menos garçom e cozinha)"]]],
   ["Produtos", [["Categorias", "Categorias"], ["Variacoes", "Variações"], ["Opcoes", "Opções"], ["Produtos", "Produtos"], ["PrecosLote", "Preços em lote"]]],
-  ["Financeiro", [["AcertoGarcons", "Acerto de garçons"], ["Contas", "Contas"], ["CategoriasFin", "Categorias financeiras"], ["Lancamentos", "Lançamentos"], ["Fornecedores", "Fornecedores"], ["FrentesCaixa", "Frentes de caixa"], ["FormasPagamento", "Formas de pagamento"], ["MetodosPagamento", "Métodos de pagamento"]]],
+  ["Financeiro", [["AcertoGarcons", "Acerto de garçons"], ["Contas", "Contas"], ["CategoriasFin", "Categorias financeiras"], ["Lancamentos", "Lançamentos"], ["Fornecedores", "Fornecedores"], ["FrentesCaixa","Frentes de caixa"], ["FormasPagamento", "Formas de pagamento"], ["MetodosPagamento", "Métodos de pagamento"]]],
   ["Relatórios", [["RelFluxoCaixa", "Fluxo de caixa"], ["RelItensVendidos", "Itens vendidos"], ["RelVendasPagamento", "Vendas por pagamento"], ["RelVendasPeriodo", "Vendas por período"]]],
-  ["Loja", [["Configuracoes", "Configurações"], ["DadosLoja", "Dados da loja"], ["DadosFiscais", "Dados fiscais"], ["MesasCadastro", "Cadastro de mesas"], ["MotivosCancelamento", "Motivos de cancelamento"], ["StatusVenda", "Status das vendas"], ["Turnos", "Turnos"], ["CanaisVenda", "Canais de venda"], ["Usuarios", "Usuários"]]],
+  ["Loja", [["Configuracoes", "Configurações"], ["DadosLoja", "Dados da loja"], ["DadosFiscais", "Dados fiscais"], ["MesasCadastro", "Cadastro de mesas"], ["MotivosCancelamento", "Motivos de cancelamento"], ["StatusVenda", "Status das vendas"], ["Turnos", "Turnos"], ["CanaisVenda", "Canais de venda"], ["Garcons", "Garçons"], ["Usuarios", "Usuários"]]],
 ];
+
+// O que cada cargo abre no PDV sem personalização (GrillAccess.CanAccessModule no desktop).
+function defaultKeys(cargo: string): string[] {
+  const c = cargo.toLowerCase();
+  if (c.includes("gerente")) return PERMISSIONS.flatMap(([, items]) => items.map(([key]) => key));
+  if (c.includes("caixa")) return ["Caixa", "Mesas", "Comandas", "Delivery", "Clientes"];
+  if (c.includes("cozinha") || c.includes("churrasqueiro")) return ["Mesas", "Delivery"];
+  return ["Mesas", "Comandas", "Delivery", "Clientes"];
+}
 
 function Permissions({ employee, onClose }: { employee: Employee; onClose: () => void }) {
   const { busy, run } = useAction();
-  const [keys, setKeys] = useState(() => new Set(employee.permissions ?? []));
+  const [keys, setKeys] = useState(() => new Set(employee.permissions ?? defaultKeys(employee.cargo)));
   const toggle = (key: string) => setKeys((set) => {
     const next = new Set(set);
     if (!next.delete(key)) next.add(key);
@@ -59,9 +72,10 @@ function Permissions({ employee, onClose }: { employee: Employee; onClose: () =>
           </div>
         ))}
       </div>
+      {keys.size === 0 && <p className="text-sm text-red-500">Marque ao menos um acesso, ou use o padrão do cargo.</p>}
       <div className="flex justify-end gap-2">
         <Btn variant="ghost" onClick={() => save(null)} disabled={busy}>Usar o padrão do cargo</Btn>
-        <Btn loading={busy} onClick={() => save([...keys])}>Salvar</Btn>
+        <Btn loading={busy} disabled={keys.size === 0} onClick={() => save([...keys])}>Salvar</Btn>
       </div>
     </Modal>
   );
@@ -83,15 +97,25 @@ export default function EquipeScreen() {
           { label: "Login", render: (e) => (e.hasAccount ? e.username ?? "Criado" : "Sem login") },
           { label: "Situação", render: (e) => (e.ativo ? <Pill color="#22c55e">Ativo</Pill> : <Pill>Inativo</Pill>) },
         ]}
-        name={(e) => e.nome}
+        name={(e) => (e.protectedAccount ? `${e.nome} (é a sua conta ou a do dono: ${KEPT_ACCESS})` : e.nome)}
         create={(v) => mutate("grill:createEmployee", v)}
-        update={(e, v) => mutate("grill:editEmployee", { id: e._id, ...v })}
+        update={async (e, v) => {
+          if (e.protectedAccount && v.cargo !== e.cargo
+            && !window.confirm(`Esta é a sua conta ou a do dono: o cargo muda na ficha, mas ${KEPT_ACCESS}. Salvar mesmo assim?`)) {
+            throw new Error("Nada foi alterado.");
+          }
+          return mutate("grill:editEmployee", { id: e._id, ...v });
+        }}
         remove={(e) => mutate("grill:removeEmployee", { id: e._id })}
         actions={(e) => (
           <>
             <Btn variant="ghost" onClick={() => setLogin(e)}>{e.hasAccount ? "Nova senha" : "Criar login"}</Btn>
             {e.hasAccount && <Btn variant="ghost" onClick={() => setPermissions(e)}>Permissões</Btn>}
-            <Btn variant="ghost" onClick={() => run(() => mutate("grill:toggleEmployeeStatus", { id: e._id }))}>{e.ativo ? "Desativar" : "Ativar"}</Btn>
+            <Btn variant="ghost" onClick={() => {
+              if (e.protectedAccount && e.ativo
+                && !window.confirm(`Esta é a sua conta ou a do dono: a ficha fica inativa, mas ${KEPT_ACCESS}. Continuar?`)) return;
+              void run(() => mutate("grill:toggleEmployeeStatus", { id: e._id }));
+            }}>{e.ativo ? "Desativar" : "Ativar"}</Btn>
           </>
         )}
       />

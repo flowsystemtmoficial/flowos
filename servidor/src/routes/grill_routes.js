@@ -12,6 +12,13 @@ import { operatorName } from '../grill/operator_name.js';
 import { businessDateSql, normalizeBusinessDate } from '../grill/business_day.js';
 import { assertCashier, canHandleMoney } from '../grill/cashier_rules.js';
 import { normalizeCancelReasonText } from '../grill/store_catalogs.js';
+import {
+  CATEGORY_HIDDEN_SQL,
+  assertCategoryNameFree,
+  ensureMenuCategoriesTable,
+  normalizeCategoryName,
+  renameCategory,
+} from '../grill/menu_categories.js';
 import { pool } from '../db.js';
 import { toConvex, getGrillUserFromRequest, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
 import { createPixPayment } from '../mercadopago.js';
@@ -224,7 +231,7 @@ async function resolveManagedEmployeeAccount(req, employeeId) {
   if (!employeeId) throw new Error('Colaborador é obrigatório.');
 
   const empRes = await grillPool.query(
-    'SELECT id, nome, login_email FROM grill_employees WHERE id = $1 AND organization_slug = $2 LIMIT 1',
+    'SELECT id, nome, login_email, ativo FROM grill_employees WHERE id = $1 AND organization_slug = $2 LIMIT 1',
     [employeeId, grillUser.orgSlug]
   );
   const emp = empRes.rows[0];
@@ -252,13 +259,15 @@ async function findEmployeeAccount(orgSlug, emp) {
   }
 
   const authRes = await pool.query(
-    `SELECT id, email, role, app, organization_slug FROM auth_users
+    `SELECT id, email, role, app, organization_slug, active FROM auth_users
       WHERE LOWER(email) = $1 AND app = 'grillflow' AND LOWER(COALESCE(organization_slug, '')) = $2
       LIMIT 1`,
     [email, slugLower]
   );
   const account = authRes.rows[0];
-  return account && String(account.role || '').startsWith('grill_') ? account : null;
+  // Login desativado sem vínculo é sobra de um funcionário removido, não deste.
+  if (!account || (!emp.login_email && account.active === false)) return null;
+  return String(account.role || '').startsWith('grill_') ? account : null;
 }
 
 /**
@@ -397,8 +406,6 @@ async function reprojectOptionGroups(client, orgSlug, productIds) {
   }
 }
 
-// Tabela de categorias do cardápio. Aditivo e idempotente: `ordem` é a posição escolhida na tela de cadastro.
-let menuCategoriesReady = null;
 /** Produtos que já aparecem em alguma venda da loja: pelo id ou, em vendas sem id, pelo nome. */
 async function soldMenuItems(orgSlug) {
   const { rows } = await grillPool.query(
@@ -414,35 +421,6 @@ async function soldMenuItems(orgSlug) {
   return {
     has: (item) => ids.has(String(item.id)) || names.has(String(item.nome ?? '').trim().toLowerCase()),
   };
-}
-
-function ensureMenuCategoriesTable() {
-  if (!menuCategoriesReady) {
-    menuCategoriesReady = (async () => {
-      await grillPool.query(`
-        CREATE TABLE IF NOT EXISTS grill_menu_categories (
-          id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-          organization_slug VARCHAR(255) NOT NULL,
-          nome VARCHAR(255) NOT NULL,
-          ativo BOOLEAN DEFAULT true,
-          created_at TIMESTAMP DEFAULT NOW(),
-          updated_at TIMESTAMP DEFAULT NOW()
-        )
-      `);
-      await grillPool.query('ALTER TABLE grill_menu_categories ADD COLUMN IF NOT EXISTS ordem INTEGER NOT NULL DEFAULT 0');
-      // Linhas antigas (ordem 0) ganham posição pela ordem alfabética atual, por loja.
-      await grillPool.query(`
-        UPDATE grill_menu_categories c SET ordem = r.rn
-        FROM (
-          SELECT id, ROW_NUMBER() OVER (PARTITION BY organization_slug ORDER BY nome ASC) AS rn
-          FROM grill_menu_categories
-          WHERE organization_slug IN (SELECT organization_slug FROM grill_menu_categories GROUP BY organization_slug HAVING MAX(ordem) = 0)
-        ) r
-        WHERE c.id = r.id
-      `);
-    })().catch((e) => { menuCategoriesReady = null; throw e; });
-  }
-  return menuCategoriesReady;
 }
 
 export const grillQueries = {
@@ -664,13 +642,16 @@ export const grillQueries = {
     await ensureGrillPdvSchema(); // garante a coluna option_groups antes do SELECT *
     const { categoria } = args || {};
     const includeInactive = args?.includeInactive === true;
-    const ativoClause = includeInactive ? '' : ' AND ativo = true';
+    await ensureMenuCategoriesTable();
+    // Venda: item pausado ou de categoria oculta não aparece. No cadastro vem tudo, com a marca.
+    const ativoClause = includeInactive ? '' : ` AND ativo = true AND NOT ${CATEGORY_HIDDEN_SQL}`;
+    const columns = `*, ${CATEGORY_HIDDEN_SQL} AS categoria_oculta`;
     let query, params;
     if (categoria && categoria !== 'Todos') {
-      query = `SELECT * FROM grill_menu_items WHERE organization_slug = $1 AND categoria = $2${ativoClause} ORDER BY nome ASC`;
+      query = `SELECT ${columns} FROM grill_menu_items WHERE organization_slug = $1 AND categoria = $2${ativoClause} ORDER BY nome ASC`;
       params = [grillUser.orgSlug, categoria];
     } else {
-      query = `SELECT * FROM grill_menu_items WHERE organization_slug = $1${ativoClause} ORDER BY categoria, nome ASC`;
+      query = `SELECT ${columns} FROM grill_menu_items WHERE organization_slug = $1${ativoClause} ORDER BY categoria, nome ASC`;
       params = [grillUser.orgSlug];
     }
     const result = await grillPool.query(query, params);
@@ -714,12 +695,12 @@ export const grillQueries = {
 
     await ensureMenuCategoriesTable();
 
-    const { rows } = await grillPool.query(
-      'SELECT * FROM grill_menu_categories WHERE organization_slug = $1 AND ativo = true ORDER BY ordem ASC, nome ASC',
+    const existing = await grillPool.query(
+      'SELECT 1 FROM grill_menu_categories WHERE organization_slug = $1 LIMIT 1',
       [grillUser.orgSlug]
     );
-
-    if (rows.length === 0) {
+    // Loja que só tem itens: cria as categorias a partir deles (não recria as ocultas).
+    if (existing.rows.length === 0) {
       const distinctRes = await grillPool.query(
         'SELECT DISTINCT categoria FROM grill_menu_items WHERE organization_slug = $1 AND ativo = true ORDER BY categoria ASC',
         [grillUser.orgSlug]
@@ -732,15 +713,13 @@ export const grillQueries = {
           );
         }
       }
-      
-      const retry = await grillPool.query(
-        'SELECT * FROM grill_menu_categories WHERE organization_slug = $1 AND ativo = true ORDER BY ordem ASC, nome ASC',
-        [grillUser.orgSlug]
-      );
-      return retry.rows.map(r => ({ _id: r.id, nome: r.nome }));
-    } else {
-      return rows.map(r => ({ _id: r.id, nome: r.nome }));
     }
+
+    const { rows } = await grillPool.query(
+      'SELECT * FROM grill_menu_categories WHERE organization_slug = $1 AND ativo = true ORDER BY ordem ASC, nome ASC',
+      [grillUser.orgSlug]
+    );
+    return rows.map(r => ({ _id: r.id, nome: r.nome }));
   },
 
   // Tela de cadastro: todas as categorias (ativas e inativas) na ordem definida pelo usuário.
@@ -748,14 +727,8 @@ export const grillQueries = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) return [];
     await ensureMenuCategoriesTable();
-    // Garante categorias para lojas que só têm itens (mesmo seed do getMenuCategories).
-    const seeded = await grillPool.query(
-      'SELECT 1 FROM grill_menu_categories WHERE organization_slug = $1 LIMIT 1',
-      [grillUser.orgSlug]
-    );
-    if (seeded.rows.length === 0) {
-      await grillQueries['grill:getMenuCategories'](req, {});
-    }
+    // Garante categorias para lojas que só têm itens.
+    await grillQueries['grill:getMenuCategories'](req, {});
     const { rows } = await grillPool.query(
       `SELECT c.*,
               (SELECT COUNT(*) FROM grill_menu_items i
@@ -808,7 +781,8 @@ export const grillQueries = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Unauthorized');
     await ensureMenuCategoriesTable();
-    const { nome } = args;
+    const nome = normalizeCategoryName(args?.nome);
+    await assertCategoryNameFree(grillUser.orgSlug, nome);
     await grillPool.query(
       `INSERT INTO grill_menu_categories (organization_slug, nome, ordem)
        VALUES ($1::varchar, $2, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM grill_menu_categories WHERE organization_slug = $1::varchar))`,
@@ -820,14 +794,8 @@ export const grillQueries = {
   'grill:updateMenuCategory': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Unauthorized');
-    const { id, nome } = args;
-    
-    const catRes = await grillPool.query('SELECT nome FROM grill_menu_categories WHERE id = $1 AND organization_slug = $2', [id, grillUser.orgSlug]);
-    if (catRes.rows.length > 0) {
-       const oldName = catRes.rows[0].nome;
-       await grillPool.query('UPDATE grill_menu_categories SET nome = $1, updated_at = NOW() WHERE id = $2', [nome, id]);
-       await grillPool.query('UPDATE grill_menu_items SET categoria = $1, updated_at = NOW() WHERE categoria = $2 AND organization_slug = $3', [nome, oldName, grillUser.orgSlug]);
-    }
+    await ensureMenuCategoriesTable();
+    await renameCategory(grillUser.orgSlug, String(args?.id ?? ''), args?.nome);
     return null;
   },
 
@@ -839,11 +807,13 @@ export const grillQueries = {
       `SELECT COUNT(*)::int AS total
          FROM grill_menu_categories c
          JOIN grill_menu_items i ON i.organization_slug = c.organization_slug AND i.categoria = c.nome
-        WHERE c.id = $1 AND c.organization_slug = $2`,
+        WHERE c.id = $1 AND c.organization_slug = $2
+          AND NOT EXISTS (SELECT 1 FROM grill_menu_categories d
+                           WHERE d.organization_slug = c.organization_slug AND d.nome = c.nome AND d.id <> c.id)`,
       [id, grillUser.orgSlug]
     );
     if (used.rows[0].total > 0) {
-      const err = new Error('A categoria tem produtos e não pode ser excluída. Desative-a.');
+      const err = new Error('A categoria tem produtos e não pode ser excluída. Use Ocultar.');
       err.statusCode = 409;
       throw err;
     }
@@ -954,21 +924,31 @@ export const grillQueries = {
       let authRes;
       try {
         authRes = await pool.query(
-          'SELECT username, LOWER(email) AS email, grill_permissions FROM auth_users WHERE LOWER(email) = ANY($1)',
+          'SELECT username, LOWER(email) AS email, active, grill_permissions FROM auth_users WHERE LOWER(email) = ANY($1)',
           [emails]
         );
       } catch {
         authRes = await pool.query(
-          'SELECT username, LOWER(email) AS email FROM auth_users WHERE LOWER(email) = ANY($1)',
+          'SELECT username, LOWER(email) AS email, active FROM auth_users WHERE LOWER(email) = ANY($1)',
           [emails]
         );
       }
       for (const a of authRes.rows) accounts.set(a.email, a);
     }
+    // Contas que a tela Equipe não altera: a de quem está operando e a do dono.
+    const owners = await grillPool.query(
+      "SELECT LOWER(email) AS email FROM grill_users WHERE LOWER(email) = ANY($1) AND role = 'owner'",
+      [emails]
+    );
+    const untouchable = new Set([String(grillUser.email).toLowerCase(), ...owners.rows.map((o) => o.email)]);
+    // E-mail deduzido do nome só vale se não for de outro funcionário nem sobra de um removido.
+    const linked = new Set(result.rows.map((r) => String(r.login_email || '').toLowerCase()).filter(Boolean));
     return result.rows.map((r, i) => {
-      const account = accounts.get(emailOf(r)) || null;
+      let account = accounts.get(emailOf(r)) || null;
+      if (account && !r.login_email && (linked.has(account.email) || account.active === false)) account = null;
       return {
         ...employees[i],
+        protectedAccount: !!account && untouchable.has(account.email),
         hasAccount: !!account,
         email: account ? account.email : null,
         username: account?.username || null,
@@ -1663,23 +1643,15 @@ export const grillMutations = {
     const { nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo, ativo } = args;
     const optionGroups = normalizeOptionGroups(args.optionGroups);
     if (categoria) {
-      await grillPool.query(`
-        CREATE TABLE IF NOT EXISTS grill_menu_categories (
-          id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-          organization_slug VARCHAR(255) NOT NULL,
-          nome VARCHAR(255) NOT NULL,
-          ativo BOOLEAN DEFAULT true,
-          created_at TIMESTAMP DEFAULT NOW(),
-          updated_at TIMESTAMP DEFAULT NOW()
-        )
-      `);
+      await ensureMenuCategoriesTable();
       const existingCat = await grillPool.query(
         'SELECT 1 FROM grill_menu_categories WHERE organization_slug = $1 AND nome = $2 LIMIT 1',
         [grillUser.orgSlug, categoria]
       );
       if (existingCat.rows.length === 0) {
         await grillPool.query(
-          'INSERT INTO grill_menu_categories (organization_slug, nome) VALUES ($1, $2)',
+          `INSERT INTO grill_menu_categories (organization_slug, nome, ordem)
+           VALUES ($1::varchar, $2, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM grill_menu_categories WHERE organization_slug = $1::varchar))`,
           [grillUser.orgSlug, categoria]
         );
       }
@@ -1700,6 +1672,16 @@ export const grillMutations = {
     const { id, nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo, ativo } = args;
     // Ausente = não mexe (apps antigos não enviam o campo); lista vazia = limpa os grupos.
     const optionGroups = args.optionGroups === undefined ? null : JSON.stringify(normalizeOptionGroups(args.optionGroups));
+    // Estoque alterado no cadastro entra no histórico de movimentações.
+    if (estoqueAtual !== undefined && estoqueAtual !== null) {
+      await grillPool.query(
+        `INSERT INTO grill_stock_movements (organization_slug, menu_item_id, movement_type, quantity, notes, created_by)
+         SELECT organization_slug, id, 'ajuste', $3::numeric - COALESCE(estoque_atual, 0)::numeric, 'Ajuste no cadastro do item', $4
+         FROM grill_menu_items
+         WHERE id = $1 AND organization_slug = $2 AND COALESCE(estoque_atual, 0)::numeric <> $3::numeric`,
+        [id, grillUser.orgSlug, estoqueAtual, grillUser.email]
+      );
+    }
     await grillPool.query(
       `UPDATE grill_menu_items SET nome = $1, descricao = $2, preco = $3, categoria = $4, image_url = $5,
        estoque_atual = COALESCE($6, estoque_atual), estoque_minimo = COALESCE($7, estoque_minimo),
@@ -1843,11 +1825,15 @@ export const grillMutations = {
       await pool.query('UPDATE auth_users SET role = $1 WHERE id = $2', [mapCargoToAuthRole(cargo), account.id]);
     }
     // Grava o vínculo para renomear não soltar o login das contas antigas.
+    // Foto e cor só mudam se vierem no pedido: o painel web não envia esses campos.
     await grillPool.query(
-      `UPDATE grill_employees SET nome = $1, cargo = $2, avatar_url = $3, cor_cargo = $4,
+      `UPDATE grill_employees SET nome = $1, cargo = $2,
+              avatar_url = CASE WHEN $8::boolean THEN $3 ELSE avatar_url END,
+              cor_cargo = CASE WHEN $9::boolean THEN $4 ELSE cor_cargo END,
               login_email = COALESCE($7, login_email), updated_at = NOW()
        WHERE id = $5 AND organization_slug = $6`,
-      [nome, cargo, avatarUrl || null, corCargo || null, id, grillUser.orgSlug, account?.email || null]
+      [nome, cargo, avatarUrl || null, corCargo || null, id, grillUser.orgSlug, account?.email || null,
+        avatarUrl !== undefined, corCargo !== undefined]
     );
     return id;
   },
@@ -1873,9 +1859,10 @@ export const grillMutations = {
     const ativo = employee.ativo === false;
     if (account) await pool.query('UPDATE auth_users SET active = $1 WHERE id = $2', [ativo, account.id]);
     await grillPool.query(
-      `UPDATE grill_employees SET ativo = $1, updated_at = NOW()
+      // O vínculo gravado mantém o login deste funcionário enquanto ele está desativado.
+      `UPDATE grill_employees SET ativo = $1, login_email = COALESCE($4, login_email), updated_at = NOW()
        WHERE id = $2 AND organization_slug = $3`,
-      [ativo, args.id, grillUser.orgSlug]
+      [ativo, args.id, grillUser.orgSlug, account?.email || null]
     );
     return true;
   },
@@ -2269,22 +2256,34 @@ export const grillActions = {
     }
 
     const usernameNorm = username.toLowerCase().trim();
+    // Sem "@": o login busca por usuário ou e-mail, e um e-mail aqui travaria a conta do dono dele.
+    if (!/^[a-z0-9._-]{3,60}$/.test(usernameNorm)) {
+      throw new Error('O usuário deve ter de 3 a 60 caracteres: letras sem acento, números, ponto, hífen ou sublinhado.');
+    }
     const email = `${usernameNorm}@${grillUser.orgSlug.toLowerCase()}.com`;
 
     let employeeResultId = employeeId || null;
     if (employeeResultId) {
       const existing = await grillPool.query(
-        'SELECT id FROM grill_employees WHERE id = $1 AND organization_slug = $2 LIMIT 1',
+        'SELECT id, nome, login_email, ativo FROM grill_employees WHERE id = $1 AND organization_slug = $2 LIMIT 1',
         [employeeResultId, grillUser.orgSlug]
       );
-      if (existing.rows.length === 0) {
+      const employee = existing.rows[0];
+      if (!employee) {
         throw new Error('Colaborador não encontrado.');
+      }
+      if (employee.ativo === false) {
+        throw new Error('Este funcionário está desativado. Ative-o antes de criar o login.');
+      }
+      const current = await findEmployeeAccount(grillUser.orgSlug, employee);
+      if (current && current.active !== false) {
+        throw new Error('Este funcionário já tem login. Atualize a tela e use "Nova senha".');
       }
     }
 
     const bcrypt = (await import('bcrypt')).default;
     const BCRYPT_ROUNDS = 12;
-    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    const passwordHash = await bcrypt.hash(validateNewPassword(password), BCRYPT_ROUNDS);
 
     const roleInAuth = mapCargoToAuthRole(cargo);
 
@@ -2344,42 +2343,61 @@ export const grillActions = {
       authUserId = insertedAuth.rows[0].id;
     }
 
-    await grillPool.query(
-      `INSERT INTO grill_users (id, email, firebase_uid, organization_slug, role, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, 'employee', NOW(), NOW())
-       ON CONFLICT (email) DO UPDATE SET organization_slug = $3, role = 'employee', firebase_uid = COALESCE($2, grill_users.firebase_uid), updated_at = NOW()`,
-      [email, authUserId.toString(), grillUser.orgSlug]
-    );
-
+    // A conta fica em outro banco: se a ficha falhar, ela é desfeita para o usuário não ficar preso.
     let resolvedEmployeeId = employeeResultId;
-    if (resolvedEmployeeId) {
-      await grillPool.query(
-        `UPDATE grill_employees
-         SET nome = $1, cargo = $2, avatar_url = COALESCE($3, avatar_url), cor_cargo = COALESCE($4, cor_cargo), updated_at = NOW()
-         WHERE id = $5 AND organization_slug = $6`,
-        [name.trim(), cargo || 'Garçom', avatarUrl || null, corCargo || null, resolvedEmployeeId, grillUser.orgSlug]
+    let client;
+    try {
+      client = await grillPool.connect();
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO grill_users (id, email, firebase_uid, organization_slug, role, created_at, updated_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, 'employee', NOW(), NOW())
+         ON CONFLICT (email) DO UPDATE SET organization_slug = $3, role = 'employee', firebase_uid = COALESCE($2, grill_users.firebase_uid), updated_at = NOW()`,
+        [email, authUserId.toString(), grillUser.orgSlug]
       );
-    } else {
-      const employeeResult = await grillPool.query(
-        `INSERT INTO grill_employees (id, organization_slug, nome, cargo, ativo, avatar_url, cor_cargo, created_at, updated_at)
-         VALUES (uuid_generate_v4(), $1, $2, $3, true, $4, $5, NOW(), NOW())
-         RETURNING id`,
-        [
-          grillUser.orgSlug,
-          name.trim(),
-          cargo || 'Garçom',
-          avatarUrl || null,
-          corCargo || null,
-        ]
-      );
-      resolvedEmployeeId = employeeResult.rows[0].id;
-    }
 
-    // Vínculo explícito funcionário → login (contas antigas usam o e-mail derivado do nome).
-    await grillPool.query(
-      'UPDATE grill_employees SET login_email = $1 WHERE id = $2 AND organization_slug = $3',
-      [email, resolvedEmployeeId, grillUser.orgSlug]
-    );
+      if (resolvedEmployeeId) {
+        await client.query(
+          `UPDATE grill_employees
+           SET nome = $1, cargo = $2, avatar_url = COALESCE($3, avatar_url), cor_cargo = COALESCE($4, cor_cargo), updated_at = NOW()
+           WHERE id = $5 AND organization_slug = $6`,
+          [name.trim(), cargo || 'Garçom', avatarUrl || null, corCargo || null, resolvedEmployeeId, grillUser.orgSlug]
+        );
+      } else {
+        const employeeResult = await client.query(
+          `INSERT INTO grill_employees (id, organization_slug, nome, cargo, ativo, avatar_url, cor_cargo, created_at, updated_at)
+           VALUES (uuid_generate_v4(), $1, $2, $3, true, $4, $5, NOW(), NOW())
+           RETURNING id`,
+          [
+            grillUser.orgSlug,
+            name.trim(),
+            cargo || 'Garçom',
+            avatarUrl || null,
+            corCargo || null,
+          ]
+        );
+        resolvedEmployeeId = employeeResult.rows[0].id;
+      }
+
+      // Vínculo explícito funcionário → login (contas antigas usam o e-mail derivado do nome).
+      await client.query(
+        'UPDATE grill_employees SET login_email = $1 WHERE id = $2 AND organization_slug = $3',
+        [email, resolvedEmployeeId, grillUser.orgSlug]
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => {});
+      // Conta nova é apagada; conta reaproveitada volta a ficar desativada.
+      await pool.query(
+        reusable
+          ? 'UPDATE auth_users SET active = false WHERE id = $1'
+          : 'DELETE FROM auth_users WHERE id = $1',
+        [authUserId]
+      ).catch((undoError) => console.error('[Grill] Login sem ficha não desfeito:', authUserId, undoError.message));
+      throw error;
+    } finally {
+      client?.release();
+    }
 
     console.log(`[Convex Emu] Employee Account created: ${usernameNorm} / ${email} (Auth ID: ${authUserId})`);
     return {
@@ -2442,13 +2460,27 @@ export const grillActions = {
 
   // Admin da loja redefine a senha de um colaborador; ele troca a senha no próximo login.
   'adminAuth:resetEmployeePassword': async (req, args) => {
-    const { account } = await resolveManagedEmployeeAccount(req, args?.employeeId);
+    const { grillUser, employee, account } = await resolveManagedEmployeeAccount(req, args?.employeeId);
+    if (employee.ativo === false) {
+      throw new Error('Este funcionário está desativado. Ative-o antes de redefinir a senha.');
+    }
+    // A senha do dono só é trocada por ele mesmo ou pelo suporte da plataforma.
+    const accountEmail = String(account.email).toLowerCase();
+    if (accountEmail !== String(grillUser.email).toLowerCase()
+      && !['admin', 'flowos_admin', 'alinhamento_admin'].includes(grillUser.role)) {
+      const owner = await grillPool.query(
+        "SELECT 1 FROM grill_users WHERE LOWER(email) = $1 AND role = 'owner' LIMIT 1",
+        [accountEmail]
+      );
+      if (owner.rows.length > 0) throw new Error('A senha do dono não pode ser redefinida pela tela de equipe.');
+    }
     const newPassword = validateNewPassword(args?.newPassword);
 
     const bcrypt = (await import('bcrypt')).default;
     const passwordHash = await bcrypt.hash(newPassword, 12);
+    // Ficha ativa com login desativado (sobra antiga): redefinir a senha reativa o acesso.
     await pool.query(
-      'UPDATE auth_users SET password_hash = $1, needs_password_change = true WHERE id = $2',
+      'UPDATE auth_users SET password_hash = $1, needs_password_change = true, active = true WHERE id = $2',
       [passwordHash, account.id]
     );
     console.log(`[Convex Emu] Password reset by admin for auth user ${account.id}`);

@@ -83,7 +83,7 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
     if (!guardGrillCaixaOpen(ref, context)) return;
 
     final produtos = (ref.read(grillMenuProvider).valueOrNull ?? [])
-        .where((p) => p.ativo)
+        .where((p) => p.aVenda)
         .toList();
     if (produtos.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
