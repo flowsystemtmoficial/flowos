@@ -45,9 +45,8 @@ class ComandaModel {
             0,
         status: m['status'] as String? ?? 'aberta',
         customerName: m['customerName'] as String? ?? m['customer_name'] as String?,
-        currentTotal: (m['currentTotal'] as num?)?.toDouble() ??
-            (m['current_total'] as num?)?.toDouble() ??
-            0,
+        // O servidor pode mandar o total como texto ("0.00").
+        currentTotal: double.tryParse('${m['currentTotal'] ?? m['current_total']}') ?? 0,
         openedBy: m['openedBy'] as String? ?? m['opened_by'] as String?,
         tableNumber: (m['tableNumber'] as num?)?.toInt() ?? (m['table_number'] as num?)?.toInt(),
       );

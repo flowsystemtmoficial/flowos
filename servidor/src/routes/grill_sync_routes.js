@@ -148,7 +148,8 @@ export const grillSyncQueries = {
         openedAt: ordersRes.rows.find((o) => o.table_id === r.id)?.created_at?.getTime() ?? null,
       })),
       orders,
-      comandas: comandasRes.rows.map(toConvex),
+      // NUMERIC chega do Postgres como texto e o app espera número.
+      comandas: comandasRes.rows.map((r) => ({ ...toConvex(r), currentTotal: Number(r.current_total) || 0 })),
       caixa: caixa ? toConvex(caixa) : null,
       menu: menuRes.rows.map(toConvex),
       config: {

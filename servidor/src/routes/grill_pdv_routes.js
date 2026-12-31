@@ -1565,7 +1565,7 @@ export const grillPdvQueries = {
        ORDER BY comanda_number ASC`,
       [orgSlug]
     );
-    return rows.map(toConvex);
+    return rows.map((r) => ({ ...toConvex(r), currentTotal: Number(r.current_total) || 0 }));
   },
 
   'grill:comandas:getOrders': async (req, args) => {

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/auth/auth_service.dart';
 import '../../../../core/network/convex_client.dart';
 import 'grill_connectivity_service.dart';
 import 'grill_device_id.dart';
@@ -42,7 +43,8 @@ class GrillSyncEngine {
   }
 
   Future<void> syncNow() async {
-    if (_orgSlug == null || _syncing) return;
+    // Sem login (depois de sair) não há o que sincronizar: só geraria 401.
+    if (_orgSlug == null || _syncing || AuthNotifier.currentToken == null) return;
     if (!await connectivity.checkNow()) return;
     _syncing = true;
     try {
@@ -126,7 +128,9 @@ class GrillSyncEngine {
       result = await convex.query('grill:sync:pull', {
         'deviceId': deviceId,
       });
-    } catch (_) {
+    } catch (e) {
+      // Token recusado: o caminho antigo levaria o mesmo 401.
+      if (e.toString().contains('Erro HTTP: 401')) rethrow;
       await _pullLegacy(orgSlug);
       return;
     }
